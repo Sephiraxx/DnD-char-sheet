@@ -551,6 +551,135 @@ async function main() {
     await page.getByRole('button', { name: 'Usar atuendo encapuchado' }).click();
     const firstMini = await miniSnapshot();
     check(
+      'Miniaturas: el editor usa los mismos píxeles que el tablero con el estilo global apagado',
+      await page.evaluate(() => {
+        const form = document.getElementById('dialog-form');
+        const values = Object.fromEntries(new FormData(form));
+        const mini = Miniatures.clean({
+          ...values,
+          height: Number(values.height),
+          facing: Number(values.facing),
+          heightMode: 'custom',
+        });
+        const expected = document.createElement('canvas');
+        expected.width = expected.height = 360;
+        Miniatures.drawPixel(expected.getContext('2d'), mini, 360);
+        const preview = document.getElementById('mini-preview');
+        return (
+          Miniatures.pixelDensity === 0 &&
+          expected.toDataURL() === preview.toDataURL() &&
+          getComputedStyle(preview).imageRendering === 'pixelated'
+        );
+      }),
+    );
+    const originalFacing = await page.locator('[name=facing]').inputValue();
+    const originalViewport = page.viewportSize();
+    for (const width of [430, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (let facing = 0; facing < 360; facing += 45) {
+        await page.locator('[name=facing]').fill(String(facing));
+        await miniSnapshot();
+        check(
+          `Miniaturas: encuadre completo y centrado a ${width} px, giro ${facing}°`,
+          await page.evaluate(() => {
+            const values = Object.fromEntries(new FormData(document.getElementById('dialog-form')));
+            const mini = Miniatures.clean({
+              ...values,
+              height: Number(values.height),
+              facing: Number(values.facing),
+              heightMode: 'custom',
+            });
+            const expected = document.createElement('canvas');
+            expected.width = expected.height = 360;
+            Miniatures.drawPixel(expected.getContext('2d'), mini, 360);
+            const preview = document.getElementById('mini-preview');
+            const { data } = preview.getContext('2d').getImageData(0, 0, 360, 360);
+            let left = 360,
+              right = 0,
+              top = 360,
+              bottom = 0;
+            for (let y = 0; y < 360; y++)
+              for (let x = 0; x < 360; x++) {
+                if (!data[(y * 360 + x) * 4 + 3]) continue;
+                left = Math.min(left, x);
+                right = Math.max(right, x + 1);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y + 1);
+              }
+            const box = preview.getBoundingClientRect();
+            return (
+              expected.toDataURL() === preview.toDataURL() &&
+              bottom - top >= 360 * 0.6 &&
+              bottom - top <= 360 * 0.8 &&
+              bottom === Math.round(360 * 0.94) &&
+              left > 0 &&
+              right < 360 &&
+              box.width > 0 &&
+              box.height > 0 &&
+              box.left >= 0 &&
+              box.right <= innerWidth &&
+              getComputedStyle(preview).imageRendering === 'pixelated'
+            );
+          }),
+        );
+      }
+      const bodySnapshot = await miniSnapshot();
+      await page.getByRole('button', { name: 'Acercar al rostro' }).click();
+      const faceSnapshot = await miniSnapshot();
+      check(
+        `Miniaturas: acercamiento nítido al rostro a ${width} px`,
+        bodySnapshot !== faceSnapshot &&
+          (await page.evaluate(() => {
+            const values = Object.fromEntries(new FormData(document.getElementById('dialog-form')));
+            const mini = Miniatures.clean({
+              ...values,
+              height: Number(values.height),
+              facing: Number(values.facing),
+              heightMode: 'custom',
+            });
+            const expected = document.createElement('canvas');
+            expected.width = expected.height = 360;
+            Miniatures.drawPixel(expected.getContext('2d'), mini, 360, { closeUp: true });
+            return expected.toDataURL() === document.getElementById('mini-preview').toDataURL();
+          })),
+      );
+      await page.getByRole('button', { name: 'Acercar al rostro' }).click();
+    }
+    await page.setViewportSize(originalViewport);
+    await page.locator('[name=facing]').fill(originalFacing);
+    await miniSnapshot();
+    await page.getByRole('button', { name: 'Girar miniatura a la derecha', exact: true }).click();
+    check(
+      'Miniaturas: el botón gira 45 grados',
+      Number(await page.locator('[name=facing]').inputValue()) === (Number(originalFacing) + 45) % 360,
+    );
+    for (let i = 1; i < 8; i++)
+      await page.getByRole('button', { name: 'Girar miniatura a la derecha', exact: true }).click();
+    check(
+      'Miniaturas: ocho giros vuelven a la figura original',
+      (await miniSnapshot()) === firstMini && (await page.locator('[name=facing]').inputValue()) === originalFacing,
+    );
+    await page.getByRole('button', { name: 'Vista de tablero', exact: true }).click();
+    await page.locator('.mini-board-compare').waitFor({ state: 'visible' });
+    const boardSnapshot = () =>
+      page
+        .locator('.mini-board-compare canvas')
+        .first()
+        .evaluate(async canvas => {
+          await new Promise(requestAnimationFrame);
+          return canvas.toDataURL();
+        });
+    const boardMini = await boardSnapshot();
+    await page.evaluate(() => Miniatures.setPixelStyle(16));
+    await page.getByRole('button', { name: 'Girar miniatura a la izquierda', exact: true }).click();
+    await page.getByRole('button', { name: 'Girar miniatura a la derecha', exact: true }).click();
+    check(
+      'Miniaturas: la comparación permanece pixelada a 32 px con otro estilo global',
+      (await boardSnapshot()) === boardMini,
+    );
+    await page.evaluate(() => Miniatures.setPixelStyle(0));
+    await page.getByRole('button', { name: 'Vista de tablero', exact: true }).click();
+    check(
       'Miniaturas: el atuendo cambia el dibujo y conserva cara y arma',
       firstMini !== plainMini &&
         (await page.getByLabel('Anteojos y parches').inputValue()) === 'round' &&

@@ -930,6 +930,11 @@
     mesh.offset(0, 0, 0);
     if (closeUp) mesh.paint(ctx, size, 1.04, [0, head, shoulderZ]);
     else mesh.paint(ctx, size, 0.376);
+    if (ctx.miniBoard && ctx.miniPixel && ctx.canvas?.anchor) {
+      const [x, y] = mesh.project([0, head, shoulderZ]);
+      const scale = ((size / root.MiniatureMesh.pixelsPerSquare) * ctx.miniPixel) / 1.438;
+      ctx.canvas.head = { x: ctx.canvas.anchor.x + x * scale, y: ctx.canvas.anchor.y - y * scale };
+    }
   }
   function drawSword(mesh, gold, handColor) {
     const { rod, oval, form } = mesh;
@@ -1182,9 +1187,11 @@
     return sprites.get(key);
   }
   function sprite(model, footprint) {
+    if (!footprint) return pixelFigure(model);
     return cachedSprite(JSON.stringify(model) + ':' + (footprint || ''), model, draw, footprint);
   }
   function creatureSprite(key, footprint, descriptor = { footprint }) {
+    if (!footprint) return pixelCreatureFigure(key, descriptor);
     return cachedSprite(
       JSON.stringify([key, footprint, descriptor.age, descriptor.variant, descriptor.rotation, descriptor.layer]),
       key,
@@ -1227,6 +1234,97 @@
   }
   const { pixelsPerSquare } = root.MiniatureMesh;
   const boardAngles = [0, 45, 90, 135, 180, 225, 270, 315];
+  // Independent of setPixelStyle: one art-resolution canvas per appearance and visible facing.
+  // Rotation is an offset from the saved facing, just as it is in boardPack.rotations.
+  const pixelFigures = new Map();
+  function cachedPixelFigure(key, render, size, { density = 32, rotation = 0 } = {}) {
+    density = [16, 32].includes(density) ? density : 32;
+    rotation = Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0;
+    key += ':' + density + ':' + rotation;
+    if (!pixelFigures.has(key)) {
+      const figure = document.createElement('canvas');
+      const ctx = figure.getContext('2d');
+      ctx.miniBoard = true;
+      ctx.miniRotation = rotation;
+      ctx.miniPixel = density;
+      render(ctx, size);
+      if (pixelFigures.size >= 128) pixelFigures.delete(pixelFigures.keys().next().value);
+      pixelFigures.set(key, figure);
+    }
+    return pixelFigures.get(key);
+  }
+  function pixelFigure(raw, options) {
+    const model = boardAppearance(raw);
+    if (!model) return null;
+    return cachedPixelFigure(
+      'character:' + JSON.stringify(model),
+      (ctx, size) => draw(ctx, model, size),
+      pixelsPerSquare,
+      options,
+    );
+  }
+  function pixelCreatureFigure(key, options = {}) {
+    const record = root.CreatureMiniatures.metadata(key, options);
+    const footprint = options.footprint || root.CreatureMiniatures.footprints[record.size] || 1;
+    const descriptor = { ...record, footprint, layer: options.layer };
+    return cachedPixelFigure(
+      'creature:' + JSON.stringify([key, descriptor]),
+      (ctx, size) => {
+        ctx.miniLayer = descriptor.layer;
+        root.CreatureMiniatures.draw(ctx, key, size, descriptor);
+      },
+      pixelsPerSquare * footprint,
+      options,
+    );
+  }
+  const pixelBounds = new WeakMap();
+  function opaqueBounds(figure) {
+    if (!pixelBounds.has(figure)) {
+      const { width, height } = figure;
+      const { data } = figure.getContext('2d').getImageData(0, 0, width, height);
+      let left = width,
+        top = height,
+        right = 0,
+        bottom = 0;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          if (!data[(y * width + x) * 4 + 3]) continue;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + 1);
+          bottom = Math.max(bottom, y + 1);
+        }
+      pixelBounds.set(figure, { left, top, right, bottom });
+    }
+    return pixelBounds.get(figure);
+  }
+  function drawPixel(ctx, raw, size, { closeUp = false, density = 32, rotation = 0 } = {}) {
+    const figure = pixelFigure(raw, { density, rotation });
+    if (!figure) return;
+    const { left, top, right, bottom } = opaqueBounds(figure);
+    const width = right - left,
+      height = bottom - top;
+    if (width <= 0 || height <= 0) return;
+    // Keep the base centred even when a weapon changes the canvas margins on rotation.
+    const halfWidth = Math.max(figure.anchor.x - left, right - figure.anchor.x);
+    const fit = Math.min((size * 0.96) / (halfWidth * 2), (size * 0.8) / height);
+    const scale = Math.max(1, Math.floor(fit * (closeUp ? 2.75 : 1)));
+    const focus = closeUp ? figure.head : { x: figure.anchor.x, y: bottom };
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      figure,
+      left,
+      top,
+      width,
+      height,
+      Math.round(size / 2 - (focus.x - left) * scale),
+      Math.round(size * (closeUp ? 0.5 : 0.94) - (focus.y - top) * scale),
+      width * scale,
+      height * scale,
+    );
+    ctx.restore();
+  }
   let terrainLoad;
   function loadTerrainArt() {
     if (root.BoardArt) return Promise.resolve(root.BoardArt);
@@ -1369,6 +1467,9 @@
     clean,
     draw,
     drawFace,
+    pixelFigure,
+    pixelCreatureFigure,
+    drawPixel,
     drawGreataxe,
     sprite,
     creatureSprite,

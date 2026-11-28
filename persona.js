@@ -317,7 +317,7 @@ const Persona = (() => {
     ];
     modal(
       'Miniatura del personaje',
-      `<div class="mini-workbench"><div class="mini-stand"><canvas id="mini-preview" width="360" height="360" aria-label="Vista previa de la miniatura"></canvas><div class="mini-board-compare" hidden>${swatches.map(([code, name]) => `<figure><canvas width="116" height="156" data-ground="${code}" aria-label="Miniatura sobre ${name.toLowerCase()}"></canvas><figcaption>${name}</figcaption></figure>`).join('')}<small>${Miniatures.boardCell} px por casilla · zoom 100%</small></div><label class="field">Girar miniatura<input type="range" name="facing" min="0" max="359" value="${model.facing}"></label><div class="mini-view-controls"><button type="button" class="button secondary mini-zoom" data-mini-zoom aria-pressed="false">Acercar al rostro</button><button type="button" class="button secondary mini-zoom" data-mini-board aria-pressed="false">Vista de tablero</button></div></div><div class="mini-parts">${body}${face}${dress}<button type="button" class="button secondary mini-preset" data-mini-hooded>Usar atuendo encapuchado</button>${palette}</div></div>${state.miniature ? button('Quitar miniatura', 'persona-mini-remove', 'secondary') : ''}`,
+      `<div class="mini-workbench"><div class="mini-stand"><canvas id="mini-preview" width="360" height="360" aria-label="Vista previa de la miniatura"></canvas><div class="mini-board-compare" hidden>${swatches.map(([code, name]) => `<figure><canvas width="116" height="156" data-ground="${code}" aria-label="Miniatura sobre ${name.toLowerCase()}"></canvas><figcaption>${name}</figcaption></figure>`).join('')}<small>${Miniatures.boardCell} px por casilla · zoom 100%</small></div><label class="field">Girar miniatura<input type="range" name="facing" min="0" max="359" value="${model.facing}"></label><div class="mini-view-controls"><button type="button" class="button secondary" data-mini-rotate="-45" aria-label="Girar miniatura a la izquierda">&#8630;</button><button type="button" class="button secondary" data-mini-rotate="45" aria-label="Girar miniatura a la derecha">&#8631;</button><button type="button" class="button secondary mini-zoom" data-mini-zoom aria-pressed="false">Acercar al rostro</button><button type="button" class="button secondary mini-zoom" data-mini-board aria-pressed="false">Vista de tablero</button></div></div><div class="mini-parts">${body}${face}${dress}<button type="button" class="button secondary mini-preset" data-mini-hooded>Usar atuendo encapuchado</button>${palette}</div></div>${state.miniature ? button('Quitar miniatura', 'persona-mini-remove', 'secondary') : ''}`,
       fd => {
         const mini = read(fd);
         commit('Miniatura actualizada', s => {
@@ -462,7 +462,8 @@ const Persona = (() => {
     const terrain = new Map();
     function boardPreview(mini) {
       const tile = Miniatures.boardCell;
-      const pack = Miniatures.boardPack(mini);
+      const figure = Miniatures.pixelFigure(mini);
+      const pack = { image: figure, anchor: figure.anchor, pixelsPerSquare: 32 };
       const scale = tile / pack.pixelsPerSquare;
       const { width, height } = pack.image;
       const half = Math.max(58, Math.ceil(Math.max(pack.anchor.x, width - pack.anchor.x) * scale + 6));
@@ -473,6 +474,7 @@ const Persona = (() => {
         surface.width = half * 2;
         surface.height = y + below;
         const ctx = surface.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
         const x = half;
         if (!terrain.has(code)) {
           const sample = document.createElement('canvas');
@@ -519,9 +521,16 @@ const Persona = (() => {
         if (!compare.hidden) return boardPreview(mini);
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        Miniatures.draw(ctx, mini, canvas.width, null, zoom.getAttribute('aria-pressed') === 'true');
+        Miniatures.drawPixel(ctx, mini, canvas.width, { closeUp: zoom.getAttribute('aria-pressed') === 'true' });
       });
     };
+    form.querySelectorAll('[data-mini-rotate]').forEach(control => {
+      control.addEventListener('click', () => {
+        form.elements.facing.value =
+          (Number(form.elements.facing.value) + Number(control.dataset.miniRotate) + 360) % 360;
+        preview();
+      });
+    });
     zoom.addEventListener('click', () => {
       zoom.setAttribute('aria-pressed', String(zoom.getAttribute('aria-pressed') !== 'true'));
       preview();

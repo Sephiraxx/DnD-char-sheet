@@ -545,7 +545,7 @@
       }
       ctx.restore();
     }
-    return { form, oval, limb, rod, membrane, base, offset, figureScale, paint };
+    return { form, oval, limb, rod, membrane, base, offset, figureScale, paint, project: camera };
   }
   root.MiniatureMesh = { create, metal, pixelsPerSquare };
 })(globalThis);

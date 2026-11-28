@@ -158,15 +158,15 @@
   const faces = new Map();
   function miniFace(miniature) {
     const M = root.Miniatures;
-    if (!miniature || !M?.drawFace || !root.MiniatureMesh || typeof document === 'undefined') return '';
-    const key = M.appearanceKey(miniature);
+    if (!miniature || !M?.drawPixel || !root.MiniatureMesh || typeof document === 'undefined') return '';
+    const key = JSON.stringify(M.boardAppearance(miniature));
     if (!faces.has(key)) {
       if (faces.size >= 64) faces.delete(faces.keys().next().value);
       let url = '';
       try {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 96;
-        M.drawFace(canvas.getContext('2d'), miniature, 96);
+        M.drawPixel(canvas.getContext('2d'), miniature, 96, { closeUp: true });
         url = canvas.toDataURL('image/png');
       } catch {
         url = '';

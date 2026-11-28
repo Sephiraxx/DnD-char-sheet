@@ -402,6 +402,11 @@ html {
   height: 100%;
   object-fit: cover;
 }
+.mini-face,
+#mini-preview,
+.mini-board-compare canvas {
+  image-rendering: pixelated;
+}
 .party-who {
   display: flex;
   gap: 12px;
