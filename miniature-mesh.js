@@ -155,11 +155,14 @@
     return face.tones;
   }
   const bayer = [0, 2, 3, 1];
-  function rasterizePixel(ctx, faces, width, height, scale, originX, originY) {
+  // Surface coordinates are recorded by the very same fragments that win the colour/depth test.
+  // Outlines have no surface. Translucent layers retain their checker and draw-order semantics.
+  function rasterizePixel(ctx, faces, width, height, scale, originX, originY, paint = []) {
     const image = ctx.createImageData(width, height);
     const pixels = image.data;
     const depth = new Float32Array(width * height).fill(-Infinity);
     const owner = new Int32Array(width * height).fill(-1);
+    const hits = new Array(width * height);
     const layers = faces.filter(face => face.layered).sort((a, b) => a.z - b.z);
     const order = layers.length ? [...faces.filter(face => !face.layered), ...layers] : faces;
     order.forEach((face, id) => {
@@ -207,6 +210,17 @@
             pixels.set(tones[step], p);
             pixels[p + 3] = 255;
             owner[index] = id;
+            hits[index] = null;
+            if (face.surface) {
+              const { part, patch, uv } = face.surface;
+              hits[index] = [
+                part,
+                patch,
+                ...[0, 1].map(k =>
+                  Math.round(Math.max(0, Math.min(1, wa * uv[0][k] + wb * uv[i][k] + wc * uv[i + 1][k])) * 65535),
+                ),
+              ];
+            }
           }
         }
       }
@@ -241,7 +255,67 @@
         pixels.set(order[owner[n]].ink, i * 4);
         pixels[i * 4 + 3] = 255;
       }
+    const painted = new Map();
+    const surfaces = new Map();
+    for (const face of order) {
+      if (!face.surface) continue;
+      const key = face.surface.part + '/' + face.surface.patch;
+      if (!surfaces.has(key)) surfaces.set(key, []);
+      surfaces.get(key).push(face);
+    }
+    paint.forEach((point, index) => {
+      const [part, patch, u, v, color] = point;
+      for (const face of surfaces.get(part + '/' + patch) || []) {
+        const uv = face.surface.uv;
+        for (let t = 1; t < uv.length - 1; t++) {
+          const weights = barycentric([u / 65535, v / 65535], uv[0], uv[t], uv[t + 1]);
+          if (!weights || Math.min(...weights) < -0.0001) continue;
+          const p = [0, 1, 2].map(
+            k => weights[0] * face.p[0][k] + weights[1] * face.p[t][k] + weights[2] * face.p[t + 1][k],
+          );
+          const x = Math.floor(originX + p[0] * scale),
+            y = Math.floor(originY - p[1] * scale);
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const i = y * width + x;
+          const front = order[owner[i]];
+          // A mark covers one art pixel. Its surface must still win there; never paint through
+          // a different piece, the reverse side, or an intervening translucent layer.
+          if (
+            front?.surface?.part !== part ||
+            Math.abs(p[2] - surfaceDepth(front, x, y, scale, originX, originY)) > 1.5 / scale
+          )
+            continue;
+          pixels.set(
+            [1, 3, 5].map(k => parseInt(color.slice(k, k + 2), 16)),
+            i * 4,
+          );
+          if (!painted.has(i)) painted.set(i, []);
+          painted.get(i).push(index);
+          break;
+        }
+      }
+    });
+    ctx.canvas.miniSurface = { hits, painted };
     ctx.putImageData(image, 0, 0);
+  }
+
+  function barycentric(p, a, b, c) {
+    const area = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(area) < 1e-10) return null;
+    const wa = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / area;
+    const wb = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / area;
+    return [wa, wb, 1 - wa - wb];
+  }
+  function surfaceDepth(face, x, y, scale, ox, oy) {
+    const p = [(x + 0.5 - ox) / scale, (oy - y - 0.5) / scale];
+    for (let t = 1; t < face.p.length - 1; t++) {
+      const a = face.p[0],
+        b = face.p[t],
+        c = face.p[t + 1];
+      const w = barycentric(p, a, b, c);
+      if (w && Math.min(...w) >= -1e-6) return w[0] * a[2] + w[1] * b[2] + w[2] * c[2];
+    }
+    return Infinity;
   }
 
   function create(facing, context) {
@@ -250,7 +324,7 @@
       ct = Math.cos(turn),
       st = Math.sin(turn);
     const tabletop = !!context?.miniBoard,
-      collecting = typeof context?.captureMesh === 'function',
+      collecting = typeof context?.captureMesh === 'function' || typeof context?.captureSurface === 'function',
       pitch = ((context?.miniProfile ? 0 : tabletop ? 55 : 20) * Math.PI) / 180,
       cp = Math.cos(pitch),
       sp = Math.sin(pitch);
@@ -263,6 +337,18 @@
       buildingBase = false;
     const rimPower = context?.miniRim || 31;
     const figureGrowth = 1.17 * (context?.miniFigureScale || 1);
+    let partName = '',
+      primitive = '',
+      primitiveIndex = 0;
+    const partCounts = new Map();
+    function part(name) {
+      partName = name;
+      primitiveIndex = partCounts.get(name) || 0;
+    }
+    function beginSurface() {
+      primitive = partName ? partName + ':' + primitiveIndex++ : '';
+      partCounts.set(partName, primitiveIndex);
+    }
     function offset(x, y, z, side = 1, angle = 0, pitch = 0) {
       tilt = angle || pitch ? [Math.cos(angle), Math.sin(angle), Math.cos(pitch), Math.sin(pitch)] : null;
       handedness = side;
@@ -293,7 +379,7 @@
         rz = z * ct - x * st;
       return [rx, y * cp - rz * sp, rz * cp + y * sp];
     }
-    function polygon(points, material, edge = 0.002, normals) {
+    function polygon(points, material, edge = 0.002, normals, patch = 0, uv) {
       const fixture = buildingBase || material.stand;
       if ((context?.miniLayer === 'fixture' && !fixture) || (context?.miniLayer === 'figure' && fixture)) return;
       if (material.fadeBelow) {
@@ -304,13 +390,15 @@
       if (collecting) {
         const world = points.map(modelPoint);
         if (handedness < 0) world.reverse();
-        context.captureMesh(world, material, buildingBase);
+        context.captureMesh?.(world, material, buildingBase);
+        if (primitive) context.captureSurface?.(primitive, patch);
         return;
       }
       const p = points.map(camera);
       if (handedness < 0) {
         p.reverse();
         if (normals) normals.reverse();
+        if (uv) uv = uv.slice().reverse();
       }
       const [a, b, c] = p;
       const u = b.map((v, i) => v - a[i]),
@@ -340,6 +428,7 @@
       );
       faces.push({
         p,
+        surface: primitive && uv ? { part: primitive, patch, uv } : null,
         alpha,
         layered,
         neutral: metallic > 0 && Math.max(...rgb) - Math.min(...rgb) <= 3,
@@ -352,16 +441,20 @@
     }
     // Secciones horizontales [altura, radio X, radio Z, desplazamiento X, desplazamiento Z].
     function form(x, y, z, sections, color, sides = 12, smooth = false) {
+      beginSurface();
       if (sections[0][0] > sections.at(-1)[0]) sections = [...sections].reverse();
       // Las caras largas de dos piezas pueden cruzarse en la proyección. Dividirlas
       // mejora la oclusión del brazo, la empuñadura y el pelo al girar la figura.
       const slices = [sections[0]];
+      const spans = [];
       for (let j = 1; j < sections.length; j++) {
         const a = sections[j - 1],
           b = sections[j],
           count = Math.ceil(Math.abs(b[0] - a[0]) / 0.11) || 1;
-        for (let i = 1; i <= count; i++)
+        for (let i = 1; i <= count; i++) {
           slices.push(Array.from({ length: 5 }, (_, k) => (a[k] || 0) + (((b[k] || 0) - (a[k] || 0)) * i) / count));
+          spans.push([j - 1, (i - 1) / count, i / count]);
+        }
       }
       const rings = slices.map(([dy, w, d, dx = 0, dz = 0]) =>
         Array.from({ length: sides }, (_, i) => {
@@ -388,10 +481,21 @@
             color,
             undefined,
             normals && [normals[j - 1][i], normals[j][i], normals[j][k], normals[j - 1][k]],
+            spans[j - 1][0] * 64 + i,
+            [
+              [spans[j - 1][1], 0],
+              [spans[j - 1][2], 0],
+              [spans[j - 1][2], 1],
+              [spans[j - 1][1], 1],
+            ],
           );
         }
-      polygon(rings[0], color);
-      polygon(rings.at(-1).slice().reverse(), color);
+      const cap = Array.from({ length: sides }, (_, i) => [
+        0.5 + 0.5 * Math.cos((2 * Math.PI * i) / sides),
+        0.5 + 0.5 * Math.sin((2 * Math.PI * i) / sides),
+      ]);
+      polygon(rings[0], color, undefined, undefined, 4094, cap);
+      polygon(rings.at(-1).slice().reverse(), color, undefined, undefined, 4095, cap.slice().reverse());
     }
     function oval(x, y, z, w, h, d, color) {
       form(
@@ -426,6 +530,7 @@
     }
     // Anillos perpendiculares al hueso, incluso para costillas y alas horizontales.
     function rod(a, b, radius, tip, color, sides = 8) {
+      beginSurface();
       const delta = b.map((n, i) => n - a[i]);
       const length = Math.hypot(...delta);
       if (!length) return;
@@ -442,14 +547,33 @@
         to = ring(b, tip);
       for (let i = 0; i < sides; i++) {
         const j = (i + 1) % sides;
-        polygon([from[i], from[j], to[j], to[i]], color);
+        polygon([from[i], from[j], to[j], to[i]], color, undefined, undefined, i, [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ]);
       }
-      polygon(from.slice().reverse(), color);
-      polygon(to, color);
+      const cap = Array.from({ length: sides }, (_, i) => [
+        0.5 + 0.5 * Math.cos((2 * Math.PI * i) / sides),
+        0.5 + 0.5 * Math.sin((2 * Math.PI * i) / sides),
+      ]);
+      polygon(from.slice().reverse(), color, undefined, undefined, 4094, cap.slice().reverse());
+      polygon(to, color, undefined, undefined, 4095, cap);
     }
     function membrane(a, b, c, color, edge) {
-      polygon([a, b, c], color, edge);
-      if (!collecting) polygon([c, b, a], color, edge);
+      beginSurface();
+      polygon([a, b, c], color, edge, undefined, 0, [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ]);
+      if (!collecting || context?.captureSurface)
+        polygon([c, b, a], color, edge, undefined, 1, [
+          [0, 1],
+          [1, 0],
+          [0, 0],
+        ]);
     }
     function base(gold, length = 1) {
       if (context?.miniHideBase) return;
@@ -491,7 +615,7 @@
       );
       buildingBase = false;
     }
-    function paint(ctx, size, zoom, focus) {
+    function paint(ctx, size, zoom, focus, points) {
       if (collecting) return;
       if (tabletop) {
         // miniPixel = art pixels per 5 ft square; the sprite is then blown up with nearest-neighbour.
@@ -515,7 +639,7 @@
         ctx.canvas.width = width;
         ctx.canvas.height = height;
         ctx.canvas.anchor = { x: -left, y: -top };
-        if (pixel) return rasterizePixel(ctx, faces, width, height, scale, -left, -top);
+        if (pixel) return rasterizePixel(ctx, faces, width, height, scale, -left, -top, points);
         return rasterize(ctx, faces, width, height, scale, -left, -top, false);
       }
       let scale = size * zoom;
@@ -545,7 +669,7 @@
       }
       ctx.restore();
     }
-    return { form, oval, limb, rod, membrane, base, offset, figureScale, paint };
+    return { form, oval, limb, rod, membrane, base, offset, figureScale, paint, part, project: camera };
   }
   root.MiniatureMesh = { create, metal, pixelsPerSquare };
 })(globalThis);

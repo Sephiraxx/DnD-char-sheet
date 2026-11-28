@@ -301,7 +301,128 @@
       result.height = Math.min(max, Math.max(min, result.height));
     }
     if (Number.isInteger(raw.facing)) result.facing = ((raw.facing % 360) + 360) % 360;
+    const points = decodePaint(raw.paint);
+    if (points.length) {
+      const surfaces = paintSurfaces(result);
+      const paint = encodePaint(points.filter(([part, patch]) => surfaces.has(part + '/' + patch)));
+      if (paint) result.paint = paint;
+    }
     return result;
+  }
+
+  // v1: dictionary of semantic sculpture pieces, followed by fixed 14-character records.
+  // Each record is piece(12 bits), patch(12), surface U/V(16 each), RGB(24).
+  // UV is local to a primitive's original section, independent of its raster subdivision.
+  const paintLimit = 2000;
+  const paintAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const paintNumber = (value, length) => {
+    let text = '';
+    while (length--) {
+      text = paintAlphabet[value % 64] + text;
+      value = Math.floor(value / 64);
+    }
+    return text;
+  };
+  function encodePaint(points) {
+    if (!Array.isArray(points)) return '';
+    const valid = new Map();
+    for (const p of points.slice(-paintLimit)) {
+      if (!Array.isArray(p) || p.length !== 5) continue;
+      const [part, patch, u, v, color] = p;
+      if (
+        typeof part !== 'string' ||
+        !/^[a-z0-9:.-]{1,100}$/.test(part) ||
+        !Number.isInteger(patch) ||
+        patch < 0 ||
+        patch > 4095 ||
+        ![u, v].every(n => Number.isInteger(n) && n >= 0 && n <= 65535) ||
+        typeof color !== 'string' ||
+        !/^#[0-9a-f]{6}$/i.test(color)
+      )
+        continue;
+      const key = part + '/' + patch + '/' + u + '/' + v;
+      valid.delete(key);
+      valid.set(key, [part, patch, u, v, color.toLowerCase()]);
+    }
+    const parts = [...new Set([...valid.values()].map(p => p[0]))];
+    if (!valid.size || parts.length > 512) return '';
+    const ids = new Map(parts.map((part, i) => [part, i]));
+    return (
+      '1|' +
+      parts.join(',') +
+      '|' +
+      [...valid.values()]
+        .map(
+          ([part, patch, u, v, color]) =>
+            paintNumber(ids.get(part), 2) +
+            paintNumber(patch, 2) +
+            paintNumber(u, 3) +
+            paintNumber(v, 3) +
+            paintNumber(parseInt(color.slice(1), 16), 4),
+        )
+        .join('')
+    );
+  }
+  function decodePaint(raw) {
+    if (typeof raw !== 'string' || raw.length > 80000) return [];
+    const [version, dictionary, data, extra] = raw.split('|');
+    if (
+      version !== '1' ||
+      !dictionary ||
+      !data ||
+      extra !== undefined ||
+      data.length % 14 ||
+      data.length > paintLimit * 14 ||
+      !/^[A-Za-z0-9_-]+$/.test(data)
+    )
+      return [];
+    const parts = dictionary.split(',');
+    if (parts.length > 512 || !parts.every(p => /^[a-z0-9:.-]{1,100}$/.test(p))) return [];
+    const number = text => [...text].reduce((n, c) => n * 64 + paintAlphabet.indexOf(c), 0);
+    const points = [];
+    for (let i = 0; i < data.length; i += 14) {
+      const part = parts[number(data.slice(i, i + 2))];
+      const patch = number(data.slice(i + 2, i + 4)),
+        u = number(data.slice(i + 4, i + 7)),
+        v = number(data.slice(i + 7, i + 10));
+      if (!part || u > 65535 || v > 65535) continue;
+      points.push([
+        part,
+        patch,
+        u,
+        v,
+        '#' +
+          number(data.slice(i + 10, i + 14))
+            .toString(16)
+            .padStart(6, '0'),
+      ]);
+    }
+    return points;
+  }
+  const surfaceCache = new Map();
+  function paintSurfaces(model) {
+    const { paint, facing, ...body } = model;
+    const key = JSON.stringify(body);
+    if (!surfaceCache.has(key)) {
+      const surfaces = new Set();
+      draw({ captureSurface: (part, patch) => surfaces.add(part + '/' + patch) }, body, 64);
+      if (surfaceCache.size >= 32) surfaceCache.delete(surfaceCache.keys().next().value);
+      surfaceCache.set(key, surfaces);
+    }
+    return surfaceCache.get(key);
+  }
+  function paintPixel(raw, figure, x, y, color) {
+    const points = decodePaint(raw.paint);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= figure.width || y >= figure.height)
+      return raw.paint || '';
+    const index = y * figure.width + x;
+    const surface = figure.miniSurface;
+    const hit = surface?.hits[index];
+    if (!hit) return raw.paint || '';
+    const removed = new Set(surface.painted.get(index));
+    const next = points.filter((_, i) => !removed.has(i));
+    if (color) next.push([...hit, color]);
+    return encodePaint(next);
   }
 
   function initial(sheet) {
@@ -414,6 +535,7 @@
       leather = '#583f32',
       dark = '#313b40',
       gold = m.accent;
+    mesh.part('base');
     mesh.base(gold, m.race === 'centaur' ? 1.4 : 1);
     const formScale =
       profile.size === 'small'
@@ -452,9 +574,11 @@
       mantis = m.race === 'thri-kreen',
       robe = m.race !== 'centaur' && ['robe', 'vestments', 'coat'].includes(m.outfit);
     const cloth = ooze ? { color: m.cloth, alpha: 0.32, layered: true } : m.cloth;
+    mesh.part('anatomy.' + m.race);
     A.body(mesh, m, { hipY: b.pelvis, chestY, shoulderZ });
     if (m.race !== 'centaur')
       for (const side of [-1, 1]) {
+        mesh.part('leg.' + side + '.' + m.race);
         const forward = side === -1;
         const foot = [side * b.stance, 0.26, forward ? stride : -stride];
         const knee = [
@@ -493,6 +617,7 @@
           oval(knee[0] + side * 0.082, knee[1], knee[2] + 0.036, 0.041, 0.049, 0.05, rivetMetal);
         }
       }
+    mesh.part('cloak');
     if (m.outfit === 'cloak')
       form(
         0,
@@ -508,6 +633,7 @@
       );
     const beltY = b.pelvis + 0.13,
       bellyZ = b.belly * 0.28;
+    mesh.part('torso.' + m.outfit + '.' + (forged ? m.race : mantis ? 'mantis' : 'body'));
     if (!mantis || m.outfit !== 'tunic')
       form(
         0,
@@ -616,6 +742,7 @@
         );
       }
     }
+    mesh.part('waist');
     form(
       0,
       beltY,
@@ -628,6 +755,7 @@
     );
     oval(0, beltY + 0.025, bellyZ + b.belly + 0.013, 0.057, 0.042, 0.018, gold);
     root.MiniatureWardrobe.clothing(mesh, m, { chest, chestY, shoulderZ, hip, waist, beltY, belly: b.belly, bellyZ });
+    mesh.part('neck');
     limb([0, chestY + 0.07, shoulderZ], [0, chestY + 0.24, shoulderZ], 0.14, 0.125, core);
     // Broche del cuello y costura de los hombros, visibles por encima del cinturón.
     for (const side of [-1, 1]) {
@@ -646,6 +774,7 @@
       gripZ = 0.24 + shoulderZ;
     for (const side of [-1, 1]) {
       const item = side === 1 ? m.gear : twoHand ? 'none' : m.offhand;
+      mesh.part('arm.' + side + '.' + m.race + '.' + (armor ? 'armor' : 'cloth'));
       const sword = item === 'sword',
         armed = item !== 'none';
       const shoulderAt = [side * chest * 0.92, chestY + (side === 1 ? 0.012 : -0.013), shoulderZ];
@@ -676,6 +805,7 @@
         elbow[2] += 0.12;
       }
       if (sword) {
+        mesh.part('item.' + side + '.sword');
         elbow[0] += side * (ready ? 0.075 : 0.035);
         elbow[2] -= ready ? 0.005 : 0.07;
         hand[0] += side * (ready ? 0.04 : 0.075);
@@ -729,6 +859,7 @@
     }
     const head = 1.87 + lift;
     mesh.offset(0, 0, shoulderZ);
+    mesh.part('head.' + m.race);
     const skull = A.skull(m.race);
     if (!forged)
       form(
@@ -755,6 +886,7 @@
         m.race === 'goliath' || m.race === 'dragonborn' || m.race === 'elf' ? 10 : 14,
       );
     for (const side of forged ? [] : [-1, 1]) {
+      mesh.part('eye.' + side + '.' + m.race);
       if (!A.sculptedEyes(m.race)) oval(side * 0.095, head + 0.015, 0.242, 0.044, 0.026, 0.027, A.eye(m.race, side));
       if (!A.animalHead(m.race) && !ooze)
         rod(
@@ -765,6 +897,7 @@
           m.hairColor,
           6,
         );
+      mesh.part('ear.' + side + '.' + ear);
       if (ear === 'elf') {
         const [spread, rise, sweep] = A.ear(m.race);
         form(
@@ -781,6 +914,7 @@
         );
       } else if (ear !== 'sculpted') oval(side * 0.25, head, 0, 0.062, 0.086, 0.048, skin);
       if (ear === 'horns') {
+        mesh.part('horn.' + side + '.' + (m.hornStyle || 'natural'));
         const { rise, sweep } = A.hornShape(m.hornStyle);
         form(
           side * 0.16,
@@ -796,6 +930,7 @@
         );
       }
     }
+    mesh.part('face.' + m.race);
     A.face(mesh, m, head, skin);
     if (
       !forged &&
@@ -897,6 +1032,7 @@
     }
     const covered = ['hood', 'cowl', 'hat'].includes(m.headwear);
     if (!forged && m.hair !== 'bald' && !covered) {
+      mesh.part('hair.' + m.race + '.' + m.hair);
       A.hair(mesh, m, head);
       if (m.hair === 'long')
         form(
@@ -911,6 +1047,7 @@
           m.hairColor,
         );
     }
+    mesh.part('crown.' + m.race + '.' + (m.feature || 'natural'));
     if (!covered) A.crown(mesh, m, head, skin);
     root.MiniatureWardrobe.face(mesh, m, head, covered);
     headwear?.(mesh, head);
@@ -919,6 +1056,7 @@
       [-1, twoHand ? 'none' : m.offhand],
     ]) {
       if (item === 'none' || item === 'sword') continue;
+      mesh.part('item.' + side + '.' + item);
       if (twoHand && item === 'greataxe') {
         mesh.offset(0.17, 1.22 + lift, gripZ + 0.19, 1, 1.04);
         drawGreataxe(mesh);
@@ -928,8 +1066,13 @@
       drawItem(mesh, item, m.cloth, gold);
     }
     mesh.offset(0, 0, 0);
-    if (closeUp) mesh.paint(ctx, size, 1.04, [0, head, shoulderZ]);
-    else mesh.paint(ctx, size, 0.376);
+    if (closeUp) mesh.paint(ctx, size, 1.04, [0, head, shoulderZ], decodePaint(m.paint));
+    else mesh.paint(ctx, size, 0.376, undefined, decodePaint(m.paint));
+    if (ctx.miniBoard && ctx.miniPixel && ctx.canvas?.anchor) {
+      const [x, y] = mesh.project([0, head, shoulderZ]);
+      const scale = ((size / root.MiniatureMesh.pixelsPerSquare) * ctx.miniPixel) / 1.438;
+      ctx.canvas.head = { x: ctx.canvas.anchor.x + x * scale, y: ctx.canvas.anchor.y - y * scale };
+    }
   }
   function drawSword(mesh, gold, handColor) {
     const { rod, oval, form } = mesh;
@@ -1182,9 +1325,11 @@
     return sprites.get(key);
   }
   function sprite(model, footprint) {
+    if (!footprint) return pixelFigure(model);
     return cachedSprite(JSON.stringify(model) + ':' + (footprint || ''), model, draw, footprint);
   }
   function creatureSprite(key, footprint, descriptor = { footprint }) {
+    if (!footprint) return pixelCreatureFigure(key, descriptor);
     return cachedSprite(
       JSON.stringify([key, footprint, descriptor.age, descriptor.variant, descriptor.rotation, descriptor.layer]),
       key,
@@ -1227,6 +1372,105 @@
   }
   const { pixelsPerSquare } = root.MiniatureMesh;
   const boardAngles = [0, 45, 90, 135, 180, 225, 270, 315];
+  // Independent of setPixelStyle: one art-resolution canvas per appearance and visible facing.
+  // Rotation is an offset from the saved facing, just as it is in boardPack.rotations.
+  const pixelFigures = new Map();
+  function cachedPixelFigure(key, render, size, { density = 32, rotation = 0 } = {}) {
+    density = [16, 32].includes(density) ? density : 32;
+    rotation = Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0;
+    key += ':' + density + ':' + rotation;
+    if (!pixelFigures.has(key)) {
+      const figure = document.createElement('canvas');
+      const ctx = figure.getContext('2d');
+      ctx.miniBoard = true;
+      ctx.miniRotation = rotation;
+      ctx.miniPixel = density;
+      render(ctx, size);
+      if (pixelFigures.size >= 128) pixelFigures.delete(pixelFigures.keys().next().value);
+      pixelFigures.set(key, figure);
+    }
+    return pixelFigures.get(key);
+  }
+  function pixelFigure(raw, options) {
+    const model = boardAppearance(raw);
+    if (!model) return null;
+    return cachedPixelFigure(
+      'character:' + JSON.stringify(model),
+      (ctx, size) => draw(ctx, model, size),
+      pixelsPerSquare,
+      options,
+    );
+  }
+  function pixelCreatureFigure(key, options = {}) {
+    const record = root.CreatureMiniatures.metadata(key, options);
+    const footprint = options.footprint || root.CreatureMiniatures.footprints[record.size] || 1;
+    const descriptor = { ...record, footprint, layer: options.layer };
+    return cachedPixelFigure(
+      'creature:' + JSON.stringify([key, descriptor]),
+      (ctx, size) => {
+        ctx.miniLayer = descriptor.layer;
+        root.CreatureMiniatures.draw(ctx, key, size, descriptor);
+      },
+      pixelsPerSquare * footprint,
+      options,
+    );
+  }
+  const pixelBounds = new WeakMap();
+  function opaqueBounds(figure) {
+    if (!pixelBounds.has(figure)) {
+      const { width, height } = figure;
+      const { data } = figure.getContext('2d').getImageData(0, 0, width, height);
+      let left = width,
+        top = height,
+        right = 0,
+        bottom = 0;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          if (!data[(y * width + x) * 4 + 3]) continue;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + 1);
+          bottom = Math.max(bottom, y + 1);
+        }
+      pixelBounds.set(figure, { left, top, right, bottom });
+    }
+    return pixelBounds.get(figure);
+  }
+  function drawPixel(ctx, raw, size, { closeUp = false, density = 32, rotation = 0 } = {}) {
+    const figure = pixelFigure(raw, { density, rotation });
+    if (!figure) return;
+    const { left, top, right, bottom } = opaqueBounds(figure);
+    const width = right - left,
+      height = bottom - top;
+    if (width <= 0 || height <= 0) return;
+    // Keep the base centred even when a weapon changes the canvas margins on rotation.
+    const halfWidth = Math.max(figure.anchor.x - left, right - figure.anchor.x);
+    const fit = Math.min((size * 0.96) / (halfWidth * 2), (size * 0.8) / height);
+    const scale = Math.max(1, Math.floor(fit * (closeUp ? 2.75 : 1)));
+    const focus = closeUp ? figure.head : { x: figure.anchor.x, y: bottom };
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      figure,
+      left,
+      top,
+      width,
+      height,
+      Math.round(size / 2 - (focus.x - left) * scale),
+      Math.round(size * (closeUp ? 0.5 : 0.94) - (focus.y - top) * scale),
+      width * scale,
+      height * scale,
+    );
+    ctx.restore();
+    return {
+      figure,
+      left,
+      top,
+      x: Math.round(size / 2 - (focus.x - left) * scale),
+      y: Math.round(size * (closeUp ? 0.5 : 0.94) - (focus.y - top) * scale),
+      scale,
+    };
+  }
   let terrainLoad;
   function loadTerrainArt() {
     if (root.BoardArt) return Promise.resolve(root.BoardArt);
@@ -1367,8 +1611,15 @@
     loadTerrainArt,
     initial,
     clean,
+    encodePaint,
+    decodePaint,
+    paintPixel,
+    paintLimit,
     draw,
     drawFace,
+    pixelFigure,
+    pixelCreatureFigure,
+    drawPixel,
     drawGreataxe,
     sprite,
     creatureSprite,

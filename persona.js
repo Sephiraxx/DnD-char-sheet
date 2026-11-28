@@ -243,6 +243,7 @@ const Persona = (() => {
   }
   function editMiniature() {
     const model = Miniatures.boardAppearance(state.miniature || Miniatures.initial(state));
+    let paint = model.paint || '';
     const A = MiniatureAncestries;
     const labels = {
       race: 'Raza de la miniatura',
@@ -306,6 +307,7 @@ const Persona = (() => {
         for (const key of Object.keys(materialSlots)) values[key] = form.elements[key].value;
       return Miniatures.clean({
         ...values,
+        paint,
         height: Number(values.height),
         facing: Number(values.facing),
         heightMode: Number(values.height) === range.standard ? undefined : 'custom',
@@ -315,9 +317,10 @@ const Persona = (() => {
       ['f', 'Piedra'],
       ['g', 'Pasto'],
     ];
+    const painting = `<div class="mini-paint" hidden><div class="mini-view-controls"><button type="button" class="button secondary" data-mini-tool="pencil" aria-pressed="true">Lápiz</button><button type="button" class="button secondary" data-mini-tool="eraser" aria-pressed="false">Goma</button><button type="button" class="button secondary" data-mini-undo disabled>Deshacer</button><button type="button" class="button secondary" data-mini-redo disabled>Rehacer</button><button type="button" class="button secondary" data-mini-clear>Borrar pintura</button></div><label class="field">Color personalizado<input type="color" data-mini-paint-color value="#ff3366" aria-label="Color personalizado para pintar"></label><span>Colores de la figura</span><div class="mini-paint-palette" data-mini-used-colors role="group" aria-label="Colores de la figura"></div><span>Colores predefinidos</span><div class="mini-paint-palette" data-mini-presets role="group" aria-label="Colores predefinidos"></div><small data-mini-paint-count aria-live="polite"></small><small>Pintá con un clic o arrastrá sobre la figura. Girala para pintar los costados y la espalda. La goma restaura el color original.</small></div>`;
     modal(
       'Miniatura del personaje',
-      `<div class="mini-workbench"><div class="mini-stand"><canvas id="mini-preview" width="360" height="360" aria-label="Vista previa de la miniatura"></canvas><div class="mini-board-compare" hidden>${swatches.map(([code, name]) => `<figure><canvas width="116" height="156" data-ground="${code}" aria-label="Miniatura sobre ${name.toLowerCase()}"></canvas><figcaption>${name}</figcaption></figure>`).join('')}<small>${Miniatures.boardCell} px por casilla · zoom 100%</small></div><label class="field">Girar miniatura<input type="range" name="facing" min="0" max="359" value="${model.facing}"></label><div class="mini-view-controls"><button type="button" class="button secondary mini-zoom" data-mini-zoom aria-pressed="false">Acercar al rostro</button><button type="button" class="button secondary mini-zoom" data-mini-board aria-pressed="false">Vista de tablero</button></div></div><div class="mini-parts">${body}${face}${dress}<button type="button" class="button secondary mini-preset" data-mini-hooded>Usar atuendo encapuchado</button>${palette}</div></div>${state.miniature ? button('Quitar miniatura', 'persona-mini-remove', 'secondary') : ''}`,
+      `<div class="mini-workbench"><div class="mini-stand"><canvas id="mini-preview" width="360" height="360" aria-label="Vista previa de la miniatura"></canvas><div class="mini-board-compare" hidden>${swatches.map(([code, name]) => `<figure><canvas width="116" height="156" data-ground="${code}" aria-label="Miniatura sobre ${name.toLowerCase()}"></canvas><figcaption>${name}</figcaption></figure>`).join('')}<small>${Miniatures.boardCell} px por casilla · zoom 100%</small></div><label class="field">Girar miniatura<input type="range" name="facing" min="0" max="359" value="${model.facing}"></label><div class="mini-view-controls"><button type="button" class="button secondary" data-mini-rotate="-45" aria-label="Girar miniatura a la izquierda">&#8630;</button><button type="button" class="button secondary" data-mini-rotate="45" aria-label="Girar miniatura a la derecha">&#8631;</button><button type="button" class="button secondary mini-zoom" data-mini-zoom aria-pressed="false">Acercar al rostro</button><button type="button" class="button secondary mini-zoom" data-mini-board aria-pressed="false">Vista de tablero</button></div></div><div class="mini-parts">${body}${face}${dress}<button type="button" class="button secondary mini-preset" data-mini-hooded>Usar atuendo encapuchado</button>${palette}</div></div>${state.miniature ? button('Quitar miniatura', 'persona-mini-remove', 'secondary') : ''}`,
       fd => {
         const mini = read(fd);
         commit('Miniatura actualizada', s => {
@@ -328,6 +331,57 @@ const Persona = (() => {
     );
     const form = document.getElementById('dialog-form');
     const canvas = form.querySelector('#mini-preview');
+    const paintMode = document.createElement('button');
+    paintMode.type = 'button';
+    paintMode.className = 'button secondary';
+    paintMode.textContent = 'Pintar';
+    paintMode.setAttribute('aria-pressed', 'false');
+    form.querySelector('.mini-view-controls').append(paintMode);
+    canvas.closest('.mini-stand').insertAdjacentHTML('beforeend', painting);
+    const paintPanel = form.querySelector('.mini-paint');
+    const paintColor = form.querySelector('[data-mini-paint-color]');
+    const undo = form.querySelector('[data-mini-undo]');
+    const redo = form.querySelector('[data-mini-redo]');
+    const past = [],
+      future = [];
+    let paintingActive = false,
+      tool = 'pencil',
+      projection = null,
+      stroke = null;
+    const history = () => {
+      undo.disabled = !past.length;
+      redo.disabled = !future.length;
+      form.querySelector('[data-mini-paint-count]').textContent =
+        `${Miniatures.decodePaint(paint).length} / ${Miniatures.paintLimit} puntos pintados`;
+    };
+    const remember = before => {
+      if (before === paint) return;
+      past.push(before);
+      if (past.length > 40) past.shift();
+      future.length = 0;
+      history();
+    };
+    const paletteButtons = colors =>
+      colors
+        .map(
+          color =>
+            `<button type="button" class="mini-paint-swatch" data-mini-ink="${color}" style="background:${color}" aria-label="Pintar con ${color}" aria-pressed="${color === paintColor.value}"></button>`,
+        )
+        .join('');
+    form.querySelector('[data-mini-presets]').innerHTML = paletteButtons([
+      '#ffffff',
+      '#161422',
+      '#ff3366',
+      '#c73535',
+      '#e98932',
+      '#f3d75b',
+      '#5dbd68',
+      '#39b9be',
+      '#447bd5',
+      '#975ac7',
+      '#9b623e',
+      '#dca989',
+    ]);
     const compare = form.querySelector('.mini-board-compare');
     const zoom = form.querySelector('[data-mini-zoom]');
     const board = form.querySelector('[data-mini-board]');
@@ -462,7 +516,8 @@ const Persona = (() => {
     const terrain = new Map();
     function boardPreview(mini) {
       const tile = Miniatures.boardCell;
-      const pack = Miniatures.boardPack(mini);
+      const figure = Miniatures.pixelFigure(mini);
+      const pack = { image: figure, anchor: figure.anchor, pixelsPerSquare: 32 };
       const scale = tile / pack.pixelsPerSquare;
       const { width, height } = pack.image;
       const half = Math.max(58, Math.ceil(Math.max(pack.anchor.x, width - pack.anchor.x) * scale + 6));
@@ -473,6 +528,7 @@ const Persona = (() => {
         surface.width = half * 2;
         surface.height = y + below;
         const ctx = surface.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
         const x = half;
         if (!terrain.has(code)) {
           const sample = document.createElement('canvas');
@@ -516,12 +572,128 @@ const Persona = (() => {
       pending = requestAnimationFrame(() => {
         if (!form.isConnected) return;
         const mini = read(new FormData(form));
+        paint = mini.paint || '';
+        history();
         if (!compare.hidden) return boardPreview(mini);
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        Miniatures.draw(ctx, mini, canvas.width, null, zoom.getAttribute('aria-pressed') === 'true');
+        projection = Miniatures.drawPixel(ctx, mini, canvas.width, {
+          closeUp: zoom.getAttribute('aria-pressed') === 'true',
+        });
+        if (paintingActive) {
+          paintPanel
+            .querySelectorAll('[data-mini-ink]')
+            .forEach(b => b.setAttribute('aria-pressed', String(b.dataset.miniInk === paintColor.value)));
+          const figure = projection.figure;
+          const pixels = figure.getContext('2d').getImageData(0, 0, figure.width, figure.height).data;
+          const colors = new Set();
+          figure.miniSurface.hits.forEach((hit, i) => {
+            if (hit)
+              colors.add('#' + [...pixels.slice(i * 4, i * 4 + 3)].map(n => n.toString(16).padStart(2, '0')).join(''));
+          });
+          form.querySelector('[data-mini-used-colors]').innerHTML = paletteButtons([...colors]);
+        }
       });
     };
+    const finishStroke = event => {
+      if (!stroke || (event && event.pointerId !== stroke.id)) return;
+      remember(stroke.before);
+      const id = stroke.id;
+      stroke = null;
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      preview();
+    };
+    paintMode.addEventListener('click', () => {
+      finishStroke();
+      paintingActive = !paintingActive;
+      paintMode.setAttribute('aria-pressed', String(paintingActive));
+      paintPanel.hidden = !paintingActive;
+      canvas.classList.toggle('is-painting', paintingActive);
+      canvas.closest('.mini-stand').classList.toggle('is-painting', paintingActive);
+      canvas.setAttribute(
+        'aria-label',
+        paintingActive ? 'Pintar píxeles de la miniatura' : 'Vista previa de la miniatura',
+      );
+      if (paintingActive) {
+        compare.hidden = true;
+        canvas.hidden = zoom.hidden = false;
+        board.setAttribute('aria-pressed', 'false');
+        form.querySelector('.mini-workbench').classList.remove('is-board-view');
+      }
+      board.disabled = paintingActive;
+      preview();
+    });
+    paintPanel.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.miniTool) {
+        tool = button.dataset.miniTool;
+        paintPanel
+          .querySelectorAll('[data-mini-tool]')
+          .forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      }
+      if (button.dataset.miniInk) paintColor.value = button.dataset.miniInk;
+      if (button === undo && past.length) {
+        future.push(paint);
+        paint = past.pop();
+      }
+      if (button === redo && future.length) {
+        past.push(paint);
+        paint = future.pop();
+      }
+      if (button.hasAttribute('data-mini-clear')) {
+        const before = paint;
+        paint = '';
+        remember(before);
+      }
+      preview();
+    });
+    const artPixel = event => {
+      const rect = canvas.getBoundingClientRect();
+      const fit = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+      const x = (event.clientX - rect.left - (rect.width - canvas.width * fit) / 2) / fit;
+      const y = (event.clientY - rect.top - (rect.height - canvas.height * fit) / 2) / fit;
+      return [
+        Math.floor((x - projection.x) / projection.scale + projection.left),
+        Math.floor((y - projection.y) / projection.scale + projection.top),
+      ];
+    };
+    const dab = (x, y) => {
+      // Re-render only the small art canvas between dabs, so overlapping marks can be replaced/erased.
+      const mini = read(new FormData(form));
+      const figure = Miniatures.pixelFigure(mini);
+      paint = Miniatures.paintPixel(mini, figure, x, y, tool === 'eraser' ? null : paintColor.value);
+    };
+    canvas.addEventListener('pointerdown', event => {
+      if (!paintingActive || !projection || stroke || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      event.preventDefault();
+      const [x, y] = artPixel(event);
+      stroke = { id: event.pointerId, before: paint, x, y };
+      canvas.setPointerCapture(event.pointerId);
+      dab(x, y);
+      preview();
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!stroke || event.pointerId !== stroke.id) return;
+      const [x, y] = artPixel(event);
+      const dx = x - stroke.x,
+        dy = y - stroke.y;
+      const steps = Math.min(512, Math.max(Math.abs(dx), Math.abs(dy)));
+      for (let i = 1; i <= steps; i++)
+        dab(Math.round(stroke.x + (dx * i) / steps), Math.round(stroke.y + (dy * i) / steps));
+      stroke.x = x;
+      stroke.y = y;
+      preview();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      canvas.addEventListener(type, finishStroke);
+    form.querySelectorAll('[data-mini-rotate]').forEach(control => {
+      control.addEventListener('click', () => {
+        form.elements.facing.value =
+          (Number(form.elements.facing.value) + Number(control.dataset.miniRotate) + 360) % 360;
+        preview();
+      });
+    });
     zoom.addEventListener('click', () => {
       zoom.setAttribute('aria-pressed', String(zoom.getAttribute('aria-pressed') !== 'true'));
       preview();
