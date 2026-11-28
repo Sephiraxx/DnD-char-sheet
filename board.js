@@ -1275,6 +1275,7 @@
       const event = S.spellCasts.find(e => e.castId === m.castId);
       if (event) Object.assign(event, { point: cast.point, area: cast.area, moveState: cast.moveState });
       if (cast.moveState?.ended && event) event.endedAt = performance.now();
+      if (Spells.obscuringSpell(cast.id)) updateSpellClouds(performance.now());
       S.dirty = true;
       return;
     }
@@ -1366,7 +1367,7 @@
     S.dirty = true;
   }
   async function resolveSpellSave(campaign, request, subject, result) {
-    if (Spells.movingEffect(request.spellId) && request.board?.castId) {
+    if (Spells.movingEffect(request.spellId) && request.spellId !== 'cloudkill' && request.board?.castId) {
       if (S.id !== campaign || !dmView() || S.mapId !== request.board.map) {
         await Cloud.broadcastBoardSpell(campaign, {
           t: 'spell-resolution',
@@ -1633,13 +1634,13 @@
     spellClouds = S.spellCasts
       .filter(
         event =>
-          event.id === 'fog-cloud' &&
+          Spells.obscuringSpell(event.id) &&
           event.area &&
           now >= event.started + 300 &&
-          (event.endedAt ?? (event.held ? Infinity : event.until)) > now,
+          spellCastExpiry(event, now) > now,
       )
       .map(({ area }) => ({ x: area.x, y: area.y, r: area.feet / S.grid.feet }));
-    if (previous.length !== spellClouds.length && (S.sel || S.target)) pick();
+    if (JSON.stringify(previous) !== JSON.stringify(spellClouds) && (S.sel || S.target)) pick();
   }
   function tokenInSpellCloud(token) {
     const t = tokenPos(token),
@@ -1662,7 +1663,7 @@
     const latest = new Map();
     for (const { payload } of events) if (!latest.has(payload.castId)) latest.set(payload.castId, payload);
     for (const payload of [...latest.values()].reverse()) {
-      const rounds = zoneRoundsLeft(payload.zone);
+      const rounds = zoneRoundsLeft(payload.zone || payload.life);
       if (rounds > 0 || (Spells.movingEffect(payload.id) && Object.keys(payload.moveState?.held || {}).length))
         addSpellCast({ ...payload, rounds: Math.max(1, rounds), restored: true });
       else if (Spells.awayRule(payload.id))
@@ -1843,6 +1844,103 @@
     }
   }
   const syncableArea = new Set(['cone', 'circle', 'cube', 'line', 'cylinder', 'wall']);
+  function spellCastExpiry(event, now) {
+    if (event.endedAt != null) return event.endedAt;
+    if (event.featureAura) return Infinity;
+    let expires = event.until;
+    event.held = false;
+    if (!expires) return 0;
+    const life = spellZones.get(event.castId)?.zone || event.life;
+    if (life) {
+      const left = zoneRoundsLeft(life);
+      if (left <= 0) return (event.endedAt = now);
+      if (life.turn && inCombat()) {
+        expires = Infinity;
+        event.held = true;
+      }
+    }
+    const source = tokenById(event.caster);
+    const own = H.compactCast && source?.character_id === H.actorId?.();
+    const row = own
+      ? { data: state }
+      : [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])].find(r => r.id === source?.character_id);
+    if (row) {
+      const active = event.concentration
+        ? ownsSpellEffect(row, event)
+        : row.data
+          ? (row.data.timedEffects || []).some(e => e.rounds !== 0 && (e.spell === event.id || e.name === event.name))
+          : summary(row).effects?.some(e => e === event.name || e.startsWith(event.name + ' ('));
+      if (active) event.observedDuration = true;
+      else if (event.observedDuration || (event.concentration && (event.restored || now - event.started > 12000))) {
+        event.endedAt = now;
+        // Visual-only casts also need a tombstone: reloading must not revive a dismissed buff/terrain effect.
+        // Moving zones persist their own end state, including passengers that still need releasing.
+        if (event.life && !spellZones.has(event.castId) && (own || dmView()))
+          Cloud.post(S.id, 'spell-zone', {
+            id: event.id,
+            name: event.name,
+            castId: event.castId,
+            caster: event.caster,
+            map: S.mapId,
+            point: event.point,
+            rounds: 0,
+            life: { ...event.life, rounds: 0, expiry: 0 },
+          }).catch(err => toast(err.message));
+        return now;
+      }
+    }
+    return expires;
+  }
+  function trimSpellCasts(events, now) {
+    const active = new Set(events.filter(e => spellCastExpiry(e, now) > now).slice(-80));
+    const recent = new Set(events.filter(e => !active.has(e) && !(spellCastExpiry(e, now) > now)).slice(-40));
+    return events.filter(e => active.has(e) || recent.has(e));
+  }
+  function updateClassAuras(now) {
+    const candidates = [];
+    for (const token of mapTokens()) {
+      if (!token.character_id || token.away) continue;
+      const own = H.compactCast && token.character_id === H.actorId?.();
+      const row = [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])].find(
+        r => r.id === token.character_id,
+      );
+      const data = own
+        ? { hp: state.wildShape?.hp ?? state.hp, conditions: state.conditions, boardAuras: PartyView.classAuras(state) }
+        : row && summary(row);
+      if (!data || data.broken || data.hp === 0 || data.conditions?.includes('Inconsciente')) continue;
+      for (const aura of data.boardAuras || []) {
+        if (!Object.hasOwn(Spells.featureAuras, aura.id)) continue;
+        candidates.push({ token, aura, castId: token.id + ':' + aura.id });
+      }
+    }
+    // Reserve capacity once so crowded maps do not recreate evicted auras on every frame.
+    const budget = Math.max(0, 80 - S.spellCasts.filter(e => !e.featureAura && spellCastExpiry(e, now) > now).length);
+    const selected = budget ? candidates.slice(-budget) : [];
+    const wanted = new Set(selected.map(a => a.castId));
+    for (const e of S.spellCasts) if (e.featureAura && !wanted.has(e.castId) && e.endedAt == null) e.endedAt = now;
+    for (const { token, aura, castId } of selected) {
+      const point = tokenCenter(token);
+      const area = { kind: 'circle', feet: aura.feet, ...point, origin: point, self: true };
+      let event = S.spellCasts.find(e => e.castId === castId);
+      if (!event) {
+        receivedCasts.delete(castId);
+        addSpellCast({
+          castId,
+          id: aura.id,
+          name: Spells.featureAuras[aura.id],
+          caster: token.id,
+          point,
+          area,
+          featureAura: true,
+        });
+        event = S.spellCasts.find(e => e.castId === castId);
+      }
+      if (event) {
+        Object.assign(event, { point, area, until: Infinity });
+        delete event.endedAt;
+      }
+    }
+  }
   function addSpellCast(raw) {
     if (
       !raw ||
@@ -1863,6 +1961,7 @@
       p.x <= S.grid.cols &&
       p.y <= S.grid.rows;
     if (!boundedPoint(raw.point)) return false;
+    if (raw.id === 'cloudkill') raw.moveState ||= { held: {}, used: false, age: 0 };
     if (!raw.restored && raw.concentration)
       for (const life of awayEffects.values())
         if (life.caster === raw.caster && life.castId !== raw.castId) life.ended = true;
@@ -1901,7 +2000,10 @@
       castId: raw.castId,
       id: raw.id,
       name: String(raw.name || '').slice(0, 120),
-      kind: Spells.kindFor(raw.id),
+      kind:
+        raw.featureAura === true && Object.hasOwn(Spells.featureAuras, raw.id)
+          ? 'aura-persistent'
+          : Spells.kindFor(raw.id),
       point: raw.point,
       area: area || null,
       caster: typeof raw.caster === 'string' ? raw.caster : '',
@@ -1913,8 +2015,22 @@
       school: typeof raw.school === 'string' ? raw.school.slice(0, 32) : '',
       level: Math.max(0, Math.min(9, Number(raw.level) || 0)),
       concentration: raw.concentration === true,
+      restored: raw.restored === true,
+      featureAura: raw.featureAura === true && Object.hasOwn(Spells.featureAuras, raw.id),
+      life:
+        raw.zone ||
+        raw.life ||
+        (finite
+          ? {
+              rounds: duration,
+              created: Date.now(),
+              expiry: Date.now() + duration * 6000,
+              round: S.party?.encounter?.round || 0,
+              turn: turnZoneKey(S.party?.encounter),
+            }
+          : null),
       started: raw.restored ? clock - 1500 : clock,
-      until: finite ? clock + Math.min(duration, 14400) * 6000 : 0,
+      until: finite ? clock + duration * 6000 : 0,
       seed: raw.castId.charCodeAt(raw.castId.length - 1) || 0,
       slot: Math.max(1, Math.min(9, Number(raw.level) || 1)),
       beats: Math.min(4, Math.max(1, Math.floor(Number(raw.beams)) || 1)),
@@ -1948,7 +2064,12 @@
         if (prior.id === event.id && prior.caster === event.caster && prior.endedAt == null) prior.endedAt = clock;
     receivedCasts.add(event.castId);
     if (receivedCasts.size > 300) receivedCasts.delete(receivedCasts.values().next().value);
-    S.spellCasts = [...S.spellCasts.slice(-39), event];
+    if (event.featureAura) {
+      event.until = Infinity;
+      event.started = clock - 1500;
+      event.castSound = event.sounded = true;
+    }
+    S.spellCasts = trimSpellCasts([...S.spellCasts, event], clock);
     S.dirty = true;
     return true;
   }
@@ -1956,8 +2077,6 @@
   let lastSpellPoses = [];
   function evaluateSpellCasts(now, pieces) {
     const visible = new Map(pieces.map(piece => [piece.t.id, piece]));
-    const byId = new Map(mapTokens().map(token => [token.id, token]));
-    const rows = [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])];
     const o = origin(),
       c = cellPx();
     function tokenPose(id) {
@@ -1977,26 +2096,7 @@
     }
     lastSpellPoses = [];
     S.spellCasts = S.spellCasts.filter(event => {
-      const token = byId.get(event.caster);
-      const row = token?.character_id && rows.find(item => item.id === token.character_id);
-      const zone = spellZones.get(event.castId);
-      let expires = zone?.zone.turn && zoneRoundsLeft(zone.zone) > 0 && inCombat() ? Infinity : event.until;
-      event.held = false;
-      if (expires && event.endedAt == null && row) {
-        const active = event.concentration
-          ? ownsSpellEffect(row, event)
-          : summary(row).effects?.some(effect => effect === event.name || effect.startsWith(event.name + ' ('));
-        if (active) {
-          event.observedDuration = true;
-          if (S.party?.encounter?.active) {
-            expires = Infinity;
-            event.held = true;
-          }
-        } else if (event.observedDuration || (event.concentration && now - event.started > 12000)) {
-          event.endedAt = now;
-        }
-      }
-      expires = event.endedAt ?? expires;
+      const expires = spellCastExpiry(event, now);
       const phase = SpellFX.phase(event, now, reduceEffects());
       const linger = expires ? Math.min(1, Math.max(0, (expires + 500 - now) / 500)) : 0;
       if (phase.done && phase.decal >= 1 && !linger) return false;
@@ -2012,7 +2112,7 @@
       const target =
         !explicitPoint && !area && targets.length ? targets[0] : canSeeGround(event.point) ? event.point : null;
       if (!area && !target && !hand) return true;
-      if (area && !canSeeGround(area.origin, event.id === 'fog-cloud') && !targets.length && !hand) return true;
+      if (area && !canSeeGround(area.origin, Spells.obscuringSpell(event.id)) && !targets.length && !hand) return true;
       if (!event.castSound && hand && !phase.hit) {
         event.castSound = true;
         document.dispatchEvent(
@@ -2037,7 +2137,7 @@
       const allies = new Set(event.allies);
       if (caster?.kind === 'pc')
         for (const p of targets) if (visible.get(p.id)?.t.kind === 'pc' && p.id !== event.caster) allies.add(p.id);
-      const fogAlpha = event.id === 'fog-cloud' && phase.hit ? Math.min(1, phase.elapsed / 450) * linger : 0;
+      const fogAlpha = Spells.obscuringSpell(event.id) && phase.hit ? Math.min(1, phase.elapsed / 450) * linger : 0;
       lastSpellPoses.push({
         event,
         hand,
@@ -3076,6 +3176,19 @@
         };
         Cloud.post(S.id, 'spell-zone', { ...cast, map: S.mapId }).catch(err => toast(err.message));
       }
+      // Visual-only terrain and buffs need the same round clock and reload lifetime as damage zones.
+      if (!cast.zone && !awayRule && cast.rounds > 0 && (cast.area || Spells.markedCast(Spells.kindFor(cast.id)))) {
+        const created = Date.now();
+        cast.life = {
+          created,
+          expiry: created + cast.rounds * 6000,
+          rounds: cast.rounds,
+          turn: turnZoneKey(S.party?.encounter),
+          round: S.party?.encounter?.round || 0,
+        };
+        if (!['tree-stride', 'freedom-of-the-winds'].includes(spell.id))
+          Cloud.post(S.id, 'spell-zone', { ...cast, map: S.mapId }).catch(err => toast(err.message));
+      }
       if (placement.teleport) {
         if (!placement.casterBase) return;
         cast.departure = { x: placement.casterBase.x, y: placement.casterBase.y };
@@ -3991,6 +4104,37 @@
           }
         if (changed) await persistEffect(cast);
       }
+      if (cast.id === 'cloudkill' && phase === 'start' && cast.moveState.lastTurn !== turn && cast.zone.turn !== turn) {
+        cast.moveState.lastTurn = turn;
+        const center = tokenCenter(token);
+        const dx = cast.point.x - center.x,
+          dy = cast.point.y - center.y;
+        const distance = Math.max(Math.abs(dx), Math.abs(dy));
+        const dir = distance ? { x: dx / distance, y: dy / distance } : cast.moveState.direction || { x: 1, y: 0 };
+        cast.moveState.direction = dir;
+        const source = { x: cast.point.x - 0.5, y: cast.point.y - 0.5, size: 1 };
+        const next = Spells.translatedDestination(
+          S.grid,
+          source,
+          { x: (dir.x * 10) / S.grid.feet, y: (dir.y * 10) / S.grid.feet },
+          (n, p) =>
+            effectFits(
+              n,
+              p,
+              mapTokens().map(t => t.id),
+            ),
+        );
+        const point = { x: next.x + 0.5, y: next.y + 0.5 };
+        cast.area = {
+          ...cast.area,
+          x: cast.area.x + point.x - cast.point.x,
+          y: cast.area.y + point.y - cast.point.y,
+          origin: point,
+        };
+        cast.point = point;
+        await persistEffect(cast);
+        updateSpellClouds(performance.now());
+      }
       if (cast.id !== 'tsunami' || phase !== 'start' || cast.moveState.lastTurn === turn || cast.zone.turn === turn)
         continue;
       cast.moveState.lastTurn = turn;
@@ -4365,6 +4509,7 @@
     const settling = landing.size > 0;
     for (const [id, start] of landing) if (now - start >= 150) landing.delete(id);
     const animating = S.mapId && S.casts.length;
+    if (S.mapId) updateClassAuras(now);
     const spellAnimating = S.mapId && S.spellCasts.length;
     const fastSpell =
       spellCrumbles.size ||

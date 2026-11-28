@@ -1150,7 +1150,7 @@ const RollUI = (() => {
       }
       Object.assign(info, { dice: '', attack: false, save: 'str', saveName: 'Fuerza' });
     }
-    if (boardCast && BoardSpells.movingEffect(sp.id)) {
+    if (boardCast && BoardSpells.movingEffect(sp.id) && sp.id !== 'cloudkill') {
       result.rows.push(
         sp.id === 'telekinesis'
           ? 'Elegí una criatura y después un destino desde Telequinesis.'
@@ -1359,7 +1359,7 @@ const RollUI = (() => {
     const rule = BoardSpells.zoneRule(sp.id);
     if (!rule) return null;
     const info = spellInfo(sp, slot);
-    if (BoardSpells.movingEffect(sp.id))
+    if (BoardSpells.movingEffect(sp.id) && sp.id !== 'cloudkill')
       return {
         caster: state.name,
         formula: { whirlwind: '10d6', tsunami: '6d10' }[sp.id] || '',

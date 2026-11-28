@@ -158,12 +158,15 @@
         const FX = window.BoardPixelFX;
         if (!FX) return;
         FX.labBatch = new Map();
-        const register = FX.register;
-        FX.register = function (id, def) {
-          const m = (document.currentScript?.src || '').match(/board-pixel-spells-(\d+)\.js/);
-          if (m) FX.labBatch.set(id, Number(m[1]));
-          return register.apply(this, arguments);
-        };
+        FX.labLastingBatch = new Map();
+        for (const method of ['register', 'lasting']) {
+          const original = FX[method];
+          FX[method] = function (id, def) {
+            const m = (document.currentScript?.src || '').match(/board-pixel-spells-(\d+)\.js/);
+            if (m) (method === 'lasting' ? FX.labLastingBatch : FX.labBatch).set(id, Number(m[1]));
+            return original.apply(this, arguments);
+          };
+        }
       })();
     </script>
     <script src="./catalog.js"></script>
@@ -234,6 +237,10 @@
     <script src="./board-pixel-spells-63.js"></script>
     <script src="./board-pixel-spells-64.js"></script>
     <script src="./board-pixel-spells-65.js"></script>
+    <script src="./board-pixel-spells-66.js"></script>
+    <script src="./board-pixel-spells-67.js"></script>
+    <script src="./board-pixel-spells-68.js"></script>
+    <script src="./board-pixel-spells-69.js"></script>
     <script src="./board-figure-motion.js"></script>
   </head>
   <body>
@@ -248,7 +255,9 @@
       <div class="bar" id="fallbacks"><span class="label">Fallbacks</span></div>
       <div class="bar" id="signature" hidden>
         <span class="label">Own definitions</span>
-        <button id="only-new" aria-pressed="true" title="Only the spells rebuilt from batch 42 on">New only</button>
+        <button id="only-new" aria-pressed="true" title="Casts from batch 42 on, or lasting hooks from batch 66 on">
+          New only
+        </button>
         <button id="play-level" aria-pressed="false">Play this level</button>
         <span class="sep"></span>
         <span id="levels" class="levels"></span>
@@ -515,6 +524,10 @@
         // Builds a board-like cast for any spell id: archetype, area template and default targets.
         function areaOf(spell) {
           if (spell.id === 'fireball') return { kind: 'circle', feet: 20, x: 9.6, y: 4.9, origin: { x: 9.6, y: 4.9 } };
+          if (Object.hasOwn(BoardSpells.featureAuras, spell.id)) {
+            const at = { x: cast[0].x, y: cast[0].y };
+            return { kind: 'circle', feet: 10, self: true, ...at, origin: at };
+          }
           const shape = BoardSpells.areaFor({ id: spell.id, level: spell.level || 1 }, spell.level || 1);
           if (!shape) return null;
           const caster = cast[0];
@@ -525,12 +538,14 @@
         function fire(spell) {
           current = spell;
           castCount++;
-          const kind = spell.kind || BoardSpells.kindFor(spell.id);
+          const featureAura = Object.hasOwn(BoardSpells.featureAuras, spell.id);
+          const kind = featureAura ? 'aura-persistent' : spell.kind || BoardSpells.kindFor(spell.id);
           const friendly = ['heal', 'buff'].includes(kind);
           const area = spell.area === undefined ? areaOf(spell) : spell.area;
           // Spells that pick several creatures without an area (Mass Heal, Chain Lightning…) get three, as on the board.
           const multi = /^mass-/.test(spell.id) || ['chain-lightning', 'aid', 'bless', 'bane'].includes(spell.id);
           const targets =
+            (featureAura ? [] : null) ||
             spell.targets ||
             (spell.darts || spell.rays ? [...new Set(spell.darts || spell.rays)] : null) ||
             (multi || (area && !friendly) ? ['goblin', 'bugbear', 'orc'] : friendly ? ['orc'] : ['bugbear']);
@@ -540,9 +555,10 @@
               element: 'magic',
               ...spell,
               kind,
+              featureAura,
               castId: 'lab' + castCount,
               caster: 'caster',
-              started: vnow,
+              started: vnow - (featureAura ? 1500 : 0),
               seed: castCount * 7,
               slot: Math.max(1, spell.level || 1),
               targets,
@@ -609,7 +625,7 @@
           fallbackBar.append(b);
         }
         // Spells with a definition of their own (batch 00 onwards), minus the reference spells above, grouped by
-        // spell level. "New only" keeps the ones rebuilt from batch 42 on. Lasting spells stay 5 s, like the checker.
+        // spell level. "New only" also includes lasting hooks from batch 66 on. Lasting spells stay 5 s, like the checker.
         const signatureBar = document.getElementById('signature');
         const levelBar = document.getElementById('levels');
         const spellBar = document.getElementById('level-spells');
@@ -627,19 +643,21 @@
           .filter(id => !id.startsWith('kind:') && !reference.has(id))
           .map(id => {
             const info = catalog.get(id) || extra[id];
-            const lasting = ['ground', 'air', 'fog'].some(layer => BoardPixelFX.lingers({ id }, layer));
+            const kind = Object.hasOwn(BoardSpells.featureAuras, id) ? 'aura-persistent' : BoardSpells.kindFor(id);
+            const lasting = ['ground', 'air', 'fog'].some(layer => BoardPixelFX.lingers({ id, kind }, layer));
             return {
               id,
               name: info?.english || id,
               level: Number.isFinite(info?.level) ? info.level : 10,
               batch: BoardPixelFX.labBatch?.get(id) ?? 0,
+              lastingBatch: BoardPixelFX.labLastingBatch?.get(id) ?? 0,
               lasting,
             };
           });
         let onlyNew = true,
           shownLevel = null,
           playing = null;
-        const pick = () => own.filter(s => !onlyNew || s.batch >= NEW_FROM);
+        const pick = () => own.filter(s => !onlyNew || s.batch >= NEW_FROM || s.lastingBatch >= 66);
         function castOwn(s) {
           fire({ label: s.name, id: s.id, level: s.level === 10 ? 3 : s.level, lingerMs: s.lasting ? 5000 : 0 });
           spellBar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === s.id));
@@ -660,7 +678,7 @@
             .sort((a, b) => a.name.localeCompare(b.name))) {
             const b = document.createElement('button');
             b.textContent = s.lasting ? `${s.name} ⧗` : s.name;
-            b.title = `${s.id} · batch ${s.batch}${s.lasting ? ' · lasting (stays 5 s)' : ''}`;
+            b.title = `${s.id} · batch ${s.batch}${s.lasting ? ` · lasting batch ${s.lastingBatch} (stays 5 s)` : ''}`;
             b.dataset.id = s.id;
             b.addEventListener('click', () => {
               stopPlaying();
@@ -794,12 +812,16 @@
             if (p.done && p.decal >= 1 && !linger) return false;
             const hand = poses.get('caster');
             const targets = event.targets.map(id => poses.get(id)).filter(Boolean);
+            const area =
+              event.area?.self && event.kind === 'aura-persistent' && event.id !== 'globe-of-invulnerability'
+                ? { ...event.area, x: hand.baseX, y: hand.baseY }
+                : event.area;
             spellPoses.push({
               event,
               hand,
               base: { x: hand.baseX, y: hand.baseY, span: 1 },
-              area: event.area,
-              target: event.area ? event.point : targets[0],
+              area,
+              target: area ? event.point : targets[0],
               targets,
               linger,
               // The board fades its obscuring layer in after the impact; today only Fog Cloud obscures (board.js).

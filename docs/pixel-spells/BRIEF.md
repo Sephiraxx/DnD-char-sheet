@@ -62,7 +62,25 @@ FX.register('<spell-id>' | 'kind:<archetype>', {
 });
 ```
 
-`register('kind:sphere', …)` is the fallback for every sphere spell without its own definition. A spell-id definition always wins over its archetype.
+`register('kind:sphere', …)` is the cast fallback for every sphere spell without its own definition. A spell-id definition always wins over its archetype for cast hooks (`air`, `ground`, `beats`, `travel`, …).
+
+### Separate lasting hooks
+
+```js
+FX.lasting('<spell-id>' | 'kind:<archetype>', {
+  linger(s, kit),      // optional loop under the figures
+  lingerAir(s, kit),   // optional loop over the figures
+  fog(s, kit),         // optional obscuring layer over everything
+});
+```
+
+Use `FX.lasting` to add or replace lasting art without rewriting a spell's cast. It works before or after `FX.register`; later `FX.lasting` calls replace the supplied layers and keep other lasting layers. A batch may contain only lasting calls, only cast definitions, or both.
+
+Each lasting layer is looked up separately, in this order: `FX.lasting(id)` → the spell's own `FX.register(id)` definition → `FX.lasting('kind:' + event.kind)` → the `kind:` definition. Missing layers fall through even when the spell has its own cast definition. `FX.lingers(event, layer)` reports the same lookup (`'ground'` = `linger`, `'air'` = `lingerAir`, `'fog'` = `fog`). Cast hooks are unaffected.
+
+Lasting hooks run while `s.pose.linger > 0`, starting at `CAST + travel`. A failing loop is reported in `FX.failed` and the `BoardPixelFX` console warning, and switches off only that spell's lasting layers; its cast and other spells keep working. Keep the same deterministic, pixel-size and frame-budget rules for lasting art; see `RESERVED.md` for the layer details.
+
+The five class-feature aura events (`aura-of-protection`, `aura-of-devotion`, `aura-of-warding`, `aura-of-courage`, `halo-of-spores`) carry `kind: 'aura-persistent'` and `featureAura: true`. These draw only lasting hooks, immediately while `s.linger > 0`: no cast circle, hand charge, cast hooks, beats, hitstop, flash or shake. As with Spirit Guardians, `s.area` is a self-centred circle that follows the caster's feet every frame; `s.pose.hand` and `s.pose.base` follow the caster, `s.pose.area` is that current circle, and `s.pose.targets` is empty. `s.linger` is 1 while active and fades to 0 over the last 0.5 s when the aura ends. The ordinary Halo of Spores strike event remains a cast (`kind: 'strike'`).
 
 ### The scene `s`
 
@@ -78,7 +96,7 @@ FX.register('<spell-id>' | 'kind:<archetype>', {
 | `s.hits` | the beats you returned, each with `.id` and `.freeze` |
 | `s.real(hit)` | real ms since that hit landed: use it for hit marks and debris |
 | `s.ramp` | the palette for this cast |
-| `s.linger` | in `linger` only: 1 while active, falling to 0 as it ends |
+| `s.linger` | in every lasting hook: 1 while active, falling to 0 as it ends |
 
 ### The kit (`FX.kit`)
 
@@ -111,10 +129,10 @@ All drawing is in **art pixels inside the current buffer**. Convert grid points 
 Return **one JavaScript file** named `board-pixel-spells-NN.js` (NN = batch number) in a single code block, shaped exactly like `board-pixel-spells-00.js`:
 
 - The same wrapper: `(function (root) { 'use strict'; const FX = root.BoardPixelFX; if (!FX) return; const k = FX.kit; … })(typeof window !== 'undefined' ? window : globalThis);`
-- One `FX.register(...)` per spell in the batch, each preceded by a one-line comment describing the look.
+- One `FX.register(...)` and/or `FX.lasting(...)` per spell in the batch, each preceded by a one-line comment describing the look. A lasting-only batch uses the same wrapper.
 - Shared helpers at the top of the file are fine. Don't touch any other file. Don't redefine the reference spells.
 - No explanations outside the code block.
 
 ## How your file is checked
 
-`node tools/check-pixel-spells.js board-pixel-spells-NN.js` loads it, rejects forbidden APIs (`Math.random`, DOM, timers, gradients, blur, additive blending), checks every id and field, casts every spell on a test board, catches exceptions, enforces the 3.2 s limit and produces a contact sheet. Anything that fails comes back to you as a short fix request.
+`node tools/check-pixel-spells.js board-pixel-spells-NN.js` loads it, rejects forbidden APIs (`Math.random`, DOM, timers, gradients, blur, additive blending), checks every id and field, casts every listed id with `lingerMs: 5000`, catches exceptions, enforces the 3.2 s cast limit and produces a contact sheet. Spells with lasting hooks use the last two shots for their lasting loop, including following-token poses for the five class auras. Cast and lasting frames are checked for repeatability, no more than 600 direct `kit.dot` calls per frame and sprite dimensions of 1–4096 art px per side. Anything that fails comes back to you as a short fix request.

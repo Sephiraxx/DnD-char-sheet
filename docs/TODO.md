@@ -18,19 +18,51 @@ Effects that last should stay drawn, in the pixel style, until they end:
 - **Auras and circles around a creature:** Halo of Spores, Spirit Guardians, Aura of Vitality, the paladin auras, and so on.
 
 What already exists:
-- `board.js` (around line 1396) keeps an event alive while the spell is active: the zone's rounds, concentration, or
-  the effect on the character sheet. It passes `pose.linger` (1 → 0 as it ends).
+- `board.js` keeps an event alive while the spell is active: combat rounds (with a real-time fallback outside
+  combat), concentration, and removal of an observed effect on the character sheet. It passes `pose.linger`
+  (1 → 0 as it ends). A stale sheet/concentration flag cannot extend the original duration indefinitely.
 - `BoardPixelFX` calls a definition's `linger(s, kit)` loop during that time (`board-pixel-fx.js:1073`, BRIEF.md).
+- **Rules/lifetimes done (2026-11-28):** Fog Cloud, Darkness, Hunger of Hadar, Stinking Cloud and Cloudkill share
+  opaque sphere geometry for sight, figure hiding and targeting, including vision from inside the sphere.
+  Fog Cloud grows by slot; Cloudkill moves 10 ft away from the current caster at each later caster turn start,
+  using moving-zone synchronization, persistence and restoration. Its CON saves and damage remain zone effects.
+- Visual-only terrain, duration buffs and spell auras now persist/restore their original lifetime too; early
+  removal records an end marker so reload cannot revive them. Grease
+  keeps its non-concentration minute; Wall of Force/Ice/Stone/Thorns and Prismatic Wall have board geometry,
+  and Spirit Shroud has its following 10 ft aura. Long buffs no longer get cut off at the old 24-hour ceiling.
+- Cast history retains up to 80 active lasting events and 40 recent finished/instant events; instant spam cannot
+  evict an active effect. When the active limit is reached, the oldest events go first.
+- Class-feature events follow conscious characters on the map, stop at 0 HP/unconsciousness or departure, and
+  return on recovery: `halo-of-spores` (Spores druid 2+, 10 ft), `aura-of-protection` (paladin 6+),
+  `aura-of-devotion` (Devotion 7+), `aura-of-warding` (Ancients 7+) and `aura-of-courage` (paladin 10+).
+  Paladin radii are 10 ft, increasing to 30 ft at paladin level 18. Class levels include multiclass views;
+  public summaries share only aura IDs/radii. These events draw only and never roll or apply bonuses.
+- `test/board-spell-flows.test.js` walks every spell below plus all other finite-duration buffs, spell auras and
+  walls in the catalog; it checks combat/real-time expiration, concentration/effect removal, persistence,
+  obscuring sight, Cloudkill movement/restoration, cast retention, class auras and the final linger fade.
+
+Lifetime audit (all rows also receive active-event retention and reload protection):
+
+| Spells | Lifetime | Previous gap |
+|---|---|---|
+| Grease | 10 rounds / 1 minute; no concentration; sheet removal can end it early | Visual-only lifetime did not persist or follow combat rounds without a sheet |
+| Entangle, Cloud of Daggers, Moonbeam, Stinking Cloud, Hunger of Hadar | Concentration, at most 10 rounds / 1 minute | Shared expiration gaps; visual-only terrain lacked persistence |
+| Spike Growth, Spirit Guardians, Darkness, Cloudkill, Silence | Concentration, at most 100 rounds / 10 minutes | Shared expiration gaps; Cloudkill also did not move |
+| Web, Fog Cloud | Concentration, at most 600 rounds / 1 hour | Shared expiration gaps; visual-only terrain lacked persistence |
+| Wall of Fire, Wind Wall | Concentration, at most 10 rounds / 1 minute | Shared expiration gaps; Wind Wall lacked persistence |
+| Blade Barrier, Wall of Force/Ice/Light/Sand/Stone/Thorns/Water | Concentration, at most 100 rounds / 10 minutes | Shared expiration gaps; Force/Ice/Stone/Thorns also lacked geometry |
+| Prismatic Wall | 100 rounds / 10 minutes; no concentration | Missing geometry and visual-only lifetime persistence |
+| Bless, Haste, Heroism, Aura of Vitality, Holy Aura, Crusader's Mantle | Concentration, at most 10 rounds / 1 minute; observed sheet removal | Visual-only lifetime persistence and shared expiration gaps |
+| Shield of Faith, Aura of Purity, Aura of Life | Concentration, at most 100 rounds / 10 minutes; observed sheet removal | Visual-only lifetime persistence and shared expiration gaps |
+| Other catalog buffs/auras/walls with a finite duration | Catalog duration, concentration when applicable, observed sheet removal | Same generic lifetime fixes; Spirit Shroud lacked geometry; long buffs were truncated |
+
+The shared expiration gaps were an expired zone reverting to its real-time deadline and an active but stale
+sheet/concentration flag keeping an event alive forever. The board now bounds those flags by the original rounds.
 
 What's missing:
 - Most pixel definitions have no `linger` loop (only about 50 of about 440 do). Without one, a zone falls back to the
   old soft look or nothing.
 - Buffs and creature auras need a small loop that follows the token (a ring, sparkles, a tint).
-- Check that everything that should last really does: non-concentration durations (Grease), and auras tied to a
-  class feature (Halo of Spores) rather than a spell.
-- **Rules change, separate from the art:** Darkness, Hunger of Hadar, Stinking Cloud and Cloudkill should hide
-  figures and block sight on the board, the way Fog Cloud already does (`updateSpellClouds` and `tokenInSpellCloud`
-  in `board.js`). Their pixel art (batch 40) only draws them.
 - Fog Cloud, Darkness, Hunger of Hadar, Stinking Cloud, Cloudkill, Silence, Wall of Fire, Moonbeam, Spirit Guardians,
   Entangle and Spiritual Weapon get their lasting art in batches 40–41 (`linger`, `lingerAir`, `fog`, see
   `docs/pixel-spells/RESERVED.md`).
