@@ -285,6 +285,7 @@
     weaponAim = null;
     vineAim = null;
     dustAim = null;
+    effectAim = null;
     traversalAim = null;
     spellClouds = [];
     receivedCasts.clear();
@@ -611,6 +612,15 @@
   }
   function onMessage(m) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'spell-resolution' && m.map === S.mapId && m.action === 'effect-request') {
+      if (dmView()) queueEffect(() => executeEffect(m)).catch(err => toast(err.message));
+      return;
+    }
+    if (m.t === 'spell-resolution' && m.map === S.mapId && m.action === 'effect-save') {
+      if (dmView())
+        queueEffect(() => resolveMovingSave(m.request, m.subject, m.result)).catch(err => toast(err.message));
+      return;
+    }
     if (m.t === 'spell-resolution' && m.action === 'away-save' && m.map === S.mapId) {
       if (dmView()) resolveSpellSave(S.id, m.request, m.subject, { saved: false }).catch(err => toast(err.message));
       return;
@@ -1209,6 +1219,7 @@
   let weaponAim = null;
   let vineAim = null;
   let dustAim = null;
+  let effectAim = null;
   let traversalAim = null;
   const fxPrefs = { reduced: false, shake: true, pixelMinis: true };
   // Pixel-art figures: art pixels per square for the sprite set in assets/minis-pixel.
@@ -1257,6 +1268,16 @@
     p.x <= S.grid.cols &&
     p.y <= S.grid.rows;
   function spellResolution(m) {
+    if (m.action === 'effect-state' && Spells.movingEffect(m.effect?.id)) {
+      const cast = spellZones.get(m.castId);
+      if (!cast) return;
+      Object.assign(cast, m.effect);
+      const event = S.spellCasts.find(e => e.castId === m.castId);
+      if (event) Object.assign(event, { point: cast.point, area: cast.area, moveState: cast.moveState });
+      if (cast.moveState?.ended && event) event.endedAt = performance.now();
+      S.dirty = true;
+      return;
+    }
     if (m.action === 'away') {
       if (!m.patch || !Spells.awayRule(m.life?.id)) return;
       const token = tokenById(m.token);
@@ -1345,6 +1366,20 @@
     S.dirty = true;
   }
   async function resolveSpellSave(campaign, request, subject, result) {
+    if (Spells.movingEffect(request.spellId) && request.board?.castId) {
+      if (S.id !== campaign || !dmView() || S.mapId !== request.board.map) {
+        await Cloud.broadcastBoardSpell(campaign, {
+          t: 'spell-resolution',
+          action: 'effect-save',
+          map: request.board.map,
+          request,
+          subject,
+          result,
+        });
+        return;
+      }
+      return queueEffect(() => resolveMovingSave(request, subject, result));
+    }
     const meta = request.board;
     const movement = Spells.forcedMove(request.spellId);
     if (
@@ -1628,7 +1663,8 @@
     for (const { payload } of events) if (!latest.has(payload.castId)) latest.set(payload.castId, payload);
     for (const payload of [...latest.values()].reverse()) {
       const rounds = zoneRoundsLeft(payload.zone);
-      if (rounds > 0) addSpellCast({ ...payload, rounds, restored: true });
+      if (rounds > 0 || (Spells.movingEffect(payload.id) && Object.keys(payload.moveState?.held || {}).length))
+        addSpellCast({ ...payload, rounds: Math.max(1, rounds), restored: true });
       else if (Spells.awayRule(payload.id))
         for (const token of mapTokens()) if (token.away?.castId === payload.castId) token.away.ended = true;
     }
@@ -1645,7 +1681,8 @@
       for (const prior of spellZones.values())
         if (prior.caster === cast.caster && prior.concentration) {
           if (prior.zone.created >= cast.zone.created) return;
-          spellZones.delete(prior.castId);
+          if (Spells.movingEffect(prior.id)) (prior.moveState ||= {}).ended = true;
+          else spellZones.delete(prior.castId);
         }
     }
     spellZones.set(cast.castId, cast);
@@ -1654,7 +1691,7 @@
     return [...spellZones.values()].filter(cast => {
       const source = tokenById(cast.caster);
       if (!source || zoneRoundsLeft(cast.zone) <= 0) {
-        spellZones.delete(cast.castId);
+        if (!Spells.movingEffect(cast.id)) spellZones.delete(cast.castId);
         return false;
       }
       if (!dmView() && source.id !== actor()?.id) return false;
@@ -1673,7 +1710,7 @@
         !concentrating &&
         (own || cast.observedConcentration || Date.now() - cast.zone.created > 6000)
       ) {
-        spellZones.delete(cast.castId);
+        if (!Spells.movingEffect(cast.id)) spellZones.delete(cast.castId);
         return false;
       }
       return true;
@@ -1703,6 +1740,7 @@
       castId: cast.castId,
       map: S.mapId,
       caster: cast.caster,
+      ...(Spells.movingEffect(cast.id) ? { castingMod: cast.zone?.castingMod || 0 } : {}),
       origin,
       point: point && { x: point.x, y: point.y },
       ...(cast.id === 'pulse-wave' ? { pulseMove: cast.pulseMove === 'pull' ? 'pull' : 'push' } : {}),
@@ -1711,13 +1749,24 @@
     };
   }
   function postZoneTrigger(cast, token, phase, turn, id, units = 1) {
+    if (cast.id === 'watery-sphere' && BC.tokenSpan(token) >= 3) {
+      if (dmView())
+        queueEffect(() =>
+          resolveMovingSave(
+            { spellId: cast.id, board: spellBoardMeta(cast, tokenCenter(tokenById(cast.caster))) },
+            token.combatant_id ? { combatant: token.combatant_id } : { character: token.character_id },
+            { saved: true },
+          ),
+        ).catch(err => toast(err.message));
+      return;
+    }
     const rule = Spells.zoneRule(cast.id),
       zone = cast.zone;
     const roll = rule.rolls?.[phase] || zone;
     const ability = rule.noSave ? '' : roll.ability;
     const formula = units > 1 ? String(2 * units) + 'd4' : roll.formula;
     if (!formula && !ability) return;
-    const key = [cast.castId, token.id, turn, phase, id].join(':');
+    const key = [cast.castId, token.id, turn, cast.id === 'whirlwind' ? 'contact' : phase, id].join(':');
     if (zoneTriggers.has(key)) return;
     zoneTriggers.add(key);
     if (zoneTriggers.size > 2500) zoneTriggers.delete(zoneTriggers.values().next().value);
@@ -1839,7 +1888,10 @@
     }
     if (!raw.restored && raw.concentration && !raw.zone) {
       for (const prior of spellZones.values())
-        if (prior.caster === raw.caster && prior.concentration) spellZones.delete(prior.castId);
+        if (prior.caster === raw.caster && prior.concentration) {
+          if (Spells.movingEffect(prior.id)) (prior.moveState ||= {}).ended = true;
+          else spellZones.delete(prior.castId);
+        }
     }
     if (raw.zone && area) rememberSpellZone({ ...raw, area });
     const clock = performance.now();
@@ -1871,6 +1923,7 @@
       wallSide: raw.wallSide === -1 ? -1 : 1,
       summonedTurn: raw.summonedTurn,
       moved: raw.moved === true,
+      moveState: raw.moveState,
       strideRound: raw.strideRound,
       traversalExpiry: raw.zone?.expiry,
       saved: new Map(),
@@ -2166,7 +2219,7 @@
     const base = t => ({ x: t.x + BC.tokenSpan(t) / 2, y: t.y + BC.tokenSpan(t) / 2 });
     const square = Spells.placedSquare(sp.id);
     const aimPoint = square
-      ? { x: cell.x + 0.5, y: cell.y + 0.5 }
+      ? { x: cell.x + (sp.id === 'bigbys-hand' ? 1 : 0.5), y: cell.y + (sp.id === 'bigbys-hand' ? 1 : 0.5) }
       : shape && !self && shape.kind !== 'wall'
         ? Spells.snapIntersection(aim, S.grid)
         : aim;
@@ -2202,7 +2255,7 @@
     };
     if (!me) return { ...placement, error: 'Primero ubicá tu ficha lanzadora en el mapa activo.' };
     if (square) {
-      const space = { x: cell.x, y: cell.y, size: 1 };
+      const space = { x: cell.x, y: cell.y, size: sp.id === 'bigbys-hand' ? 2 : 1 };
       if (!BC.roomFor(S.grid, S.terrain, space, tokens)) return { ...placement, error: 'Elegí una casilla libre.' };
     }
     if (
@@ -2936,6 +2989,7 @@
   function projectSpell(placement, kinds, spell, slot = spell?.level, zone) {
     if (!placement || placement.error || placement.map !== S.mapId || placement.campaign !== S.id) return;
     if (spell && Spells.implemented(spell.id)) {
+      if (Spells.movingEffect(spell.id)) zone ||= RollUI.zoneRoll(spell, slot);
       const cast = {
         castId: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2),
         id: spell.id,
@@ -2944,7 +2998,18 @@
         level: slot,
         element: BoardSceneFX.typeKey(kinds[0]),
         point: placement.point,
-        area: placement.area,
+        area:
+          placement.area ||
+          (Spells.movingEffect(spell.id)
+            ? {
+                kind: 'circle',
+                feet: 5,
+                x: placement.point.x,
+                y: placement.point.y,
+                origin: placement.point,
+                self: false,
+              }
+            : null),
         caster: placement.caster,
         casterOrigin: spell.id === 'gust-of-wind' ? placement.casterBase : undefined,
         pulseMove: placement.pulseMove,
@@ -2960,6 +3025,21 @@
         concentration: spell.concentration,
         rounds: globalThis.Effects?.roundsFrom(spell.duration),
       };
+      if (Spells.movingEffect(spell.id)) {
+        cast.summonedTurn = H.spiritualTurn?.();
+        cast.moveState = { held: {}, used: false, age: 0 };
+        if (spell.id === 'tsunami') {
+          const end = Spells.outline(S.grid, cast.area);
+          const center = {
+            x: end.reduce((n, p) => n + p[0], 0) / end.length,
+            y: end.reduce((n, p) => n + p[1], 0) / end.length,
+          };
+          const dx = center.x - placement.casterBase.x,
+            dy = center.y - placement.casterBase.y;
+          const length = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
+          cast.moveState.direction = { x: dx / length, y: dy / length };
+        }
+      }
       const awayRule = Spells.awayRule(spell.id, slot, placement.awayMode);
       if (awayRule) {
         const created = Date.now();
@@ -3004,6 +3084,13 @@
       }
       if (spell.id === 'tree-stride') cast.strideRound = traversalRound();
       if (addSpellCast(cast)) S.channel?.send({ t: 'spell-fx', map: S.mapId, cast });
+      if (Spells.movingEffect(spell.id)) {
+        requestEffect({ operation: 'initial', castId: cast.castId }).catch(err => toast(err.message));
+        if (spell.id === 'telekinesis') beginEffect(spell.id, placement.tokens?.[0]);
+        if (spell.id === 'bigbys-hand') beginEffect(spell.id);
+        tools();
+        panel();
+      }
       if (awayRule && !awayRule.save && !awayRule.blink)
         for (const id of placement.tokens) requestAway(tokenById(id), cast.awayLife).catch(err => toast(err.message));
       if (placement.teleport) moveMistyStep({ ...placement, spellId: spell.id, initialAnimated: true }, cast.castId);
@@ -3149,7 +3236,7 @@
     );
   }
   function setSpellAim(world) {
-    if (weaponAim || vineAim || dustAim || traversalAim) return null;
+    if (weaponAim || vineAim || dustAim || traversalAim || effectAim) return null;
     const sp = S.tool === 'scene' && H.cast && activeSpell();
     const cell = toCell(world);
     if (!sp || !BC.inside(S.grid, cell.x, cell.y)) {
@@ -3183,6 +3270,10 @@
     return placement;
   }
   function castAt(cell, world) {
+    if (effectAim) {
+      effectTap(cell, hitToken(world)).catch(err => toast(err.message));
+      return;
+    }
     if (traversalAim) {
       useTraversal(traversalAim, toCellF(world))
         .then(() => {
@@ -3335,6 +3426,602 @@
     )
       throw Error('Revisá el destino del teletransporte.');
     return moveMistyStep({ ...p.placement, spellId: s.sp.id }, globalThis.crypto.randomUUID());
+  }
+  // Later-action movement shares zone lifetimes, requests and pose writes with the other spells.
+  let effectWrites = Promise.resolve();
+  function queueEffect(fn) {
+    const next = effectWrites.then(fn, fn);
+    effectWrites = next.catch(() => {});
+    return next;
+  }
+  const effectLife = cast => ({
+    ...cast.zone,
+    id: cast.id,
+    name: cast.name,
+    caster: cast.caster,
+    castId: cast.castId,
+    concentration: cast.concentration,
+    ended: cast.moveState?.ended,
+  });
+  function activeMovingEffect(id) {
+    const me = actor();
+    if (!me || (H.compactCast && state.concentration !== id)) return null;
+    return [...spellZones.values()].findLast(
+      cast => cast.id === id && cast.caster === me.id && !awayEnded(effectLife(cast)),
+    );
+  }
+  async function persistEffect(cast) {
+    const snapshot = { ...cast, moveState: JSON.parse(JSON.stringify(cast.moveState)), map: S.mapId };
+    await Cloud.post(S.id, 'spell-zone', snapshot);
+    const message = {
+      t: 'spell-resolution',
+      action: 'effect-state',
+      map: S.mapId,
+      castId: cast.castId,
+      effect: snapshot,
+    };
+    spellResolution(message);
+    await S.channel?.send(message);
+  }
+  function requestEffect(fields) {
+    const message = { t: 'spell-resolution', action: 'effect-request', map: S.mapId, ...fields };
+    if (dmView()) return queueEffect(() => executeEffect(message));
+    return Cloud.broadcastBoardSpell(S.id, message);
+  }
+  function beginEffect(id, target) {
+    if (!activeMovingEffect(id)) return;
+    dustAim = vineAim = weaponAim = traversalAim = null;
+    effectAim = { id, stage: id === 'telekinesis' ? (target ? 'destination' : 'target') : 'move', target };
+    S.tool = 'scene';
+    hint(
+      id === 'telekinesis'
+        ? 'Elegí una criatura a 60 pies y un destino libre a 30 pies de ella.'
+        : 'Tocá el destino del efecto. La mano puede quedarse en su lugar.',
+    );
+  }
+  async function effectTap(cell, token) {
+    const aim = effectAim,
+      cast = aim && activeMovingEffect(aim.id);
+    if (!cast) throw Error('El conjuro ya no está activo.');
+    if (aim.stage === 'target') {
+      validateEffectTarget(cast, token, aim.mode);
+      aim.target = token.id;
+      if (aim.id === 'telekinesis') {
+        aim.stage = 'destination';
+        hint('Tocá un destino libre a 30 pies de la criatura y a 60 pies de vos.');
+        return;
+      }
+      await requestEffect({ castId: cast.castId, operation: aim.mode, target: token.id });
+    } else {
+      const target = tokenById(aim.target);
+      const point =
+        aim.id === 'telekinesis'
+          ? mistyDestination(target, { x: cell.x + 0.5, y: cell.y + 0.5 })
+          : {
+              x: cell.x + (aim.id === 'bigbys-hand' ? 1 : cast.point.x % 1),
+              y: cell.y + (aim.id === 'bigbys-hand' ? 1 : cast.point.y % 1),
+            };
+      validateEffectMove(cast, point, target);
+      const first =
+        ['bigbys-hand', 'telekinesis'].includes(aim.id) &&
+        !cast.moveState?.used &&
+        cast.summonedTurn === H.spiritualTurn?.();
+      H.prepareMovingEffect?.({ id: cast.id, first });
+      await requestEffect({
+        castId: cast.castId,
+        operation: aim.id === 'telekinesis' ? 'telekinesis' : 'move',
+        point: { x: point.x, y: point.y },
+        target: target?.id,
+      });
+      cast.moveState.used = true;
+      if (aim.id === 'bigbys-hand') {
+        modal(
+          'Mano de Bigby',
+          '<label class="field">Efecto<select name="effect"><option value="">Sólo mover</option><option value="push">Mano de empuje</option><option value="grapple">Mano de agarre</option></select></label>',
+          fd => {
+            const mode = fd.get('effect');
+            if (!mode) return;
+            effectAim = { id: 'bigbys-hand', stage: 'target', mode };
+            S.tool = 'scene';
+            hint('Elegí una criatura a 5 pies de la mano. El empuje sigue la línea mano → criatura.');
+          },
+        );
+      }
+    }
+    effectAim = null;
+    if (H.compactCast) S.tool = 'move';
+    tools();
+    panel();
+  }
+  function effectFits(next, prior, ignored = []) {
+    return (
+      BC.roomFor(
+        S.grid,
+        S.terrain,
+        next,
+        mapTokens().filter(t => !t.away && !ignored.includes(t.id)),
+      ) &&
+      effectWallClear(next, prior) &&
+      Spells.unobstructed(tokenCenter(prior), tokenCenter(next), targetingWalls())
+    );
+  }
+  function effectWallClear(next, prior) {
+    const span = BC.tokenSpan(next),
+      edge = [0.001, span - 0.001];
+    return (
+      !BC.wallOnPath(S.walls, [prior, next], span) &&
+      edge.every(x =>
+        edge.every(
+          y =>
+            !BC.wallOnPath(
+              S.walls,
+              [
+                { x: prior.x + x, y: prior.y + y },
+                { x: next.x + x, y: next.y + y },
+              ],
+              0,
+            ),
+        ),
+      )
+    );
+  }
+  function validateEffectTarget(cast, token, mode) {
+    const hand = cast.id === 'bigbys-hand';
+    const source = hand ? { x: cast.point.x - 1, y: cast.point.y - 1, size: 2 } : tokenById(cast.caster);
+    if (
+      !token ||
+      token.away ||
+      token.kind === 'object' ||
+      info(token).dead ||
+      (cast.id === 'telekinesis' && BC.tokenSpan(token) > 3) ||
+      (mode === 'grapple' && BC.tokenSpan(token) > 3) ||
+      Spells.distance(source, token, null, S.grid.feet) > (hand ? 5 : 60) ||
+      !Spells.unobstructed(tokenCenter(source), tokenCenter(token), targetingWalls())
+    )
+      throw Error(
+        hand
+          ? 'Elegí una criatura al alcance de 5 pies de la mano (Enorme o menor para agarrar).'
+          : 'Elegí una criatura Enorme o menor a 60 pies, sin cobertura total.',
+      );
+  }
+  function validateEffectMove(cast, point, target) {
+    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) throw Error('Elegí un destino válido.');
+    if (cast.id === 'telekinesis') {
+      validateEffectTarget(cast, target);
+      const next = { ...target, ...point };
+      if (
+        Spells.distance(target, next, null, S.grid.feet) > 30 ||
+        Spells.distance(tokenById(cast.caster), next, null, S.grid.feet) > 60 ||
+        !completeEffectPath(target, next, [target.id])
+      )
+        throw Error(
+          'El destino debe estar libre, a 30 pies del objetivo y a 60 pies del lanzador, sin atravesar paredes.',
+        );
+      return;
+    }
+    const spec = Spells.movingEffect(cast.id),
+      size = spec.size || 1;
+    const source = { x: cast.point.x - size / 2, y: cast.point.y - size / 2, size };
+    const next = { ...source, x: point.x - size / 2, y: point.y - size / 2 };
+    // Areas can pass over creatures; only the physical hand requires unoccupied squares.
+    const ignored = spec.size ? Object.keys(cast.moveState?.held || {}) : mapTokens().map(t => t.id);
+    if (
+      Math.max(Math.abs(point.x - cast.point.x), Math.abs(point.y - cast.point.y)) * S.grid.feet > spec.feet ||
+      !completeEffectPath(source, next, ignored)
+    )
+      throw Error('Elegí un destino dentro del alcance del efecto, sin atravesar paredes ni salir del mapa.');
+    if (spec.size)
+      for (const id of ignored) {
+        const held = tokenById(id);
+        if (
+          held &&
+          !completeEffectPath(
+            held,
+            { ...held, x: held.x + point.x - cast.point.x, y: held.y + point.y - cast.point.y },
+            ignored,
+          )
+        )
+          throw Error('No hay paso para la criatura agarrada; la mano se queda en su lugar.');
+      }
+  }
+  function completeEffectPath(source, next, ignored) {
+    const end = Spells.translatedDestination(
+      S.grid,
+      source,
+      { x: next.x - source.x, y: next.y - source.y },
+      (candidate, prior) => effectFits(candidate, prior, ignored),
+    );
+    return end.x === next.x && end.y === next.y && effectFits(next, end, ignored);
+  }
+  async function setEffectCondition(token, name, on) {
+    if (!token || !dmView()) return;
+    if (token.character_id) {
+      if (token.character_id === H.actorId?.()) commit(name, s => Combat.condition(s, name, on));
+      else await Cloud.post(S.id, 'condition', { name, on }, { target: token.character_id });
+    } else if (token.combatant_id) {
+      const row = S.party?.combatants?.find(c => c.id === token.combatant_id);
+      if (!row) return;
+      const conditions = on
+        ? [...new Set([...(row.conditions || []), name])]
+        : (row.conditions || []).filter(c => c !== name);
+      await Cloud.updateCombatant(row.id, { conditions });
+      row.conditions = conditions;
+    }
+  }
+  async function holdEffectToken(cast, token, condition) {
+    const held = cast.moveState.held;
+    if (!held[token.id]) held[token.id] = { condition, added: !(info(token).conditions || []).includes(condition) };
+    if (held[token.id].added) await setEffectCondition(token, condition, true);
+    held[token.id].observed = (info(token).conditions || []).includes(condition);
+  }
+  async function releaseEffectToken(cast, id) {
+    const hold = cast.moveState.held[id];
+    if (!hold) return;
+    delete cast.moveState.held[id];
+    const other = [...spellZones.values()].some(
+      c => c !== cast && c.moveState?.held?.[id]?.condition === hold.condition,
+    );
+    if (hold.added && !other) await setEffectCondition(tokenById(id), hold.condition, false);
+    if (hold.added && other) {
+      const next = [...spellZones.values()].find(
+        c => c !== cast && c.moveState?.held?.[id]?.condition === hold.condition,
+      );
+      next.moveState.held[id].added = true;
+      await persistEffect(next);
+    }
+  }
+  async function effectPoses(moves) {
+    if (!dmView() || moves.some(m => !canMove(m.token))) return;
+    const changed = moves.filter(m => m.next.x !== m.token.x || m.next.y !== m.token.y);
+    await applyPoses(
+      changed.map(m => ({ id: m.token.id, patch: { x: m.next.x, y: m.next.y } })),
+      {},
+    );
+    for (const { token, next } of changed) afterMove({ token, start: token, free: true }, next.x, next.y);
+  }
+  async function moveCarriedEffect(cast, point) {
+    const offset = { x: point.x - cast.point.x, y: point.y - cast.point.y };
+    const held =
+      cast.id === 'tsunami'
+        ? mapTokens().filter(
+            t => zoneTarget(cast, t, {}) && Spells.zoneContains(S.grid, cast.area, t, { walls: targetingWalls() }),
+          )
+        : Object.keys(cast.moveState.held)
+            .map(tokenById)
+            .filter(t => t && !t.away);
+    // Plan together so adjacent passengers do not block one another's old squares.
+    let ignored = held.map(t => t.id),
+      plans;
+    for (let pass = 0; pass <= held.length; pass++) {
+      plans = held.map(token => {
+        const next = Spells.translatedDestination(S.grid, token, offset, (n, p) =>
+          effectFits(n, p, [...ignored, token.id]),
+        );
+        const complete = next.x === token.x + offset.x && next.y === token.y + offset.y;
+        return { token, next: complete || cast.id === 'tsunami' ? next : token, complete };
+      });
+      const blocked = plans.filter(m => !m.complete).map(m => m.token.id);
+      const remaining = ignored.filter(id => !blocked.includes(id));
+      if (remaining.length === ignored.length) break;
+      ignored = remaining;
+    }
+    if (cast.id === 'bigbys-hand' && plans.some(m => !m.complete))
+      throw Error('No hay paso para la criatura agarrada; la mano se queda en su lugar.');
+    // Recheck final footprints against each other, including passengers stopped by an obstacle.
+    for (const plan of plans)
+      if (
+        !BC.roomFor(S.grid, S.terrain, plan.next, [
+          ...mapTokens().filter(t => !t.away && !held.some(h => h.id === t.id)),
+          ...plans.filter(p => p !== plan).map(p => p.next),
+        ])
+      )
+        throw Error('Las criaturas transportadas no tienen lugar libre.');
+    await effectPoses(plans);
+    for (const m of plans) if (!m.complete && cast.id !== 'tsunami') await releaseEffectToken(cast, m.token.id);
+    const oldArea = cast.area;
+    cast.point = point;
+    cast.area = { ...oldArea, x: oldArea.x + offset.x, y: oldArea.y + offset.y, origin: point };
+    cast.moveState.used = true;
+    await persistEffect(cast);
+    if (['watery-sphere', 'whirlwind', 'tsunami'].includes(cast.id)) {
+      const distance = Math.max(Math.abs(offset.x), Math.abs(offset.y)),
+        steps = Math.max(1, Math.ceil(distance));
+      for (const token of mapTokens()) {
+        if (!zoneTarget(cast, token, {}) || (cast.id === 'tsunami' && BC.tokenSpan(token) > 3)) continue;
+        if (cast.id !== 'tsunami' && held.some(t => t.id === token.id)) continue;
+        const crossed = Array.from({ length: steps + 1 }, (_, i) => ({
+          ...oldArea,
+          x: oldArea.x + (offset.x * i) / steps,
+          y: oldArea.y + (offset.y * i) / steps,
+          origin: { x: oldArea.origin.x + (offset.x * i) / steps, y: oldArea.origin.y + (offset.y * i) / steps },
+        }));
+        if (crossed.some(area => Spells.zoneContains(S.grid, area, token, { walls: targetingWalls() }))) {
+          if (cast.id === 'watery-sphere' && cast.moveState.held[token.id]) continue;
+          const rollCast =
+            cast.id === 'tsunami'
+              ? { ...cast, zone: { ...cast.zone, formula: Math.max(1, 6 - cast.moveState.age) + 'd10', half: false } }
+              : cast;
+          postZoneTrigger(
+            rollCast,
+            token,
+            'enter',
+            cast.id === 'tsunami'
+              ? 'round:' + S.party?.encounter?.round
+              : turnZoneKey(S.party?.encounter) || traversalRound(),
+            '',
+          );
+        }
+      }
+    }
+  }
+  async function sendEffectSave(cast, token, fields = {}) {
+    const request = {
+      caster: cast.zone.caster,
+      spell: cast.name,
+      spellId: cast.id,
+      ability: 'str',
+      abilityName: 'Fuerza',
+      dc: cast.zone.dc,
+      damage: 0,
+      half: false,
+      types: '',
+      ...fields,
+      board: { ...spellBoardMeta(cast, tokenCenter(tokenById(cast.caster))), ...fields.board },
+    };
+    if (token.character_id) await Cloud.post(S.id, 'area-save', request, { target: token.character_id });
+    else if (token.combatant_id)
+      await Cloud.post(S.id, 'creature-save', {
+        ...request,
+        targets: [{ id: token.combatant_id, name: info(token).name || token.name }],
+      });
+    else throw Error('La criatura necesita una ficha o un bloque de estadísticas.');
+  }
+  async function executeEffect(m) {
+    const cast = spellZones.get(m.castId);
+    if (!dmView() || m.map !== S.mapId || !cast || !Spells.movingEffect(cast.id) || awayEnded(effectLife(cast))) return;
+    cast.moveState ||= { held: {}, used: false, age: 0 };
+    if (m.operation === 'initial') {
+      if (cast.moveState.initial) return;
+      cast.moveState.initial = true;
+      if (['watery-sphere', 'whirlwind', 'tsunami'].includes(cast.id))
+        for (const token of mapTokens())
+          if (zoneTarget(cast, token, {}) && Spells.zoneContains(S.grid, cast.area, token, { walls: targetingWalls() }))
+            postZoneTrigger(cast, token, 'initial', turnZoneKey(S.party?.encounter) || traversalRound(), '');
+      await persistEffect(cast);
+      return;
+    }
+    if (m.operation === 'move') {
+      validateEffectMove(cast, m.point);
+      await moveCarriedEffect(cast, m.point);
+      return;
+    }
+    const token = tokenById(m.target);
+    validateEffectTarget(cast, token, m.operation);
+    if (m.operation === 'telekinesis') validateEffectMove(cast, m.point, token);
+    if (!['push', 'grapple', 'telekinesis'].includes(m.operation)) return;
+    if (m.operation !== 'telekinesis' && cast.id !== 'bigbys-hand') return;
+    if (m.operation === 'grapple' && Object.keys(cast.moveState.held).some(id => id !== token.id))
+      throw Error('La mano ya sostiene otra criatura. La mesa resuelve cuándo la suelta.');
+    const dice = roll(20, cast.id === 'bigbys-hand' && m.operation === 'push' && BC.tokenSpan(token) <= 1 ? 2 : 1);
+    const bonus = cast.id === 'bigbys-hand' ? 8 : cast.zone.castingMod || 0;
+    const total = Math.max(...dice) + bonus;
+    TableUI.shareRoll?.({
+      label: cast.name + ' · prueba ' + (cast.id === 'bigbys-hand' ? 'FUE de la mano' : 'de lanzamiento'),
+      rolls: dice,
+      bonus,
+      total,
+    });
+    const pending = {
+      operation: m.operation,
+      target: token.id,
+      point: m.point,
+      total,
+      id: globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random(),
+    };
+    cast.moveState.pending ||= {};
+    cast.moveState.pending[pending.id] = pending;
+    cast.moveState.used = true;
+    await persistEffect(cast);
+    await sendEffectSave(cast, token, {
+      dc: total,
+      spell:
+        cast.name +
+        ' · ' +
+        (cast.id === 'bigbys-hand' ? 'Fuerza (Atletismo)' : 'prueba de Fuerza') +
+        ' contra ' +
+        total +
+        ' (pedido de salvación como sustituto del concurso; empate: conserva el objetivo)',
+      board: { contestId: pending.id },
+    });
+  }
+  async function resolveMovingSave(request, subject, result) {
+    const cast = spellZones.get(request.board?.castId);
+    if (!dmView() || !cast || request.board.map !== S.mapId || awayEnded(effectLife(cast))) return;
+    const token = mapTokens().find(t =>
+      subject.combatant ? t.combatant_id === subject.combatant : t.character_id === subject.character,
+    );
+    if (!token || token.away) return;
+    cast.moveState ||= { held: {}, used: false, age: 0 };
+    const contest = cast.moveState.pending?.[request.board.contestId];
+    if (request.board.contestId && (!contest || contest.target !== token.id)) return;
+    if (contest) {
+      delete cast.moveState.pending[request.board.contestId];
+      if (!result.saved) {
+        validateEffectTarget(cast, token, contest.operation);
+        if (contest.operation === 'grapple') await holdEffectToken(cast, token, 'Agarrado');
+        else if (contest.operation === 'telekinesis') {
+          validateEffectMove(cast, contest.point, token);
+          for (const id of Object.keys(cast.moveState.held)) await releaseEffectToken(cast, id);
+          await effectPoses([{ token, next: { ...token, ...contest.point } }]);
+          await holdEffectToken(cast, tokenById(token.id), 'Restringido');
+          const hold = cast.moveState.held[token.id];
+          hold.round = S.party?.encounter?.round || 0;
+          hold.turn = turnZoneKey(S.party?.encounter);
+          hold.expiry = Date.now() + 12000;
+        } else {
+          const hand = { x: cast.point.x - 1, y: cast.point.y - 1, size: 2 };
+          const group = [
+            token,
+            ...Object.keys(cast.moveState.held)
+              .filter(id => id !== token.id)
+              .map(tokenById)
+              .filter(Boolean),
+          ];
+          const ignored = group.map(t => t.id);
+          let follows = hand,
+            passengers = [];
+          const next = Spells.forcedDestination(
+            S.grid,
+            cast.id,
+            spellBoardMeta(cast, tokenCenter(tokenById(cast.caster))),
+            token,
+            (n, p) => {
+              if (!effectFits(n, p, ignored)) return false;
+              const dx = n.x - token.x,
+                dy = n.y - token.y;
+              const nextHand = { ...hand, x: hand.x + dx, y: hand.y + dy };
+              const plans = group.map(t => ({ token: t, next: { ...t, x: t.x + dx, y: t.y + dy } }));
+              if (
+                !completeEffectPath(hand, nextHand, ignored) ||
+                plans.some(m => !completeEffectPath(m.token, m.next, ignored)) ||
+                !BC.roomFor(
+                  S.grid,
+                  S.terrain,
+                  nextHand,
+                  plans.map(m => m.next),
+                )
+              )
+                return false;
+              follows = nextHand;
+              passengers = plans;
+              return true;
+            },
+          );
+          if (next) {
+            await effectPoses(passengers);
+            const dx = follows.x - hand.x,
+              dy = follows.y - hand.y;
+            cast.point = { x: cast.point.x + dx, y: cast.point.y + dy };
+            cast.area = { ...cast.area, x: cast.area.x + dx, y: cast.area.y + dy, origin: cast.point };
+          }
+        }
+      }
+    } else if (cast.id === 'watery-sphere') {
+      if (!Spells.zoneContains(S.grid, cast.area, token, { walls: targetingWalls() })) return;
+      if (result.saved || BC.tokenSpan(token) >= 3) {
+        await releaseEffectToken(cast, token.id);
+        const next = Spells.returnDestination(
+          S.grid,
+          token,
+          token,
+          candidate =>
+            !Spells.zoneContains(S.grid, cast.area, candidate, { walls: targetingWalls() }) &&
+            completeEffectPath(token, candidate, [token.id]),
+        );
+        if (next) await effectPoses([{ token, next }]);
+        else toast('No hay casilla libre para expulsar a la criatura de la esfera. La mesa resuelve la salida.');
+      } else await holdEffectToken(cast, token, 'Restringido');
+    } else if (cast.id === 'whirlwind' && !result.saved && BC.tokenSpan(token) <= 2) {
+      if (request.board.whirlwindGrip) await holdEffectToken(cast, token, 'Restringido');
+      else
+        await sendEffectSave(cast, token, {
+          spell: cast.name + ' · agarre del torbellino',
+          board: { whirlwindGrip: true },
+        });
+    }
+    await persistEffect(cast);
+  }
+  async function checkMovingEffects() {
+    if (!dmView()) return;
+    for (const cast of [...spellZones.values()]) {
+      if (Spells.movingEffect(cast.id) && cast.moveState) {
+        let changed = false;
+        for (const [id, hold] of Object.entries(cast.moveState.held)) {
+          const token = tokenById(id);
+          const present = token && (info(token).conditions || []).includes(hold.condition);
+          if (present && !hold.observed) {
+            hold.observed = true;
+            changed = true;
+          } else if (token && hold.observed && !present) {
+            // Removing the condition at the table also releases the carried creature.
+            hold.added = false;
+            await releaseEffectToken(cast, id);
+            changed = true;
+          }
+        }
+        if (changed) await persistEffect(cast);
+      }
+      if (cast.id === 'telekinesis' && !S.party?.encounter?.active && cast.moveState) {
+        let changed = false;
+        for (const [id, hold] of Object.entries(cast.moveState.held))
+          if (Date.now() >= hold.expiry) {
+            await releaseEffectToken(cast, id);
+            changed = true;
+          }
+        if (changed) await persistEffect(cast);
+      }
+      if (!Spells.movingEffect(cast.id) || !cast.moveState || !awayEnded(effectLife(cast))) continue;
+      for (const id of Object.keys(cast.moveState.held)) await releaseEffectToken(cast, id);
+      cast.moveState.ended = true;
+      cast.zone = { ...cast.zone, rounds: 0, expiry: 0 };
+      await persistEffect(cast);
+      spellZones.delete(cast.castId);
+    }
+  }
+  async function checkMovingTurn(token, phase, turn) {
+    if (!dmView() || !token) return;
+    await checkMovingEffects();
+    for (const cast of spellZones.values()) {
+      if (!Spells.movingEffect(cast.id) || cast.caster !== token.id || !cast.moveState) continue;
+      if (cast.id === 'telekinesis' && phase === 'start') {
+        let changed = false;
+        for (const hold of Object.values(cast.moveState.held))
+          if (turn !== hold.turn) {
+            hold.nextTurn = turn;
+            changed = true;
+          }
+        if (changed) await persistEffect(cast);
+      }
+      if (cast.id === 'telekinesis' && phase === 'end') {
+        let changed = false;
+        for (const [id, hold] of Object.entries(cast.moveState.held))
+          if (hold.nextTurn === turn) {
+            await releaseEffectToken(cast, id);
+            changed = true;
+          }
+        if (changed) await persistEffect(cast);
+      }
+      if (cast.id !== 'tsunami' || phase !== 'start' || cast.moveState.lastTurn === turn || cast.zone.turn === turn)
+        continue;
+      cast.moveState.lastTurn = turn;
+      cast.moveState.age++;
+      const dir = cast.moveState.direction || { x: 1, y: 0 };
+      const source = { x: cast.point.x - 0.5, y: cast.point.y - 0.5, size: 1 };
+      const next = Spells.translatedDestination(
+        S.grid,
+        source,
+        { x: (dir.x * 50) / S.grid.feet, y: (dir.y * 50) / S.grid.feet },
+        (n, p) =>
+          effectFits(
+            n,
+            p,
+            mapTokens().map(t => t.id),
+          ),
+      );
+      await moveCarriedEffect(cast, { x: next.x + 0.5, y: next.y + 0.5 });
+    }
+    if (phase === 'end')
+      for (const cast of [...spellZones.values()]) {
+        if (cast.id !== 'tsunami' || cast.caster !== token.id || !cast.moveState || cast.moveState.endTurn === turn)
+          continue;
+        cast.moveState.endTurn = turn;
+        cast.area.height = Math.max(0, cast.area.height - 50);
+        if (!cast.area.height) {
+          cast.moveState.ended = true;
+          cast.zone.expiry = 0;
+        }
+        await persistEffect(cast);
+      }
   }
   function activeDustDevil() {
     const me = actor(),
@@ -3671,6 +4358,7 @@
     if (now - awayChecked > 500) {
       awayChecked = now;
       checkAwayEffects().catch(err => toast(err.message));
+      queueEffect(checkMovingEffects).catch(err => toast(err.message));
     }
     for (const [id, e] of teleportFrames) if (now - e.started > 950) teleportFrames.delete(id);
     for (const [id, e] of spellCrumbles) if (now - e.at > 850) spellCrumbles.delete(id);
@@ -6896,6 +7584,8 @@
         (async () => {
           if (priorTurn) await checkAwayTurn(tokenFor(priorTurn.id), 'end', priorTurn.key);
           await checkAwayTurn(tokenFor(id), 'start', zoneKey);
+          if (priorTurn) await queueEffect(() => checkMovingTurn(tokenFor(priorTurn.id), 'end', priorTurn.key));
+          await queueEffect(() => checkMovingTurn(tokenFor(id), 'start', zoneKey));
         })().catch(err => toast(err.message));
       if (zoneTurn && zoneKey) checkZoneTurn(tokenFor(zoneTurn.id), 'end', zoneTurn.key);
       zoneTurn = zoneKey ? { key: zoneKey, id } : null;
@@ -7037,6 +7727,12 @@
         'beforeend',
         button('Remolino', 'dust-move', 'secondary', 'aria-label="Mover el remolino"'),
       );
+    for (const id of ['bigbys-hand', 'telekinesis', 'watery-sphere', 'whirlwind'])
+      if (H.compactCast && activeMovingEffect(id))
+        $('#board-tools').insertAdjacentHTML(
+          'beforeend',
+          button(Spells.movingEffect(id).label, 'effect-use', 'secondary', 'data-spell="' + id + '"'),
+        );
     hint(
       {
         move: S.isDM
@@ -7083,6 +7779,9 @@
         ])
           if (activeTraversal(id)) html += button(label, 'traversal', '', 'data-spell="' + id + '"');
         if (activeDustDevil()) html += button(dustAim ? 'Cancelar movimiento' : 'Remolino', 'dust-move');
+        for (const id of ['bigbys-hand', 'telekinesis', 'watery-sphere', 'whirlwind'])
+          if (activeMovingEffect(id))
+            html += button(Spells.movingEffect(id).label, 'effect-use', '', 'data-spell="' + id + '"');
       } else
         html = `<div class="chips"><span class="small">Conjuro</span>${Object.entries(BoardSceneFX.spells)
           .map(([id, label]) => chip('spell', id, label, S.spell === id))
@@ -7440,7 +8139,16 @@
       } else if (a === 'tv') return tvDialog();
       else if (a === 'go-live') await goLive(S.mapId);
       else if (a === 'spell' && !TV && Object.hasOwn(BoardSceneFX.spells, el.dataset.v)) S.spell = el.dataset.v;
-      else if (a === 'traversal' && H.cast) {
+      else if (a === 'effect-use' && H.cast) {
+        if (effectAim?.id === el.dataset.spell) {
+          effectAim = null;
+          if (H.compactCast) S.tool = 'move';
+        } else beginEffect(el.dataset.spell);
+        S.spellAim = null;
+        panel();
+        return;
+      } else if (a === 'traversal' && H.cast) {
+        effectAim = null;
         traversalAim = traversalAim ? null : el.dataset.spell;
         dustAim = vineAim = weaponAim = null;
         if (H.compactCast) S.tool = traversalAim ? 'scene' : 'move';
@@ -7455,6 +8163,7 @@
         );
         return;
       } else if (a === 'dust-move' && H.cast) {
+        effectAim = null;
         dustAim = dustAim ? null : activeDustDevil()?.castId || null;
         vineAim = weaponAim = null;
         if (H.compactCast) S.tool = dustAim ? 'scene' : 'move';
@@ -7463,6 +8172,7 @@
         hint(dustAim ? 'Tocá una casilla libre a 30 pies o menos del remolino.' : '');
         return;
       } else if (a === 'vine-lash' && H.cast) {
+        effectAim = null;
         dustAim = null;
         vineAim = vineAim ? null : activeGraspingVine()?.castId || null;
         weaponAim = null;
@@ -7472,6 +8182,7 @@
         hint(vineAim ? 'Elegí una criatura a 30 pies o menos de la enredadera.' : '');
         return;
       } else if (a === 'weapon-swing' && H.cast) {
+        effectAim = null;
         dustAim = null;
         vineAim = null;
         weaponAim = weaponAim ? null : activeSpiritualWeapon()?.castId || null;

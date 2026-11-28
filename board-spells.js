@@ -104,6 +104,7 @@
   );
   area('circle', 30, 0, false, 'incite-greed sickening-radiance weird');
   area('circle', 30, 0, false, 'maelstrom');
+  area('cube', 10, 0, false, 'bigbys-hand');
   area(
     'circle',
     30,
@@ -142,6 +143,7 @@
   area('cube', 5, 0, false, 'cloud-of-daggers create-bonfire dust-devil');
   area('cube', 20, 0, false, 'entangle faeriefire web');
   for (const [id, feet, width, height] of [
+    ['tsunami', 300, 50, 300],
     ['blade-barrier', 100, 5, 20],
     ['wall-of-fire', 60, 1, 20],
     ['wall-of-light', 60, 5, 10],
@@ -286,8 +288,9 @@
       : spell.id === 'vortex-warp'
         ? teleportRange(spell.id, slot)
         : rangeFor(spell.range);
-  const placedSquare = id => ['grasping-vine', 'dust-devil'].includes(id);
+  const placedSquare = id => ['grasping-vine', 'dust-devil', 'bigbys-hand'].includes(id);
   const forcedMoves = Object.freeze({
+    'bigbys-hand': { move: 'push', feet: 5, on: 'save', from: 'point' },
     thunderwave: { move: 'push', feet: 10, on: 'save', from: 'caster' },
     'thorn-whip': { move: 'pull', feet: 10, on: 'hit', from: 'caster' },
     'eldritch-blast': { move: 'push', feet: 10, on: 'hit', from: 'caster' },
@@ -303,7 +306,37 @@
     'gravity-fissure': { move: 'pull', feet: 10, on: 'save', from: 'line' },
   });
   const forcedMove = id => (Object.hasOwn(forcedMoves, id) ? forcedMoves[id] : null);
+  const movingEffect = id =>
+    ({
+      'bigbys-hand': { label: 'Mano', feet: 60, size: 2, bonus: true },
+      telekinesis: { label: 'Telequinesis', feet: 30, range: 60 },
+      'watery-sphere': { label: 'Esfera', feet: 30, carries: true },
+      whirlwind: { label: 'Torbellino', feet: 30, carries: true },
+      tsunami: { feet: 50, carries: true, automatic: true },
+    })[id] || null;
+  // Check the complete straight path, including every intermediate footprint.
+  function translatedDestination(grid, target, offset, fits) {
+    const unit = Math.min(1, target.size || 1);
+    const steps = Math.ceil(Math.max(Math.abs(offset.x), Math.abs(offset.y)) / unit);
+    let last = target;
+    for (let i = 1; i <= steps; i++) {
+      const snap = n => Math.round(n / unit) * unit;
+      const next = {
+        ...target,
+        x: target.x + snap((offset.x * i) / steps),
+        y: target.y + snap((offset.y * i) / steps),
+      };
+      if (!fits(next, last)) break;
+      last = next;
+    }
+    return last;
+  }
   const zoneRules = Object.freeze({
+    'bigbys-hand': {},
+    telekinesis: {},
+    'watery-sphere': { initial: true, enter: true },
+    whirlwind: { initial: true, enter: true },
+    tsunami: { initial: true },
     'spirit-guardians': { enter: true, start: true, hostile: true },
     moonbeam: { enter: true, start: true },
     'cloud-of-daggers': { enter: true, start: true, noSave: true },
@@ -690,7 +723,12 @@
 
   function forcedDestination(grid, id, meta, target, fits) {
     const base = forcedMove(id);
-    const rule = id === 'pulse-wave' && meta?.pulseMove === 'pull' ? { ...base, move: 'pull' } : base;
+    const rule =
+      id === 'bigbys-hand'
+        ? { ...base, feet: Math.max(0, 5 + 5 * (Number(meta?.castingMod) || 0)) }
+        : id === 'pulse-wave' && meta?.pulseMove === 'pull'
+          ? { ...base, move: 'pull' }
+          : base;
     const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
     if (!rule || !point(meta?.origin)) return null;
     if (id === 'eldritch-blast' && !meta.repellingBlast) return null;
@@ -743,6 +781,8 @@
   }
 
   const api = {
+    movingEffect,
+    translatedDestination,
     kindFor,
     pullDestination,
     implemented,

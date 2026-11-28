@@ -78,6 +78,9 @@ function setup({ moveMonsters = false } = {}) {
         `window.Board = {
     test: { configure(h) { H = h; shown = true; }, compactPlan, compactTarget, spellBoardMeta,
       checkZoneTurn, rememberSpellZone, zoneArea, spellResolution, addSpellCast, restoreSpellZones,
+      executeEffect, resolveMovingSave, checkMovingTurn, checkMovingEffects, activeMovingEffect,
+      effectTap, beginEffect, validateEffectMove, validateEffectTarget, moveCarriedEffect,
+      effectQueue: () => effectWrites,
       prepareCompactCast, moveMistyStep, teleportDestination, finishSteelTeleport, onMessage, traversalRound, activeTraversal,
       awayPlan, awayEnded, checkAwayEffects, checkAwayTurn, setTokenAway, requestAway, canMove, endAwaySpell, visibleTokens,
       awayEffects, viewerTokens, lightSources, turnChanged, moveEthereal,
@@ -130,6 +133,333 @@ function setup({ moveMonsters = false } = {}) {
     board.test.compactTarget(sel, { w: { x: x * g.Miniatures.boardCell, y: y * g.Miniatures.boardCell } }, 1, false);
   return { g, board, s, hooks, selection, tap, events, messages };
 }
+
+function movingFixture(id, { point = { x: 8, y: 6 }, size = 1 } = {}) {
+  const ctx = setup();
+  const { g, board, s } = ctx;
+  const movement = movementHarness(ctx);
+  g.state.concentration = id;
+  s.party.combatants = [{ id: 'enemy', conditions: ['Envenenado'] }];
+  const conditionWrites = [];
+  g.Cloud.updateCombatant = async (id, patch) => conditionWrites.push({ id, ...plain(patch) });
+  s.tokens[1].size = size;
+  const sp = g.spellById(id);
+  assert.ok(sp, id + ' exists in catalog');
+  const shape = Spells.areaFor(sp) || { kind: 'circle', feet: 5, self: false };
+  const area = Spells.makeTemplate(s.grid, shape, null, point);
+  const cast = {
+    id,
+    name: sp.name,
+    castId: id + '-cast',
+    map: 'map',
+    caster: s.tokens[0].id,
+    point: area.origin,
+    area,
+    concentration: true,
+    level: sp.level,
+    rounds: 10,
+    summonedTurn: 1,
+    moveState: { held: {}, used: false, age: 0, direction: { x: 1, y: 0 } },
+    zone: {
+      ...g.RollUI.zoneRoll(sp, sp.level),
+      rounds: 10,
+      expiry: Date.now() + 60000,
+      created: Date.now(),
+      round: 1,
+      turn: 'cast-turn',
+      excluded: [],
+      included: [],
+    },
+  };
+  board.test.addSpellCast(cast);
+  const execute = fields => board.test.executeEffect({ map: 'map', castId: cast.castId, ...fields });
+  const request = () => ctx.events.filter(e => ['creature-save', 'area-save'].includes(e[1])).at(-1)?.[2];
+  return { ...ctx, ...movement, cast, execute, request, conditionWrites };
+}
+
+test('Bigby is Large on cast, contests with +8 and advantage, pushes with the caster modifier and follows', async () => {
+  const ctx = movingFixture('bigbys-hand', { point: { x: 8, y: 6 } });
+  const { board, s, g, cast, execute, request, poses } = ctx;
+  s.tokens[1].x = 9;
+  const sel = ctx.selection(cast.id);
+  sel.aim = { x: 29.5, y: 5.5 };
+  assert.equal(board.test.compactPlan(sel, 1).ready, false); // full 2x2 footprint at map edge
+  sel.aim = { x: 8.5, y: 6.5 };
+  assert.equal(board.test.compactPlan(sel, 1).ready, true);
+  const counts = [];
+  g.roll = (die, count) => {
+    counts.push(count);
+    return count === 2 ? [3, 17] : [10];
+  };
+  cast.zone.castingMod = 3;
+  await execute({ operation: 'push', target: 'enemy-token' });
+  const req = request();
+  assert.equal(req.ability, 'str');
+  assert.equal(req.dc, 25);
+  assert.match(req.spell, /Atletismo.*sustituto/);
+  assert.deepEqual(counts, [2]);
+  await board.resolveSpellSave('campaign', req, { combatant: 'enemy' }, { saved: false });
+  assert.equal(s.tokens[1].x, 13); // 5 + 5*3 feet
+  assert.equal(s.spellCasts[0].point.x, 12);
+  assert.equal(poses.length, 1);
+  await board.resolveSpellSave('campaign', req, { combatant: 'enemy' }, { saved: false });
+  assert.equal(poses.length, 1); // duplicate contest answer
+  s.tokens[1].size = 2;
+  await execute({ operation: 'push', target: 'enemy-token' });
+  assert.deepEqual(counts, [2, 1]);
+  await board.resolveSpellSave('campaign', request(), { combatant: 'enemy' }, { saved: true });
+  assert.equal(poses.length, 1);
+});
+
+test('Bigby grapples with a contest, drags adjacent creatures, respects walls, and releases when concentration ends', async () => {
+  const { board, s, cast, execute, request, conditionWrites } = movingFixture('bigbys-hand');
+  s.tokens[1].x = 9;
+  await execute({ operation: 'grapple', target: 'enemy-token' });
+  await board.resolveSpellSave('campaign', request(), { combatant: 'enemy' }, { saved: false });
+  assert.deepEqual(conditionWrites[0].conditions, ['Envenenado', 'Agarrado']);
+  await execute({ operation: 'move', point: { x: 11, y: 6 } });
+  assert.equal(s.tokens[1].x, 12);
+  assert.equal(Spells.distance({ x: 10, y: 5, size: 2 }, s.tokens[1], null, 5), 5);
+  s.walls = [[13, 0, 13, 20, BC.WALL.window]];
+  await assert.rejects(execute({ operation: 'move', point: { x: 15, y: 6 } }), /paso|paredes/);
+  assert.equal(s.tokens[1].x, 12);
+  s.spellCasts[0].endedAt = 1000;
+  await board.test.checkMovingEffects();
+  assert.deepEqual(conditionWrites.at(-1).conditions, ['Envenenado']);
+  assert.equal(s.tokens[1].x, 12);
+  assert.equal(board.test.activeMovingEffect(cast.id), undefined);
+});
+
+test('Telekinesis contests a Huge or smaller target, rechecks the path and range on answer, and expires at next caster turn end', async () => {
+  const ctx = movingFixture('telekinesis');
+  const { board, s, g, cast, execute, request, poses, conditionWrites } = ctx;
+  Object.assign(s.party.encounter, { active: true, round: 1, current_id: 'caster-entry' });
+  g.roll = () => [12];
+  cast.zone.castingMod = 3;
+  await execute({ operation: 'telekinesis', target: 'enemy-token', point: { x: 10, y: 5 } });
+  assert.equal(request().dc, 15);
+  await board.resolveSpellSave('campaign', request(), { combatant: 'enemy' }, { saved: false });
+  assert.equal(s.tokens[1].x, 10);
+  assert.deepEqual(conditionWrites.at(-1).conditions, ['Envenenado', 'Restringido']);
+  await board.test.checkMovingTurn(s.tokens[0], 'end', 'same-turn');
+  assert.equal(conditionWrites.length, 1);
+  s.party.encounter.round = 2;
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'next-turn');
+  assert.equal(conditionWrites.length, 1);
+  await board.test.checkMovingTurn(s.tokens[0], 'end', 'next-turn');
+  assert.deepEqual(conditionWrites.at(-1).conditions, ['Envenenado']);
+  await assert.rejects(execute({ operation: 'telekinesis', target: 'enemy-token', point: { x: 17, y: 5 } }), /30 pies/);
+  s.tokens[1].size = 4;
+  await assert.rejects(execute({ operation: 'telekinesis', target: 'enemy-token', point: { x: 11, y: 5 } }), /Enorme/);
+  s.tokens[1].size = 1;
+  await execute({ operation: 'telekinesis', target: 'enemy-token', point: { x: 11, y: 5 } });
+  s.tokens.push({ id: 'block', map_id: 'map', kind: 'object', x: 11, y: 5, size: 1 });
+  await assert.rejects(
+    board.resolveSpellSave('campaign', request(), { combatant: 'enemy' }, { saved: false }),
+    /libre/,
+  );
+  assert.equal(poses.length, 1);
+});
+
+test('Watery Sphere saves initially, ejects successes and Huge creatures, carries failures and releases blocked passengers', async () => {
+  const ctx = movingFixture('watery-sphere', { point: { x: 6, y: 6 } });
+  const { board, s, cast, execute, events, conditionWrites } = ctx;
+  await execute({ operation: 'initial' });
+  const trigger = events.find(e => e[1] === 'spell-zone-trigger')[2];
+  assert.equal(trigger.ability, 'str');
+  assert.equal(trigger.formula, '');
+  await board.resolveSpellSave('campaign', trigger, { combatant: 'enemy' }, { saved: false });
+  assert.ok(conditionWrites.at(-1).conditions.includes('Restringido'));
+  await execute({ operation: 'move', point: { x: 9, y: 6 } });
+  assert.equal(s.tokens[1].x, 8);
+  s.tokens.push({ id: 'block', map_id: 'map', kind: 'monster', x: 10, y: 5, size: 1 });
+  await execute({ operation: 'move', point: { x: 12, y: 6 } });
+  assert.equal(s.tokens[1].x, 8);
+  assert.deepEqual(conditionWrites.at(-1).conditions, ['Envenenado']);
+  const saved = movingFixture('watery-sphere', { point: { x: 6, y: 6 } });
+  await saved.board.resolveSpellSave(
+    'campaign',
+    { spellId: cast.id, board: { castId: cast.castId, map: 'map' } },
+    { combatant: 'enemy' },
+    { saved: true },
+  );
+  assert.equal(Spells.zoneContains(saved.s.grid, saved.cast.area, saved.s.tokens[1]), false);
+  assert.equal(Math.max(Math.abs(saved.s.tokens[1].x - 5), Math.abs(saved.s.tokens[1].y - 5)), 1);
+  const huge = movingFixture('watery-sphere', { point: { x: 6, y: 6 }, size: 3 });
+  await huge.execute({ operation: 'initial' });
+  await huge.board.test.effectQueue();
+  assert.equal(
+    huge.events.some(e => e[1] === 'spell-zone-trigger'),
+    false,
+  );
+  assert.equal(Spells.zoneContains(huge.s.grid, huge.cast.area, huge.s.tokens[1]), false);
+});
+
+test('Whirlwind uses a second Strength save only on failed Dexterity saves for Large or smaller creatures, and carries restrained targets', async () => {
+  const ctx = movingFixture('whirlwind', { point: { x: 6, y: 6 } });
+  const { board, s, cast, execute, request, events } = ctx;
+  await execute({ operation: 'initial' });
+  const trigger = events.find(e => e[1] === 'spell-zone-trigger')[2];
+  assert.equal(trigger.formula, '10d6');
+  assert.equal(trigger.ability, 'dex');
+  assert.equal(trigger.half, true);
+  await board.resolveSpellSave('campaign', trigger, { combatant: 'enemy' }, { saved: true });
+  assert.equal(request(), undefined);
+  await board.resolveSpellSave('campaign', trigger, { combatant: 'enemy' }, { saved: false });
+  assert.equal(request().board.whirlwindGrip, true);
+  assert.equal(request().ability, 'str');
+  assert.equal(request().damage, 0);
+  await board.resolveSpellSave('campaign', request(), { combatant: 'enemy' }, { saved: false });
+  await execute({ operation: 'move', point: { x: 10, y: 6 } });
+  assert.equal(s.tokens[1].x, 9);
+  assert.ok(s.spellCasts[0].moveState.held['enemy-token']);
+  s.spellCasts[0].endedAt = 1000;
+  await board.test.checkMovingEffects();
+  assert.equal(s.party.combatants[0].conditions.includes('Restringido'), false);
+});
+
+test('moving zones synchronize and restore held creatures and geometry; players delegate all foreign token writes', async () => {
+  const ctx = movingFixture('watery-sphere', { point: { x: 6, y: 6 } });
+  const { board, s, cast, events, messages } = ctx;
+  const req = { spellId: cast.id, board: { castId: cast.castId, map: 'map' } };
+  await board.resolveSpellSave('campaign', req, { combatant: 'enemy' }, { saved: false });
+  await ctx.execute({ operation: 'move', point: { x: 9, y: 6 } });
+  const snapshot = events.filter(e => e[1] === 'spell-zone').at(-1)[2];
+  assert.equal(snapshot.zone.expiry, cast.zone.expiry);
+  const restored = setup();
+  movementHarness(restored);
+  restored.g.state.concentration = cast.id;
+  restored.s.tokens[1].x = 8;
+  restored.board.test.restoreSpellZones([{ payload: plain(snapshot) }, { payload: plain(cast) }]);
+  assert.equal(restored.s.spellCasts.length, 1);
+  assert.equal(restored.s.spellCasts[0].point.x, 9);
+  assert.ok(restored.s.spellCasts[0].moveState.held['enemy-token']);
+  const remote = movingFixture('watery-sphere', { point: { x: 6, y: 6 } });
+  remote.board.test.spellResolution(messages.filter(m => m.action === 'effect-state').at(-1));
+  assert.equal(remote.s.spellCasts[0].point.x, 9);
+  s.isDM = false;
+  const before = ctx.poses.length;
+  await board.resolveSpellSave('campaign', req, { combatant: 'enemy' }, { saved: true });
+  assert.equal(messages.at(-1).action, 'effect-save');
+  assert.equal(ctx.poses.length, before);
+});
+
+test('Tsunami moves once per caster turn along its original direction, carries all creatures, saves once per round and shrinks', async () => {
+  const ctx = movingFixture('tsunami', { point: { x: 5, y: 6 } });
+  const { board, s, cast, execute, events } = ctx;
+  s.grid = BC.normGrid({ cols: 100, rows: 30, feet: 5 });
+  s.terrain = BC.cells(s.grid, '');
+  Object.assign(s.party.encounter, { active: true, round: 1, current_id: 'caster-entry' });
+  await execute({ operation: 'initial' });
+  const initial = events.find(e => e[1] === 'spell-zone-trigger')[2];
+  assert.equal(initial.formula, '6d10');
+  assert.equal(initial.half, true);
+  s.party.encounter.round = 2;
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'turn-2');
+  assert.equal(s.spellCasts[0].point.x, 15);
+  assert.equal(s.tokens[1].x, 15);
+  const first = events.filter(e => e[1] === 'spell-zone-trigger' && e[2].phase === 'enter');
+  assert.equal(first.filter(e => e[2].targets[0].id === 'enemy').length, 1);
+  assert.equal(first[0][2].formula, '5d10');
+  assert.equal(first[0][2].half, false);
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'turn-2');
+  assert.equal(s.tokens[1].x, 15);
+  await board.test.checkMovingTurn(s.tokens[0], 'end', 'turn-2');
+  assert.equal(s.spellCasts[0].area.height, 250);
+  s.party.encounter.round = 3;
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'turn-3');
+  assert.equal(s.tokens[1].x, 25);
+  assert.ok(events.some(e => e[1] === 'spell-zone-trigger' && e[2].formula === '4d10'));
+  for (let round = 3; round <= 7; round++) {
+    s.party.encounter.round = round;
+    await board.test.checkMovingTurn(s.tokens[0], 'end', 'turn-' + round);
+  }
+  assert.equal(s.spellCasts[0].area.height, 0);
+  assert.equal(s.spellCasts[0].moveState.ended, true);
+});
+
+test('movement buttons reuse first-use economy for hand and telekinesis, and action economy for carried zones', async () => {
+  for (const id of ['bigbys-hand', 'telekinesis', 'watery-sphere', 'whirlwind']) {
+    const ctx = movingFixture(id, { point: { x: 8, y: 6 } });
+    const { g, board, s, messages } = ctx;
+    s.tokens[1].x = 10;
+    const combat = g.Combat.data(g.state);
+    Object.assign(combat, { active: true, onTurn: true, turn: 1, action: 'Lanzar conjuro', bonus: 'Lanzar conjuro' });
+    vm.runInContext(
+      read('board-player.js').replace('window.BoardPlayer = {', 'window.BoardPlayer = { testHooks: hooks,'),
+      g,
+    );
+    board.test.configure(g.BoardPlayer.testHooks);
+    g.document.querySelector = () => ({ addEventListener() {}, showModal() {}, close() {} });
+    const tap = () => {
+      board.test.beginEffect(id, id === 'telekinesis' ? 'enemy-token' : undefined);
+      return board.test.effectTap({ x: id === 'telekinesis' ? 11 : id === 'bigbys-hand' ? 7 : 8, y: 5 });
+    };
+    if (['bigbys-hand', 'telekinesis'].includes(id)) {
+      await tap();
+      assert.equal(combat.action, 'Lanzar conjuro');
+      assert.equal(combat.bonus, 'Lanzar conjuro');
+    }
+    await assert.rejects(tap(), /Ya usaste/);
+    Object.assign(combat, { turn: 2, action: null, bonus: null });
+    await tap();
+    assert.equal(combat[id === 'bigbys-hand' ? 'bonus' : 'action'], Spells.movingEffect(id).label);
+    await assert.rejects(tap(), /Ya usaste/);
+    if (id === 'bigbys-hand') {
+      s.isDM = false;
+      Object.assign(combat, { turn: 3, bonus: null });
+      const before = ctx.poses.length;
+      await tap();
+      assert.equal(messages.at(-1).action, 'effect-request');
+      assert.equal(ctx.poses.length, before);
+    }
+  }
+});
+
+test('moving-spell casts create restorable zones and initial saves without duplicate sheet requests', async () => {
+  for (const id of ['bigbys-hand', 'telekinesis', 'watery-sphere', 'whirlwind', 'tsunami']) {
+    const ctx = setup(),
+      { board, g, s, events } = ctx;
+    movementHarness(ctx);
+    g.state.concentration = id;
+    const sel = ctx.selection(id);
+    sel.aim = { x: 8, y: 6 };
+    if (id === 'telekinesis') sel.selected = ['enemy-token'];
+    const plan = board.test.compactPlan(sel, 1);
+    assert.ok(plan.ready, id);
+    const meta = board.projectSpell(plan.placement, [], sel.sp, sel.sp.level);
+    await board.test.effectQueue();
+    assert.equal(meta.zone, true);
+    const saved = events.find(e => e[1] === 'spell-zone')[2];
+    assert.ok(saved.moveState);
+    assert.equal(saved.summonedTurn, 1);
+    const before = events.filter(e => e[1] === 'creature-save').length;
+    await g.RollUI.resolveBoardCast(sel.sp, sel.sp.level, {
+      placement: plan.placement,
+      boardCast: meta,
+      form: new FormData(),
+    });
+    assert.equal(events.filter(e => e[1] === 'creature-save').length, before);
+    assert.equal(s.spellCasts.length, 1);
+  }
+});
+
+test('carried movement checks whole Large footprints, objects and map boundaries, while blocked tsunami passengers stop safely', async () => {
+  const sphere = movingFixture('watery-sphere', { point: { x: 6, y: 6 }, size: 2 });
+  const req = { spellId: sphere.cast.id, board: { map: 'map', castId: sphere.cast.castId } };
+  await sphere.board.resolveSpellSave('campaign', req, { combatant: 'enemy' }, { saved: false });
+  sphere.s.tokens.push({ id: 'object', map_id: 'map', kind: 'object', x: 9, y: 6, size: 1 });
+  await sphere.execute({ operation: 'move', point: { x: 10, y: 6 } });
+  assert.equal(sphere.s.tokens[1].x, 5);
+  assert.equal(sphere.s.party.combatants[0].conditions.includes('Restringido'), false);
+  await assert.rejects(sphere.execute({ operation: 'move', point: { x: 31, y: 6 } }), /alcance/);
+  const wave = movingFixture('tsunami', { point: { x: 5, y: 6 } });
+  wave.s.tokens.push({ id: 'object', map_id: 'map', kind: 'object', x: 9, y: 5, size: 1 });
+  Object.assign(wave.s.party.encounter, { active: true, round: 2 });
+  await wave.board.test.checkMovingTurn(wave.s.tokens[0], 'start', 'turn-2');
+  assert.equal(wave.s.tokens[1].x, 8);
+  assert.equal(wave.s.spellCasts[0].point.x, 15);
+});
 
 test('Pulse Wave carries one push/pull choice to every failed save and leaves successes still', async () => {
   for (const pulseMove of ['push', 'pull']) {

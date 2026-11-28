@@ -1150,6 +1150,14 @@ const RollUI = (() => {
       }
       Object.assign(info, { dice: '', attack: false, save: 'str', saveName: 'Fuerza' });
     }
+    if (boardCast && BoardSpells.movingEffect(sp.id)) {
+      result.rows.push(
+        sp.id === 'telekinesis'
+          ? 'Elegí una criatura y después un destino desde Telequinesis.'
+          : 'Efecto activo · usá su botón del tablero. El DM recibe las salvaciones de la zona.',
+      );
+      return result;
+    }
     const zoneRule = boardCast?.zone && BoardSpells.zoneRule(sp.id);
     if (zoneRule && !zoneRule.initial) {
       result.rows.push('Zona activa · el DM recibe los avisos para resolver sus efectos.');
@@ -1351,6 +1359,16 @@ const RollUI = (() => {
     const rule = BoardSpells.zoneRule(sp.id);
     if (!rule) return null;
     const info = spellInfo(sp, slot);
+    if (BoardSpells.movingEffect(sp.id))
+      return {
+        caster: state.name,
+        formula: { whirlwind: '10d6', tsunami: '6d10' }[sp.id] || '',
+        types: 'contundente',
+        ability: sp.id === 'whirlwind' ? 'dex' : 'str',
+        dc: spellStats(sp).dc,
+        half: ['whirlwind', 'tsunami'].includes(sp.id),
+        castingMod: spellStats(sp).mods[Classes.casting(caster(sp)).ability] || 0,
+      };
     if (sp.id === 'gust-of-wind')
       return { caster: state.name, formula: '', types: '', ability: 'str', dc: spellStats(sp).dc, half: false };
     if (sp.id === 'maelstrom')

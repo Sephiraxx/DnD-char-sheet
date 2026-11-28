@@ -68,8 +68,8 @@ metadata now carries the spell's `point` and, for lines, `dir` and `length`.
 | grasping-vine | Pull 20 ft toward the vine (failed Dex save) | Optional cast lash and later bonus-action board lashes; its first-lash action rule is also reused by Dust Devil movement |
 | thunderous-smite | Push 10 ft (failed save), plus prone | First melee weapon hit consumes the spell and offers a default-checked 2d6 thunder rider (4d6 on a crit), including off board; the board save only handles push and prone |
 | dust-devil | Push 10 ft away (failed save) | End-of-turn zone save within 5 ft; Remolino moves it up to 30 ft using the vine's first-use rule, syncing and persisting its area, push origin and art |
-| bigbys-hand | Forceful Hand pushes 5 ft + 5 ft × spellcasting modifier; Grasping Hand can drag | To do |
-| telekinesis | Move the creature up to 30 ft (contest) | To do |
+| bigbys-hand | Forceful Hand pushes 5 ft + 5 ft × spellcasting modifier; Grasping Hand can drag | Done: place a Large (2×2) hand; Mano moves it up to 60 ft, then optionally contests a push or grapple at 5 ft. First use on the cast turn is free; later uses spend a bonus action. Push uses +8 with advantage against Medium or smaller and the hand follows; grapple records Agarrado and subsequent hand moves drag the creature. The save-request text explicitly identifies the Strength (Athletics) contest stand-in. Clenched Fist, Interposing Hand and release adjudication stay at the table |
+| telekinesis | Move the creature up to 30 ft (contest) | Done: cast and later Telequinesis action pick a Huge or smaller creature within 60 ft and a free destination within 30 ft of it and 60 ft of the caster. A spellcasting check sets the opposing Strength request's DC (explicit contest stand-in); winning moves it and applies Restringido through the end of the caster's next turn. Objects stay at the table |
 | catapult | Hurls an object, not a creature | Probably nothing to move |
 | eldritch-blast | Repelling Blast: push 10 ft per beam | Done: detects repelling-blast-PHB in class/multiclass invocation choices (or feat options); spellHit delegates to the DM and serializes every hitting beam, including repeated hits on one target. No push without the invocation |
 
@@ -83,13 +83,13 @@ to select nearby targets and stop outside the line.
 | gravity-sinkhole | Pull 5 ft toward the centre (failed save) — moves (forcedMove table) |
 | gravity-fissure | Done: targets creatures in the finite 100 ft × 5 ft line and within 10 ft of it. In-line CON saves take 8d8 force, half on success, without movement. Outside-line failures take 8d8 and pull only to the first adjacent square, never onto the line; successes take no damage and do not move. Already adjacent creatures stay put |
 | maelstrom | Done: 30 ft radius concentration zone; at turn start, failed STR save takes 6d6 bludgeoning and pulls 10 ft toward the centre carried in zone metadata; success does neither. No cast-time save. Difficult terrain remains at the table, outside this slice |
-| whirlwind | Pulls creatures in and lifts them |
-| tsunami | Carries creatures along with the wave |
-| watery-sphere | Creatures move with the sphere |
+| whirlwind | Done: 10 ft radius, 30 ft high cylinder. Initial and first entry each turn request DEX for 10d6 bludgeoning, half on success; failed saves by Large or smaller creatures request STR, failure applies Restringido. Torbellino spends an action to move up to 30 ft along the ground, carrying restrained creatures at their offsets. Blocked passengers remain and are released. Height, rising and falling stay at the table |
+| tsunami | Done: wall up to 300 ft long, 300 ft high and 50 ft thick, with initial STR for 6d10 bludgeoning (half on success). At each later caster turn start it advances 50 ft along its original caster-to-centre direction and carries creatures, stopping passengers at obstacles. Huge or smaller creatures swept by it request STR once per round for 5d10, decreasing by 1d10 per subsequent move, no damage on success. Each caster turn end reduces height by 50 ft; zero ends the zone. The 2D board leaves swimming out and vertical effects to the table |
+| watery-sphere | Done: placed 5 ft radius zone requests STR initially and on entry. Success ejects to the nearest reachable free footprint outside (automatic nearest choice); Huge or larger auto-succeed. Failure applies Restringido. Esfera spends an action to move up to 30 ft straight, carrying restrained creatures at the same offsets; blocked passengers stay behind and are released. Ending the spell releases all passengers. Voluntary failure, water/breathing, capacity adjudication and vertical hovering stay at the table |
 | destructive-wave | Prone only (no move) |
 | tidal-wave | Prone only (no move) |
-| control-winds | Gusts and downdraft (optional) |
-| reverse-gravity | Fall upward, then back down (optional) |
+| control-winds | No board movement (no forced move); wind effects stay at the table |
+| reverse-gravity | No board movement (vertical only); upward/downward falling stays at the table |
 
 ### 3. Teleports
 

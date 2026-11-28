@@ -76,6 +76,12 @@
           Combat.endConcentration(s);
         });
     },
+    prepareMovingEffect: ({ id, first }) => {
+      if (!first)
+        commit('Mover: ' + BoardSpells.movingEffect(id).label, s =>
+          Combat.use(s, BoardSpells.movingEffect(id).bonus ? 'bonus' : 'action', BoardSpells.movingEffect(id).label),
+        );
+    },
     prepareDustMove: move => {
       if (!move.first) commit('Acción adicional: Remolino', s => Combat.use(s, 'bonus', 'Remolino'));
     },

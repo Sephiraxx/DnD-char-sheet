@@ -5,6 +5,60 @@ const spells = require('../board-spells.js');
 const grid = { cols: 20, rows: 15, feet: 5 };
 const includes = (cells, x, y) => cells.some(([cx, cy]) => cx === x && cy === y);
 
+test('later movement spells expose physical sizes, ranges and swept movement without altering vertical spells', () => {
+  const BC = require('../board-core.js'),
+    terrain = BC.cells(grid, '');
+  assert.equal(spells.movingEffect('bigbys-hand').size, 2);
+  assert.equal(spells.movingEffect('bigbys-hand').feet, 60);
+  assert.equal(spells.placedSquare('bigbys-hand'), true);
+  assert.equal(spells.movingEffect('telekinesis').range, 60);
+  assert.equal(spells.areaFor({ id: 'tsunami', level: 8 }).width, 50);
+  assert.equal(spells.areaFor({ id: 'whirlwind', level: 7 }).height, 30);
+  for (const id of ['reverse-gravity', 'control-winds']) assert.equal(spells.movingEffect(id), null);
+  for (const size of [0.5, 1, 2, 3]) {
+    const token = { x: 1, y: 5, size };
+    const next = spells.translatedDestination(
+      grid,
+      token,
+      { x: 10, y: 0 },
+      (n, prior) => BC.roomFor(grid, terrain, n, [{ x: 8, y: 5, size: 1 }]) && n.x - prior.x <= 1,
+    );
+    assert.equal(next.x, 8 - size);
+    const edge = spells.translatedDestination(grid, token, { x: -10, y: 0 }, n => BC.roomFor(grid, terrain, n, []));
+    assert.equal(edge.x, 0);
+  }
+});
+
+test('Forceful Hand uses the cast modifier and the shared forced-movement collision checks', () => {
+  const token = { x: 5, y: 5, size: 1 };
+  for (const mod of [0, 2, 5]) {
+    const next = spells.forcedDestination(
+      { ...grid, cols: 60 },
+      'bigbys-hand',
+      {
+        origin: { x: 1, y: 5.5 },
+        point: { x: 3, y: 5.5 },
+        castingMod: mod,
+      },
+      token,
+      () => true,
+    );
+    assert.equal(next.x, 6 + mod);
+  }
+  const stopped = spells.forcedDestination(
+    grid,
+    'bigbys-hand',
+    {
+      origin: { x: 1, y: 5.5 },
+      point: { x: 3, y: 5.5 },
+      castingMod: 5,
+    },
+    token,
+    next => next.x < 8,
+  );
+  assert.equal(stopped.x, 7);
+});
+
 test('away spells use their own targets, ranges, modes and upcasts', () => {
   for (const [id, range, max] of [
     ['teleport', 10, 8],

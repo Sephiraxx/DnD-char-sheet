@@ -823,7 +823,7 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
       !ritual &&
       RollUI.rollable(sp) &&
       !(point && ['spiritual-weapon', 'thunderous-smite'].includes(sp.id)) &&
-      !(boardCast?.zone && !BoardSpells.zoneRule(sp.id).initial)
+      !(boardCast?.zone && (BoardSpells.movingEffect(sp.id) || !BoardSpells.zoneRule(sp.id).initial))
     )
       setTimeout(() =>
         RollUI.spell(now, castLevel, {
