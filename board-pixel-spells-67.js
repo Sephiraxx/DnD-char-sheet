@@ -628,36 +628,6 @@
     );
   }
 
-  // Heroism: a small golden star crest above the head with a warm gold glow at the feet.
-  FX.lasting('heroism', {
-    linger(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const frame = Math.floor((raw / 1500) % 2);
-      for (const trg of list) {
-        const { span, F } = tokenGeom(trg);
-        const glow = heroFootGlowSprite(Math.round(10 * span), Math.round(5.5 * span), frame);
-        blitCentered(glow, F.x, F.y, 0.5 * s.linger);
-      }
-    },
-    lingerAir(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const starHi = heroStarCrestSprite(true);
-      const starLo = heroStarCrestSprite(false);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F, B } = tokenGeom(list[ti]);
-        const bob = Math.sin((raw / 2400) * k.tau + ti * 1.2) * 1.2;
-        const gleam = Math.floor((raw / 1200 + ti) % 2) === 0;
-        blitCentered(gleam ? starHi : starLo, B.x, F.y - 27.5 * span + bob, 0.75 * s.linger);
-      }
-    },
-  });
-
   // ---------------------------------------------------------------- 8. haste
 
   function hasteAfterimageSprite(spanKey) {
@@ -723,56 +693,6 @@
       true,
     );
   }
-
-  // Haste: faint gold speed lines streaming behind the token and a short afterimage flicker every second.
-  FX.lasting('haste', {
-    linger(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const lLong = hasteLineSprite(9, true);
-      const lMed = hasteLineSprite(7, false);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F, B } = tokenGeom(list[ti]);
-        // Short afterimage flicker once every 1000 ms (visible for ~280 ms, stepping back as it fades)
-        const flick = ((raw + ti * 260) % 1000) / 1000;
-        if (flick < 0.28) {
-          const q = flick / 0.28;
-          const spanKey = clampPx(span * 2, 2, 6);
-          const ghost = hasteAfterimageSprite(spanKey);
-          const ox = -(6 + q * 4) * span;
-          const ga = (q < 0.5 ? 0.5 : 0.25) * s.linger;
-          k.blit(ghost, B.x + ox - ghost.width / 2, F.y - ghost.height + 1, ga);
-        }
-        // Faint gold speed lines streaming behind the token
-        for (let i = 0; i < 4; i++) {
-          const cyc = (raw / (680 + i * 95) + ti * 0.23 + i * 0.31) % 1;
-          const lx = B.x - (5.5 + cyc * 11) * span;
-          const ly = F.y - (4 + i * 4.8) * span;
-          const fade = cyc < 0.2 ? cyc / 0.2 : cyc > 0.72 ? (1 - cyc) / 0.28 : 1;
-          blitCentered(i % 2 === 0 ? lLong : lMed, lx, ly, 0.5 * fade * s.linger);
-        }
-      }
-    },
-    lingerAir(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const lShort = hasteLineSprite(6, true);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F, B } = tokenGeom(list[ti]);
-        for (let i = 0; i < 2; i++) {
-          const cyc = (raw / (740 + i * 140) + ti * 0.4 + i * 0.52) % 1;
-          const lx = B.x - (6.5 + cyc * 8) * span;
-          const ly = F.y - (7.5 + i * 8.5) * span;
-          const fade = cyc < 0.2 ? cyc / 0.2 : cyc > 0.7 ? (1 - cyc) / 0.3 : 1;
-          blitCentered(lShort, lx, ly, 0.5 * fade * s.linger);
-        }
-      }
-    },
-  });
 
   // ---------------------------------------------------------------- 9 & 10. invisibility & greaterinvis
 

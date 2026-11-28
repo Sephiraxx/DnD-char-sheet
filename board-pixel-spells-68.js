@@ -882,49 +882,6 @@
     );
   }
 
-  // Polymorph: a faint swirling violet ring at the feet and occasional pale sparkles to show the creature is transformed.
-  FX.lasting('polymorph', {
-    linger(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const rotIdx = Math.floor(((raw / 5200) % 1) * 12);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F } = tokenGeom(list[ti]);
-        const rx = Math.round(11 * span);
-        const ry = Math.round(5.8 * span);
-        const ring = polySwirlRingSprite(rx, ry, (rotIdx + ti * 4) % 12);
-        blitCentered(ring, F.x, F.y, 0.5 * s.linger);
-      }
-    },
-    lingerAir(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const seed = s.event.seed || 29;
-      const spBig = sparkleSprite(POLY, 'poly', true);
-      const spSmall = sparkleSprite(POLY, 'poly', false);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F, B } = tokenGeom(list[ti]);
-        for (let i = 0; i < 3; i++) {
-          const period = 2700 + i * 430;
-          const phase = raw / period + k.hash(i, seed + ti * 7, 3);
-          const cyc = phase % 1;
-          if (cyc > 0.38) continue;
-          const q = cyc / 0.38;
-          const slot = Math.floor(phase);
-          const side = i % 2 === 0 ? -1 : 1;
-          const sx = B.x + side * (7.5 + k.hash(slot, i, seed) * 4.5) * span;
-          const sy = F.y - (5 + k.hash(slot, i + 5, seed) * 14) * span - q * 4 * span;
-          const mid = q > 0.25 && q < 0.72;
-          blitCentered(mid && i === 0 ? spBig : spSmall, sx, sy, (mid ? 0.75 : 0.5) * s.linger);
-        }
-      }
-    },
-  });
-
   // ---------------------------------------------------------------- 12. beacon-of-hope
 
   function beaconFlameSprite(frame) {
@@ -1000,22 +957,4 @@
       true,
     );
   }
-
-  // Beacon of Hope: a small white flame-like beacon floating above the head, flickering softly.
-  FX.lasting('beacon-of-hope', {
-    linger: noop,
-    lingerAir(s) {
-      if (s.linger <= 0) return;
-      const list = buffTargets(s);
-      if (!list.length) return;
-      const raw = Math.max(0, s.c.raw || 0);
-      const tick = Math.floor(raw / 260);
-      for (let ti = 0; ti < list.length; ti++) {
-        const { span, F, B } = tokenGeom(list[ti]);
-        const hover = Math.sin((raw / 2600) * k.tau + ti * 1.3) * 1.1;
-        const img = beaconFlameSprite((tick + ti) % 4);
-        blitCentered(img, B.x, F.y - 29 * span + hover, 0.75 * s.linger);
-      }
-    },
-  });
 })(typeof window !== 'undefined' ? window : globalThis);
