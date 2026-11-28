@@ -1323,6 +1323,16 @@ Batch 68. Lasting loops only, for more of the most-used buffs, replacing the gen
 - beacon-of-hope: Beacon of Hope (level 3). A small white flame-like beacon floating above the head, flickering softly.
 ```
 
+### Batch 69
+
+```text
+Batch 69. Lasting loops only, second pass on four buff loops that read too small or too faint on the contact sheets. Write `FX.lasting(...)` calls in board-pixel-spells-69.js and nothing else: no FX.register, no change to any other file (this file loads after batches 67 and 68, so these loops replace theirs). Read the "FX.lasting" section of BRIEF.md and the "Lasting hooks" section of RESERVED.md first. Each loop follows every creature in s.targets (fall back to s.pose.base) and stays calm (no flashes, looping on s.c.raw, under 300 dots a frame per creature), but the motif must be at least half a square (8 art px) and clearly visible at board scale: pale and white steps over a dark outline, alpha around 0.8 × s.linger, not a faint wisp.
+- heroism: Heroism (level 1). Was: a tiny star, unreadable. Make: a gold heater-shield crest about 9 px tall with a white star on it, floating just above the head and bobbing gently, plus a thin warm-gold ring at the feet.
+- haste: Haste (level 3). Was: faint speed lines, barely there. Make: three bright gold chevrons (each 6–8 px, outlined) orbiting the token at the feet fast, and two short 2 px gold speed streaks trailing behind it.
+- polymorph: Polymorph (level 4). Was: a few sparkles. Make: a clear violet swirl ring at the feet (2 px with outline, a little wider than the token) slowly turning, and a small violet paw-print glyph about 8 px above the head.
+- beacon-of-hope: Beacon of Hope (level 3, on several creatures). Was: a tiny diamond. Make: a white-gold flame about 9 px tall floating above each target's head, flickering softly, with a faint glow under it.
+```
+
 ## Fix prompt (Claude fills in the failures)
 
 ```text
