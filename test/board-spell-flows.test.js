@@ -2834,6 +2834,7 @@ test('class auras use class/subclass levels, follow tokens, stop at zero HP, and
   board.test.updateClassAuras(2000);
   let event = s.spellCasts.find(e => e.id === 'halo-of-spores');
   assert.ok(event?.featureAura);
+  assert.equal(event.kind, 'aura-persistent', 'the following aura is separate from the Halo of Spores strike');
   assert.equal(event.area.feet, 10);
   assert.equal(board.test.spellCastExpiry(event, 100000000), Infinity);
   s.tokens[0].x = 7;

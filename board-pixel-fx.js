@@ -201,10 +201,37 @@
   /* Spell definitions. A definition is looked up by spell id, then by archetype ('kind:<kind>').
      See docs/pixel-spells/BRIEF.md for the contract. */
   const registry = new Map();
+  const lastingRegistry = new Map();
+  const castFailed = new Set();
+  const lastingFailed = new Set();
   function register(key, def) {
     registry.set(key, def);
   }
+  function lasting(key, hooks) {
+    lastingRegistry.set(key, { ...lastingRegistry.get(key), ...hooks });
+  }
   const defFor = event => (event ? registry.get(event.id) || registry.get('kind:' + event.kind) || null : null);
+  function lastingFor(event, hook) {
+    if (!event) return null;
+    const kind = 'kind:' + event.kind;
+    return (
+      lastingRegistry.get(event.id)?.[hook] ??
+      registry.get(event.id)?.[hook] ??
+      lastingRegistry.get(kind)?.[hook] ??
+      registry.get(kind)?.[hook] ??
+      null
+    );
+  }
+  const featureAuras = new Set([
+    'aura-of-protection',
+    'aura-of-devotion',
+    'aura-of-warding',
+    'aura-of-courage',
+    'halo-of-spores',
+  ]);
+  // Halo of Spores also has an ordinary strike cast; only its following aura skips the cast.
+  const noCast = event =>
+    event.featureAura === true || (event.kind === 'aura-persistent' && featureAuras.has(event.id));
   const missiles = level => root.BoardSpells?.missileCount?.(level) ?? 2 + Math.max(1, Math.min(9, level || 1));
   function targetList(event, list) {
     return Array.isArray(list) && list.length ? list : event.targets || [];
@@ -213,6 +240,9 @@
   /* Design-time beats (ms from cast start, before any hitstop) and the stop each one earns. */
   function plan(event) {
     if (event._px) return event._px;
+    if (noCast(event)) {
+      return (event._px = { def: {}, hits: [], freezes: [], end: 0, travel: 0, total: 0, dirs: new Map() });
+    }
     const def = defFor(event) || {};
     const travel = value(def.travel, event, 0);
     let hits = def.beats
@@ -1067,27 +1097,32 @@
       real: hit => c.raw - hit.freeze.raw,
     };
     try {
-      const lasting = pose.linger > 0 && c.t >= CAST + p.travel;
-      if (layer === 'ground') {
+      if (layer === 'ground' && !noCast(event)) {
         if (def.cast !== false) castCircle(pose.base, c.t, ramp);
         if (c.t < p.end) def.ground?.(scene, kit);
-        // Concentration zones and walls: a loop while the effect lasts (linger 1 → 0 as it ends).
-        if (def.linger && lasting) def.linger({ ...scene, linger: pose.linger }, kit);
-      } else if (layer === 'fog') {
-        // Over the figures, only while the board treats the area as obscuring (fogAlpha 0 → 1 → 0).
-        def.fog?.({ ...scene, fogAlpha: pose.fogAlpha || 0, dm: !!scene.dm }, kit);
-      } else {
+      } else if (layer === 'air' && !noCast(event)) {
         remember(event, pose);
         if (c.t < p.end) {
           if (def.cast !== false) handCharge(pose.hand, c.t, ramp, event.seed || 0);
           def.air?.(scene, kit);
         }
-        if (def.lingerAir && lasting) def.lingerAir({ ...scene, linger: pose.linger }, kit);
       }
     } catch (error) {
       // A broken definition must never take the board down with it.
-      if (!api.failed.has(event.id)) console.warn('BoardPixelFX', event.id, error);
+      if (!castFailed.has(event.id)) console.warn('BoardPixelFX', event.id, error);
       api.failed.add(event.id);
+      castFailed.add(event.id);
+    }
+    if (pose.linger > 0 && (noCast(event) || c.t >= CAST + p.travel) && !lastingFailed.has(event.id)) {
+      const hook = lastingFor(event, layer === 'ground' ? 'linger' : layer === 'air' ? 'lingerAir' : 'fog');
+      try {
+        hook?.({ ...scene, linger: pose.linger, fogAlpha: pose.fogAlpha || 0, dm: !!dm }, kit);
+      } catch (error) {
+        // A broken loop disables only this spell's lasting art, across all lasting layers.
+        if (!lastingFailed.has(event.id)) console.warn('BoardPixelFX', event.id, 'lasting', error);
+        lastingFailed.add(event.id);
+        api.failed.add(event.id);
+      }
     }
     return true;
   }
@@ -1130,15 +1165,18 @@
     PX,
     failed: new Set(),
     register,
+    lasting,
     kit,
-    handles: event => api.enabled && !!defFor(event) && !api.failed.has(event?.id),
+    handles: event =>
+      api.enabled &&
+      !castFailed.has(event?.id) &&
+      (!!defFor(event) || ['linger', 'lingerAir', 'fog'].some(hook => !!lastingFor(event, hook))),
     // Which lasting hooks a definition has: 'ground' (linger), 'air' (lingerAir), 'fog' (fog).
     lingers: (event, layer = 'ground') => {
-      const def = defFor(event);
-      return !!(layer === 'air' ? def?.lingerAir : layer === 'fog' ? def?.fog : def?.linger);
+      return !!lastingFor(event, layer === 'air' ? 'lingerAir' : layer === 'fog' ? 'fog' : 'linger');
     },
     get ids() {
-      return [...registry.keys()];
+      return [...new Set([...registry.keys(), ...lastingRegistry.keys()])];
     },
     timing,
     clock,

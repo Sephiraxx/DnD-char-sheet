@@ -43,6 +43,7 @@ const source = fs.readFileSync(path.join(ROOT, 'board-spells.js'), 'utf8');
 const known = new Set();
 for (const m of source.matchAll(/classify\(\s*'[a-z-]+',\s*'([^']+)'/g))
   for (const id of m[1].split(' ')) known.add(id);
+for (const id of Object.keys(Spells.featureAuras)) known.add(id);
 // Prefer a spell with an area template, so area archetypes (cube, column…) are drawn at their real size.
 const sample = kind => {
   const ids = [...known].filter(id => Spells.kindFor(id) === kind);
@@ -80,7 +81,10 @@ for (const file of files) {
   const sandbox = {
     BoardPixelFX: {
       register(key, def) {
-        keys.push([key, def]);
+        keys.push([key, def, 'register']);
+      },
+      lasting(key, def) {
+        keys.push([key, def, 'lasting']);
       },
       kit: new Proxy({}, { get: () => () => 0 }),
     },
@@ -93,11 +97,15 @@ for (const file of files) {
     fail(file, 'al cargar: ' + e.message);
     continue;
   }
-  if (!keys.length) fail(file, 'no registra ningún conjuro (BoardPixelFX.register)');
+  if (!keys.length) fail(file, 'no registra ningún conjuro (BoardPixelFX.register/lasting)');
   const seen = new Set();
-  for (const [key, def] of keys) {
-    if (seen.has(key)) fail(file, `${key} registrado dos veces`);
-    seen.add(key);
+  for (const [key, def, method] of keys) {
+    if (seen.has(`${method}:${key}`)) fail(file, `${key} registrado dos veces con ${method}`);
+    seen.add(`${method}:${key}`);
+    if (typeof key !== 'string') {
+      fail(file, 'el id debe ser un string');
+      continue;
+    }
     const kind = key.startsWith('kind:') ? key.slice(5) : null;
     if (kind ? !ARCHETYPES.includes(kind) : !known.has(key))
       fail(file, `${key} no es un conjuro ni un arquetipo del tablero`);
@@ -107,12 +115,16 @@ for (const file of files) {
     }
     for (const fn of ['air', 'ground', 'linger', 'lingerAir', 'fog', 'beats', 'end', 'flash', 'reach'])
       if (def[fn] != null && typeof def[fn] !== 'function') fail(file, `${key}.${fn} debe ser una función`);
-    if (!def.air && !def.ground) fail(file, `${key}: necesita air o ground`);
+    if (method === 'lasting') {
+      for (const field of Object.keys(def))
+        if (!['linger', 'lingerAir', 'fog'].includes(field)) fail(file, `${key}: lasting no admite ${field}`);
+      if (!def.linger && !def.lingerAir && !def.fog) fail(file, `${key}: necesita linger, lingerAir o fog`);
+    } else if (!def.air && !def.ground) fail(file, `${key}: necesita air o ground`);
     for (const n of ['travel', 'decal'])
       if (def[n] != null && typeof def[n] !== 'function' && !(Number.isFinite(def[n]) && def[n] >= 0 && def[n] <= 4000))
         fail(file, `${key}.${n} fuera de rango`);
   }
-  batches.push({ file, full, keys: keys.map(([key]) => key) });
+  batches.push({ file, full, keys: [...new Set(keys.map(([key]) => key))].filter(key => typeof key === 'string') });
 }
 
 function serve() {
@@ -143,6 +155,23 @@ function serve() {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => /BoardPixelFX/.test(m.text()) && errors.push(m.text()));
     await page.goto(`http://127.0.0.1:${server.address().port}/tools/pixel-fx-lab.html`);
+    // Wrap the kit before loading the batch: destructured helpers in cast and lasting hooks share these checks.
+    await page.evaluate(() => {
+      const kit = BoardPixelFX.kit;
+      window.pixelCheck = { dots: 0, oversized: false };
+      const dot = kit.dot;
+      kit.dot = (...args) => {
+        pixelCheck.dots++;
+        return dot(...args);
+      };
+      const sprite = kit.sprite;
+      kit.sprite = (...args) => {
+        const [, w, h] = args;
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w > 4096 || h > 4096)
+          pixelCheck.oversized = true;
+        return sprite(...args);
+      };
+    });
     await page.addScriptTag({ path: batch.full });
     await page.waitForTimeout(1200);
     const rows = [];
@@ -161,13 +190,10 @@ function serve() {
         lab.at(0);
         const id = c.id;
         const spell = c.kind ? { id, kind: c.kind, area: lab.areaOf({ id: c.areaFrom, level: 3 }) } : { id };
-        // Spells with lasting art stay 5 s after the cast (past the last shot at total + 1.9 s) so the linger, lingerAir and fog hooks run.
-        const def =
-          BoardPixelFX.lingers({ id, kind: c.kind }, 'ground') ||
-          BoardPixelFX.lingers({ id, kind: c.kind }, 'air') ||
-          BoardPixelFX.lingers({ id, kind: c.kind }, 'fog');
-        lab.fire({ ...spell, element: 'magic', level: 3, lingerMs: def ? 5000 : 0 });
+        // Every listed id stays 5 s so separately registered and fallback lasting hooks get exercised too.
+        lab.fire({ ...spell, element: 'magic', level: 3, lingerMs: 5000 });
         const event = lab.boards[1].events[0];
+        const def = ['ground', 'air', 'fog'].some(layer => BoardPixelFX.lingers(event, layer));
         const t = BoardSpellFX.phase(event, 0, false);
         const timing = BoardPixelFX.timing(event);
         return { total: 300 + timing.travel + timing.impact, handled: BoardPixelFX.handles(event), lasting: !!def, t };
@@ -180,8 +206,18 @@ function serve() {
         ? [0.15, 0.4, 0.65, 0.9].map(k => total.total * k).concat([total.total + 900, total.total + 1900])
         : [0.12, 0.3, 0.45, 0.6, 0.75, 0.92].map(k => total.total * k);
       for (const at of moments) {
+        const metrics = await page.evaluate(t => {
+          pixelCheck.dots = 0;
+          lab.at(t);
+          return { ...pixelCheck };
+        }, Math.round(at));
+        if (metrics.dots > 600) fail(batch.file, `${key}: ${metrics.dots} dot calls en un frame (máximo 600)`);
+        if (metrics.oversized) fail(batch.file, `${key}: sprite fuera de tamaño (1–4096 px por lado)`);
+        const shot = await page.locator('#new').screenshot();
         await page.evaluate(t => lab.at(t), Math.round(at));
-        shots.push(await page.locator('#new').screenshot());
+        const repeat = await page.locator('#new').screenshot();
+        if (!shot.equals(repeat)) fail(batch.file, `${key}: frame no determinista a ${Math.round(at)} ms`);
+        shots.push(shot);
       }
       const broken = await page.evaluate(id => BoardPixelFX.failed.has(id), cast.id);
       if (broken) fail(batch.file, `${key}: lanzó una excepción al dibujar (ver consola)`);
