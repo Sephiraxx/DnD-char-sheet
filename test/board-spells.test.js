@@ -291,6 +291,7 @@ test('forced movement rules specify the trigger, source, direction and distance 
   for (const [id, move, feet, on, from] of [
     ['thunderwave', 'push', 10, 'save', 'caster'],
     ['thorn-whip', 'pull', 10, 'hit', 'caster'],
+    ['eldritch-blast', 'push', 10, 'hit', 'caster'],
     ['lightning-lure', 'pull', 10, 'save', 'caster'],
     ['grasping-vine', 'pull', 20, 'save', 'point'],
     ['thunderous-smite', 'push', 10, 'save', 'caster'],
@@ -299,11 +300,11 @@ test('forced movement rules specify the trigger, source, direction and distance 
     ['dust-devil', 'push', 10, 'save', 'point'],
     ['pulse-wave', 'push', 15, 'save', 'caster'],
     ['gravity-sinkhole', 'pull', 5, 'save', 'point'],
+    ['maelstrom', 'pull', 10, 'save', 'point'],
     ['gravity-fissure', 'pull', 10, 'save', 'line'],
   ])
     assert.deepEqual(spells.forcedMove(id), { move, feet, on, from }, id);
-  for (const id of ['fireball', 'eldritch-blast', 'disintegrate', 'bane', 'toString', ''])
-    assert.equal(spells.forcedMove(id), null, id);
+  for (const id of ['fireball', 'disintegrate', 'bane', 'toString', '']) assert.equal(spells.forcedMove(id), null, id);
 });
 
 test('pushes and pulls use 5, 15 and 20 feet on a 5-foot grid', () => {
@@ -373,19 +374,16 @@ test('point movement uses the vine or area centre and pulls stop before crossing
   );
 });
 
-test('Gravity Fissure pulls toward the nearest point on its finite line and stops at it', () => {
+test('Gravity Fissure pulls toward its finite line and stops at the first adjacent square', () => {
   const meta = { origin: { x: 2.5, y: 4.5 }, dir: 0, length: 50 };
   const target = { x: 7, y: 8, size: 1 };
   assert.deepEqual(
     spells.forcedDestination(grid, 'gravity-fissure', meta, target, () => true),
     { ...target, y: 6 },
   );
-  assert.deepEqual(
+  assert.equal(
     spells.forcedDestination(grid, 'gravity-fissure', meta, { ...target, y: 5 }, () => true),
-    {
-      ...target,
-      y: 4,
-    },
+    null,
   );
   assert.equal(
     spells.forcedDestination(grid, 'gravity-fissure', meta, { ...target, y: 4 }, () => true),
@@ -417,6 +415,83 @@ test('nearest point on a segment handles diagonal projections, endpoints and a z
   assert.deepEqual(spells.nearestPointOnSegment({ x: 0, y: 0 }, start, end), start);
   assert.deepEqual(spells.nearestPointOnSegment({ x: 8, y: 8 }, start, end), end);
   assert.deepEqual(spells.nearestPointOnSegment({ x: 8, y: 8 }, start, start), start);
+});
+
+test('Pulse Wave defaults to push and accepts only the cast pull choice; Repelling Blast requires its invocation', () => {
+  const target = { x: 8, y: 4, size: 1 },
+    meta = { origin: { x: 2.5, y: 4.5 } };
+  for (const pulseMove of [undefined, 'push', 'invalid'])
+    assert.equal(spells.forcedDestination(grid, 'pulse-wave', { ...meta, pulseMove }, target, () => true).x, 11);
+  assert.equal(spells.forcedDestination(grid, 'pulse-wave', { ...meta, pulseMove: 'pull' }, target, () => true).x, 5);
+  assert.equal(
+    spells.forcedDestination(grid, 'eldritch-blast', meta, target, () => true),
+    null,
+  );
+  assert.equal(
+    spells.forcedDestination(grid, 'eldritch-blast', { ...meta, repellingBlast: true }, target, () => true).x,
+    10,
+  );
+});
+
+test('Gravity Fissure proximity uses finite occupied cells and whole footprints, including diagonal lines', () => {
+  for (const dir of [0, Math.PI / 4, Math.PI / 2]) {
+    const area = { kind: 'line', x: 3.5, y: 3.5, origin: { x: 3.5, y: 3.5 }, dir, feet: 30, width: 5 };
+    const cells = spells.affectedCells(grid, area);
+    const meta = { origin: { x: 2.5, y: 3.5 }, point: area.origin, dir, length: area.feet };
+    let moved = 0;
+    for (let y = 0; y < 15; y++)
+      for (let x = 0; x < 15; x++) {
+        const target = { x, y, size: 1 };
+        const distance = spells.lineDistance(grid, area, target, cells);
+        const next = spells.forcedDestination(grid, 'gravity-fissure', meta, target, () => true);
+        if (distance <= 5) assert.equal(next, null, 'inside and adjacent creatures stay put');
+        if (next) {
+          moved++;
+          assert.ok(spells.lineDistance(grid, area, next, cells) > 0, 'never lands on the line');
+          if (distance <= 10) assert.equal(spells.lineDistance(grid, area, next, cells), 5);
+        }
+      }
+    assert.ok(moved > 0);
+    assert.equal(
+      spells.forcedDestination(
+        grid,
+        'gravity-fissure',
+        { ...meta, fissureOutside: false },
+        { x: 12, y: 12 },
+        () => true,
+      ),
+      null,
+    );
+  }
+  const area = { kind: 'line', x: 2.5, y: 4.5, origin: { x: 2.5, y: 4.5 }, dir: 0, feet: 50, width: 5 };
+  assert.equal(spells.lineDistance(grid, area, { x: 7, y: 6, size: 2 }), 10);
+  assert.equal(spells.lineDistance(grid, area, { x: 15, y: 4, size: 1 }), 15);
+  assert.equal(
+    spells.forcedDestination(
+      grid,
+      'gravity-fissure',
+      { origin: area.origin, dir: 0, length: 50 },
+      { x: 7, y: 6 },
+      () => false,
+    ),
+    null,
+  );
+});
+
+test('Gust of Wind and Maelstrom trigger only on turn start, with Maelstrom pulling toward its 30-foot area centre', () => {
+  for (const id of ['gust-of-wind', 'maelstrom']) assert.deepEqual(spells.zoneRule(id), { start: true });
+  assert.deepEqual(spells.areaFor({ id: 'maelstrom', level: 5 }), { kind: 'circle', feet: 30, width: 0, self: false });
+  const target = { x: 8, y: 4, size: 1 };
+  assert.deepEqual(
+    spells.forcedDestination(
+      grid,
+      'maelstrom',
+      { origin: { x: 1.5, y: 4.5 }, point: { x: 12.5, y: 4.5 } },
+      target,
+      () => true,
+    ),
+    { ...target, x: 10 },
+  );
 });
 
 test('legacy movement metadata falls back to the caster and leaves other spells alone', () => {

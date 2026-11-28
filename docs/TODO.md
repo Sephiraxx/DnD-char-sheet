@@ -62,8 +62,8 @@ metadata now carries the spell's `point` and, for lines, `dir` and `length`.
 | thunderwave | Push 10 ft (failed save) | Moves |
 | thorn-whip | Pull 10 ft toward the caster (hit) | Moves |
 | gust | Push 5 ft (failed save) | Moves |
-| pulse-wave | Push 15 ft (failed save) | Moves (push only; the push-or-pull choice is still to do) |
-| gust-of-wind | Push 15 ft along the line (failed save) | Moves on the cast's saves; the save at each turn start isn't reached yet |
+| pulse-wave | Push or pull 15 ft (failed CON save) | Done: Empujar/Atraer toggle in the board cast UI, default push; one choice travels in the cast metadata and applies to every failed save |
+| gust-of-wind | Push 15 ft along the line (failed STR save at turn start) | Done: concentration zone, 60 ft × 10 ft, no damage; removed generic cast-time saves to follow 2014 turn-start timing. Bonus-action direction changes and doubled movement cost toward the caster remain at the table, outside this slice |
 | lightning-lure | Pull 10 ft toward the caster (failed save) | Pulls first, then applies damage only within 5 ft; a successful save does neither. Off board, the roll reminds the table of the distance requirement |
 | grasping-vine | Pull 20 ft toward the vine (failed Dex save) | Optional cast lash and later bonus-action board lashes; its first-lash action rule is also reused by Dust Devil movement |
 | thunderous-smite | Push 10 ft (failed save), plus prone | First melee weapon hit consumes the spell and offers a default-checked 2d6 thunder rider (4d6 on a crit), including off board; the board save only handles push and prone |
@@ -71,17 +71,18 @@ metadata now carries the spell's `point` and, for lines, `dir` and `length`.
 | bigbys-hand | Forceful Hand pushes 5 ft + 5 ft × spellcasting modifier; Grasping Hand can drag | To do |
 | telekinesis | Move the creature up to 30 ft (contest) | To do |
 | catapult | Hurls an object, not a creature | Probably nothing to move |
-| eldritch-blast | Repelling Blast: push 10 ft per beam | To do |
+| eldritch-blast | Repelling Blast: push 10 ft per beam | Done: detects repelling-blast-PHB in class/multiclass invocation choices (or feat options); spellHit delegates to the DM and serializes every hitting beam, including repeated hits on one target. No push without the invocation |
 
 ### 2. Pulls toward an area's centre and area pushes
 
-These need a new helper: a pull toward a point, or a push away from a point, applied to every creature in the area.
+Point pulls/pushes reuse `forcedDestination`; Gravity Fissure uses occupied line squares and creature footprints
+to select nearby targets and stop outside the line.
 
 | Spell | Movement |
 |---|---|
 | gravity-sinkhole | Pull 5 ft toward the centre (failed save) — moves (forcedMove table) |
-| gravity-fissure | Pull 10 ft toward the line (failed save) — moves on the cast's saves; creatures next to the line but outside it aren't selected yet |
-| maelstrom | Pull 10 ft toward the centre (failed save, at turn start) |
+| gravity-fissure | Done: targets creatures in the finite 100 ft × 5 ft line and within 10 ft of it. In-line CON saves take 8d8 force, half on success, without movement. Outside-line failures take 8d8 and pull only to the first adjacent square, never onto the line; successes take no damage and do not move. Already adjacent creatures stay put |
+| maelstrom | Done: 30 ft radius concentration zone; at turn start, failed STR save takes 6d6 bludgeoning and pulls 10 ft toward the centre carried in zone metadata; success does neither. No cast-time save. Difficult terrain remains at the table, outside this slice |
 | whirlwind | Pulls creatures in and lifts them |
 | tsunami | Carries creatures along with the wave |
 | watery-sphere | Creatures move with the sphere |

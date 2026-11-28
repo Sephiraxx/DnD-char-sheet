@@ -1541,6 +1541,7 @@
       return;
     }
     if (Spells.forcedMove(spellId)?.on !== 'hit' || !meta?.map || !meta.castId || !subject) return;
+    if (spellId === 'eldritch-blast' && !meta.repellingBlast) return;
     const m = {
       t: 'spell-resolution',
       map: meta.map,
@@ -1549,6 +1550,7 @@
       spellId,
       origin: meta.origin,
       point: meta.point,
+      repellingBlast: meta.repellingBlast,
       subject,
     };
     if (S.id === campaign && dmView()) return applySpellPull(m);
@@ -1558,24 +1560,38 @@
     // Older Thorn Whip messages did not include the spell ID.
     const spellId = m.spellId || 'thorn-whip';
     if (!S.id || !dmView() || !m.origin || !m.subject || Spells.forcedMove(spellId)?.on !== 'hit') return;
+    if (spellId === 'eldritch-blast' && !m.repellingBlast) return;
     const subject = m.subject.combatant
       ? { combatant: String(m.subject.combatant) }
       : { character: String(m.subject.character) };
+    const campaign = S.id;
+    const resolve = () => {
+      if (S.id !== campaign || S.mapId !== m.map || !dmView()) return Promise.resolve();
+      return resolveSpellSave(
+        campaign,
+        {
+          spellId,
+          board: { map: m.map, castId: m.castId, origin: m.origin, point: m.point, repellingBlast: m.repellingBlast },
+        },
+        subject,
+        { saved: false, hit: true },
+      );
+    };
+    // Each beam must read the position left by the previous hit, including remote hits.
+    if (spellId === 'eldritch-blast') {
+      repellingHits = repellingHits
+        .catch(() => {})
+        .then(async () => {
+          await new Promise(done => setTimeout(done, 150));
+          await resolve();
+        });
+      repellingHits.catch(err => toast(err.message));
+      return repellingHits;
+    }
     // Let the hit land before the figure moves.
-    setTimeout(
-      () =>
-        resolveSpellSave(
-          S.id,
-          { spellId, board: { map: m.map, castId: m.castId, origin: m.origin, point: m.point } },
-          subject,
-          {
-            saved: false,
-            hit: true,
-          },
-        ).catch(err => toast(err.message)),
-      150,
-    );
+    setTimeout(() => resolve().catch(err => toast(err.message)), 150);
   }
+  let repellingHits = Promise.resolve();
   let spellClouds = [];
   function updateSpellClouds(now) {
     const previous = spellClouds;
@@ -1667,6 +1683,11 @@
     if (!cast.area.self) return cast.area;
     const source = tokenById(cast.caster),
       center = tokenCenter(source);
+    if (cast.id === 'gust-of-wind' && cast.casterOrigin) {
+      const x = cast.area.x + center.x - cast.casterOrigin.x,
+        y = cast.area.y + center.y - cast.casterOrigin.y;
+      return { ...cast.area, x, y, origin: { x, y }, elev: source.elev || 0 };
+    }
     return { ...cast.area, ...center, origin: center, elev: source.elev || 0 };
   }
   function zoneTarget(cast, token, rule) {
@@ -1684,6 +1705,8 @@
       caster: cast.caster,
       origin,
       point: point && { x: point.x, y: point.y },
+      ...(cast.id === 'pulse-wave' ? { pulseMove: cast.pulseMove === 'pull' ? 'pull' : 'push' } : {}),
+      ...(cast.id === 'eldritch-blast' ? { repellingBlast: cast.repellingBlast === true } : {}),
       ...(area?.kind === 'line' ? { dir: area.dir, length: area.feet } : {}),
     };
   }
@@ -2216,28 +2239,34 @@
     if (!self && Spells.teleportSight(sp.id) && !Spells.unobstructed(base(me), targetPoint, targetingWalls()))
       return { ...placement, error: 'Hay cobertura total entre tu ficha y el punto elegido.' };
     const eligible = tokens.filter(t => t.kind !== 'object');
+    if (sp.id === 'gravity-fissure') placement.cells = Spells.affectedCells(S.grid, area, targetingWalls());
     const affected =
-      sp.id === 'thunder-step'
+      sp.id === 'gravity-fissure'
         ? eligible.filter(
             t =>
-              t.id !== me.id &&
-              Spells.distance(me, t, null, S.grid.feet) <= 10 &&
-              Spells.unobstructed(base(me), base(t), targetingWalls()),
+              Spells.lineDistance(S.grid, area, t) <= 10 && Spells.unobstructed(area.origin, base(t), targetingWalls()),
           )
-        : destination
-          ? travelRange
-            ? [me]
-            : []
-          : area
-            ? Spells.affectedTokens(
-                (placement.cells = Spells.affectedCells(S.grid, area, targetingWalls(), burstSpreads.has(sp.id))),
-                eligible,
-              )
-            : self
+        : sp.id === 'thunder-step'
+          ? eligible.filter(
+              t =>
+                t.id !== me.id &&
+                Spells.distance(me, t, null, S.grid.feet) <= 10 &&
+                Spells.unobstructed(base(me), base(t), targetingWalls()),
+            )
+          : destination
+            ? travelRange
               ? [me]
-              : subject && subject.kind !== 'object'
-                ? [subject]
-                : [];
+              : []
+            : area
+              ? Spells.affectedTokens(
+                  (placement.cells = Spells.affectedCells(S.grid, area, targetingWalls(), burstSpreads.has(sp.id))),
+                  eligible,
+                )
+              : self
+                ? [me]
+                : subject && subject.kind !== 'object'
+                  ? [subject]
+                  : [];
     const excluded = new Set([
       'earth-tremor',
       'thunderclap',
@@ -2253,9 +2282,17 @@
       'fear',
     ]);
     const hits = affected.filter(
-      t => t !== me || !(excluded.has(sp.id) || (self && (area?.kind === 'cone' || area?.kind === 'line'))),
+      t =>
+        sp.id === 'gravity-fissure' ||
+        t !== me ||
+        !(excluded.has(sp.id) || (self && (area?.kind === 'cone' || area?.kind === 'line'))),
     );
-    placement.hits = hits.map(t => ({ character: t.character_id, combatant: t.combatant_id, token: t.id }));
+    placement.hits = hits.map(t => ({
+      character: t.character_id,
+      combatant: t.combatant_id,
+      token: t.id,
+      ...(sp.id === 'gravity-fissure' ? { outsideLine: Spells.lineDistance(S.grid, area, t) > 0 } : {}),
+    }));
     placement.tokens = hits.map(t => t.id);
     placement.allies = hits
       .filter(t => t !== me && (t.kind === 'pc' || relevant.includes(t.character_id)))
@@ -2287,6 +2324,12 @@
     return p && !p.error && !(castRays.has(sp.id) && p.caster === t.id);
   }
   function prepareCompactCast(p, spell, level, s) {
+    if (spell.id === 'pulse-wave') p.pulseMove = s.pulseMove === 'pull' ? 'pull' : 'push';
+    if (spell.id === 'eldritch-blast')
+      p.repellingBlast =
+        Classes.views(state).some(v =>
+          (v.classChoices?.['Eldritch Invocations'] || []).includes('repelling-blast-PHB'),
+        ) || Grants.optionIds(state).includes('repelling-blast-PHB');
     if (Spells.awayRule(spell.id)) {
       const plan = awayPlan({ ...s, sp: spell, slot: { level } });
       if (!plan.ready) throw Error('Revisá los objetivos del viaje planar.');
@@ -2392,6 +2435,11 @@
       if (castRays.has(spell.id)) return assignRays(p, spell, s.max, s.selected);
       p.hits = targets.map(castHit);
     } else p.hits = visible.filter(t => p.tokens.includes(t.id)).map(castHit);
+    if (spell.id === 'gravity-fissure')
+      p.hits = p.hits.map(hit => ({
+        ...hit,
+        outsideLine: Spells.lineDistance(S.grid, p.area, tokenById(hit.token)) > 0,
+      }));
     p.tokens = p.hits.map(t => t.id);
     p.allies = visible.filter(t => t.kind === 'pc' && t.id !== p.caster && p.tokens.includes(t.id)).map(t => t.id);
     if (['bane', 'hold', 'hold-monster'].includes(spell.id)) p.saveTargets = p.tokens;
@@ -2898,6 +2946,9 @@
         point: placement.point,
         area: placement.area,
         caster: placement.caster,
+        casterOrigin: spell.id === 'gust-of-wind' ? placement.casterBase : undefined,
+        pulseMove: placement.pulseMove,
+        repellingBlast: placement.repellingBlast,
         targets: placement.tokens,
         saveTargets: placement.saveTargets,
         darts: placement.missiles?.map(dart => dart.id),

@@ -1015,19 +1015,36 @@ const RollUI = (() => {
         spellId: sp.id,
         board: session.boardCast || null,
       };
+      const requestFor = (character, combatant) => {
+        if (sp.id !== 'gravity-fissure' || !session.boardCast) return request;
+        const outside =
+          session.placement?.hits?.find(t => (character ? t.character === character : t.combatant === combatant))
+            ?.outsideLine === true;
+        return { ...request, half: !outside, board: { ...request.board, fissureOutside: outside } };
+      };
       const notes = [];
       if (foes.length) {
-        await Cloud.post(l.campaignId, 'creature-save', {
-          ...request,
-          characterId: l.characterId,
-          targets: foes.map(f => ({ id: f.id, name: f.name })),
-        });
+        const groups =
+          sp.id === 'gravity-fissure' && session.boardCast
+            ? [
+                foes.filter(f => !requestFor(null, f.id).board.fissureOutside),
+                foes.filter(f => requestFor(null, f.id).board.fissureOutside),
+              ]
+            : [foes];
+        for (const group of groups) {
+          if (!group.length) continue;
+          await Cloud.post(l.campaignId, 'creature-save', {
+            ...requestFor(null, group[0].id),
+            characterId: l.characterId,
+            targets: group.map(f => ({ id: f.id, name: f.name })),
+          });
+        }
         notes.push('el DM tira las salvaciones de ' + foes.map(f => f.name).join(', '));
       }
       // Aliados alcanzados: cada ficha recibe el pedido y aplica su propio daño.
       if (allies.length) {
         try {
-          for (const a of allies) await TableUI.sendTo(a.characterId, 'area-save', request);
+          for (const a of allies) await TableUI.sendTo(a.characterId, 'area-save', requestFor(a.characterId));
           notes.push(allies.map(a => a.name).join(', ') + ' tiran su salvación');
         } catch (err) {
           notes.push('no se pudo avisar a los aliados (' + err.message + ')');
@@ -1035,8 +1052,9 @@ const RollUI = (() => {
       }
       // Vos dentro del área: tu propia salvación al cerrar el registro.
       if (who.includes('self')) {
-        if (session.selfSave) await session.selfSave(request);
-        else setTimeout(() => TableUI.areaSave({ id: 0, payload: request }, true), 900);
+        const ownRequest = requestFor(t.selfId);
+        if (session.selfSave) await session.selfSave(ownRequest);
+        else setTimeout(() => TableUI.areaSave({ id: 0, payload: ownRequest }, true), 900);
         notes.push('vos también salvás');
       }
       return ' → ' + esc(notes.join(' · '));
@@ -1232,7 +1250,7 @@ const RollUI = (() => {
             target.combatant ? { combatant: target.combatant } : { character: target.character },
             sp.id,
           ).catch(() => toast('No se pudo mover la figura en el tablero.'));
-          if (away?.attack) await movement;
+          if (away?.attack || sp.id === 'eldritch-blast') await movement;
         }
         const row =
           (target.name || 'Objetivo ' + (i + 1)) +
@@ -1333,6 +1351,17 @@ const RollUI = (() => {
     const rule = BoardSpells.zoneRule(sp.id);
     if (!rule) return null;
     const info = spellInfo(sp, slot);
+    if (sp.id === 'gust-of-wind')
+      return { caster: state.name, formula: '', types: '', ability: 'str', dc: spellStats(sp).dc, half: false };
+    if (sp.id === 'maelstrom')
+      return {
+        caster: state.name,
+        formula: String(override || '6d6').replace(/\s+/g, ''),
+        types: types || 'contundente',
+        ability: 'str',
+        dc: spellStats(sp).dc,
+        half: false,
+      };
     return {
       caster: state.name,
       formula: rule.travel ? '2d4' : String(override || info.dice || '').replace(/\s+/g, ''),

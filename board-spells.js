@@ -103,6 +103,7 @@
     'calm-emotions cloudkill delayed-blast-fireball fireball fog-cloud gravity-sinkhole hunger-of-hadar incendiary-cloud insect-plague silence sleep spike-growth stinking-cloud storm-sphere synaptic-static vitriolic-sphere',
   );
   area('circle', 30, 0, false, 'incite-greed sickening-radiance weird');
+  area('circle', 30, 0, false, 'maelstrom');
   area(
     'circle',
     30,
@@ -289,6 +290,7 @@
   const forcedMoves = Object.freeze({
     thunderwave: { move: 'push', feet: 10, on: 'save', from: 'caster' },
     'thorn-whip': { move: 'pull', feet: 10, on: 'hit', from: 'caster' },
+    'eldritch-blast': { move: 'push', feet: 10, on: 'hit', from: 'caster' },
     'lightning-lure': { move: 'pull', feet: 10, on: 'save', from: 'caster' },
     'grasping-vine': { move: 'pull', feet: 20, on: 'save', from: 'point' },
     'thunderous-smite': { move: 'push', feet: 10, on: 'save', from: 'caster' },
@@ -297,6 +299,7 @@
     'dust-devil': { move: 'push', feet: 10, on: 'save', from: 'point' },
     'pulse-wave': { move: 'push', feet: 15, on: 'save', from: 'caster' },
     'gravity-sinkhole': { move: 'pull', feet: 5, on: 'save', from: 'point' },
+    maelstrom: { move: 'pull', feet: 10, on: 'save', from: 'point' },
     'gravity-fissure': { move: 'pull', feet: 10, on: 'save', from: 'line' },
   });
   const forcedMove = id => (Object.hasOwn(forcedMoves, id) ? forcedMoves[id] : null);
@@ -314,6 +317,8 @@
     'incendiary-cloud': { initial: true, enter: true, end: true, spreads: true },
     'flaming-sphere': { end: true, adjacent: 5 },
     'dust-devil': { end: true, adjacent: 5 },
+    'gust-of-wind': { start: true },
+    maelstrom: { start: true },
     'insect-plague': { initial: true, enter: true, end: true, spreads: true },
     'maddening-darkness': { start: true, spreads: true },
     'dark-star': { enter: true, start: true },
@@ -565,6 +570,14 @@
     return tokens.filter(token => footprintCells(token).some(cell => keys.has(cell.join(','))));
   }
 
+  // Grid distance from a creature's footprint to the finite line's occupied squares.
+  function lineDistance(grid, area, token, cells = affectedCells(grid, area)) {
+    let nearest = Infinity;
+    for (const [x, y] of footprintCells(token))
+      for (const [lx, ly] of cells) nearest = Math.min(nearest, Math.max(Math.abs(x - lx), Math.abs(y - ly)));
+    return nearest * grid.feet;
+  }
+
   function zoneContains(
     grid,
     area,
@@ -676,20 +689,28 @@
   }
 
   function forcedDestination(grid, id, meta, target, fits) {
-    const rule = forcedMove(id);
+    const base = forcedMove(id);
+    const rule = id === 'pulse-wave' && meta?.pulseMove === 'pull' ? { ...base, move: 'pull' } : base;
     const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
     if (!rule || !point(meta?.origin)) return null;
+    if (id === 'eldritch-blast' && !meta.repellingBlast) return null;
+    if (id === 'gravity-fissure' && meta.fissureOutside === false) return null;
     let from = meta.origin,
-      dir;
+      dir,
+      line,
+      lineCells;
     if (rule.from === 'point' && point(meta.point)) from = meta.point;
     if (rule.from === 'line' && Number.isFinite(meta.dir)) {
       if (rule.move === 'push') dir = meta.dir;
       else {
         const f = footprint(target);
         const length = (Number.isFinite(meta.length) && meta.length > 0 ? meta.length : shapes[id].feet) / grid.feet;
-        from = nearestPointOnSegment({ x: (f.x + f.right) / 2, y: (f.y + f.bottom) / 2 }, meta.origin, {
-          x: meta.origin.x + Math.cos(meta.dir) * length,
-          y: meta.origin.y + Math.sin(meta.dir) * length,
+        const origin = point(meta.point) ? meta.point : meta.origin;
+        line = { ...shapes[id], ...origin, origin, dir: meta.dir, feet: length * grid.feet };
+        lineCells = affectedCells(grid, line);
+        from = nearestPointOnSegment({ x: (f.x + f.right) / 2, y: (f.y + f.bottom) / 2 }, origin, {
+          x: origin.x + Math.cos(meta.dir) * length,
+          y: origin.y + Math.sin(meta.dir) * length,
         });
       }
     }
@@ -710,7 +731,12 @@
       grid,
       from,
       target,
-      (next, prior) => (rule.move !== 'pull' || rule.from === 'caster' || approaches(next, prior)) && fits(next, prior),
+      (next, prior) =>
+        (id !== 'gravity-fissure' ||
+          !line ||
+          (lineDistance(grid, line, prior, lineCells) > grid.feet && lineDistance(grid, line, next, lineCells) > 0)) &&
+        (rule.move !== 'pull' || rule.from === 'caster' || approaches(next, prior)) &&
+        fits(next, prior),
       rule.feet,
       dir,
     );
@@ -738,6 +764,7 @@
     targetRange,
     placedSquare,
     forcedMove,
+    lineDistance,
     forcedDestination,
     nearestPointOnSegment,
     wardCount,

@@ -253,6 +253,12 @@
         : '';
       const alternatives = slots(sp);
       const extra = [
+        ...(sp.id === 'pulse-wave'
+          ? [
+              chip('Empujar', 'pulse-move', 'push', s.pulseMove !== 'pull'),
+              chip('Atraer', 'pulse-move', 'pull', s.pulseMove === 'pull'),
+            ]
+          : []),
         ...(sp.id === 'plane-shift'
           ? [
               chip('Viaje voluntario', 'away-mode', 'willing', s.awayMode !== 'unwilling'),
@@ -451,6 +457,9 @@
       if (pending && el.dataset.bc !== 'close') return;
       const value = el.dataset.value;
       switch (el.dataset.bc) {
+        case 'pulse-move':
+          selection.pulseMove = value === 'pull' ? 'pull' : 'push';
+          break;
         case 'away-mode':
           selection.awayMode = value;
           selection.selected = [];

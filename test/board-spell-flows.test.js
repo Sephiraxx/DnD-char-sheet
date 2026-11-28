@@ -131,6 +131,248 @@ function setup({ moveMonsters = false } = {}) {
   return { g, board, s, hooks, selection, tap, events, messages };
 }
 
+test('Pulse Wave carries one push/pull choice to every failed save and leaves successes still', async () => {
+  for (const pulseMove of ['push', 'pull']) {
+    const ctx = setup(),
+      { board, s, g, selection } = ctx;
+    const { poses } = movementHarness(ctx);
+    s.tokens.push({ ...s.tokens[1], id: 'second-token', combatant_id: 'second', x: 6, y: 6 });
+    const sel = selection('pulse-wave');
+    Object.assign(sel, { pulseMove, aim: { x: 15.5, y: 5.5 } });
+    const p = board.test.compactPlan(sel, 1).placement;
+    assert.ok(p.tokens.includes('enemy-token') && p.tokens.includes('second-token'));
+    const meta = board.projectSpell(p, ['fuerza'], sel.sp, 3);
+    assert.equal(meta.pulseMove, pulseMove);
+    assert.equal(ctx.messages.find(m => m.t === 'spell-fx').cast.pulseMove, pulseMove);
+    for (const combatant of ['enemy', 'second']) {
+      const request = { spellId: sel.sp.id, board: meta };
+      const before = poses.length;
+      await board.resolveSpellSave('other-view', request, { combatant }, { saved: true });
+      assert.equal(poses.length, before);
+      await board.resolveSpellSave('other-view', request, { combatant }, { saved: false });
+      const token = s.tokens.find(t => t.combatant_id === combatant);
+      assert.equal(poses.length, before + 1);
+      assert.equal(Math.sign(poses.at(-1)[0].patch.x - token.x), pulseMove === 'push' ? 1 : -1);
+    }
+    assert.equal(g.state.classId, 'wizard');
+  }
+});
+
+test('Repelling Blast detects primary and multiclass invocations and pushes every hit beam in order', async () => {
+  for (const kind of ['none', 'primary', 'multiclass']) {
+    const ctx = setup(),
+      { board, s, g, selection, messages } = ctx;
+    const { poses } = movementHarness(ctx);
+    if (kind === 'primary')
+      Object.assign(g.state, {
+        classId: 'warlock',
+        level: 11,
+        classChoices: { 'Eldritch Invocations': ['repelling-blast-PHB'] },
+      });
+    else
+      Object.assign(g.state, {
+        level: 9,
+        multiclass: [
+          {
+            classId: 'warlock',
+            level: 2,
+            choices: { 'Eldritch Invocations': kind === 'multiclass' ? ['repelling-blast-PHB'] : [] },
+          },
+        ],
+      });
+    const sel = selection('eldritch-blast');
+    sel.selected = ['enemy-token', 'enemy-token', 'enemy-token'];
+    const p = board.test.compactPlan(sel, 3).placement;
+    assert.equal(p.repellingBlast, kind !== 'none');
+    const meta = board.projectSpell(p, ['fuerza'], sel.sp, 0);
+    assert.equal(meta.repellingBlast, kind !== 'none');
+    g.BoardPlayer = { spellHit: (...args) => board.spellHit(...args) };
+    let hitIndex = 0;
+    g.characterD20 = () => 15;
+    g.TableUI.resolveTarget = async () => ({ hit: ++hitIndex !== 2 });
+    g.TableUI.damageTarget = async () => ({ name: 'Enemigo' });
+    g.TableUI.damageLabel = () => 'daño';
+    const form = new FormData();
+    form.set('myD20', '15');
+    await g.RollUI.resolveBoardCast(sel.sp, 0, { placement: p, boardCast: meta, form });
+    assert.equal(hitIndex, 3);
+    assert.equal(poses.length, kind === 'none' ? 0 : 2);
+    assert.equal(s.tokens[1].x, kind === 'none' ? 5 : 9);
+    if (kind !== 'none')
+      assert.deepEqual(
+        poses.map(change => change[0].patch.x),
+        [7, 9],
+      );
+    // A player's hits are delegated; concurrently received hits still use successive positions.
+    if (kind === 'multiclass') {
+      s.isDM = false;
+      await board.spellHit('campaign', meta, { combatant: 'enemy' }, sel.sp.id);
+      await board.spellHit('campaign', meta, { combatant: 'enemy' }, sel.sp.id);
+      const remote = messages.filter(m => m.action === 'pull');
+      assert.equal(remote.length, 2);
+      assert.equal(poses.length, 2);
+      s.isDM = true;
+      remote.forEach(m => board.test.onMessage(m));
+      await board.spellHit('campaign', meta, { combatant: 'enemy' }, sel.sp.id);
+      assert.deepEqual(
+        poses.map(change => change[0].patch.x),
+        [7, 9, 11, 13, 15],
+      );
+    }
+  }
+});
+
+test('Gust of Wind and Maelstrom save only at turn start, persist their geometry, and move only failed saves', async () => {
+  for (const id of ['gust-of-wind', 'maelstrom']) {
+    const ctx = setup(),
+      { board, g, s, selection, events } = ctx;
+    const { poses } = movementHarness(ctx);
+    const sel = selection(id);
+    sel.aim = { x: 7, y: 5 };
+    const p = board.test.compactPlan(sel, 1).placement;
+    const zone = g.RollUI.zoneRoll(sel.sp, sel.sp.level);
+    assert.equal(zone.ability, 'str');
+    assert.equal(zone.formula, id === 'maelstrom' ? '6d6' : '');
+    assert.equal(zone.half, false);
+    assert.equal(zone.types, id === 'maelstrom' ? 'contundente' : '');
+    const meta = board.projectSpell(p, ['contundente'], sel.sp, sel.sp.level, zone);
+    const persisted = plain(events.find(e => e[1] === 'spell-zone')[2]);
+    g.state.concentration = id;
+    events.length = 0;
+    await g.RollUI.resolveBoardCast(sel.sp, sel.sp.level, { placement: p, boardCast: meta, form: new FormData() });
+    assert.equal(events.length, 0, 'no cast-time saves or damage');
+    board.test.checkZoneTurn(s.tokens[1], 'end', 'turn');
+    assert.equal(events.length, 0);
+    board.test.checkZoneTurn(s.tokens[1], 'start', 'turn');
+    board.test.checkZoneTurn(s.tokens[1], 'start', 'turn');
+    assert.equal(events.length, 1);
+    const request = events[0][2];
+    assert.equal(request.ability, 'str');
+    assert.equal(request.half, false);
+    assert.deepEqual(plain(request.board.point), plain(p.area.origin));
+    if (id === 'gust-of-wind') {
+      assert.equal(request.board.dir, p.area.dir);
+      assert.equal(request.board.length, 60);
+    }
+    await board.resolveSpellSave('other-view', { ...request, spellId: id }, { combatant: 'enemy' }, { saved: true });
+    assert.equal(poses.length, 0);
+    await board.resolveSpellSave('other-view', { ...request, spellId: id }, { combatant: 'enemy' }, { saved: false });
+    assert.equal(poses.length, 1);
+    assert.equal(poses[0][0].patch.x, id === 'maelstrom' ? 6 : 8);
+    if (id === 'gust-of-wind') {
+      s.tokens[0].y++;
+      board.test.checkZoneTurn(s.tokens[1], 'start', 'moved-turn');
+      const cast = ctx.messages.find(m => m.t === 'spell-fx').cast;
+      assert.equal(board.test.zoneArea(cast).origin.y, p.area.origin.y + 1);
+    }
+    const restored = setup();
+    restored.g.state.concentration = id;
+    restored.board.test.restoreSpellZones([{ payload: persisted }]);
+    restored.board.test.checkZoneTurn(restored.s.tokens[1], 'start', 'restored-turn');
+    assert.equal(restored.events[0][1], 'spell-zone-trigger');
+    assert.deepEqual(plain(restored.events[0][2].board.point), plain(p.area.origin));
+    restored.g.state.concentration = null;
+    restored.board.test.checkZoneTurn(restored.s.tokens[1], 'start', 'ended-turn');
+    assert.equal(restored.events.length, 1, 'concentration ending removes the zone');
+  }
+});
+
+test('Maelstrom and outer Gravity Fissure deal no damage on success; inner Fissure halves it', async () => {
+  for (const [spellId, damage, half] of [
+    ['maelstrom', 36, false],
+    ['gravity-fissure', 64, false],
+    ['gravity-fissure', 64, true],
+  ]) {
+    const { g } = setup();
+    const boardResults = [];
+    Object.assign(g, {
+      link: () => ({ campaignId: 'campaign', characterId: 'caster' }),
+      applyCommand: ({ payload }) => {
+        g.state.hp -= payload.amount;
+      },
+      BoardPlayer: { resolveSpellSave: async (...args) => boardResults.push(args) },
+    });
+    const table = read('table-ui.js');
+    vm.runInContext(table.slice(table.indexOf('function resolveAreaSave('), table.indexOf('function areaSave(')), g);
+    const request = {
+      spellId,
+      spell: spellId,
+      ability: spellId === 'maelstrom' ? 'str' : 'con',
+      dc: 15,
+      damage,
+      half,
+      types: spellId === 'maelstrom' ? 'contundente' : 'fuerza',
+      board: { map: 'map', castId: 'cast' },
+    };
+    const start = g.state.hp;
+    const saved = g.resolveAreaSave(request, { roll: { kept: 20, total: 20 }, silent: true });
+    await saved.done;
+    assert.equal(g.state.hp, start - (half ? damage / 2 : 0));
+    const before = g.state.hp;
+    const failed = g.resolveAreaSave(request, { roll: { kept: 2, total: 2 }, silent: true });
+    await failed.done;
+    assert.equal(g.state.hp, before - damage);
+    assert.deepEqual(
+      boardResults.map(args => args[3].saved),
+      [true, false],
+    );
+  }
+});
+
+test('Gravity Fissure targets the line and creatures within 10 feet, separating damage and movement for each group', async () => {
+  const ctx = setup(),
+    { board, g, s, selection, events, messages } = ctx;
+  const { poses } = movementHarness(ctx);
+  s.tokens.push(
+    { ...s.tokens[1], id: 'outer-token', combatant_id: 'outer', x: 7, y: 7 },
+    { ...s.tokens[1], id: 'far-token', combatant_id: 'far', x: 7, y: 9 },
+    { id: 'ally-token', character_id: 'ally', map_id: 'map', kind: 'pc', x: 9, y: 7, size: 1 },
+  );
+  const sel = selection('gravity-fissure');
+  sel.aim = { x: 20, y: 5 };
+  const p = board.test.compactPlan(sel, 1).placement;
+  assert.ok(p.tokens.includes('enemy-token') && p.tokens.includes('outer-token') && p.tokens.includes('ally-token'));
+  assert.ok(!p.tokens.includes('far-token'));
+  assert.equal(p.hits.find(t => t.token === 'enemy-token').outsideLine, false);
+  assert.equal(p.hits.find(t => t.token === 'outer-token').outsideLine, true);
+  const own = [];
+  g.TableUI.resolveAreaSave = req => {
+    own.push(req);
+    return { success: true, face: 20, bonus: 0, total: 20, damage: 0, done: Promise.resolve() };
+  };
+  g.TableUI.targets = () => ({
+    selfId: 'caster',
+    monsters: [
+      { id: 'enemy', name: 'Dentro' },
+      { id: 'outer', name: 'Fuera' },
+      { id: 'far', name: 'Lejos' },
+    ],
+    allies: [{ characterId: 'ally', name: 'Aliado' }],
+  });
+  const meta = board.projectSpell(p, ['fuerza'], sel.sp, 6);
+  const result = await g.RollUI.resolveBoardCast(sel.sp, 6, { placement: p, boardCast: meta, form: new FormData() });
+  const saves = events.filter(e => e[1] === 'creature-save').map(e => e[2]);
+  assert.equal(saves.length, 2);
+  const inside = saves.find(r => !r.board.fissureOutside),
+    outside = saves.find(r => r.board.fissureOutside);
+  assert.equal(inside.ability, 'con');
+  assert.equal(outside.ability, 'con');
+  assert.equal(inside.damage, 64);
+  assert.equal(outside.damage, 64);
+  assert.equal(inside.half, true);
+  assert.equal(outside.half, false);
+  assert.equal(messages.find(m => Array.isArray(m) && m[0] === 'ally')[2].half, false);
+  assert.equal(own[0].half, false, 'the nearby caster is also a creature outside the line');
+  assert.ok(result.saves['outer-token'].pending);
+  await board.resolveSpellSave('other-view', inside, { combatant: 'enemy' }, { saved: false });
+  await board.resolveSpellSave('other-view', outside, { combatant: 'outer' }, { saved: true });
+  assert.equal(poses.length, 0);
+  await board.resolveSpellSave('other-view', outside, { combatant: 'outer' }, { saved: false });
+  assert.equal(poses.length, 1);
+  const moved = { ...s.tokens.find(t => t.combatant_id === 'outer'), ...poses[0][0].patch };
+  assert.equal(Spells.lineDistance(s.grid, p.area, moved), 5);
+});
+
 function awaySetup(options) {
   const ctx = setup(options),
     { g, board, s } = ctx;
@@ -1791,7 +2033,12 @@ test('casting controls stage Scatter destinations and let Steel Wind Strike tele
     };
     vm.runInContext(read('board-casting.js'), g);
     const ui = g.BoardCasting.mount(host, {
-      spells: () => [g.spellById('steel-wind-strike'), g.spellById('scatter'), g.spellById('plane-shift')],
+      spells: () => [
+        g.spellById('steel-wind-strike'),
+        g.spellById('scatter'),
+        g.spellById('plane-shift'),
+        g.spellById('pulse-wave'),
+      ],
       plan: board.test.compactPlan,
       target: board.test.compactTarget,
       dirty() {},
@@ -1810,6 +2057,14 @@ test('casting controls stage Scatter destinations and let Steel Wind Strike tele
       },
     });
     const click = (action, value) => listeners[0]({ target: { closest: () => ({ dataset: { bc: action, value } }) } });
+    ui.begin('pulse-wave');
+    assert.match(host.innerHTML, /data-value="push" aria-pressed="true"/);
+    assert.match(host.innerHTML, /Empujar/);
+    assert.match(host.innerHTML, /Atraer/);
+    assert.equal(board.test.compactPlan(ui.aim(), 1).placement.pulseMove, 'push');
+    click('pulse-move', 'pull');
+    assert.equal(board.test.compactPlan(ui.aim(), 1).placement.pulseMove, 'pull');
+    assert.match(host.innerHTML, /data-value="pull" aria-pressed="true"/);
     ui.begin('plane-shift');
     assert.match(host.innerHTML, /Viaje voluntario/);
     assert.match(host.innerHTML, /Desterrar criatura/);
