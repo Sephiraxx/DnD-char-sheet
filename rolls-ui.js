@@ -325,7 +325,27 @@ const RollUI = (() => {
     };
   }
   function spellInfo(sp, slot) {
-    const noDamageSave = { bane: ['cha', 'Carisma'], hold: ['wis', 'Sabiduría'], entangle: ['str', 'Fuerza'] }[sp.id];
+    const away = globalThis.BoardSpells?.awayRule(sp.id, slot);
+    if (away)
+      return {
+        dice: '',
+        notes: [],
+        attack: false,
+        save: away.save || '',
+        saveName: away.save === 'cha' ? 'Carisma' : away.save === 'wis' ? 'Sabiduría' : '',
+        types: '',
+        heal: false,
+      };
+    if (['dimension', 'dimension-door'].includes(sp.id))
+      return { dice: '', notes: [], attack: false, save: '', types: '', heal: false };
+    const noDamageSave = {
+      bane: ['cha', 'Carisma'],
+      hold: ['wis', 'Sabiduría'],
+      entangle: ['str', 'Fuerza'],
+      'grasping-vine': ['dex', 'Destreza'],
+      'vortex-warp': ['con', 'Constitución'],
+      scatter: ['wis', 'Sabiduría'],
+    }[sp.id];
     if (noDamageSave) {
       const [save, saveName] = noDamageSave;
       return { dice: '', notes: [], attack: false, save, saveName, types: '', heal: false };
@@ -402,6 +422,7 @@ const RollUI = (() => {
     );
   };
   const rollable = sp => {
+    if (sp.id === 'thunderous-smite') return false; // Su daño se tira con el arma que impacta.
     const i = spellInfo(sp, sp.level);
     return Boolean(i.attack || i.save || i.dice || (TableUI.link() && isBuff(sp)));
   };
@@ -424,6 +445,8 @@ const RollUI = (() => {
     'banishment',
   ]);
   function targetLimit(sp, slot = sp.level) {
+    if (['scatter', 'steel-wind-strike'].includes(sp.id)) return 5;
+    if (sp.id === 'vortex-warp') return 1;
     if (R.spellImpact(sp).area) return Infinity;
     const t = [sp.range, sp.brief, sp.text]
       .filter(Boolean)
@@ -707,6 +730,16 @@ const RollUI = (() => {
         line += out.hit ? ` → <b>impacta a ${esc(out.name)}</b>` : ` → <b>falla contra ${esc(out.name)}</b>`;
         spellSession.hitTarget = out.hit ? target : null;
       }
+      // Resolve movement from spell attacks on the DM's board.
+      if (out?.hit && globalThis.BoardSpells?.forcedMove(sp.id)?.on === 'hit' && session.boardCast) {
+        const player = TableUI.targets().monsters.find(e => e.id === target && e.player);
+        globalThis.BoardPlayer?.spellHit(
+          TableUI.link()?.campaignId,
+          session.boardCast,
+          player ? { character: target } : { combatant: target },
+          sp.id,
+        ).catch(() => toast('No se pudo mover la figura en el tablero.'));
+      }
       // Si falló (o no sabemos), Conjuro rastreador ofrece repetir el d20.
       if (!crit && !(out && out.hit) && canMM('seeking', 2) && !spellSession.sought)
         line += ` ${button('Conjuro rastreador · 2 puntos: repetir el d20', 'spell-seek', 'secondary')}`;
@@ -827,6 +860,8 @@ const RollUI = (() => {
       what = info.heal ? 'Curación' : 'Daño';
     const fxLine = fxText.length ? ' · ' + esc(fxText.join(' · ')) : '';
     let line = `<b>${what}${spellSession.crit ? ' crítico' : ''}:</b> ${dice}${mod ? ' ' + sign(mod) : ''}${fxLine} = <b>${total}</b>${info.types ? ' ' + esc(info.types) : ''}`;
+    if (sp.id === 'lightning-lure' && !spellSession.boardCast)
+      line += ' · El daño solo se aplica si queda a 5 pies o menos de vos.';
     const landedDamage = RollFX.show({
       label: what + ' · ' + sp.name,
       total,
@@ -980,19 +1015,36 @@ const RollUI = (() => {
         spellId: sp.id,
         board: session.boardCast || null,
       };
+      const requestFor = (character, combatant) => {
+        if (sp.id !== 'gravity-fissure' || !session.boardCast) return request;
+        const outside =
+          session.placement?.hits?.find(t => (character ? t.character === character : t.combatant === combatant))
+            ?.outsideLine === true;
+        return { ...request, half: !outside, board: { ...request.board, fissureOutside: outside } };
+      };
       const notes = [];
       if (foes.length) {
-        await Cloud.post(l.campaignId, 'creature-save', {
-          ...request,
-          characterId: l.characterId,
-          targets: foes.map(f => ({ id: f.id, name: f.name })),
-        });
+        const groups =
+          sp.id === 'gravity-fissure' && session.boardCast
+            ? [
+                foes.filter(f => !requestFor(null, f.id).board.fissureOutside),
+                foes.filter(f => requestFor(null, f.id).board.fissureOutside),
+              ]
+            : [foes];
+        for (const group of groups) {
+          if (!group.length) continue;
+          await Cloud.post(l.campaignId, 'creature-save', {
+            ...requestFor(null, group[0].id),
+            characterId: l.characterId,
+            targets: group.map(f => ({ id: f.id, name: f.name })),
+          });
+        }
         notes.push('el DM tira las salvaciones de ' + foes.map(f => f.name).join(', '));
       }
       // Aliados alcanzados: cada ficha recibe el pedido y aplica su propio daño.
       if (allies.length) {
         try {
-          for (const a of allies) await TableUI.sendTo(a.characterId, 'area-save', request);
+          for (const a of allies) await TableUI.sendTo(a.characterId, 'area-save', requestFor(a.characterId));
           notes.push(allies.map(a => a.name).join(', ') + ' tiran su salvación');
         } catch (err) {
           notes.push('no se pudo avisar a los aliados (' + err.message + ')');
@@ -1000,8 +1052,9 @@ const RollUI = (() => {
       }
       // Vos dentro del área: tu propia salvación al cerrar el registro.
       if (who.includes('self')) {
-        if (session.selfSave) await session.selfSave(request);
-        else setTimeout(() => TableUI.areaSave({ id: 0, payload: request }, true), 900);
+        const ownRequest = requestFor(t.selfId);
+        if (session.selfSave) await session.selfSave(ownRequest);
+        else setTimeout(() => TableUI.areaSave({ id: 0, payload: ownRequest }, true), 900);
         notes.push('vos también salvás');
       }
       return ' → ' + esc(notes.join(' · '));
@@ -1082,18 +1135,51 @@ const RollUI = (() => {
   async function resolveBoardCast(sp, slot, options) {
     const { placement, boardCast, form } = options;
     const info = { ...spellInfo(sp, slot) };
+    const away = BoardSpells.awayRule(sp.id, slot, placement?.awayMode);
+    if (away?.attack) Object.assign(info, { attack: true, save: '' });
     if (options.types) info.types = options.types;
     const st = spellStats(sp);
     const mod = info.addMod ? st.mods[Classes.casting(caster(sp)).ability] || 0 : 0;
     const result = { name: sp.name, slot, castId: boardCast?.castId, rows: [], saves: {} };
+    if (sp.id === 'thunderous-smite') {
+      if (!options.trigger) {
+        result.rows.push(
+          'Castigo activo · tu próximo impacto con un arma cuerpo a cuerpo suma 2d6 de trueno y pide la salvación.',
+        );
+        return result;
+      }
+      Object.assign(info, { dice: '', attack: false, save: 'str', saveName: 'Fuerza' });
+    }
+    if (boardCast && BoardSpells.movingEffect(sp.id)) {
+      result.rows.push(
+        sp.id === 'telekinesis'
+          ? 'Elegí una criatura y después un destino desde Telequinesis.'
+          : 'Efecto activo · usá su botón del tablero. El DM recibe las salvaciones de la zona.',
+      );
+      return result;
+    }
     const zoneRule = boardCast?.zone && BoardSpells.zoneRule(sp.id);
     if (zoneRule && !zoneRule.initial) {
       result.rows.push('Zona activa · el DM recibe los avisos para resolver sus efectos.');
       return result;
     }
+    if (sp.id === 'grasping-vine' && !placement?.hits?.length) {
+      result.rows.push('Enredadera invocada · podés azotar desde el tablero mientras dure el conjuro.');
+      return result;
+    }
     const selected = TableUI.targets();
     const formTargets = new FormData();
     for (const target of placement?.hits || []) {
+      if (sp.id === 'scatter' && target.willing && boardCast) {
+        await globalThis.Board?.resolveSpellSave(
+          TableUI.link()?.campaignId,
+          { spellId: sp.id, board: boardCast },
+          target.combatant ? { combatant: target.combatant } : { character: target.character },
+          { saved: false },
+        );
+        result.rows.push((target.name || 'Aliado') + ' · traslado voluntario');
+        continue;
+      }
       if (target.character === selected.selfId) formTargets.append('who', 'self');
       else if (target.character) formTargets.append('who', 'pc:' + target.character);
       else if (target.combatant) formTargets.append('who', 'mon:' + target.combatant);
@@ -1106,8 +1192,9 @@ const RollUI = (() => {
       info,
       placement,
       boardCast,
-      selfSave(request) {
+      async selfSave(request) {
         const save = TableUI.resolveAreaSave(request, { silent: true });
+        await save.done;
         result.rows.push(
           'Vos: salvación ' +
             ({ str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[request.ability] ||
@@ -1127,6 +1214,8 @@ const RollUI = (() => {
         return save.done;
       },
     };
+    if (sp.id === 'lightning-lure' && !boardCast)
+      result.rows.push('El daño solo se aplica si queda a 5 pies o menos de vos.');
     const keys = spellKeys(session);
     const mode = options.mode || '';
     const damage = crit => {
@@ -1162,6 +1251,15 @@ const RollUI = (() => {
         let verdict = null;
         if (id) verdict = await TableUI.resolveTarget(id, total, r.kept, 'Ataque con ' + sp.name, crit);
         const hit = r.kept !== 1 && verdict?.hit !== false;
+        if (verdict?.hit && (BoardSpells.forcedMove(sp.id)?.on === 'hit' || (away?.attack && hit)) && boardCast) {
+          const movement = globalThis.BoardPlayer?.spellHit(
+            TableUI.link()?.campaignId,
+            boardCast,
+            target.combatant ? { combatant: target.combatant } : { character: target.character },
+            sp.id,
+          ).catch(() => toast('No se pudo mover la figura en el tablero.'));
+          if (away?.attack || sp.id === 'eldritch-blast') await movement;
+        }
         const row =
           (target.name || 'Objetivo ' + (i + 1)) +
           ': ' +
@@ -1209,6 +1307,14 @@ const RollUI = (() => {
       if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
       if (info.dice)
         TableUI.shareRoll({ label: sp.name, total: rolled.total, rolls: rolled.dice.map(d => d.v), bonus: mod });
+    } else if (away && !away.save) {
+      result.rows.push(
+        away.blink
+          ? 'Intermitencia activa · d20 al final de cada turno; volvés al inicio del siguiente.'
+          : away.permanent
+            ? 'Fuera del tablero · el DM puede traer las fichas de vuelta.'
+            : 'Fuera del tablero mientras dure el conjuro.',
+      );
     } else if (isBuff(sp) && formTargets.getAll('who').length) {
       const names = await applyEffect(session, formTargets);
       for (const name of names)
@@ -1253,6 +1359,27 @@ const RollUI = (() => {
     const rule = BoardSpells.zoneRule(sp.id);
     if (!rule) return null;
     const info = spellInfo(sp, slot);
+    if (BoardSpells.movingEffect(sp.id))
+      return {
+        caster: state.name,
+        formula: { whirlwind: '10d6', tsunami: '6d10' }[sp.id] || '',
+        types: 'contundente',
+        ability: sp.id === 'whirlwind' ? 'dex' : 'str',
+        dc: spellStats(sp).dc,
+        half: ['whirlwind', 'tsunami'].includes(sp.id),
+        castingMod: spellStats(sp).mods[Classes.casting(caster(sp)).ability] || 0,
+      };
+    if (sp.id === 'gust-of-wind')
+      return { caster: state.name, formula: '', types: '', ability: 'str', dc: spellStats(sp).dc, half: false };
+    if (sp.id === 'maelstrom')
+      return {
+        caster: state.name,
+        formula: String(override || '6d6').replace(/\s+/g, ''),
+        types: types || 'contundente',
+        ability: 'str',
+        dc: spellStats(sp).dc,
+        half: false,
+      };
     return {
       caster: state.name,
       formula: rule.travel ? '2d4' : String(override || info.dice || '').replace(/\s+/g, ''),

@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="../" />
+    <title>Pixel Spell Lab</title>
+    <style>
+      :root {
+        --bg: #12171a;
+        --panel: #1b2226;
+        --ink: #e9e2cf;
+        --muted: #a59e8b;
+        --line: #3a4247;
+        --accent: #ffb53a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1500px;
+        margin: auto;
+        padding: 20px 16px 40px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+      p.lede {
+        margin: 0 0 16px;
+        color: var(--muted);
+        max-width: 70ch;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      button {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button[aria-pressed='true'] {
+        background: #3a2a12;
+        border-color: var(--accent);
+      }
+      .sep {
+        width: 1px;
+        height: 28px;
+        background: var(--line);
+        margin: 0 4px;
+      }
+      .boards {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      @media (max-width: 900px) {
+        .boards {
+          grid-template-columns: 1fr;
+        }
+      }
+      figure {
+        margin: 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+      }
+      figcaption {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+      figcaption span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 6px;
+        background: #071014;
+      }
+      .label {
+        color: var(--muted);
+      }
+      .levels {
+        display: contents;
+      }
+      .roster {
+        margin-top: 22px;
+      }
+      .roster h2 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      .scroller {
+        overflow-x: auto;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+      }
+      .scroller canvas {
+        width: 1560px;
+        max-width: none;
+      }
+      .notes {
+        margin-top: 18px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+      }
+      .notes div {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 14px;
+      }
+      .notes h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .notes ul {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+      }
+    </style>
+    <script src="./board-spells.js"></script>
+    <script src="./board-ink.js"></script>
+    <script src="./board-pixel-fx.js"></script>
+    <script>
+      // Lab only: remember which batch file registered each spell, so the picker can show just the rebuilt ones.
+      (() => {
+        const FX = window.BoardPixelFX;
+        if (!FX) return;
+        FX.labBatch = new Map();
+        const register = FX.register;
+        FX.register = function (id, def) {
+          const m = (document.currentScript?.src || '').match(/board-pixel-spells-(\d+)\.js/);
+          if (m) FX.labBatch.set(id, Number(m[1]));
+          return register.apply(this, arguments);
+        };
+      })();
+    </script>
+    <script src="./catalog.js"></script>
+    <script src="./board-spell-fx.js"></script>
+    <script src="./board-pixel-spells-00.js"></script>
+    <script src="./board-pixel-spells-01.js"></script>
+    <script src="./board-pixel-spells-02.js"></script>
+    <script src="./board-pixel-spells-03.js"></script>
+    <script src="./board-pixel-spells-04.js"></script>
+    <script src="./board-pixel-spells-05.js"></script>
+    <script src="./board-pixel-spells-06.js"></script>
+    <script src="./board-pixel-spells-07.js"></script>
+    <script src="./board-pixel-spells-08.js"></script>
+    <script src="./board-pixel-spells-09.js"></script>
+    <script src="./board-pixel-spells-10.js"></script>
+    <script src="./board-pixel-spells-11.js"></script>
+    <script src="./board-pixel-spells-12.js"></script>
+    <script src="./board-pixel-spells-13.js"></script>
+    <script src="./board-pixel-spells-14.js"></script>
+    <script src="./board-pixel-spells-15.js"></script>
+    <script src="./board-pixel-spells-16.js"></script>
+    <script src="./board-pixel-spells-17.js"></script>
+    <script src="./board-pixel-spells-18.js"></script>
+    <script src="./board-pixel-spells-19.js"></script>
+    <script src="./board-pixel-spells-20.js"></script>
+    <script src="./board-pixel-spells-21.js"></script>
+    <script src="./board-pixel-spells-22.js"></script>
+    <script src="./board-pixel-spells-23.js"></script>
+    <script src="./board-pixel-spells-24.js"></script>
+    <script src="./board-pixel-spells-25.js"></script>
+    <script src="./board-pixel-spells-26.js"></script>
+    <script src="./board-pixel-spells-27.js"></script>
+    <script src="./board-pixel-spells-28.js"></script>
+    <script src="./board-pixel-spells-29.js"></script>
+    <script src="./board-pixel-spells-30.js"></script>
+    <script src="./board-pixel-spells-31.js"></script>
+    <script src="./board-pixel-spells-32.js"></script>
+    <script src="./board-pixel-spells-33.js"></script>
+    <script src="./board-pixel-spells-34.js"></script>
+    <script src="./board-pixel-spells-35.js"></script>
+    <script src="./board-pixel-spells-36.js"></script>
+    <script src="./board-pixel-spells-37.js"></script>
+    <script src="./board-pixel-spells-38.js"></script>
+    <script src="./board-pixel-spells-39.js"></script>
+    <script src="./board-pixel-spells-40.js"></script>
+    <script src="./board-pixel-spells-41.js"></script>
+    <script src="./board-pixel-spells-42.js"></script>
+    <script src="./board-pixel-spells-43.js"></script>
+    <script src="./board-pixel-spells-44.js"></script>
+    <script src="./board-pixel-spells-45.js"></script>
+    <script src="./board-pixel-spells-46.js"></script>
+    <script src="./board-pixel-spells-47.js"></script>
+    <script src="./board-pixel-spells-48.js"></script>
+    <script src="./board-pixel-spells-49.js"></script>
+    <script src="./board-pixel-spells-50.js"></script>
+    <script src="./board-pixel-spells-51.js"></script>
+    <script src="./board-pixel-spells-52.js"></script>
+    <script src="./board-pixel-spells-53.js"></script>
+    <script src="./board-pixel-spells-54.js"></script>
+    <script src="./board-pixel-spells-55.js"></script>
+    <script src="./board-pixel-spells-56.js"></script>
+    <script src="./board-pixel-spells-57.js"></script>
+    <script src="./board-pixel-spells-58.js"></script>
+    <script src="./board-pixel-spells-59.js"></script>
+    <script src="./board-pixel-spells-60.js"></script>
+    <script src="./board-pixel-spells-61.js"></script>
+    <script src="./board-pixel-spells-62.js"></script>
+    <script src="./board-pixel-spells-63.js"></script>
+    <script src="./board-pixel-spells-64.js"></script>
+    <script src="./board-pixel-spells-65.js"></script>
+    <script src="./board-figure-motion.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Pixel Spell Lab</h1>
+      <p class="lede">
+        Same cast, both renderers. Left is what the board draws today. Right is the pixel-art version: spell effects
+        with hitstop, knockback, screen shake and light/dark flashes, and the figures re-rendered as pixel art from the
+        same sculptures. Click a spell, or turn on slow motion to see the frames.
+      </p>
+      <div class="bar" id="spells"></div>
+      <div class="bar" id="fallbacks"><span class="label">Fallbacks</span></div>
+      <div class="bar" id="signature" hidden>
+        <span class="label">Own definitions</span>
+        <button id="only-new" aria-pressed="true" title="Only the spells rebuilt from batch 42 on">New only</button>
+        <button id="play-level" aria-pressed="false">Play this level</button>
+        <span class="sep"></span>
+        <span id="levels" class="levels"></span>
+      </div>
+      <div class="bar" id="level-spells" hidden></div>
+      <div class="bar">
+        <button id="slow" aria-pressed="false">Slow motion ×0.25</button>
+        <button id="map" aria-pressed="false">Bright map</button>
+        <button id="loop" aria-pressed="false">Auto-repeat</button>
+        <span class="sep"></span>
+        <button id="layout" aria-pressed="false">Compare with old</button>
+        <span class="sep"></span>
+        <span class="label">Figures</span>
+        <button data-figures="32" aria-pressed="true">32 px</button>
+        <button data-figures="16" aria-pressed="false">16 px</button>
+        <button data-figures="smooth" aria-pressed="false">Current 3D</button>
+        <span class="sep"></span>
+        <button id="defeat">Defeat the bugbear</button>
+        <button id="down">Knock out the druid</button>
+        <button id="revive">Stand everyone up</button>
+      </div>
+      <div class="boards" id="boards" style="grid-template-columns: 1fr">
+        <figure id="old-fig" hidden>
+          <figcaption>Current <span>soft glow sprites</span></figcaption>
+          <canvas id="old" width="832" height="512"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Pixel prototype <span id="new-caption">effects 16 px · figures 32 px per 5 ft</span></figcaption>
+          <canvas id="new" width="832" height="512"></canvas>
+        </figure>
+      </div>
+      <section class="roster">
+        <h2>Roster</h2>
+        <p class="lede">
+          Same sculptures, two renderers. Top row is today's Blender render; bottom row is the pixel renderer: four
+          light steps per material with violet shade and warm highlights, a coloured outline round the silhouette, and a
+          dark line wherever one part crosses another.
+        </p>
+        <div class="scroller"><canvas id="roster" width="1560" height="640"></canvas></div>
+      </section>
+      <section class="notes">
+        <div>
+          <h3>Fireball</h3>
+          <ul>
+            <li>Ember bead arcs in, then a 2-frame light/dark flash held through a ~160 ms hitstop.</li>
+            <li>Staged: flash → billowing fireball → black smoke takes over → embers settle.</li>
+            <li>Dust shockwave on the ground, scorch decal that steps out. Big random shake.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Magic Missile</h3>
+          <ul>
+            <li>Darts fan out from the hand and accelerate into the target (they never miss).</li>
+            <li>Each hit gets a short stop and a tiny vertical-only shake, so 3 darts read as 3 thumps.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Eldritch Blast</h3>
+          <ul>
+            <li>Beam fires in ~1 frame, thick, then thins and breaks into dashes.</li>
+            <li>Rings ride the beam; the hit is a jagged star around a void that implodes. Knockback per beam.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Thorn Whip</h3>
+          <ul>
+            <li>Whip wave travels down a thorned vine; a crack on contact, then the vine goes taut.</li>
+            <li>The target is yanked toward the caster (the spell's 10 ft pull) and the vine retracts.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+    <script>
+      (() => {
+        const CELL = 64,
+          COLS = 13,
+          ROWS = 8;
+        const grid = { cols: COLS, rows: ROWS, feet: 5 };
+        const cast = [
+          { id: 'caster', mini: 'druid', rot: '315', x: 2.5, y: 4.6 },
+          { id: 'goblin', mini: 'goblin', rot: '045', x: 8.6, y: 2.9 },
+          { id: 'bugbear', mini: 'bugbear', rot: '045', x: 10.3, y: 4.4 },
+          { id: 'orc', mini: 'orc', rot: '045', x: 8.4, y: 6.2 },
+          { id: 'gnoll', mini: 'gnoll', rot: '045', x: 11.2, y: 6.6 },
+        ];
+        const spells = [
+          {
+            label: 'Fireball',
+            id: 'fireball',
+            kind: 'sphere',
+            element: 'fire',
+            level: 3,
+            targets: ['goblin', 'bugbear', 'orc'],
+          },
+          {
+            label: 'Magic Missile (1st)',
+            id: 'magic-missile',
+            kind: 'multi',
+            element: 'fuerza',
+            level: 1,
+            darts: ['goblin', 'bugbear', 'bugbear'],
+          },
+          {
+            label: 'Magic Missile (3rd)',
+            id: 'magic-missile',
+            kind: 'multi',
+            element: 'fuerza',
+            level: 3,
+            darts: ['goblin', 'bugbear', 'orc', 'gnoll', 'goblin'],
+          },
+          {
+            label: 'Eldritch Blast',
+            id: 'eldritch-blast',
+            kind: 'multi',
+            element: 'fuerza',
+            level: 0,
+            beats: 1,
+            rays: ['bugbear'],
+          },
+          {
+            label: 'Eldritch Blast ×3',
+            id: 'eldritch-blast',
+            kind: 'multi',
+            element: 'fuerza',
+            level: 0,
+            beats: 3,
+            rays: ['goblin', 'bugbear', 'orc'],
+          },
+          {
+            label: 'Thorn Whip',
+            id: 'thorn-whip',
+            kind: 'projectile',
+            element: 'perforante',
+            level: 0,
+            targets: ['bugbear'],
+          },
+        ];
+        let speed = 1,
+          vnow = 0,
+          last = performance.now(),
+          bright = false,
+          loop = false,
+          current = null;
+        const boards = [
+          { canvas: document.getElementById('old'), pixel: false, events: [] },
+          { canvas: document.getElementById('new'), pixel: true, events: [] },
+        ];
+        // ---------------------------------------------------------------- terrain
+        function terrain(light) {
+          const c = document.createElement('canvas');
+          c.width = COLS * 16;
+          c.height = ROWS * 16;
+          const g = c.getContext('2d');
+          const img = g.createImageData(c.width, c.height);
+          const base = light
+            ? [
+                [214, 199, 160],
+                [201, 185, 146],
+                [226, 213, 178],
+                [188, 172, 134],
+              ]
+            : [
+                [52, 77, 50],
+                [44, 67, 44],
+                [61, 88, 56],
+                [38, 58, 40],
+              ];
+          for (let y = 0; y < c.height; y++)
+            for (let x = 0; x < c.width; x++) {
+              const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+              const n = v - Math.floor(v);
+              const blob = Math.sin(x / 9) + Math.cos(y / 7 + x / 13);
+              const k = n < 0.08 ? 3 : n > 0.93 ? 2 : blob > 0.9 ? 1 : 0;
+              const i = (y * c.width + x) * 4;
+              [img.data[i], img.data[i + 1], img.data[i + 2]] = base[k];
+              img.data[i + 3] = 255;
+            }
+          g.putImageData(img, 0, 0);
+          return c;
+        }
+        let ground = terrain(false);
+        // ---------------------------------------------------------------- minis
+        // Three sprite sets: today's renders, and the pixel renderer at 32 and 16 art pixels per square.
+        const sets = {
+          smooth: './assets/minis/',
+          32: './assets/minis-pixel/',
+          16: './assets/minis-pixel-16/',
+        };
+        const indexes = {};
+        const images = new Map();
+        let figures = '32';
+        for (const [key, dir] of Object.entries(sets))
+          fetch(dir + 'index.json')
+            .then(r => (r.ok ? r.json() : []))
+            .catch(() => [])
+            .then(list => (indexes[key] = new Map(list.map(e => [e.id, e]))));
+        function mini(set, id, rot) {
+          const entry = indexes[set]?.get(id);
+          const frame = entry?.rotations?.[rot];
+          if (!frame) return null;
+          const src = sets[set] + frame.image;
+          if (!images.has(src)) {
+            const img = new Image();
+            img.src = src;
+            images.set(src, img);
+          }
+          const img = images.get(src);
+          return img.complete && img.naturalWidth ? { img, anchor: frame.anchor, ppc: entry.pixelsPerSquare } : null;
+        }
+        function drawMini(ctx, m, x, y) {
+          const s = CELL / m.ppc;
+          ctx.imageSmoothingEnabled = m.ppc >= CELL;
+          ctx.drawImage(m.img, x - m.anchor.x * s, y - m.anchor.y * s, m.img.naturalWidth * s, m.img.naturalHeight * s);
+          ctx.imageSmoothingEnabled = true;
+        }
+        document.querySelectorAll('[data-figures]').forEach(b =>
+          b.addEventListener('click', () => {
+            figures = b.dataset.figures;
+            document.querySelectorAll('[data-figures]').forEach(o => o.setAttribute('aria-pressed', o === b));
+            document.getElementById('new-caption').textContent =
+              figures === 'smooth'
+                ? 'effects 16 px · current figures'
+                : `effects 16 px · figures ${figures} px per 5 ft`;
+          }),
+        );
+        const roster = [
+          ['forjado', '315'],
+          ['druid', '315'],
+          ['goblin', '045'],
+          ['skeleton', '045'],
+          ['bugbear', '045'],
+          ['mind-flayer', '045'],
+          ['ghost', '045'],
+          ['owlbear', '045'],
+          ['troll', '045'],
+          ['beholder', '045'],
+          ['dragon-red-adult', '045'],
+        ];
+        function drawRoster() {
+          const cv = document.getElementById('roster'),
+            ctx = cv.getContext('2d');
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          if (cv.width !== 1560 * dpr) {
+            cv.width = 1560 * dpr;
+            cv.height = 640 * dpr;
+            cv.style.height = '640px';
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(ground, 0, 0, 1560, 640);
+          const set = figures === 'smooth' ? '32' : figures;
+          let x = 30;
+          for (const [id, rot] of roster) {
+            const a = mini('smooth', id, rot),
+              b = mini(set, id, rot);
+            const w = a ? Math.max(70, (a.img.naturalWidth * CELL) / a.ppc) : 80;
+            if (a) drawMini(ctx, a, x + w / 2, 300);
+            if (b) drawMini(ctx, b, x + w / 2, 610);
+            x += w + 14;
+          }
+        }
+        // ---------------------------------------------------------------- events
+        let castCount = 0;
+        // Builds a board-like cast for any spell id: archetype, area template and default targets.
+        function areaOf(spell) {
+          if (spell.id === 'fireball') return { kind: 'circle', feet: 20, x: 9.6, y: 4.9, origin: { x: 9.6, y: 4.9 } };
+          const shape = BoardSpells.areaFor({ id: spell.id, level: spell.level || 1 }, spell.level || 1);
+          if (!shape) return null;
+          const caster = cast[0];
+          const at = shape.self ? { x: caster.x, y: caster.y } : { x: 9.6, y: 4.9 };
+          const dir = Math.atan2(4.6 - caster.y, 10.3 - caster.x);
+          return { ...shape, ...at, dir, origin: at };
+        }
+        function fire(spell) {
+          current = spell;
+          castCount++;
+          const kind = spell.kind || BoardSpells.kindFor(spell.id);
+          const friendly = ['heal', 'buff'].includes(kind);
+          const area = spell.area === undefined ? areaOf(spell) : spell.area;
+          // Spells that pick several creatures without an area (Mass Heal, Chain Lightning…) get three, as on the board.
+          const multi = /^mass-/.test(spell.id) || ['chain-lightning', 'aid', 'bless', 'bane'].includes(spell.id);
+          const targets =
+            spell.targets ||
+            (spell.darts || spell.rays ? [...new Set(spell.darts || spell.rays)] : null) ||
+            (multi || (area && !friendly) ? ['goblin', 'bugbear', 'orc'] : friendly ? ['orc'] : ['bugbear']);
+          for (const board of boards) {
+            const event = {
+              level: 1,
+              element: 'magic',
+              ...spell,
+              kind,
+              castId: 'lab' + castCount,
+              caster: 'caster',
+              started: vnow,
+              seed: castCount * 7,
+              slot: Math.max(1, spell.level || 1),
+              targets,
+              darts: spell.darts || [],
+              rays: spell.rays || [],
+              beats: spell.beats || 1,
+              saved: new Map(),
+              saveTargets: new Set(),
+              area,
+              point: area ? { x: area.x, y: area.y } : null,
+            };
+            // Lasting spells: stay on the board for lingerMs after the cast (the board keeps them while the
+            // effect or concentration lasts). Spiritual Weapon also gets one simulated attack.
+            if (spell.lingerMs) event.lingerUntil = vnow + spell.lingerMs;
+            if (spell.id === 'spiritual-weapon' && spell.lingerMs) {
+              const at = vnow + Math.min(spell.lingerMs - 900, 1800);
+              event.swing = { at, point: { x: 10.3, y: 4.4 - 0.62 } };
+              event.attackImpact = { at: at + 260, point: { x: 10.3, y: 4.4 - 0.62 }, span: 1 };
+            }
+            if (spell.id === 'misty-step') event.teleport = { from: { x: 2.5, y: 4.6 }, to: { x: 5.5, y: 2.6 } };
+            BoardInk.prepare(event.id, event.kind);
+            board.events = [event];
+          }
+        }
+        const bar = document.getElementById('spells');
+        for (const spell of spells) {
+          const b = document.createElement('button');
+          b.textContent = spell.label;
+          b.addEventListener('click', () => fire(spell));
+          bar.append(b);
+        }
+        // Archetype fallbacks (batches 01–02): one sample spell per archetype, with an area and an element that
+        // shows its damage-type ramp. Only archetypes that have a 'kind:' definition get a button.
+        const samples = [
+          ['projectile', 'ray-of-frost', 'frost'],
+          ['beam', 'witch-bolt', 'lightning'],
+          ['line', 'aganazzars-scorcher', 'fire'],
+          ['cone', 'fear', 'psíquico'],
+          ['sphere', 'cloudkill', 'veneno'],
+          ['column', 'flame-strike', 'radiante'],
+          ['cube', 'entangle', 'nature'],
+          ['wall', 'wall-of-fire', 'fire'],
+          ['strike', 'blight', 'necrótico'],
+          ['on-hit', 'thunderous-smite', 'trueno'],
+          ['aura-instant', 'word-of-radiance', 'radiante'],
+          ['aura-persistent', 'spirit-guardians', 'radiante'],
+          ['touch', 'shocking-grasp', 'lightning'],
+          ['buff', 'bless', 'magic'],
+          ['heal', 'cure', 'heal'],
+          ['summon', 'conjure-animals', 'nature'],
+          ['teleport', 'misty-step', 'magic'],
+          ['multi', 'chain-lightning', 'lightning', ['goblin', 'bugbear', 'orc']],
+          ['utility', 'arcane-eye', 'magic'],
+        ];
+        const registered = new Set(BoardPixelFX.ids);
+        const fallbackBar = document.getElementById('fallbacks');
+        for (const [kind, id, element, targets] of samples) {
+          if (!registered.has('kind:' + kind)) continue;
+          const spell = { label: kind, id, kind, element, level: 3, ...(targets ? { targets } : {}) };
+          const b = document.createElement('button');
+          b.textContent = kind;
+          b.title = `${id} (${element}) drawn with the kind:${kind} fallback`;
+          b.addEventListener('click', () => fire(spell));
+          fallbackBar.append(b);
+        }
+        // Spells with a definition of their own (batch 00 onwards), minus the reference spells above, grouped by
+        // spell level. "New only" keeps the ones rebuilt from batch 42 on. Lasting spells stay 5 s, like the checker.
+        const signatureBar = document.getElementById('signature');
+        const levelBar = document.getElementById('levels');
+        const spellBar = document.getElementById('level-spells');
+        const reference = new Set(spells.map(s => s.id));
+        const catalog = new Map((window.Catalog?.spells || []).map(s => [s.id, s]));
+        const NEW_FROM = 42;
+        // Board spells the catalog doesn't list.
+        const extra = {
+          'freedom-of-the-winds': { english: 'Freedom of the Winds', level: 2 },
+          'freedom-of-the-waves': { english: 'Freedom of the Waves', level: 3 },
+          counterspell: { english: 'Counterspell', level: 3 },
+        };
+        const levelName = l => (l === 0 ? 'Cantrips' : l === 10 ? 'Other' : `Level ${l}`);
+        const own = [...registered]
+          .filter(id => !id.startsWith('kind:') && !reference.has(id))
+          .map(id => {
+            const info = catalog.get(id) || extra[id];
+            const lasting = ['ground', 'air', 'fog'].some(layer => BoardPixelFX.lingers({ id }, layer));
+            return {
+              id,
+              name: info?.english || id,
+              level: Number.isFinite(info?.level) ? info.level : 10,
+              batch: BoardPixelFX.labBatch?.get(id) ?? 0,
+              lasting,
+            };
+          });
+        let onlyNew = true,
+          shownLevel = null,
+          playing = null;
+        const pick = () => own.filter(s => !onlyNew || s.batch >= NEW_FROM);
+        function castOwn(s) {
+          fire({ label: s.name, id: s.id, level: s.level === 10 ? 3 : s.level, lingerMs: s.lasting ? 5000 : 0 });
+          spellBar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === s.id));
+        }
+        function stopPlaying() {
+          clearTimeout(playing);
+          playing = null;
+          document.getElementById('play-level').setAttribute('aria-pressed', 'false');
+        }
+        function showLevel(level) {
+          shownLevel = level;
+          levelBar
+            .querySelectorAll('button')
+            .forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.level) === level));
+          spellBar.replaceChildren();
+          for (const s of pick()
+            .filter(s => s.level === level)
+            .sort((a, b) => a.name.localeCompare(b.name))) {
+            const b = document.createElement('button');
+            b.textContent = s.lasting ? `${s.name} ⧗` : s.name;
+            b.title = `${s.id} · batch ${s.batch}${s.lasting ? ' · lasting (stays 5 s)' : ''}`;
+            b.dataset.id = s.id;
+            b.addEventListener('click', () => {
+              stopPlaying();
+              castOwn(s);
+            });
+            spellBar.append(b);
+          }
+          spellBar.hidden = !spellBar.children.length;
+        }
+        function buildLevels() {
+          const counts = new Map();
+          for (const s of pick()) counts.set(s.level, (counts.get(s.level) || 0) + 1);
+          const levels = [...counts.keys()].sort((a, b) => a - b);
+          levelBar.replaceChildren();
+          for (const l of levels) {
+            const b = document.createElement('button');
+            b.dataset.level = l;
+            b.textContent = `${levelName(l)} · ${counts.get(l)}`;
+            b.addEventListener('click', () => {
+              stopPlaying();
+              showLevel(l);
+            });
+            levelBar.append(b);
+          }
+          signatureBar.hidden = !own.length;
+          showLevel(levels.includes(shownLevel) ? shownLevel : levels[0]);
+        }
+        document.getElementById('only-new').addEventListener('click', e => {
+          onlyNew = !onlyNew;
+          e.currentTarget.setAttribute('aria-pressed', onlyNew);
+          stopPlaying();
+          buildLevels();
+        });
+        // Plays every spell of the shown level in turn; lasting spells get their 5 s on the board.
+        document.getElementById('play-level').addEventListener('click', e => {
+          if (playing) return stopPlaying();
+          const list = pick()
+            .filter(s => s.level === shownLevel)
+            .sort((a, b) => a.name.localeCompare(b.name));
+          if (!list.length) return;
+          e.currentTarget.setAttribute('aria-pressed', 'true');
+          let i = 0;
+          const next = () => {
+            const s = list[i++ % list.length];
+            castOwn(s);
+            playing = setTimeout(next, (s.lasting ? 6200 : 3000) / speed);
+          };
+          next();
+        });
+        buildLevels();
+        const defeats = new Map();
+        document
+          .getElementById('defeat')
+          .addEventListener('click', () => defeats.set('bugbear', { at: vnow, pc: false, side: 1 }));
+        document
+          .getElementById('down')
+          .addEventListener('click', () => defeats.set('caster', { at: vnow, pc: true, side: -1 }));
+        document.getElementById('revive').addEventListener('click', () => defeats.clear());
+        const toggle = (id, fn) => {
+          const b = document.getElementById(id);
+          b.addEventListener('click', () => {
+            const on = b.getAttribute('aria-pressed') !== 'true';
+            b.setAttribute('aria-pressed', on);
+            fn(on);
+          });
+        };
+        toggle('slow', on => (speed = on ? 0.25 : 1));
+        toggle('map', on => {
+          bright = on;
+          ground = terrain(on);
+        });
+        toggle('loop', on => (loop = on));
+        // The old soft-glow board is hidden by default; this brings it back side by side for comparison.
+        toggle('layout', on => {
+          document.getElementById('old-fig').hidden = !on;
+          document.getElementById('boards').style.gridTemplateColumns = on ? '' : '1fr';
+        });
+        // ---------------------------------------------------------------- render
+        function poseOf(tok, board, now) {
+          let x = tok.x,
+            y = tok.y;
+          for (const e of board.events) {
+            const r = BoardSpellFX.reaction(e, tok.id, now, false);
+            if (r) {
+              x += r.x;
+              y += r.y;
+            }
+          }
+          return { id: tok.id, x, y: y - 0.62, baseX: x, baseY: y, span: 1 };
+        }
+        function draw(board, now) {
+          const cv = board.canvas,
+            ctx = cv.getContext('2d');
+          BoardPixelFX.enabled = board.pixel;
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const W = COLS * CELL,
+            H = ROWS * CELL;
+          if (cv.width !== W * dpr) {
+            cv.width = W * dpr;
+            cv.height = H * dpr;
+          }
+          const shake = { x: 0, y: 0 };
+          for (const e of board.events) {
+            const s = BoardSpellFX.shake(e, now);
+            shake.x += s?.x || 0;
+            shake.y += s?.y || 0;
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.fillStyle = '#071014';
+          ctx.fillRect(0, 0, W, H);
+          ctx.setTransform(dpr, 0, 0, dpr, dpr * shake.x, dpr * shake.y);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(ground, 0, 0, W, H);
+          ctx.strokeStyle = bright ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = 0; x <= COLS; x++) {
+            ctx.moveTo(x * CELL + 0.5, 0);
+            ctx.lineTo(x * CELL + 0.5, H);
+          }
+          for (let y = 0; y <= ROWS; y++) {
+            ctx.moveTo(0, y * CELL + 0.5);
+            ctx.lineTo(W, y * CELL + 0.5);
+          }
+          ctx.stroke();
+          const poses = new Map(cast.map(t => [t.id, poseOf(t, board, now)]));
+          const spellPoses = [];
+          board.events = board.events.filter(event => {
+            const p = BoardSpellFX.phase(event, now, false);
+            const linger = event.lingerUntil ? Math.max(0, Math.min(1, (event.lingerUntil + 500 - now) / 500)) : 0;
+            if (p.done && p.decal >= 1 && !linger) return false;
+            const hand = poses.get('caster');
+            const targets = event.targets.map(id => poses.get(id)).filter(Boolean);
+            spellPoses.push({
+              event,
+              hand,
+              base: { x: hand.baseX, y: hand.baseY, span: 1 },
+              area: event.area,
+              target: event.area ? event.point : targets[0],
+              targets,
+              linger,
+              // The board fades its obscuring layer in after the impact; today only Fog Cloud obscures (board.js).
+              fogAlpha:
+                event.id === 'fog-cloud' && p.hit ? Math.min(1, p.elapsed / 450) * (linger || (p.done ? 0 : 1)) : 0,
+              swing: event.swing,
+              allies: new Set(),
+              top: 0,
+              rowY: 0,
+            });
+            return true;
+          });
+          if (loop && !board.events.length && current && board === boards[1]) fire(current);
+          const layer = which => {
+            ctx.save();
+            ctx.scale(CELL, CELL);
+            ctx.beginPath();
+            ctx.rect(0, 0, COLS, ROWS);
+            ctx.clip();
+            const budget = BoardSpellFX.beginFrame();
+            for (const pose of spellPoses)
+              if (which === 'ground') BoardSpellFX.drawGround(ctx, pose.event, pose, now, false, grid, budget);
+              else if (which === 'fog') BoardSpellFX.drawFog(ctx, pose, now, false, grid, false);
+              else BoardSpellFX.drawAir(ctx, pose.event, pose, now, false, grid, budget);
+            ctx.restore();
+          };
+          layer('ground');
+          const set = board.pixel ? figures : 'smooth';
+          for (const tok of [...cast].sort((a, b) => poses.get(a.id).baseY - poses.get(b.id).baseY)) {
+            const m = mini(set, tok.mini, tok.rot) || mini('smooth', tok.mini, tok.rot),
+              p = poses.get(tok.id);
+            if (!m) continue;
+            const x = p.baseX * CELL,
+              y = p.baseY * CELL + CELL * 0.18;
+            // Figure motion only on the pixel board: the left board is today's behaviour.
+            const pose =
+              board.pixel &&
+              BoardFigureMotion.pose(board.events, tok, id => poses.get(id), now, false, defeats.get(tok.id));
+            if (!pose) {
+              drawMini(ctx, m, x, y);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = pose.alpha;
+            ctx.translate(pose.dx * CELL, pose.dy * CELL);
+            BoardFigureMotion.apply(ctx, x, y, pose);
+            drawMini(ctx, m, x, y);
+            const s = CELL / m.ppc;
+            BoardFigureMotion.flash(
+              ctx,
+              m.img,
+              x - m.anchor.x * s,
+              y - m.anchor.y * s,
+              m.img.naturalWidth * s,
+              m.img.naturalHeight * s,
+              pose.flash,
+            );
+            ctx.restore();
+            BoardFigureMotion.dust(ctx, x, y, pose.dust, CELL / 32, tok.id.length);
+          }
+          layer('air');
+          layer('fog');
+          for (const e of board.events) {
+            const f = BoardSpellFX.flash(e, now);
+            if (!f) continue;
+            ctx.globalAlpha = f.alpha;
+            ctx.fillStyle = f.color;
+            ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = 1;
+            break;
+          }
+        }
+        let paused = false;
+        function tick(t) {
+          if (!paused) vnow += (t - last) * speed;
+          last = t;
+          for (const board of boards) draw(board, vnow);
+          BoardPixelFX.enabled = true;
+          drawRoster();
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+        // Test hook: freeze the clock and render an exact moment.
+        window.lab = {
+          fire,
+          areaOf,
+          defeats,
+          spells,
+          boards,
+          at(ms) {
+            paused = true;
+            vnow = ms;
+            for (const board of boards) draw(board, vnow);
+            BoardPixelFX.enabled = true;
+            drawRoster();
+          },
+        };
+      })();
+    </script>
+  </body>
+</html>

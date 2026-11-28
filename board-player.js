@@ -66,6 +66,31 @@
       const sp = spellById('spiritual-weapon');
       if (sp) RollUI.spell(sp, strike.slot, { placement: { hits: strike.hits }, spiritualStrike: strike });
     },
+    prepareVineLash: strike => {
+      if (!strike.first) commit('Acción adicional: Enredadera', s => Combat.use(s, 'bonus', 'Enredadera'));
+    },
+    prepareTraversal: id => {
+      if (id === 'freedom-of-the-winds')
+        commit('Reacción: Libertad de los vientos', s => {
+          Combat.use(s, 'reaction', 'Libertad de los vientos');
+          Combat.endConcentration(s);
+        });
+    },
+    prepareMovingEffect: ({ id, first }) => {
+      if (!first)
+        commit('Mover: ' + BoardSpells.movingEffect(id).label, s =>
+          Combat.use(s, BoardSpells.movingEffect(id).bonus ? 'bonus' : 'action', BoardSpells.movingEffect(id).label),
+        );
+    },
+    prepareDustMove: move => {
+      if (!move.first) commit('Acción adicional: Remolino', s => Combat.use(s, 'bonus', 'Remolino'));
+    },
+    vineLash: strike =>
+      RollUI.resolveBoardCast(spellById('grasping-vine'), strike.slot, {
+        placement: { hits: strike.hits },
+        boardCast: strike.boardCast,
+        form: new FormData(),
+      }),
     pick: c => TableUI.setBoardContext(c),
     dock: () => (state && typeof combatCompact === 'function' ? combatCompact() : ''),
     reach: t => (mine(t) ? reach() : null),
@@ -117,6 +142,22 @@
     return loading;
   }
   window.BoardPlayer = {
+    async weaponHit(target, { melee, reach = 5 }) {
+      if (!melee || state.concentration !== 'thunderous-smite') return false;
+      const sp = spellById('thunderous-smite');
+      if (!sp) return;
+      const strike = TableUI.link() && globalThis.Board?.smiteStrike(target, reach);
+      if (strike === false) return false;
+      commit('Castigo atronador: impacto', s => Combat.endConcentration(s));
+      if (strike)
+        await RollUI.resolveBoardCast(sp, sp.level, {
+          placement: { hits: strike.hits },
+          boardCast: strike.boardCast,
+          form: new FormData(),
+          trigger: true,
+        }).catch(err => toast(err.message));
+      return true;
+    },
     async openCast(id) {
       const link = TableUI.link();
       if (!link) return cast(id);
@@ -133,6 +174,10 @@
     async resolveSpellSave(campaign, request, subject, result) {
       await loadBoard();
       return Board.resolveSpellSave(campaign, request, subject, result);
+    },
+    async spellHit(campaign, meta, subject, spellId) {
+      await loadBoard();
+      return Board.spellHit(campaign, meta, subject, spellId);
     },
     projectAbility(id, name, target = null) {
       const l = TableUI.link();

@@ -455,7 +455,7 @@
       endX = x + tokenSpan(token),
       endY = y + tokenSpan(token);
     if (x < 0 || y < 0 || endX > g.cols || endY > g.rows) return false;
-    if (tokens.some(other => overlaps(token, other))) return false;
+    if (tokens.some(other => !other.away && overlaps(token, other))) return false;
     for (let yy = Math.floor(y); yy < endY; yy++)
       for (let xx = Math.floor(x); xx < endX; xx++) if (terrainType(at(g, terrain, xx, yy)).blocks) return false;
     return true;

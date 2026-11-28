@@ -145,6 +145,8 @@
       requestAnimationFrame(() => api.focus(selection?.sp));
     }
     function limit(s) {
+      const away = BoardSpells.awayRule(s.sp.id, s.slot.level, s.awayMode);
+      if (away) return away.max;
       const { sp, slot } = s;
       if (sp.id === 'magic-missile') return BoardSpells.missileCount(slot.level);
       if (sp.id === 'eldritch-blast') return BoardSpells.beamCount(Rules.totalLevel(state));
@@ -233,8 +235,10 @@
         { sp } = s,
         p = plan(),
         info = RollUI.spellInfo(sp, s.slot.level);
+      if (BoardSpells.awayRule(sp.id, s.slot.level, s.awayMode)?.attack)
+        Object.assign(info, { attack: true, save: '' });
       const impact = Rules.spellImpact(sp, s.slot.level);
-      const blocked = combatBlock(sp),
+      const blocked = s.teleportAfter ? '' : combatBlock(sp),
         st = RollUI.spellStats(sp);
       const c = Combat.data(state),
         mode = s.mode ?? RollUI.conditionMods(state, 'attack').mode;
@@ -249,6 +253,18 @@
         : '';
       const alternatives = slots(sp);
       const extra = [
+        ...(sp.id === 'pulse-wave'
+          ? [
+              chip('Empujar', 'pulse-move', 'push', s.pulseMove !== 'pull'),
+              chip('Atraer', 'pulse-move', 'pull', s.pulseMove === 'pull'),
+            ]
+          : []),
+        ...(sp.id === 'plane-shift'
+          ? [
+              chip('Viaje voluntario', 'away-mode', 'willing', s.awayMode !== 'unwilling'),
+              chip('Desterrar criatura', 'away-mode', 'unwilling', s.awayMode === 'unwilling'),
+            ]
+          : []),
         ...impact.choices.map(type => chip(esc(type), 'type', type, s.type === type)),
         ...(sp.id === 'wall-of-fire'
           ? [chip('Línea', 'wall', 'line', !s.ring), chip('Anillo', 'wall', 'ring', s.ring)]
@@ -266,7 +282,7 @@
       ];
       const zone = BoardSpells.zoneRule(sp.id);
       const delayed = zone && !zone.initial;
-      const advanced = info.dice || info.attack;
+      const advanced = !s.teleportAfter && (info.dice || info.attack);
       const counterLevel = sp.id === 'counter' && s.reaction && s.reaction.level == null;
       return `<div class="bc-aim"><div class="bc-head"><h2>${esc(sp.name)}</h2>${button('ⓘ', 'detail', `data-value="${esc(sp.id)}" aria-label="Detalles"`, 'bc-info')}<span class="bc-economy" aria-label="Economía de acciones">${[
         ['A', c.action],
@@ -280,7 +296,7 @@
         .join('')}</span></div>
       ${sp.level ? `<div class="bc-slots" aria-label="Nivel de lanzamiento">${alternatives.map(x => chip((x.free ? 'Rasgo' : x.value === 'pact' ? 'Pacto ' + x.level : x.level) + (formula(sp, x.level, '', true) ? ' · ' + formula(sp, x.level, '', true) : ''), 'slot', x.value, x.value === s.slot.value)).join('')}</div>` : ''}
       ${extra.length ? `<div class="bc-options">${extra.join('')}</div>` : ''}${
-        info.attack
+        info.attack && !s.teleportAfter
           ? `<div class="bc-options">${[
               ['', 'Normal'],
               ['adv', 'Ventaja'],
@@ -294,7 +310,7 @@
       ${advanced ? `<div class="bc-advanced">${info.dice && sp.id !== 'magic-missile' && !zone?.travel ? button('Editar fórmula', 'advanced', 'data-value="formula"', 'bc-link') : ''}${delayed ? '' : button('Uso mis propios dados', 'advanced', 'data-value="physical"', 'bc-link')}</div>` : ''}
       ${overflow === 'formula' ? `<input name="formula" type="text" value="${esc(s.formula || info.dice)}" aria-label="Fórmula manual">` : ''}${overflow === 'physical' ? `<div class="bc-own">${info.attack ? `<label>d20 <input name="physicalD20" type="number" min="1" max="20" value="${esc(s.physicalD20)}"></label>` : ''}${info.dice ? `<label>${sp.id === 'magic-missile' ? 'Un d4 por dardo' : 'Suma de dados'} <input name="physical" inputmode="numeric" value="${esc(s.physical)}"></label>` : ''}</div>` : ''}
       ${counterLevel ? `<label class="bc-own">Nivel revelado por el DM <input type="number" name="enemyLevel" min="0" max="9" value="${esc(s.enemyLevel ?? '')}"></label>` : ''}
-      <div class="bc-target-line" role="status">${esc(blocked || text)}${p?.counter ? ` <b>${esc(p.counter)}</b>` : ''}</div><div class="bc-actions">${button('Cancelar', 'close', '', 'button secondary')}${button(sending ? 'Lanzando…' : 'Lanzar', 'confirm', `${!p?.ready || blocked || sending ? 'disabled' : ''}`, 'button bc-launch')}</div></div>`;
+      <div class="bc-target-line" role="status">${esc(blocked || text)}${p?.counter ? ` <b>${esc(p.counter)}</b>` : ''}</div><div class="bc-actions">${s.teleportAfter ? button('Omitir', 'teleport-skip', '', 'button secondary') : button('Cancelar', 'close', '', 'button secondary')}${p?.targetTeleport ? button(s.pickingDestinations ? 'Reelegir objetivos' : 'Elegir destinos', 'destinations', s.selected.length ? '' : 'disabled', 'button secondary') : ''}${button(sending ? 'Lanzando…' : s.teleportAfter ? 'Teletransportarse' : 'Lanzar', 'confirm', `${!p?.ready || blocked || sending ? 'disabled' : ''}`, 'button bc-launch')}</div></div>`;
     }
     function resultCard() {
       const r = result;
@@ -369,11 +385,24 @@
     async function confirm() {
       const s = selection,
         p = plan();
-      if (!p?.ready || combatBlock(s.sp) || sending) return;
+      if (!p?.ready || (!s.teleportAfter && combatBlock(s.sp)) || sending) return;
       if (!api.online()) {
         pending = { selection: s, scope: api.scope(), turn: Combat.data(state).turn };
         error = 'Lanzamiento en espera. Se enviará al recuperar la conexión.';
         render();
+        return;
+      }
+      if (s.teleportAfter) {
+        sending = true;
+        try {
+          await api.teleport(s, p.placement);
+          screen = 'result';
+        } catch (e) {
+          error = e.message;
+        } finally {
+          sending = false;
+          render();
+        }
         return;
       }
       const form = new FormData();
@@ -396,6 +425,11 @@
         });
         if (result) {
           screen = 'result';
+          if (s.sp.id === 'steel-wind-strike') {
+            s.teleportAfter = true;
+            s.aim = null;
+            screen = 'aim';
+          }
           requestAnimationFrame(() => api.focus(s.sp));
         }
         recents = [s.sp.id, ...recents.filter(id => id !== s.sp.id)].slice(0, 16);
@@ -423,10 +457,24 @@
       if (pending && el.dataset.bc !== 'close') return;
       const value = el.dataset.value;
       switch (el.dataset.bc) {
+        case 'pulse-move':
+          selection.pulseMove = value === 'pull' ? 'pull' : 'push';
+          break;
+        case 'away-mode':
+          selection.awayMode = value;
+          selection.selected = [];
+          break;
         case 'close':
           return close();
         case 'choose':
           return choose(value);
+        case 'destinations':
+          selection.pickingDestinations = !selection.pickingDestinations;
+          selection.destinations = {};
+          break;
+        case 'teleport-skip':
+          screen = 'result';
+          break;
         case 'confirm':
           return void confirm();
         case 'detail':
@@ -559,7 +607,7 @@
             queued.scope === api.scope() &&
             queued.turn === Combat.data(state).turn &&
             plan()?.ready &&
-            !combatBlock(selection.sp)
+            (selection.teleportAfter || !combatBlock(selection.sp))
           )
             void confirm();
           else {

@@ -61,7 +61,7 @@
   );
   classify(
     'teleport',
-    'arcane-gate astral-projection banishment blink demiplane dimension dream-of-the-blue-veil etherealness far-step freedom-of-the-winds gate leomunds-secret-chest maze misty-step plane-shift scatter steel-wind-strike teleport teleportation-circle temporal-shunt thunder-step transport-via-plants tree-stride vortex-warp word-of-recall',
+    'arcane-gate astral-projection banishment blink demiplane dimension dimension-door dream-of-the-blue-veil etherealness far-step freedom-of-the-winds gate leomunds-secret-chest maze misty-step plane-shift scatter steel-wind-strike teleport teleportation-circle temporal-shunt thunder-step transport-via-plants tree-stride vortex-warp word-of-recall',
   );
   classify(
     'touch',
@@ -103,6 +103,8 @@
     'calm-emotions cloudkill delayed-blast-fireball fireball fog-cloud gravity-sinkhole hunger-of-hadar incendiary-cloud insect-plague silence sleep spike-growth stinking-cloud storm-sphere synaptic-static vitriolic-sphere',
   );
   area('circle', 30, 0, false, 'incite-greed sickening-radiance weird');
+  area('circle', 30, 0, false, 'maelstrom');
+  area('cube', 10, 0, false, 'bigbys-hand');
   area(
     'circle',
     30,
@@ -138,9 +140,10 @@
   ])
     shapes[id] = { kind: 'cylinder', feet, height, self: false };
   area('cube', 15, 0, true, 'thunderwave');
-  area('cube', 5, 0, false, 'cloud-of-daggers create-bonfire');
+  area('cube', 5, 0, false, 'cloud-of-daggers create-bonfire dust-devil');
   area('cube', 20, 0, false, 'entangle faeriefire web');
   for (const [id, feet, width, height] of [
+    ['tsunami', 300, 50, 300],
     ['blade-barrier', 100, 5, 20],
     ['wall-of-fire', 60, 1, 20],
     ['wall-of-light', 60, 5, 10],
@@ -186,8 +189,154 @@
     'freedom-of-the-winds': { kind: 'reaction', range: 60 },
   });
   const weaponForm = value => (['mace', 'axe'].includes(value) ? value : 'hammer');
-  const destinationRange = id => ({ 'misty-step': 30, 'far-step': 60 })[id] || 0;
+  const destinationRange = id =>
+    ({
+      'misty-step': 30,
+      'far-step': 60,
+      dimension: 500,
+      'dimension-door': 500,
+      'thunder-step': 90,
+      'tree-stride': 500,
+      'freedom-of-the-winds': 60,
+    })[id] || 0;
+  const passengerSpell = id => ['dimension', 'dimension-door', 'thunder-step'].includes(id);
+  const targetTeleport = id => ['vortex-warp', 'scatter'].includes(id);
+  // Away tokens keep their identity and departure square; DM concealment remains independent.
+  const awayRule = (id, slot = 0, mode = '') => {
+    const up = base => Math.max(0, slot - base);
+    return (
+      {
+        teleport: { group: true, range: 10, max: 8, permanent: true },
+        'plane-shift':
+          mode === 'unwilling'
+            ? { range: 5, max: 1, attack: true, save: 'cha', permanent: true }
+            : { group: true, range: 5, max: 8, permanent: true },
+        'word-of-recall': { group: true, range: 5, max: 5, permanent: true },
+        'transport-via-plants': { group: true, range: 5, max: Infinity, permanent: true },
+        banishment: { range: 60, max: 1 + up(4), save: 'cha' },
+        maze: { range: 60, max: 1 },
+        'temporal-shunt': { range: 120, max: 1 + up(5), save: 'wis', nextTurn: true },
+        blink: { self: true, range: 0, max: 0, blink: true },
+        etherealness: { group: true, range: 10, max: slot > 7 ? 3 * up(7) - 1 : 0, mobile: true },
+      }[id] || null
+    );
+  };
+  function returnDestination(grid, target, departure, fits, feet = Infinity) {
+    const start = { ...target, ...departure },
+      candidates = [];
+    if (fits(start)) return start;
+    const step = Math.min(1, Number(target.size) || 1);
+    for (let y = 0; y <= grid.rows - (target.size || 1); y += step)
+      for (let x = 0; x <= grid.cols - (target.size || 1); x += step) {
+        const next = { ...target, x, y };
+        if (distance(start, next, null, grid.feet) <= feet && fits(next)) candidates.push(next);
+      }
+    return (
+      candidates.sort(
+        (a, b) =>
+          Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y) || a.y - b.y || a.x - b.x,
+      )[0] || null
+    );
+  }
+  const teleportRange = (id, slot = 2) =>
+    id === 'scatter' ? 120 : id === 'vortex-warp' ? 90 + 30 * Math.max(0, slot - 2) : destinationRange(id);
+  const teleportSight = id => !['dimension', 'dimension-door', 'tree-stride'].includes(id);
+  // Terrain has one tree kind ('t'); props only have bushes, logs and stumps.
+  function treeDestination(grid, terrain, source, destination) {
+    const nearby = token => {
+      const trees = [],
+        span = Number(token.size) || 1;
+      for (let y = Math.max(0, Math.floor(token.y) - 1); y < Math.min(grid.rows, Math.ceil(token.y + span) + 1); y++)
+        for (let x = Math.max(0, Math.floor(token.x) - 1); x < Math.min(grid.cols, Math.ceil(token.x + span) + 1); x++)
+          if (terrain[y * grid.cols + x] === 't') trees.push({ x, y, size: 1 });
+      return trees.filter(tree => distance(token, tree, null, grid.feet) <= 5);
+    };
+    if (footprintCells(destination).some(([x, y]) => terrain[y * grid.cols + x] === 't')) return false;
+    return nearby(source).some(a =>
+      nearby(destination).some(b => (a.x !== b.x || a.y !== b.y) && distance(a, b, null, grid.feet) <= 500),
+    );
+  }
+
+  function adjacentDestination(grid, source, target, fits) {
+    const span = Number(target.size) || 1,
+      candidates = [];
+    for (
+      let y = Math.max(0, Math.floor(source.y - span));
+      y <= Math.min(grid.rows - span, source.y + (source.size || 1));
+      y += Math.min(1, span)
+    )
+      for (
+        let x = Math.max(0, Math.floor(source.x - span));
+        x <= Math.min(grid.cols - span, source.x + (source.size || 1));
+        x += Math.min(1, span)
+      ) {
+        const next = { ...target, x, y };
+        if (distance(source, next, null, grid.feet) <= 5 && fits(next)) candidates.push(next);
+      }
+    return (
+      candidates.sort(
+        (a, b) =>
+          Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y) ||
+          a.y - b.y ||
+          a.x - b.x,
+      )[0] || null
+    );
+  }
+  const targetRange = (spell, slot = spell.level) =>
+    spell.id === 'lightning-lure'
+      ? 15
+      : spell.id === 'vortex-warp'
+        ? teleportRange(spell.id, slot)
+        : rangeFor(spell.range);
+  const placedSquare = id => ['grasping-vine', 'dust-devil', 'bigbys-hand'].includes(id);
+  const forcedMoves = Object.freeze({
+    'bigbys-hand': { move: 'push', feet: 5, on: 'save', from: 'point' },
+    thunderwave: { move: 'push', feet: 10, on: 'save', from: 'caster' },
+    'thorn-whip': { move: 'pull', feet: 10, on: 'hit', from: 'caster' },
+    'eldritch-blast': { move: 'push', feet: 10, on: 'hit', from: 'caster' },
+    'lightning-lure': { move: 'pull', feet: 10, on: 'save', from: 'caster' },
+    'grasping-vine': { move: 'pull', feet: 20, on: 'save', from: 'point' },
+    'thunderous-smite': { move: 'push', feet: 10, on: 'save', from: 'caster' },
+    gust: { move: 'push', feet: 5, on: 'save', from: 'caster' },
+    'gust-of-wind': { move: 'push', feet: 15, on: 'save', from: 'line' },
+    'dust-devil': { move: 'push', feet: 10, on: 'save', from: 'point' },
+    'pulse-wave': { move: 'push', feet: 15, on: 'save', from: 'caster' },
+    'gravity-sinkhole': { move: 'pull', feet: 5, on: 'save', from: 'point' },
+    maelstrom: { move: 'pull', feet: 10, on: 'save', from: 'point' },
+    'gravity-fissure': { move: 'pull', feet: 10, on: 'save', from: 'line' },
+  });
+  const forcedMove = id => (Object.hasOwn(forcedMoves, id) ? forcedMoves[id] : null);
+  const movingEffect = id =>
+    ({
+      'bigbys-hand': { label: 'Mano', feet: 60, size: 2, bonus: true },
+      telekinesis: { label: 'Telequinesis', feet: 30, range: 60 },
+      'watery-sphere': { label: 'Esfera', feet: 30, carries: true },
+      whirlwind: { label: 'Torbellino', feet: 30, carries: true },
+      tsunami: { feet: 50, carries: true, automatic: true },
+    })[id] || null;
+  // Check the complete straight path, including every intermediate footprint.
+  function translatedDestination(grid, target, offset, fits) {
+    const unit = Math.min(1, target.size || 1);
+    const steps = Math.ceil(Math.max(Math.abs(offset.x), Math.abs(offset.y)) / unit);
+    let last = target;
+    for (let i = 1; i <= steps; i++) {
+      const snap = n => Math.round(n / unit) * unit;
+      const next = {
+        ...target,
+        x: target.x + snap((offset.x * i) / steps),
+        y: target.y + snap((offset.y * i) / steps),
+      };
+      if (!fits(next, last)) break;
+      last = next;
+    }
+    return last;
+  }
   const zoneRules = Object.freeze({
+    'bigbys-hand': {},
+    telekinesis: {},
+    'watery-sphere': { initial: true, enter: true },
+    whirlwind: { initial: true, enter: true },
+    tsunami: { initial: true },
     'spirit-guardians': { enter: true, start: true, hostile: true },
     moonbeam: { enter: true, start: true },
     'cloud-of-daggers': { enter: true, start: true, noSave: true },
@@ -200,6 +349,9 @@
     'sickening-radiance': { enter: true, start: true },
     'incendiary-cloud': { initial: true, enter: true, end: true, spreads: true },
     'flaming-sphere': { end: true, adjacent: 5 },
+    'dust-devil': { end: true, adjacent: 5 },
+    'gust-of-wind': { start: true },
+    maelstrom: { start: true },
     'insect-plague': { initial: true, enter: true, end: true, spreads: true },
     'maddening-darkness': { start: true, spreads: true },
     'dark-star': { enter: true, start: true },
@@ -451,6 +603,14 @@
     return tokens.filter(token => footprintCells(token).some(cell => keys.has(cell.join(','))));
   }
 
+  // Grid distance from a creature's footprint to the finite line's occupied squares.
+  function lineDistance(grid, area, token, cells = affectedCells(grid, area)) {
+    let nearest = Infinity;
+    for (const [x, y] of footprintCells(token))
+      for (const [lx, ly] of cells) nearest = Math.min(nearest, Math.max(Math.abs(x - lx), Math.abs(y - ly)));
+    return nearest * grid.feet;
+  }
+
   function zoneContains(
     grid,
     area,
@@ -497,11 +657,13 @@
         Math.min(...across) < (hot ? reach : thickness)
       );
     }
-    return (
-      affectedTokens(affectedCells(grid, adjacent ? { ...area, feet: area.feet + adjacent } : area, walls, spreads), [
-        token,
-      ]).length > 0
-    );
+    const expanded =
+      adjacent && area.kind === 'cube'
+        ? { ...area, x: area.x - adjacent / grid.feet, feet: area.feet + 2 * adjacent }
+        : adjacent
+          ? { ...area, feet: area.feet + adjacent }
+          : area;
+    return affectedTokens(affectedCells(grid, expanded, walls, spreads), [token]).length > 0;
   }
   function zoneMovement(grid, area, token, path, rule) {
     let enters = false,
@@ -517,16 +679,17 @@
     return { enters, feet };
   }
 
-  function pushDestination(grid, from, target, fits) {
+  // An explicit direction is the travel angle in radians; otherwise push radially away from `from`.
+  function pushDestination(grid, from, target, fits, feet = 10, dir) {
     const f = footprint(target);
     const dx = target.x + (f.right - f.x) / 2 - from.x;
     const dy = target.y + (f.bottom - f.y) / 2 - from.y;
-    if (Math.hypot(dx, dy) < EPS) return null;
-    const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    if (!Number.isFinite(dir) && Math.hypot(dx, dy) < EPS) return null;
+    const angle = Math.round((Number.isFinite(dir) ? dir : Math.atan2(dy, dx)) / (Math.PI / 4)) * (Math.PI / 4);
     const vx = Math.round(Math.cos(angle));
     const vy = Math.round(Math.sin(angle));
     let last = null;
-    for (let step = 1; step <= 10 / grid.feet; step++) {
+    for (let step = 1; step <= feet / grid.feet; step++) {
       const next = { ...target, x: target.x + vx * step, y: target.y + vy * step };
       if (!fits(next, last || target)) break;
       last = next;
@@ -534,8 +697,94 @@
     return last;
   }
 
+  // Straight toward a point, stopping where the next step no longer fits (a creature or a wall).
+  function pullDestination(grid, toward, target, fits, feet = 10, dir) {
+    const f = footprint(target);
+    const dx = toward.x - (target.x + (f.right - f.x) / 2);
+    const dy = toward.y - (target.y + (f.bottom - f.y) / 2);
+    if (!Number.isFinite(dir) && Math.hypot(dx, dy) < EPS) return null;
+    return pushDestination(
+      grid,
+      { x: target.x + (f.right - f.x) / 2 - dx, y: target.y + (f.bottom - f.y) / 2 - dy },
+      target,
+      fits,
+      feet,
+      dir,
+    );
+  }
+
+  function nearestPointOnSegment(point, start, end) {
+    const dx = end.x - start.x,
+      dy = end.y - start.y;
+    const length2 = dx * dx + dy * dy;
+    const t = length2 ? clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / length2, 0, 1) : 0;
+    return { x: start.x + dx * t, y: start.y + dy * t };
+  }
+
+  function forcedDestination(grid, id, meta, target, fits) {
+    const base = forcedMove(id);
+    const rule =
+      id === 'bigbys-hand'
+        ? { ...base, feet: Math.max(0, 5 + 5 * (Number(meta?.castingMod) || 0)) }
+        : id === 'pulse-wave' && meta?.pulseMove === 'pull'
+          ? { ...base, move: 'pull' }
+          : base;
+    const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+    if (!rule || !point(meta?.origin)) return null;
+    if (id === 'eldritch-blast' && !meta.repellingBlast) return null;
+    if (id === 'gravity-fissure' && meta.fissureOutside === false) return null;
+    let from = meta.origin,
+      dir,
+      line,
+      lineCells;
+    if (rule.from === 'point' && point(meta.point)) from = meta.point;
+    if (rule.from === 'line' && Number.isFinite(meta.dir)) {
+      if (rule.move === 'push') dir = meta.dir;
+      else {
+        const f = footprint(target);
+        const length = (Number.isFinite(meta.length) && meta.length > 0 ? meta.length : shapes[id].feet) / grid.feet;
+        const origin = point(meta.point) ? meta.point : meta.origin;
+        line = { ...shapes[id], ...origin, origin, dir: meta.dir, feet: length * grid.feet };
+        lineCells = affectedCells(grid, line);
+        from = nearestPointOnSegment({ x: (f.x + f.right) / 2, y: (f.y + f.bottom) / 2 }, origin, {
+          x: origin.x + Math.cos(meta.dir) * length,
+          y: origin.y + Math.sin(meta.dir) * length,
+        });
+      }
+    }
+    const move = rule.move === 'pull' ? pullDestination : pushDestination;
+    // Point/line pulls must stop at their destination, even when no creature occupies it.
+    // Caster pulls retain the original Thorn Whip path and collision checks.
+    const offset = t => {
+      const f = footprint(t);
+      return { x: (f.x + f.right) / 2 - from.x, y: (f.y + f.bottom) / 2 - from.y };
+    };
+    const start = offset(target);
+    const approaches = (next, prior) => {
+      const a = offset(next),
+        b = offset(prior);
+      return a.x * start.x + a.y * start.y >= -EPS && a.x ** 2 + a.y ** 2 < b.x ** 2 + b.y ** 2 - EPS;
+    };
+    return move(
+      grid,
+      from,
+      target,
+      (next, prior) =>
+        (id !== 'gravity-fissure' ||
+          !line ||
+          (lineDistance(grid, line, prior, lineCells) > grid.feet && lineDistance(grid, line, next, lineCells) > 0)) &&
+        (rule.move !== 'pull' || rule.from === 'caster' || approaches(next, prior)) &&
+        fits(next, prior),
+      rule.feet,
+      dir,
+    );
+  }
+
   const api = {
+    movingEffect,
+    translatedDestination,
     kindFor,
+    pullDestination,
     implemented,
     markedCast,
     missileCount,
@@ -544,6 +793,20 @@
     repeatable,
     weaponForm,
     destinationRange,
+    passengerSpell,
+    targetTeleport,
+    awayRule,
+    returnDestination,
+    teleportRange,
+    teleportSight,
+    treeDestination,
+    adjacentDestination,
+    targetRange,
+    placedSquare,
+    forcedMove,
+    lineDistance,
+    forcedDestination,
+    nearestPointOnSegment,
     wardCount,
     pushDestination,
     clipRay,

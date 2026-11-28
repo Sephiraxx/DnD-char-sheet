@@ -87,17 +87,21 @@
     'barbarian-rage': { impact: 630 },
     'halo-of-spores': { impact: 510 },
   };
+  const pixel = event => root.BoardPixelFX?.handles(event);
   function phase(event, now, reduced) {
-    const style = signatures[event.id] || {};
+    const style = pixel(event) ? root.BoardPixelFX.timing(event) : signatures[event.id] || {};
     const cast = 300;
     const flight =
       event.travelMs ??
       style.travel ??
       (event.kind === 'projectile' ? 480 : ['vitriolic-sphere', 'ice-knife'].includes(event.id) ? 460 : 0);
-    const travel = reduced ? flight * 0.75 : flight;
-    const offsets = event.id === 'magic-missile' ? (root.BoardSpells.missileCount(event.level) - 1) * 80 : 0;
+    const travel = reduced && !pixel(event) ? flight * 0.75 : flight;
+    const offsets =
+      pixel(event) || event.id !== 'magic-missile' ? 0 : (root.BoardSpells.missileCount(event.level) - 1) * 80;
     const impact =
-      (style.impact || 720) + offsets + (event.id === 'eldritch-blast' ? ((event.beats || 1) - 1) * 155 : 0);
+      (style.impact || 720) +
+      offsets +
+      (event.id === 'eldritch-blast' && !pixel(event) ? ((event.beats || 1) - 1) * 155 : 0);
     const age = Math.max(0, now - event.started),
       elapsed = age - cast - travel;
     return {
@@ -885,6 +889,8 @@
     const a = pose.area,
       alpha = pose.fogAlpha;
     if (!a || !alpha) return;
+    if (pixel(pose.event) && root.BoardPixelFX.lingers(pose.event, 'fog'))
+      return root.BoardPixelFX.drawFog(ctx, pose.event, pose, now, grid, dm);
     const r = a.feet / grid.feet;
     ctx.save();
     if (
@@ -937,6 +943,14 @@
     }
   }
   function drawGround(ctx, event, pose, now, reduced, grid, budget) {
+    if (pixel(event)) {
+      const done = phase(event, now, reduced).done;
+      const loops = root.BoardPixelFX.lingers(event, 'ground');
+      if (!done || event.id === 'fireball' || (loops && pose.linger))
+        root.BoardPixelFX.drawGround(ctx, event, pose, now, grid);
+      // Zones and walls without a pixel loop keep today's lingering look.
+      if (!(done && pose.linger && !loops)) return;
+    }
     const p = phase(event, now, reduced),
       colors = colorFor(event.id, event.element, event.school);
     ctx.save();
@@ -1180,6 +1194,12 @@
   }
   function drawAir(ctx, event, pose, now, reduced, grid, budget) {
     const p = phase(event, now, reduced);
+    // A pixel definition replaces all of the spell's art, including what stays on the board.
+    if (pixel(event)) {
+      if (!p.done || (pose.linger && root.BoardPixelFX.lingers(event, 'air')))
+        root.BoardPixelFX.drawAir(ctx, event, pose, now, grid);
+      return;
+    }
     if (event.id === 'spiritual-weapon') drawWeapon(ctx, pose, p, now, reduced);
     if (event.id === 'wall-of-fire') fireWall(ctx, pose, p, reduced, grid, true);
     if (p.done) return;
@@ -1306,11 +1326,29 @@
       }
     ctx.restore();
   }
+  /* Screen offset in CSS pixels. */
   function shake(event, now) {
-    if (event.level < 3 || !['fireball', 'lightning-bolt'].includes(event.id)) return 0;
+    if (pixel(event)) return root.BoardPixelFX.shake(event, now);
+    if (event.level < 3 || !['fireball', 'lightning-bolt'].includes(event.id)) return { x: 0, y: 0 };
     const t = phase(event, now, false).elapsed;
-    return t >= 0 && t < 155 ? Math.sin(t / 12) * 2.2 * (1 - t / 155) : 0;
+    const s = t >= 0 && t < 155 ? Math.sin(t / 12) * 2.2 * (1 - t / 155) : 0;
+    return { x: s, y: s * 0.45 };
   }
+  const flash = (event, now) => (pixel(event) ? root.BoardPixelFX.flash(event, now) : null);
+  const reaction = (event, id, now, reduced) =>
+    pixel(event) ? root.BoardPixelFX.reaction(event, id, now, reduced) : null;
   const beginFrame = () => ({ left: 2000 });
-  root.BoardSpellFX = { phase, colorFor, drawGround, drawAir, drawFog, drawWardMarkers, drawTraits, beginFrame, shake };
+  root.BoardSpellFX = {
+    phase,
+    colorFor,
+    drawGround,
+    drawAir,
+    drawFog,
+    drawWardMarkers,
+    drawTraits,
+    beginFrame,
+    shake,
+    flash,
+    reaction,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
