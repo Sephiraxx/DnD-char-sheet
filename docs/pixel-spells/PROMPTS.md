@@ -1271,6 +1271,58 @@ Batch 65. Third pass: these 6 spells were rebuilt twice and still read too small
 - seeming: Seeming (level 5, buff). Was: The veil is small. Make: On each target a shimmering pale veil a square and a half tall (white and pale violet bands, dark outline) drops over the whole token and holds for the peak, its colours ripple, and the token's tint changes for a moment before it settles.
 ```
 
+### Batch 66
+
+```text
+Batch 66. Lasting loops only. The board now keeps lasting effects alive for exactly as long as they last, and draws each one's lasting hooks while it does. Write `FX.lasting(...)` calls in board-pixel-spells-66.js and nothing else: no FX.register, no change to any other file. Read the "FX.lasting" section of BRIEF.md and the "Lasting hooks" section of RESERVED.md first, and keep the Readability rules for the loop's look: readable at board scale, pale and white steps over a dark outline, but calm and quiet, because a loop runs for minutes next to everything else on the map (no flashes, no shake, alphas well below the cast's peak, multiplied by s.linger, looping on s.c.raw, under 300 dots a frame, big parts in cached sprites).
+- kind:buff: the fallback loop for every lasting buff without its own (about 150 spells). Draw on each creature in s.targets (fall back to the caster's s.pose.base when there are none): a thin pale ring at the feet a little wider than the token (2 px with outline, in the spell's element colour from s.ramp), slowly pulsing, plus 2–3 small sparkles drifting up around the figure on a slow cycle. It must read as "this creature has a spell on it" without hiding the figure.
+- aura-of-protection: Paladin's Aura of Protection, a class-feature aura (no cast; s.area is a circle of s.area.feet around the paladin, following them). A faint gold floor ring at the radius with a slow shimmer moving round it, and a soft gold glow at the paladin's feet.
+- aura-of-devotion: Oath of Devotion aura (same scene). Like Protection but pale silver-white with small sun glyphs on the ring.
+- aura-of-warding: Oath of the Ancients aura (same scene). A green ring of small leaves slowly turning at the radius.
+- aura-of-courage: Paladin's Aura of Courage (same scene). A warm orange-gold dashed ring with tiny flame-like ticks pointing inward.
+- halo-of-spores: Circle of Spores druid's Halo of Spores (same scene, 10 ft). A loose ring of dim grey-green spore motes drifting slowly round the druid at the radius, a few rising and fading.
+- gust-of-wind: Gust of Wind (level 2, line 60 ft by 10 ft from the caster along s.area.dir, concentration). linger: pale wind streaks flowing along the line away from the caster, inside kit.outline, with a faint line edge.
+- watery-sphere: Watery Sphere (level 4, 5 ft radius sphere that the caster can move). linger: a translucent blue water ball at s.area with a bright rim, bubbles rising inside and a slow surface ripple; lingerAir: the front half of the rim and a few bubbles, so creatures inside look engulfed.
+- bigbys-hand: Bigby's Hand (level 5, a Large hand at s.pose.target or the centre of s.area). lingerAir: a big glowing translucent force hand (2 cells tall, pale violet-blue, outlined) hovering and bobbing slowly at its square.
+- whirlwind: Whirlwind (level 7, 10 ft radius cylinder that moves). linger: a grey-white swirl on the ground at s.area with debris specks circling; lingerAir: a few curved wind bands rising over the figures inside.
+```
+
+### Batch 67
+
+```text
+Batch 67. Lasting loops only, for the most-used buffs, replacing the generic kind:buff loop for them. Write `FX.lasting(...)` calls in board-pixel-spells-67.js and nothing else: no FX.register, no change to any other file. Read the "FX.lasting" section of BRIEF.md and the "Lasting hooks" section of RESERVED.md first. Each loop follows every creature in s.targets (fall back to s.pose.base), stays small and calm (it runs for minutes: no flashes, alphas below the cast's peak times s.linger, looping on s.c.raw, under 300 dots a frame per creature), but must say which spell it is at a glance: one clear small motif per spell, pale and white steps over a dark outline, on or right around the token.
+- bless: Bless (level 1). A small golden halo ring floating above the head, gently bobbing.
+- bane: Bane (level 1). A small dark-red cracked ring floating above the head, drooping slightly.
+- shield-of-faith: Shield of Faith (level 1). A faint shimmering silver-blue dome outline over the token, a glint sweeping round it every few seconds.
+- mage-armor: Mage Armor (level 1, 8 hours). A thin pale-blue hex-pattern outline hugging the token, barely there.
+- hex: Hex (level 1, on an enemy). A small purple eye-and-curse sigil floating above the head, slowly turning.
+- hunters-mark: Hunter's Mark (level 1, on an enemy). A small red crosshair over the token that slowly rotates.
+- heroism: Heroism (level 1). A small golden star crest above the head with a warm gold glow at the feet.
+- haste: Haste (level 3). Faint gold speed lines streaming behind the token and a short afterimage flicker every second.
+- invisibility: Invisibility (level 2). Players who can still see the creature (the DM and its side) need to know it's invisible: draw a faint shimmering broken outline (pale blue-white, dashed) around the token.
+- greaterinvis: Greater Invisibility (level 4). Like Invisibility but the dashed outline is brighter and sparkles now and then.
+- fly: Fly (level 3). Small translucent wings at the back of the token, slowly flapping, and a soft shadow ring under it.
+- barkskin: Barkskin (level 2). Bark-brown and moss-green plates outlined on the token's edge, still, with a leaf drifting off now and then.
+```
+
+### Batch 68
+
+```text
+Batch 68. Lasting loops only, for more of the most-used buffs, replacing the generic kind:buff loop for them. Write `FX.lasting(...)` calls in board-pixel-spells-68.js and nothing else: no FX.register, no change to any other file. Read the "FX.lasting" section of BRIEF.md and the "Lasting hooks" section of RESERVED.md first. Each loop follows every creature in s.targets (fall back to s.pose.base), stays small and calm (it runs for minutes: no flashes, alphas below the cast's peak times s.linger, looping on s.c.raw, under 300 dots a frame per creature), but must say which spell it is at a glance: one clear small motif per spell, pale and white steps over a dark outline, on or right around the token.
+- mirror-image: Mirror Image (level 2). Two faint translucent copies of a generic figure silhouette offset left and right of the token, swaying out of phase.
+- blur: Blur (level 2). The token's edge doubled by a faint offset outline that jitters slowly.
+- protection-from-evil-and-good: Protection from Evil and Good (level 1). A small white ward circle with four tiny runes at the feet, slowly turning.
+- sanctuary: Sanctuary (level 1). A soft white-gold sphere outline around the token with a calm glow.
+- death-ward: Death Ward (level 4). A small pale-gold ankh-like sigil floating above the head.
+- enlarge-reduce: Enlarge/Reduce (level 2). Corner brackets around the token that slowly breathe in and out (one design for both).
+- hold: Hold Person (level 2, on a creature). Pale violet bands wrapped around the token, still, with a faint pulse.
+- hold-monster: Hold Monster (level 5). Like Hold Person but thicker bands with small rune marks.
+- armor-of-agathys: Armor of Agathys (level 1). A frosty pale-blue crust outline on the token with tiny ice shards glinting.
+- fire-shield: Fire Shield (level 4). Small flames (warm) or frost wisps (chill; use the element colour from s.ramp to tell) licking round the token's edge.
+- polymorph: Polymorph (level 4). A faint swirling violet ring at the feet and occasional pale sparkles, to show the creature is transformed.
+- beacon-of-hope: Beacon of Hope (level 3). A small white flame-like beacon floating above the head, flickering softly.
+```
+
 ## Fix prompt (Claude fills in the failures)
 
 ```text
