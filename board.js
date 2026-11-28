@@ -282,6 +282,7 @@
     weaponAim = null;
     vineAim = null;
     dustAim = null;
+    traversalAim = null;
     spellClouds = [];
     receivedCasts.clear();
     S.sel = null;
@@ -621,6 +622,14 @@
           offerSpellReaction({ id: 'counter', source });
       }
     }
+    if (m.t === 'spell-resolution' && m.action === 'teleport-request' && m.map === S.mapId) {
+      if (dmView()) moveMistyStep(m.placement, m.castId);
+      return;
+    }
+    if (m.t === 'spell-resolution' && m.action === 'teleport-save' && m.map === S.mapId) {
+      if (dmView()) resolveSpellSave(S.id, m.request, m.subject, { saved: false }).catch(err => toast(err.message));
+      return;
+    }
     if (m.t === 'spell-resolution' && m.action === 'pull' && m.map === S.mapId) applySpellPull(m);
     else if (m.t === 'spell-resolution' && m.map === S.mapId && m.map === activeId()) {
       spellResolution(m);
@@ -940,6 +949,7 @@
   let weaponAim = null;
   let vineAim = null;
   let dustAim = null;
+  let traversalAim = null;
   const fxPrefs = { reduced: false, shake: true, pixelMinis: true };
   // Pixel-art figures: art pixels per square for the sprite set in assets/minis-pixel.
   const PIXEL_MINIS = 32;
@@ -987,13 +997,33 @@
     p.x <= S.grid.cols &&
     p.y <= S.grid.rows;
   function spellResolution(m) {
+    if (m.action === 'teleport-cancel') {
+      for (const e of S.spellCasts.filter(
+        e =>
+          (e.castId === m.castId || e.castId.startsWith(m.castId + ':')) && (!m.tokens || m.tokens.includes(e.caster)),
+      )) {
+        teleportFrames.delete(e.caster);
+        e.teleport = null;
+        e.started = performance.now() - 3200;
+      }
+      S.dirty = true;
+      return;
+    }
     const event = S.spellCasts.find(e => e.castId === m.castId);
     const token = visibleTokens().find(t => t.id === m.token);
     const now = performance.now();
-    if (m.action === 'teleport-cancel' && event?.teleport) {
-      teleportFrames.delete(event.caster);
-      event.teleport = null;
-      event.started = now - 3200;
+    if (m.action === 'teleport' && token && spellPoint(m.point) && spellPoint(m.departure)) {
+      addSpellCast({
+        castId: m.castId + ':' + token.id,
+        id: m.spellId,
+        name: m.name,
+        caster: token.id,
+        point: m.point,
+        departure: m.departure,
+        sentAt: m.sentAt,
+        targets: [],
+        teleport: true,
+      });
     } else if (
       m.action === 'bane' &&
       event?.id === 'bane' &&
@@ -1013,6 +1043,9 @@
       const area = { ...zone.area, x: zone.area.x + dx, y: zone.area.y + dy, origin: m.point };
       Object.assign(zone, { point: m.point, area, moved: true });
       if (event) Object.assign(event, { point: m.point, area, moved: true });
+    } else if (m.action === 'traversal-used' && event && ['tree-stride', 'freedom-of-the-winds'].includes(event.id)) {
+      event.strideRound = m.round;
+      if (event.id === 'freedom-of-the-winds') event.endedAt = now;
     } else if (m.action === 'smite-used' && event?.id === 'thunderous-smite') {
       event.endedAt = now;
     } else if (m.action === 'crumble' && token && !spellCrumbles.has(token.id)) {
@@ -1024,11 +1057,30 @@
   async function resolveSpellSave(campaign, request, subject, result) {
     const meta = request.board;
     const movement = Spells.forcedMove(request.spellId);
-    if (!meta?.map || !meta.castId || (!movement && !['disintegrate', 'bane'].includes(request.spellId))) return;
+    if (
+      !meta?.map ||
+      !meta.castId ||
+      (!movement && !Spells.targetTeleport(request.spellId) && !['disintegrate', 'bane'].includes(request.spellId))
+    )
+      return;
     if (movement?.on === 'hit' && !result.hit) return;
     if (result.saved && request.spellId !== 'bane')
       return request.spellId === 'lightning-lure' ? { damageAllowed: false } : undefined;
     if (request.spellId === 'disintegrate' && !result.destroyed) return;
+    if (
+      Spells.targetTeleport(request.spellId) &&
+      !(S.id === campaign && (dmView() || (subject.character && H.actorId?.() === subject.character)))
+    ) {
+      await Cloud.broadcastBoardSpell(campaign, {
+        t: 'spell-resolution',
+        action: 'teleport-save',
+        map: meta.map,
+        castId: meta.castId,
+        request,
+        subject,
+      });
+      return;
+    }
     const data = await Cloud.board(campaign);
     if (data.board?.map_id !== meta.map) return;
     const map = data.maps.find(row => row.id === meta.map);
@@ -1039,6 +1091,56 @@
         : subject.character && t.character_id === subject.character,
     );
     if (!map || !token) return;
+    if (Spells.targetTeleport(request.spellId)) {
+      // A save can arrive long after the cast. Recheck the full footprint against current board data.
+      const to = meta.destinations?.[token.id];
+      if (
+        !spellPoint(meta.origin) ||
+        !to ||
+        !Number.isFinite(to.x) ||
+        !Number.isFinite(to.y) ||
+        S.id !== campaign ||
+        S.mapId !== meta.map
+      )
+        return;
+      const grid = BC.normGrid(map.grid || {}),
+        terrain = BC.cells(grid, map.terrain?.cells || '');
+      const next = { ...token, x: to.x, y: to.y };
+      const source = {
+        x: meta.origin.x - (meta.origin.span || 1) / 2,
+        y: meta.origin.y - (meta.origin.span || 1) / 2,
+        size: meta.origin.span || 1,
+      };
+      if (
+        !BC.roomFor(
+          grid,
+          terrain,
+          next,
+          teleportOccupants(tokens).filter(t => t.id !== token.id),
+        ) ||
+        Spells.distance(source, next, null, grid.feet) > Spells.teleportRange(request.spellId, meta.teleportSlot) ||
+        !Spells.unobstructed(
+          meta.origin,
+          tokenCenter(next),
+          BC.sightBlockers(grid, terrain, map.terrain?.walls || []),
+        ) ||
+        Spells.footprintCells(next).some(([x, y]) =>
+          ['p', 'l', ...(request.spellId === 'scatter' ? ['w', 'W'] : [])].includes(BC.at(grid, terrain, x, y)),
+        )
+      )
+        return;
+      return moveMistyStep(
+        {
+          map: meta.map,
+          campaign,
+          caster: token.id,
+          casterBase: tokenCenter(token),
+          teleport: to,
+          spellId: request.spellId,
+        },
+        meta.castId,
+      );
+    }
     const publish = async fields => {
       const m = { t: 'spell-resolution', map: meta.map, castId: meta.castId, token: token.id, ...fields };
       if (S.id === campaign && S.mapId === meta.map && S.channel) {
@@ -1395,12 +1497,14 @@
       wallSide: raw.wallSide === -1 ? -1 : 1,
       summonedTurn: raw.summonedTurn,
       moved: raw.moved === true,
+      strideRound: raw.strideRound,
+      traversalExpiry: raw.zone?.expiry,
       saved: new Map(),
       saveTargets: new Set(
         Array.isArray(raw.saveTargets) ? raw.saveTargets.filter(id => typeof id === 'string').slice(0, 80) : [],
       ),
     };
-    if (event.id === 'misty-step' && event.caster && boundedPoint(raw.departure)) {
+    if ((event.id === 'misty-step' || raw.teleport) && event.caster && boundedPoint(raw.departure)) {
       event.teleport = { from: raw.departure, to: event.point };
       if (Number.isFinite(raw.sentAt)) event.started -= Math.max(0, Math.min(850, Date.now() - raw.sentAt));
       teleportFrames.set(event.caster, event);
@@ -1681,8 +1785,8 @@
     const me = tokens.find(t => t.character_id === H.actorId?.());
     const legacy = Rules.spellImpact(sp, slot).area;
     const shape = Spells.areaFor(sp, slot, legacy);
-    const travelRange = Spells.destinationRange(sp.id);
-    const range = travelRange || Spells.targetRange(sp) + (sp.id === 'produce-flame' ? 30 : 0);
+    const travelRange = sp.id === 'freedom-of-the-winds' && !sp.teleportUse ? 0 : Spells.destinationRange(sp.id);
+    const range = travelRange || Spells.targetRange(sp, slot) + (sp.id === 'produce-flame' ? 30 : 0);
     const self = range === 0 || shape?.self === true;
     const subject = tokens.find(t => t.id === tokenId) || tokens.find(t => BC.inFootprint(t, aim.x, aim.y));
     const base = t => ({ x: t.x + BC.tokenSpan(t) / 2, y: t.y + BC.tokenSpan(t) / 2 });
@@ -1693,7 +1797,7 @@
         ? Spells.snapIntersection(aim, S.grid)
         : aim;
     const destination = travelRange || Spells.kindFor(sp.id) === 'summon' || square;
-    const teleport = sp.id === 'misty-step' && me && mistyDestination(me, aim);
+    const teleport = travelRange && me && mistyDestination(me, aim);
     const targetPoint = destination
       ? teleport
         ? base(teleport)
@@ -1727,39 +1831,62 @@
       const space = { x: cell.x, y: cell.y, size: 1 };
       if (!BC.roomFor(S.grid, S.terrain, space, tokens)) return { ...placement, error: 'Elegí una casilla libre.' };
     }
-    if (sp.id === 'lightning-lure' && (!subject || subject.id === me.id || subject.kind === 'object'))
-      return { ...placement, error: 'Elegí otra criatura visible a 15 pies o menos.' };
-    if (sp.id === 'misty-step') {
+    if (
+      ['lightning-lure', 'vortex-warp', 'steel-wind-strike'].includes(sp.id) &&
+      (!subject || subject.id === me.id || subject.kind === 'object')
+    )
+      return { ...placement, error: 'Elegí otra criatura visible a ' + range + ' pies o menos.' };
+    if (travelRange) {
       if (!canMove(me)) return { ...placement, error: 'No tenés permiso para mover la ficha lanzadora.' };
-      if (!BC.roomFor(S.grid, S.terrain, teleport, []) || overlapsPieces(teleport, tokens))
-        return { ...placement, error: 'Paso brumoso necesita casillas libres para toda la ficha.' };
+      const blockers = ['misty-step', 'far-step'].includes(sp.id)
+        ? []
+        : teleportOccupants().filter(t => t.id !== me.id);
+      if (!BC.roomFor(S.grid, S.terrain, teleport, blockers) || overlapsPieces(teleport, tokens))
+        return { ...placement, error: 'El teletransporte necesita casillas libres para toda la ficha.' };
+      if (sp.id === 'tree-stride' && !Spells.treeDestination(S.grid, S.terrain, me, teleport))
+        return {
+          ...placement,
+          error: 'Necesitás salir junto a otro árbol a 500 pies o menos, empezando junto a un árbol.',
+        };
       placement.teleport = { x: teleport.x, y: teleport.y };
     }
-    if (!canSeeGround(targetPoint) && !self) return { ...placement, error: 'Elegí un punto visible del mapa activo.' };
-    const area = Spells.makeTemplate(S.grid, shape && { ...shape, self }, me, aimPoint);
+    if (Spells.teleportSight(sp.id) && !canSeeGround(targetPoint) && !self)
+      return { ...placement, error: 'Elegí un punto visible del mapa activo.' };
+    const area =
+      sp.id === 'thunder-step'
+        ? Spells.makeTemplate(S.grid, { kind: 'circle', feet: 10, self: true }, me, base(me))
+        : Spells.makeTemplate(S.grid, shape && { ...shape, self }, me, aimPoint);
     placement.area = area;
     if (square && area) placement.cells = Spells.affectedCells(S.grid, area, targetingWalls());
     const distance = self
       ? 0
       : Spells.distance(me, teleport || (shape || destination ? null : subject), targetPoint, S.grid.feet);
     if (distance > range) return { ...placement, error: 'Fuera de alcance (' + distance + ' / ' + range + ' pies).' };
-    if (!self && sp.id !== 'misty-step' && !Spells.unobstructed(base(me), targetPoint, targetingWalls()))
+    if (!self && Spells.teleportSight(sp.id) && !Spells.unobstructed(base(me), targetPoint, targetingWalls()))
       return { ...placement, error: 'Hay cobertura total entre tu ficha y el punto elegido.' };
     const eligible = tokens.filter(t => t.kind !== 'object');
-    const affected = destination
-      ? travelRange
-        ? [me]
-        : []
-      : area
-        ? Spells.affectedTokens(
-            (placement.cells = Spells.affectedCells(S.grid, area, targetingWalls(), burstSpreads.has(sp.id))),
-            eligible,
+    const affected =
+      sp.id === 'thunder-step'
+        ? eligible.filter(
+            t =>
+              t.id !== me.id &&
+              Spells.distance(me, t, null, S.grid.feet) <= 10 &&
+              Spells.unobstructed(base(me), base(t), targetingWalls()),
           )
-        : self
-          ? [me]
-          : subject && subject.kind !== 'object'
-            ? [subject]
-            : [];
+        : destination
+          ? travelRange
+            ? [me]
+            : []
+          : area
+            ? Spells.affectedTokens(
+                (placement.cells = Spells.affectedCells(S.grid, area, targetingWalls(), burstSpreads.has(sp.id))),
+                eligible,
+              )
+            : self
+              ? [me]
+              : subject && subject.kind !== 'object'
+                ? [subject]
+                : [];
     const excluded = new Set([
       'earth-tremor',
       'thunderclap',
@@ -1800,16 +1927,65 @@
     combatant: t.combatant_id,
     name: info(t).name || t.name,
   });
-  function compactToken(sp, t, object) {
+  function compactToken(sp, t, object, slot = sp.level) {
     if (!t || (t.kind === 'object') !== object) return false;
     if (info(t).dead && !Rules.spellImpact(sp).healing) return false;
     if (friendlySpells.has(sp.id) && !['pc', 'npc'].includes(t.kind)) return false;
     const aim = tokenCenter(t),
-      p = spellPlacement(sp, castCell(aim), sp.level, aim, t.id);
+      p = spellPlacement(sp, castCell(aim), slot, aim, t.id);
     return p && !p.error && !(castRays.has(sp.id) && p.caster === t.id);
   }
   function prepareCompactCast(p, spell, level, s) {
     const visible = visibleTokens();
+    if (Spells.targetTeleport(spell.id)) {
+      const targets = s.selected.map(id => visible.find(t => t.id === id));
+      if (
+        !targets.length ||
+        targets.length > (spell.id === 'scatter' ? 5 : 1) ||
+        targets.some(t => !compactToken(spell, t, false, level))
+      )
+        throw Error('Revisá los objetivos del teletransporte.');
+      const reserved = [];
+      p.destinations = {};
+      for (const t of targets) {
+        const next = teleportDestination(spell, level, t, s.destinations?.[t.id], reserved);
+        if (!next) throw Error('Elegí un destino visible, libre y en alcance para cada criatura.');
+        p.destinations[t.id] = { x: next.x, y: next.y };
+        reserved.push(next);
+      }
+      p.hits = targets.map(t => ({
+        ...castHit(t),
+        willing: spell.id === 'scatter' && sideOf(t) === sideOf(tokenById(p.caster)),
+      }));
+      p.tokens = targets.map(t => t.id);
+      p.saveTargets = p.hits.filter(t => !t.willing).map(t => t.token);
+      return p;
+    }
+    if (Spells.passengerSpell(spell.id)) {
+      const me = tokenById(p.caster),
+        passenger = visible.find(t => t.id === s.passenger);
+      if (s.passenger && !passengerEligible(me, passenger))
+        throw Error('Elegí un acompañante dispuesto, de tu tamaño o menor, a 5 pies.');
+      p.passenger = passenger && passengerMove(me, p.teleport, passenger);
+      if (passenger && !p.passenger) throw Error('No hay lugar junto al destino para el acompañante.');
+      if (spell.id === 'thunder-step') {
+        p.hits = p.hits.filter(t => t.token !== passenger?.id && t.token !== me.id);
+        p.tokens = p.hits.map(t => t.token);
+      } else {
+        p.hits = [];
+        p.tokens = [];
+      }
+      return p;
+    }
+    if (spell.id === 'steel-wind-strike') {
+      const targets = s.selected.map(id => visible.find(t => t.id === id));
+      if (!targets.length || targets.length > 5 || targets.some(t => !compactToken(spell, t, false)))
+        throw Error('Elegí hasta cinco criaturas visibles a 30 pies.');
+      p.hits = targets.map(castHit);
+      p.tokens = targets.map(t => t.id);
+      p.rays = p.hits;
+      return p;
+    }
     if (spell.id === 'grasping-vine') {
       const targets = s.selected.map(id => visible.find(t => t.id === id));
       if (targets.length > 1 || targets.some(t => !vineTarget(p.point, t)))
@@ -1865,14 +2041,90 @@
     if (['bane', 'hold', 'hold-monster'].includes(spell.id)) p.saveTargets = p.tokens;
     return p;
   }
+  function passengerEligible(me, t) {
+    return (
+      t &&
+      me &&
+      t.id !== me.id &&
+      t.kind !== 'object' &&
+      !info(t).dead &&
+      BC.tokenSpan(t) <= BC.tokenSpan(me) &&
+      Spells.distance(me, t, null, S.grid.feet) <= 5
+    );
+  }
+  function teleportOccupants(tokens = mapTokens()) {
+    if (dmView()) return tokens;
+    const visible = new Set(visibleTokens().map(t => t.id));
+    return tokens.filter(t => visible.has(t.id));
+  }
+  function passengerMove(me, to, passenger) {
+    const landing = { ...me, ...to };
+    const next = Spells.adjacentDestination(S.grid, landing, passenger, candidate =>
+      BC.roomFor(S.grid, S.terrain, candidate, [
+        ...teleportOccupants().filter(t => ![me.id, passenger.id].includes(t.id)),
+        landing,
+      ]),
+    );
+    return next && { token: passenger.id, from: tokenCenter(passenger), to: { x: next.x, y: next.y } };
+  }
+  function teleportDestination(sp, slot, target, point, reserved = [], source = actor()) {
+    if (!target || !point || !source || !spellPoint(point)) return null;
+    const next = mistyDestination(target, point),
+      center = tokenCenter(next);
+    if (!BC.roomFor(S.grid, S.terrain, next, [...teleportOccupants().filter(t => t.id !== target.id), ...reserved]))
+      return null;
+    if (
+      Spells.footprintCells(next).some(
+        ([x, y]) =>
+          ['p', 'l'].includes(BC.at(S.grid, S.terrain, x, y)) ||
+          (sp.id === 'scatter' && ['w', 'W'].includes(BC.at(S.grid, S.terrain, x, y))),
+      )
+    )
+      return null;
+    if (!canSeeGround(center) || !Spells.unobstructed(tokenCenter(source), center, targetingWalls())) return null;
+    if (sp.id === 'steel-wind-strike') {
+      if (
+        !sp.teleportTargets?.some(id => {
+          const t = tokenById(id);
+          return t && Spells.distance(t, next, null, S.grid.feet) <= 5;
+        })
+      )
+        return null;
+    } else if (Spells.distance(source, next, null, S.grid.feet) > Spells.teleportRange(sp.id, slot)) return null;
+    return next;
+  }
+  function steelTeleportPlan(s) {
+    const me = actor(),
+      next = teleportDestination({ ...s.sp, teleportTargets: s.selected }, s.slot.level, me, s.aim);
+    return {
+      center: me && tokenCenter(me),
+      aim: s.aim,
+      range: 35,
+      destination: false,
+      ready: !!next && canMove(me),
+      prompt: 'Tocá un destino visible y libre a 5 pies de un objetivo, o elegí Omitir',
+      placement: next && {
+        map: S.mapId,
+        campaign: S.id,
+        caster: me.id,
+        casterBase: tokenCenter(me),
+        teleport: { x: next.x, y: next.y },
+        point: tokenCenter(next),
+        tokens: [],
+        hits: [],
+        allies: [],
+      },
+    };
+  }
   function compactPlan(s, max) {
+    if (s.teleportAfter) return steelTeleportPlan(s);
     const me = actor();
     if (!me) return { ready: false, prompt: 'Tu ficha no está en este mapa' };
     const { sp, slot } = s,
       center = tokenCenter(me),
       shape = Spells.areaFor(sp, slot.level, Rules.spellImpact(sp, slot.level).area);
-    const destination = Spells.destinationRange(sp.id),
-      range = destination || Spells.targetRange(sp);
+    const destination = sp.id === 'freedom-of-the-winds' ? 0 : Spells.destinationRange(sp.id),
+      range = destination || Spells.targetRange(sp, slot.level);
     const groundPoint = !destination && (Spells.kindFor(sp.id) === 'summon' || Spells.placedSquare(sp.id));
     const allowObject =
       ['fire-bolt', 'light', 'heat-metal', 'disintegrate'].includes(sp.id) ||
@@ -1886,6 +2138,7 @@
     const aim = s.aim || (picked && tokenCenter(picked)) || (shape ? far : center);
     let placement = spellPlacement(sp, castCell(aim), slot.level, aim, picked?.id);
     if (placement?.error && shape && !s.aim) placement = spellPlacement(sp, castCell(center), slot.level, center);
+    if (Spells.targetTeleport(sp.id)) return targetTeleportPlan(s, placement, max);
     const count = s.selected.length,
       rays = castRays.has(sp.id);
     const tokenSpell = !shape && !destination && !groundPoint && range > 0;
@@ -1903,29 +2156,35 @@
       }
     }
     const prompt =
-      sp.id === 'grasping-vine'
-        ? s.aim
-          ? 'Tocá una criatura a 30 pies de la enredadera (opcional) y confirmá'
-          : 'Tocá una casilla libre para la enredadera'
-        : sp.id === 'dust-devil'
-          ? 'Tocá una casilla libre para el remolino'
-          : destination
-            ? 'Tocá un destino libre'
-            : groundPoint
-              ? 'Tocá un punto de invocación'
-              : castDirection(shape)
-                ? 'Arrastrá el control para apuntar'
-                : shape?.kind === 'wall'
-                  ? 'Arrastrá para dibujar el muro'
-                  : sp.id === 'spirit-guardians'
-                    ? 'Tocá una ficha para incluirla o excluirla'
-                    : shape && !shape.self
-                      ? 'Arrastrá el área para moverla'
-                      : tokenSpell
-                        ? s.object
-                          ? 'Elegí un objeto'
-                          : 'Tocá las fichas para elegir'
-                        : 'Sobre vos';
+      Spells.passengerSpell(sp.id) && s.aim
+        ? s.passenger
+          ? 'Acompañante: ' +
+            (info(tokenById(s.passenger)).name || 'criatura elegida') +
+            '. Tocá de nuevo para quitarlo o confirmá'
+          : 'Tocá un acompañante dispuesto a 5 pies (opcional) y confirmá'
+        : sp.id === 'grasping-vine'
+          ? s.aim
+            ? 'Tocá una criatura a 30 pies de la enredadera (opcional) y confirmá'
+            : 'Tocá una casilla libre para la enredadera'
+          : sp.id === 'dust-devil'
+            ? 'Tocá una casilla libre para el remolino'
+            : destination
+              ? 'Tocá un destino libre'
+              : groundPoint
+                ? 'Tocá un punto de invocación'
+                : castDirection(shape)
+                  ? 'Arrastrá el control para apuntar'
+                  : shape?.kind === 'wall'
+                    ? 'Arrastrá para dibujar el muro'
+                    : sp.id === 'spirit-guardians'
+                      ? 'Tocá una ficha para incluirla o excluirla'
+                      : shape && !shape.self
+                        ? 'Arrastrá el área para moverla'
+                        : tokenSpell
+                          ? s.object
+                            ? 'Elegí un objeto'
+                            : 'Tocá las fichas para elegir'
+                          : 'Sobre vos';
     const warn = (Rules.spellImpact(sp).types.length && (shape || rays)) || sp.id === 'spirit-guardians';
     return {
       ready,
@@ -1946,6 +2205,42 @@
       allies: warn ? (placement?.allies || []).map(id => tokens.find(t => t.id === id)?.name).filter(Boolean) : [],
     };
   }
+  function targetTeleportPlan(s, placement) {
+    const max = s.sp.id === 'scatter' ? 5 : 1;
+    const valid = new Set(
+      visibleTokens()
+        .filter(t => compactToken(s.sp, t, false, s.slot.level))
+        .map(t => t.id),
+    );
+    let ready = false;
+    if (s.selected.length && placement && !placement.error) {
+      try {
+        placement = prepareCompactCast(placement, s.sp, s.slot.level, s);
+        ready = true;
+      } catch {
+        /* More destinations are needed. */
+      }
+    }
+    const next = s.selected.find(id => !s.destinations?.[id]);
+    return {
+      ready,
+      placement,
+      valid: s.pickingDestinations ? null : valid,
+      max,
+      range: s.pickingDestinations
+        ? Spells.teleportRange(s.sp.id, s.slot.level)
+        : Spells.targetRange(s.sp, s.slot.level),
+      center: tokenCenter(actor()),
+      aim: s.aim,
+      targetTeleport: true,
+      prompt: s.pickingDestinations
+        ? next
+          ? 'Tocá un destino libre para ' + (info(tokenById(next)).name || 'la criatura')
+          : 'Destinos listos; confirmá el lanzamiento'
+        : 'Elegí hasta ' + max + ' criaturas y después Elegir destinos',
+      counter: s.selected.length + '/' + max + ' objetivos',
+    };
+  }
   function wallArrow(a, side) {
     if (a.ring) return { x: a.x, y: a.y + (side === 1 ? 1.35 : 2.55) };
     const tip = Spells.clipRay(S.grid, a, {
@@ -1963,6 +2258,34 @@
       p = compactPlan(s, max);
     if (!p.center || !BC.inside(S.grid, cell.x, cell.y)) return false;
     const id = hitToken(w)?.id;
+    if (s.teleportAfter) {
+      if (drag || !teleportDestination({ ...s.sp, teleportTargets: s.selected }, s.slot.level, actor(), aim))
+        return false;
+      s.aim = aim;
+      return true;
+    }
+    if (Spells.targetTeleport(s.sp.id)) {
+      if (drag) return false;
+      if (s.pickingDestinations) {
+        const targetId = s.selected.find(key => !s.destinations?.[key]);
+        const target = tokenById(targetId);
+        const reserved = Object.entries(s.destinations || {}).map(([key, p]) => mistyDestination(tokenById(key), p));
+        if (!teleportDestination(s.sp, s.slot.level, target, aim, reserved)) return false;
+        s.destinations = { ...s.destinations, [targetId]: aim };
+        return true;
+      }
+      if (!p.valid?.has(id)) return false;
+      s.destinations = {};
+      if (s.selected.includes(id)) s.selected = s.selected.filter(key => key !== id);
+      else if (s.selected.length < (s.sp.id === 'scatter' ? 5 : 1)) s.selected.push(id);
+      if (s.sp.id === 'vortex-warp' && s.selected.length) s.pickingDestinations = true;
+      return true;
+    }
+    if (Spells.passengerSpell(s.sp.id) && s.aim && passengerEligible(actor(), tokenById(id))) {
+      if (drag) return false;
+      s.passenger = s.passenger === id ? null : id;
+      return true;
+    }
     if (s.sp.id === 'grasping-vine' && s.aim && id) {
       const token = visibleTokens().find(t => t.id === id);
       if (drag || !vineTarget(p.placement?.point, token)) return false;
@@ -2235,13 +2558,36 @@
         };
         Cloud.post(S.id, 'spell-zone', { ...cast, map: S.mapId }).catch(err => toast(err.message));
       }
-      if (spell.id === 'misty-step') {
-        if (!placement.teleport || !placement.casterBase) return;
+      if (placement.teleport) {
+        if (!placement.casterBase) return;
         cast.departure = { x: placement.casterBase.x, y: placement.casterBase.y };
+        cast.teleport = true;
         cast.sentAt = Date.now();
       }
+      if (spell.id === 'tree-stride') cast.strideRound = traversalRound();
       if (addSpellCast(cast)) S.channel?.send({ t: 'spell-fx', map: S.mapId, cast });
-      if (spell.id === 'misty-step') moveMistyStep(placement, cast.castId);
+      if (placement.teleport) moveMistyStep({ ...placement, spellId: spell.id, initialAnimated: true }, cast.castId);
+      if (['tree-stride', 'freedom-of-the-winds'].includes(spell.id)) {
+        const event = S.spellCasts.find(e => e.castId === cast.castId);
+        const strideRound = spell.id === 'tree-stride' ? traversalRound() : undefined;
+        if (event) event.strideRound = strideRound;
+        const created = Date.now();
+        Cloud.post(S.id, 'spell-zone', {
+          ...cast,
+          departure: undefined,
+          teleport: false,
+          map: S.mapId,
+          strideRound,
+          zone: {
+            created,
+            expiry: created + cast.rounds * 6000,
+            rounds: cast.rounds,
+            round: S.party?.encounter?.round || 0,
+          },
+        }).catch(err => toast(err.message));
+        tools();
+        panel();
+      }
       S.spellAim = null;
       S.dirty = true;
       if (['spiritual-weapon', 'grasping-vine', 'dust-devil'].includes(spell.id)) {
@@ -2253,7 +2599,12 @@
         panel();
         tools();
       }
-      return { ...spellBoardMeta(cast, placement.casterBase), zone: Boolean(cast.zone) };
+      return {
+        ...spellBoardMeta(cast, placement.casterBase),
+        zone: Boolean(cast.zone),
+        destinations: placement.destinations,
+        teleportSlot: slot,
+      };
     }
     for (const type of kinds) {
       const msg = {
@@ -2270,41 +2621,94 @@
     S.dirty = true;
   }
   function moveMistyStep(placement, castId) {
-    setTimeout(async () => {
-      try {
-        if (placement.map !== S.mapId || placement.campaign !== S.id) return;
-        const t = tokenById(placement.caster);
-        if (!t || !canMove(t)) throw Error('La ficha lanzadora ya no se puede mover.');
-        const { x, y } = placement.teleport;
-        if (!BC.roomFor(S.grid, S.terrain, { ...t, x, y }, []) || overlapsPieces({ ...t, x, y }, visibleTokens()))
-          throw Error('Las casillas de destino se ocuparon.');
-        if (
-          t.x + BC.tokenSpan(t) / 2 !== placement.casterBase.x ||
-          t.y + BC.tokenSpan(t) / 2 !== placement.casterBase.y
-        )
-          throw Error('La ficha lanzadora se movió antes de teletransportarse.');
-        await applyPoses([{ id: t.id, patch: { x, y } }], {});
-        afterMove(
-          {
-            token: t,
-            start: { x: placement.casterBase.x - BC.tokenSpan(t) / 2, y: placement.casterBase.y - BC.tokenSpan(t) / 2 },
-            free: true,
-          },
-          x,
-          y,
-          true,
-        );
-        pick();
-      } catch (err) {
-        const m = { t: 'spell-resolution', map: placement.map, castId, action: 'teleport-cancel' };
-        spellResolution(m);
-        S.channel?.send(m);
-        toast(err.message);
-      }
-    }, 530);
+    const moves = [
+      { token: placement.caster, from: placement.casterBase, to: placement.teleport },
+      ...(placement.passenger ? [placement.passenger] : []),
+    ];
+    if (placement.map !== S.mapId || placement.campaign !== S.id || !moves[0].to) return Promise.resolve();
+    if (moves.some(m => !tokenById(m.token) || !canMove(tokenById(m.token)))) {
+      if (dmView()) return Promise.resolve();
+      return Cloud.broadcastBoardSpell(S.id, {
+        t: 'spell-resolution',
+        action: 'teleport-request',
+        map: S.mapId,
+        castId,
+        placement,
+      });
+    }
+    for (const m of moves) {
+      if (placement.initialAnimated && m.token === placement.caster) continue;
+      const token = tokenById(m.token),
+        point = tokenCenter({ ...token, ...m.to });
+      const message = {
+        t: 'spell-resolution',
+        action: 'teleport',
+        map: S.mapId,
+        castId,
+        token: token.id,
+        spellId: placement.spellId || 'misty-step',
+        departure: m.from,
+        point,
+        sentAt: Date.now(),
+      };
+      spellResolution(message);
+      S.channel?.send(message);
+    }
+    return new Promise(resolve =>
+      setTimeout(async () => {
+        try {
+          if (placement.map !== S.mapId || placement.campaign !== S.id) return;
+          const destinations = moves.map(m => ({ ...tokenById(m.token), ...m.to }));
+          for (const [i, m] of moves.entries()) {
+            const t = tokenById(m.token),
+              next = destinations[i];
+            if (!t || !canMove(t)) throw Error('La ficha ya no se puede mover.');
+            if (tokenCenter(t).x !== m.from.x || tokenCenter(t).y !== m.from.y)
+              throw Error('La ficha se movió antes de teletransportarse.');
+            const others = [
+              ...teleportOccupants().filter(
+                t =>
+                  !moves.some(m => m.token === t.id) &&
+                  (!['misty-step', 'far-step'].includes(placement.spellId || 'misty-step') || t.kind !== 'object'),
+              ),
+              ...destinations.filter((_, j) => j !== i),
+            ];
+            if (!BC.roomFor(S.grid, S.terrain, next, others)) throw Error('Las casillas de destino se ocuparon.');
+          }
+          await applyPoses(
+            moves.map(m => ({ id: m.token, patch: m.to })),
+            {},
+          );
+          for (const m of moves) {
+            const t = tokenById(m.token),
+              span = BC.tokenSpan(t);
+            afterMove(
+              { token: t, start: { x: m.from.x - span / 2, y: m.from.y - span / 2 }, free: true },
+              m.to.x,
+              m.to.y,
+              true,
+            );
+          }
+          pick();
+        } catch (err) {
+          const message = {
+            t: 'spell-resolution',
+            map: placement.map,
+            castId,
+            action: 'teleport-cancel',
+            tokens: moves.map(m => m.token),
+          };
+          spellResolution(message);
+          S.channel?.send(message);
+          toast(err.message);
+        } finally {
+          resolve();
+        }
+      }, 530),
+    );
   }
   function setSpellAim(world) {
-    if (weaponAim || vineAim || dustAim) return null;
+    if (weaponAim || vineAim || dustAim || traversalAim) return null;
     const sp = S.tool === 'scene' && H.cast && activeSpell();
     const cell = toCell(world);
     if (!sp || !BC.inside(S.grid, cell.x, cell.y)) {
@@ -2338,6 +2742,17 @@
     return placement;
   }
   function castAt(cell, world) {
+    if (traversalAim) {
+      useTraversal(traversalAim, toCellF(world))
+        .then(() => {
+          traversalAim = null;
+          if (H.compactCast) S.tool = 'move';
+          tools();
+          panel();
+        })
+        .catch(err => toast(err.message));
+      return;
+    }
     if (dustAim) {
       moveDustDevil(cell, dustAim, H.prepareDustMove)
         .then(() => {
@@ -2423,6 +2838,62 @@
       Spells.distance(source, token, point, S.grid.feet) <= 30 &&
       Spells.unobstructed(point, tokenCenter(token), targetingWalls())
     );
+  }
+  const traversalRound = () =>
+    S.party?.encounter?.active
+      ? 'round:' + S.party.encounter.round
+      : H.compactCast && Combat.data(state).active
+        ? 'turn:' + H.spiritualTurn?.()
+        : 'time:' + Math.floor(Date.now() / 6000);
+  function activeTraversal(id) {
+    const me = actor();
+    if (!me || !canMove(me) || (H.compactCast && state.concentration !== id)) return null;
+    return S.spellCasts.findLast(
+      e => e.id === id && e.caster === me.id && (e.held || e.until > performance.now()) && e.endedAt == null,
+    );
+  }
+  async function useTraversal(id, point) {
+    const effect = activeTraversal(id),
+      me = actor();
+    if (!effect) throw Error('El conjuro ya no está activo.');
+    const round = traversalRound();
+    if (id === 'tree-stride' && effect.strideRound === round) throw Error('Ya usaste Zancada arbórea esta ronda.');
+    const sp = { id, level: effect.slot, range: 'Personal', teleportUse: true };
+    const p = spellPlacement(sp, castCell(point), effect.slot, point);
+    if (!p || p.error) throw Error(p?.error || 'Elegí un destino válido.');
+    H.prepareTraversal?.(id);
+    const message = { t: 'spell-resolution', action: 'traversal-used', map: S.mapId, castId: effect.castId, round };
+    spellResolution(message);
+    S.channel?.send(message);
+    const expiry = effect.traversalExpiry || Date.now() + Math.max(0, effect.until - performance.now());
+    await Cloud.post(S.id, 'spell-zone', {
+      id,
+      castId: effect.castId,
+      name: effect.name,
+      caster: me.id,
+      point: tokenCenter(me),
+      level: effect.slot,
+      concentration: true,
+      strideRound: round,
+      map: S.mapId,
+      zone: {
+        expiry: id === 'freedom-of-the-winds' ? 0 : expiry,
+        rounds: Math.max(0, (expiry - Date.now()) / 6000),
+        created: Date.now(),
+      },
+    });
+    await moveMistyStep({ ...p, spellId: id }, globalThis.crypto.randomUUID());
+  }
+  function finishSteelTeleport(s, placement) {
+    const p = steelTeleportPlan(s);
+    if (
+      !p.ready ||
+      !placement ||
+      p.placement.teleport.x !== placement.teleport.x ||
+      p.placement.teleport.y !== placement.teleport.y
+    )
+      throw Error('Revisá el destino del teletransporte.');
+    return moveMistyStep({ ...p.placement, spellId: s.sp.id }, globalThis.crypto.randomUUID());
   }
   function activeDustDevil() {
     const me = actor(),
@@ -2626,7 +3097,7 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (plan.destination) {
+      if (plan.destination && p?.teleport) {
         const r = Math.ceil(plan.range / S.grid.feet),
           { x, y } = plan.center,
           selected = p?.teleport;
@@ -2640,6 +3111,19 @@
                 : '#71d1ae48';
             ctx.fillRect(col + 0.04, row + 0.04, 0.92, 0.92);
           }
+      }
+      const landings = Object.entries(s.destinations || {}).flatMap(([id, point]) => {
+        const t = tokenById(id);
+        return t ? [mistyDestination(t, point)] : [];
+      });
+      if (s.teleportAfter && p?.teleport) landings.push({ ...actor(), ...p.teleport });
+      if (p?.passenger) landings.push({ ...tokenById(p.passenger.token), ...p.passenger.to });
+      for (const t of landings) {
+        ctx.fillStyle = '#71d1ae48';
+        ctx.strokeStyle = bright;
+        ctx.lineWidth = 0.04;
+        ctx.fillRect(t.x, t.y, BC.tokenSpan(t), BC.tokenSpan(t));
+        ctx.strokeRect(t.x, t.y, BC.tokenSpan(t), BC.tokenSpan(t));
       }
       if (p?.area) {
         const points = Spells.outline(S.grid, p.area);
@@ -6075,6 +6559,15 @@
         'beforeend',
         button('Enredadera', 'vine-lash', 'secondary', 'aria-label="Azotar con la enredadera"'),
       );
+    for (const [id, label] of [
+      ['tree-stride', 'Zancada arbórea'],
+      ['freedom-of-the-winds', 'Vientos · reacción'],
+    ])
+      if (H.compactCast && activeTraversal(id))
+        $('#board-tools').insertAdjacentHTML(
+          'beforeend',
+          button(label, 'traversal', 'secondary', 'data-spell="' + id + '"'),
+        );
     if (H.compactCast && activeDustDevil())
       $('#board-tools').insertAdjacentHTML(
         'beforeend',
@@ -6120,6 +6613,11 @@
         if (activeSpiritualWeapon())
           html += button(weaponAim ? 'Cancelar ataque del arma' : 'Atacar con arma espiritual', 'weapon-swing');
         if (activeGraspingVine()) html += button(vineAim ? 'Cancelar azote' : 'Azotar con la enredadera', 'vine-lash');
+        for (const [id, label] of [
+          ['tree-stride', 'Zancada arbórea'],
+          ['freedom-of-the-winds', 'Vientos · reacción'],
+        ])
+          if (activeTraversal(id)) html += button(label, 'traversal', '', 'data-spell="' + id + '"');
         if (activeDustDevil()) html += button(dustAim ? 'Cancelar movimiento' : 'Remolino', 'dust-move');
       } else
         html = `<div class="chips"><span class="small">Conjuro</span>${Object.entries(BoardSceneFX.spells)
@@ -6447,7 +6945,21 @@
       } else if (a === 'tv') return tvDialog();
       else if (a === 'go-live') await goLive(S.mapId);
       else if (a === 'spell' && !TV && Object.hasOwn(BoardSceneFX.spells, el.dataset.v)) S.spell = el.dataset.v;
-      else if (a === 'dust-move' && H.cast) {
+      else if (a === 'traversal' && H.cast) {
+        traversalAim = traversalAim ? null : el.dataset.spell;
+        dustAim = vineAim = weaponAim = null;
+        if (H.compactCast) S.tool = traversalAim ? 'scene' : 'move';
+        S.spellAim = null;
+        panel();
+        hint(
+          traversalAim === 'tree-stride'
+            ? 'Tocá un destino libre junto a otro árbol, a 500 pies o menos.'
+            : traversalAim
+              ? 'Cuando te elijan como objetivo, tocá un destino visible y libre a 60 pies. El DM confirma si evitás el efecto.'
+              : '',
+        );
+        return;
+      } else if (a === 'dust-move' && H.cast) {
         dustAim = dustAim ? null : activeDustDevil()?.castId || null;
         vineAim = weaponAim = null;
         if (H.compactCast) S.tool = dustAim ? 'scene' : 'move';
@@ -7615,6 +8127,7 @@
         spells: () => H.spells(),
         plan: compactPlan,
         target: compactTarget,
+        teleport: finishSteelTeleport,
         focus: focusCasting,
         cast: (id, placement, options) => H.cast(id, false, placement, options),
         online: () => navigator.onLine && Boolean(S.channel) && S.channel.connected !== false,
@@ -7712,6 +8225,7 @@
     spiritualImpact,
     lashGraspingVine,
     moveDustDevil,
+    useTraversal,
     smiteStrike,
     spellHit,
     undoPose,

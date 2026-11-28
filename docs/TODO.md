@@ -94,24 +94,24 @@ These need a new helper: a pull toward a point, or a push away from a point, app
 
 These work like Misty Step: a destination square for the caster, and for some spells the targets too.
 
-| Spell | Who moves, and how far |
-|---|---|
-| dimension-door | Caster up to 500 ft, plus one willing creature |
-| thunder-step | Caster up to 90 ft, plus one willing creature |
-| steel-wind-strike | Caster up to 5 ft from one of the targets |
-| vortex-warp | Target up to 90 ft (failed save) |
-| scatter | Up to five creatures, up to 120 ft each |
-| tree-stride | Caster, tree to tree |
-| freedom-of-the-winds | Caster |
-| teleport | Removed from the map |
-| plane-shift | Removed from the map |
-| word-of-recall | Removed from the map |
-| transport-via-plants | Removed from the map |
-| banishment | Hidden until it ends |
-| maze | Hidden until it ends |
-| temporal-shunt | Hidden until it ends |
-| blink | Hidden until it ends |
-| etherealness | Hidden until it ends |
+| Spell | Who moves, and how far | Status |
+|---|---|---|
+| dimension-door | Caster up to 500 ft, plus one willing creature | Done (catalog ID: `dimension`, also accepts `dimension-door`): pick a free destination without requiring sight, then optionally a willing creature within 5 ft, of the caster's size or smaller; nearest free adjacent landing is automatic |
+| thunder-step | Caster up to 90 ft, plus one willing creature | Done: pick a visible free destination and optional passenger; the CON save and 3d10 thunder (upcast normally) affect creatures within 10 ft of departure, excluding both travelers |
+| steel-wind-strike | Caster up to 5 ft from one of the targets | Done: choose up to five visible creatures within 30 ft, resolve their attacks, then pick a visible free square within 5 ft of any chosen target (hit or miss), or skip |
+| vortex-warp | Target up to 90 ft (failed save) | Done: pick another visible creature, then a visible free destination fitting its size; CON failure teleports via resolveSpellSave. Target and destination ranges increase by 30 ft per slot above 2nd |
+| scatter | Up to five creatures, up to 120 ft each | Done: choose up to five visible targets within 30 ft, then assign distinct visible free destinations within 120 ft; same-side allies move willingly, others move on failed WIS saves |
+| tree-stride | Caster, tree to tree | Done: start adjacent to terrain trees (`t`), pick a free square outside and adjacent to a different tree within 500 ft; Zancada arbórea repeats once per round during concentration, with duration and round use restored after reload. The map has no tree species or trunk sizes; the table adjudicates those |
+| freedom-of-the-winds | Caster | Done: defined in book-content.js (Tal'Dorei, level 5; the lab's level 2 fallback is incorrect). Cast the buff, then Vientos · reacción chooses a visible free destination within 60 ft, spends the reaction and ends concentration. The table confirms the triggering attack/spell and whether leaving its range avoids it |
+| teleport | Removed from the map | Deferred: separate remove/hide task |
+| plane-shift | Removed from the map | Deferred: separate remove/hide task |
+| word-of-recall | Removed from the map | Deferred: separate remove/hide task |
+| transport-via-plants | Removed from the map | Deferred: separate remove/hide task |
+| banishment | Hidden until it ends | Deferred: separate remove/hide task |
+| maze | Hidden until it ends | Deferred: separate remove/hide task |
+| temporal-shunt | Hidden until it ends | Deferred: separate remove/hide task |
+| blink | Hidden until it ends | Deferred: separate remove/hide task |
+| etherealness | Hidden until it ends | Deferred: separate remove/hide task |
 
 ### Forced movement from conditions
 

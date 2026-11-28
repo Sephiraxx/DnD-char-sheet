@@ -412,3 +412,60 @@ test('longer movement checks each step and stops at creatures, map edges and wal
     6,
   );
 });
+
+test('teleport ranges, sight and tree adjacency use spell rules without changing forced movement', () => {
+  for (const [id, feet] of Object.entries({
+    'misty-step': 30,
+    'far-step': 60,
+    dimension: 500,
+    'dimension-door': 500,
+    'thunder-step': 90,
+    'tree-stride': 500,
+    'freedom-of-the-winds': 60,
+  })) {
+    assert.equal(spells.destinationRange(id), feet);
+    assert.equal(spells.forcedMove(id), null);
+  }
+  assert.equal(spells.teleportRange('vortex-warp', 2), 90);
+  assert.equal(spells.teleportRange('vortex-warp', 5), 180);
+  assert.equal(spells.targetRange({ id: 'vortex-warp', level: 2, range: '90 pies' }, 4), 150);
+  assert.equal(spells.teleportRange('scatter', 9), 120);
+  assert.equal(spells.teleportSight('dimension'), false);
+  assert.equal(spells.teleportSight('thunder-step'), true);
+  const terrain = Array(grid.cols * grid.rows).fill('.');
+  const source = { x: 2, y: 2, size: 1 },
+    destination = { x: 10, y: 10, size: 1 };
+  assert.equal(spells.treeDestination(grid, terrain, source, destination), false);
+  terrain[2 * grid.cols + 3] = 't';
+  assert.equal(spells.treeDestination(grid, terrain, source, source), false, 'the same tree cannot be both ends');
+  terrain[10 * grid.cols + 11] = 't';
+  assert.equal(spells.treeDestination(grid, terrain, source, destination), true);
+  assert.equal(spells.treeDestination(grid, terrain, { ...source, x: 0 }, destination), false);
+  assert.equal(
+    spells.treeDestination({ ...grid, feet: 100 }, terrain, source, destination),
+    false,
+    'tree-to-tree distance is capped at 500 ft',
+  );
+});
+
+test('passengers get the nearest free adjacent footprint, including Tiny and Large creatures and edges', () => {
+  const BC = require('../board-core');
+  const terrain = BC.cells(grid, '');
+  for (const size of [0.5, 1, 2]) {
+    const caster = { x: 10, y: 10, size: 2 },
+      passenger = { x: 2, y: 10, size };
+    const next = spells.adjacentDestination(grid, caster, passenger, t => BC.roomFor(grid, terrain, t, [caster]));
+    assert.ok(next);
+    assert.equal(next.x, 10 - size);
+    assert.equal(spells.distance(caster, next, null, grid.feet), 5);
+    assert.equal(BC.overlaps(caster, next), false);
+    assert.equal(
+      spells.adjacentDestination(grid, caster, passenger, () => false),
+      null,
+    );
+    const edge = spells.adjacentDestination(grid, { ...caster, x: 0, y: 0 }, passenger, t =>
+      BC.roomFor(grid, terrain, t, [{ ...caster, x: 0, y: 0 }]),
+    );
+    assert.ok(edge.x >= 0 && edge.y >= 0);
+  }
+});

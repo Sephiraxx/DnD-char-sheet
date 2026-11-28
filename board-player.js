@@ -69,6 +69,13 @@
     prepareVineLash: strike => {
       if (!strike.first) commit('Acción adicional: Enredadera', s => Combat.use(s, 'bonus', 'Enredadera'));
     },
+    prepareTraversal: id => {
+      if (id === 'freedom-of-the-winds')
+        commit('Reacción: Libertad de los vientos', s => {
+          Combat.use(s, 'reaction', 'Libertad de los vientos');
+          Combat.endConcentration(s);
+        });
+    },
     prepareDustMove: move => {
       if (!move.first) commit('Acción adicional: Remolino', s => Combat.use(s, 'bonus', 'Remolino'));
     },

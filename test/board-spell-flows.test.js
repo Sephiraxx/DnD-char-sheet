@@ -19,7 +19,7 @@ function setup() {
     BoardCore: BC,
     BoardSpells: Spells,
     BoardSceneFX: { colors: { magic: '#fff' }, typeKey: () => 'magic' },
-    PartyView: { esc: String },
+    PartyView: { esc: String, rowSummary: () => ({}) },
     URLSearchParams,
     FormData,
     performance: { now: () => 1000 },
@@ -49,6 +49,7 @@ function setup() {
         messages.push(args);
       },
       shareRoll() {},
+      showEnemyAC: () => false,
     },
   });
   g.window = g;
@@ -70,7 +71,9 @@ function setup() {
       'window.Board = {',
       `window.Board = {
     test: { configure(h) { H = h; shown = true; }, compactPlan, compactTarget, spellBoardMeta,
-      checkZoneTurn, rememberSpellZone, zoneArea, spellResolution, addSpellCast, restoreSpellZones },`,
+      checkZoneTurn, rememberSpellZone, zoneArea, spellResolution, addSpellCast, restoreSpellZones,
+      prepareCompactCast, moveMistyStep, teleportDestination, finishSteelTeleport, onMessage, traversalRound, activeTraversal,
+      quiet() { pick = tools = panel = () => {}; toast = msg => globalThis.toast(msg); }, frames: teleportFrames },`,
     ),
     g,
   );
@@ -816,4 +819,621 @@ test('Dust Devil movement validates destination, reuses the vine first-use rule,
   assert.equal(pushed[0][2][0].patch.x, 8); // away from the new centre (the old one would push right)
   g.state.concentration = null;
   await assert.rejects(board.moveDustDevil({ x: 10, y: 5 }, 'dust', prepare), /activo/);
+});
+
+function movementHarness(ctx) {
+  const { g, board, s } = ctx;
+  const poses = [],
+    errors = [];
+  board.test.quiet();
+  g.toast = message => errors.push(message);
+  g.Cloud.board = async () => ({
+    board: s.board,
+    maps: [{ id: 'map', grid: s.grid, terrain: { cells: s.terrain, walls: s.walls } }],
+    tokens: s.tokens,
+  });
+  g.Cloud.poseTokens = async (_, map, changes) => {
+    poses.push(plain(changes));
+    return changes.map(({ id, patch }) => ({ ...s.tokens.find(t => t.id === id), ...patch }));
+  };
+  g.Cloud.broadcastBoardSpell = async (_, message) => ctx.messages.push(message);
+  return { poses, errors };
+}
+
+function teleportView(s, view) {
+  s.isDM = view !== 'player';
+  s.asPlayer = view === 'preview';
+  s.me = { id: 'owner' };
+  s.party.characters = ['caster', 'ally'].map(id => ({ id, owner_id: 'owner' }));
+}
+
+test('teleport planning and move-time occupancy use player visibility, including the DM player preview', async () => {
+  for (const view of ['player', 'preview', 'dm']) {
+    for (const id of ['misty-step', 'far-step', 'dimension', 'thunder-step', 'tree-stride', 'freedom-of-the-winds']) {
+      const ctx = setup(),
+        { g, board, s } = ctx;
+      const { poses, errors } = movementHarness(ctx);
+      teleportView(s, view);
+      s.terrain = BC.paint(
+        s.grid,
+        s.terrain,
+        [
+          [3, 5],
+          [8, 5],
+        ],
+        't',
+      );
+      const blocker = { id: 'hidden', kind: 'monster', map_id: 'map', size: 1, x: 7, y: 5 };
+      s.tokens.push(blocker);
+      const sp = { ...g.spellById(id), teleportUse: true };
+      assert.ok(board.spellPlacement(sp, { x: 7, y: 5 }).error, view + ': visible ' + id);
+      blocker.hidden = true;
+      assert.equal(Boolean(board.spellPlacement(sp, { x: 7, y: 5 }).error), view === 'dm', view + ': hidden ' + id);
+      await board.test.moveMistyStep(
+        {
+          map: 'map',
+          campaign: 'campaign',
+          caster: 'caster-token',
+          casterBase: { x: 2.5, y: 5.5 },
+          teleport: { x: 7, y: 5 },
+          spellId: id,
+        },
+        'visibility-' + id,
+      );
+      assert.equal(poses.length, view === 'dm' ? 0 : 1, view + ': move ' + id);
+      assert.equal(errors.length, view === 'dm' ? 1 : 0);
+    }
+  }
+});
+
+test('passenger landings ignore hidden creatures on player boards and retain visible occupancy checks', async () => {
+  for (const view of ['player', 'preview', 'dm']) {
+    for (const id of ['dimension', 'thunder-step']) {
+      const ctx = setup(),
+        { board, s, selection } = ctx;
+      const { poses, errors } = movementHarness(ctx);
+      teleportView(s, 'player');
+      s.tokens.push({ id: 'passenger', character_id: 'ally', kind: 'pc', map_id: 'map', size: 1, x: 3, y: 5 });
+      const blockers = [];
+      for (let x = 6; x <= 8; x++) {
+        for (let y = 4; y <= 6; y++) {
+          if (x !== 7 || y !== 5)
+            blockers.push({ id: `hidden-${x}-${y}`, kind: 'monster', map_id: 'map', size: 1, x, y });
+        }
+      }
+      s.tokens.push(...blockers);
+      const sel = { ...selection(id), aim: { x: 7.5, y: 5.5 }, passenger: 'passenger' };
+      assert.equal(board.test.compactPlan(sel, 1).ready, false, 'visible creatures block every passenger landing');
+      for (const t of blockers) t.hidden = true;
+      const plan = board.test.compactPlan(sel, 1);
+      assert.equal(plan.ready, true);
+      teleportView(s, view);
+      assert.equal(board.test.compactPlan(sel, 1).ready, view !== 'dm');
+      await board.test.moveMistyStep({ ...plan.placement, spellId: id }, 'passenger-visibility');
+      assert.equal(poses.length, view === 'dm' ? 0 : 1);
+      assert.equal(errors.length, view === 'dm' ? 1 : 0);
+    }
+  }
+});
+
+test('Steel Wind Strike, Vortex Warp and Scatter destinations use the viewing board visibility', () => {
+  for (const view of ['player', 'preview', 'dm']) {
+    for (const id of ['steel-wind-strike', 'vortex-warp', 'scatter']) {
+      const { g, board, s } = setup();
+      teleportView(s, view);
+      const blocker = { id: 'hidden', kind: 'monster', map_id: 'map', size: 1, x: 6, y: 5 };
+      s.tokens.push(blocker);
+      const sp = { ...g.spellById(id), teleportTargets: ['enemy-token'] };
+      const target = s.tokens[id === 'steel-wind-strike' ? 0 : 1];
+      const destination = () => board.test.teleportDestination(sp, sp.level, target, { x: 6.5, y: 5.5 });
+      assert.equal(destination(), null, 'visible creature blocks ' + id);
+      blocker.hidden = true;
+      assert.equal(Boolean(destination()), view !== 'dm', view + ': hidden ' + id);
+    }
+  }
+});
+
+test('delayed Vortex Warp and Scatter saves use player visibility when rechecking fetched occupants', async () => {
+  for (const view of ['player', 'preview', 'dm']) {
+    for (const spellId of ['vortex-warp', 'scatter']) {
+      const ctx = setup(),
+        { board, s } = ctx;
+      const { poses } = movementHarness(ctx);
+      teleportView(s, view);
+      const blocker = { id: 'hidden', kind: 'monster', map_id: 'map', size: 1, x: 7, y: 5 };
+      s.tokens.push(blocker);
+      const request = {
+        spellId,
+        board: {
+          map: 'map',
+          castId: 'save-visibility',
+          origin: { x: 2.5, y: 5.5, span: 1 },
+          destinations: { 'caster-token': { x: 7, y: 5 } },
+        },
+      };
+      await board.resolveSpellSave('campaign', request, { character: 'caster' }, { saved: false });
+      assert.equal(poses.length, 0, 'visible creature blocks delayed save');
+      blocker.hidden = true;
+      await board.resolveSpellSave('campaign', request, { character: 'caster' }, { saved: false });
+      assert.equal(poses.length, view === 'dm' ? 0 : 1, view + ': hidden ' + spellId);
+    }
+  }
+});
+
+test('Dimension Door and Thunder Step pick a destination, optionally carry a willing adjacent creature, and keep the boom at departure', async () => {
+  for (const id of ['dimension', 'thunder-step']) {
+    const ctx = setup(),
+      { g, board, s, selection, tap } = ctx;
+    movementHarness(ctx);
+    s.tokens.push({ id: 'passenger', character_id: 'ally', kind: 'pc', map_id: 'map', size: 1, x: 3, y: 5 });
+    s.tokens[1].x = 4;
+    s.tokens.push({ id: 'landing-foe', combatant_id: 'landing', kind: 'monster', map_id: 'map', size: 1, x: 11, y: 5 });
+    const sel = selection(id);
+    assert.equal(board.test.compactPlan(sel, 1).ready, false);
+    assert.equal(tap(sel, 10.5, 5.5), true);
+    assert.equal(tap(sel, 3.5, 5.5), true);
+    const plan = board.test.compactPlan(sel, 1);
+    assert.equal(plan.ready, true);
+    assert.equal(plan.placement.passenger.token, 'passenger');
+    assert.deepEqual(plain(plan.placement.hits.map(t => t.token)), id === 'thunder-step' ? ['enemy-token'] : []);
+    if (id === 'thunder-step') assert.deepEqual(plain(plan.placement.area.origin), { x: 2.5, y: 5.5 });
+    assert.equal(g.RollUI.spellInfo(sel.sp, sel.sp.level).dice, id === 'dimension' ? '' : '3d10');
+    s.tokens.find(t => t.id === 'passenger').size = 2;
+    assert.equal(board.test.compactPlan(sel, 1).ready, false);
+    s.tokens.find(t => t.id === 'passenger').size = 1;
+    const before = plain(s.tokens[0]);
+    await board.test.moveMistyStep({ ...plan.placement, spellId: id }, 'travel-' + id);
+    assert.equal(s.tokens[0].x, 10);
+    assert.equal(
+      Spells.distance(
+        s.tokens[0],
+        s.tokens.find(t => t.id === 'passenger'),
+        null,
+        s.grid.feet,
+      ),
+      5,
+    );
+    assert.equal(board.test.frames.has('caster-token'), true);
+    assert.equal(board.test.frames.has('passenger'), true);
+    assert.equal(ctx.messages.filter(m => m.t === 'moved').length, 2);
+    assert.ok(ctx.messages.filter(m => m.t === 'moved').every(m => m.teleport && m.free));
+    assert.notEqual(s.tokens[0].x, before.x);
+  }
+});
+
+test('caster destinations enforce sight, range, map bounds, whole footprints and occupied squares', () => {
+  const { g, board, s } = setup();
+  for (const id of ['misty-step', 'far-step', 'dimension', 'thunder-step']) {
+    const sp = g.spellById(id);
+    assert.ok(board.spellPlacement(sp, { x: 5, y: 5 }).error);
+    assert.equal(board.spellPlacement(sp, { x: 30, y: 5 }), null);
+    s.walls = [[8, 0, 8, 20]];
+    const result = board.spellPlacement(sp, { x: 10, y: 5 });
+    assert.equal(Boolean(result.error), id !== 'dimension');
+    s.walls = [];
+  }
+  s.tokens.push({ id: 'object', kind: 'object', map_id: 'map', size: 1, x: 10, y: 5 });
+  assert.ok(board.spellPlacement(g.spellById('dimension'), { x: 10, y: 5 }).error);
+  assert.ok(board.spellPlacement(g.spellById('thunder-step'), { x: 10, y: 5 }).error);
+  s.tokens[0].size = 2;
+  assert.ok(board.spellPlacement(g.spellById('dimension'), { x: 29, y: 19 }).error);
+  s.grid = BC.normGrid({ cols: 120, rows: 20, feet: 5 });
+  s.terrain = BC.cells(s.grid, '');
+  assert.ok(board.spellPlacement(g.spellById('dimension'), { x: 110, y: 5 }).error);
+  assert.ok(board.spellPlacement(g.spellById('thunder-step'), { x: 25, y: 5 }).error);
+});
+
+test('teleport races cancel both travelers atomically and every client clears its teleport frames', async () => {
+  const ctx = setup(),
+    { g, board, s, selection, tap, messages } = ctx;
+  const { poses, errors } = movementHarness(ctx);
+  s.tokens.push({ id: 'passenger', character_id: 'ally', kind: 'pc', map_id: 'map', size: 1, x: 3, y: 5 });
+  const sel = selection('dimension');
+  tap(sel, 10.5, 5.5);
+  tap(sel, 3.5, 5.5);
+  const p = board.test.compactPlan(sel, 1).placement;
+  const moving = board.test.moveMistyStep({ ...p, spellId: 'dimension' }, 'race');
+  const remote = setup();
+  for (const m of messages.filter(m => m.action === 'teleport')) remote.board.test.spellResolution(plain(m));
+  s.tokens.push({ id: 'blocker', map_id: 'map', kind: 'monster', size: 1, ...p.passenger.to });
+  await moving;
+  assert.equal(poses.length, 0);
+  assert.equal(s.tokens[0].x, 2);
+  assert.match(errors[0], /ocuparon/);
+  const cancel = messages.find(m => m.action === 'teleport-cancel');
+  assert.ok(cancel);
+  remote.board.test.spellResolution(cancel);
+  assert.equal(remote.board.test.frames.size, 0);
+  assert.equal(board.test.frames.size, 0);
+});
+
+test('Vortex Warp picks another target then a visible destination, scales both ranges, and moves only after a failed save', async () => {
+  const ctx = setup(),
+    { g, board, s, selection, tap, messages } = ctx;
+  const { poses } = movementHarness(ctx);
+  const sel = selection('vortex-warp');
+  assert.equal(tap(sel, 2.5, 5.5), false);
+  assert.equal(tap(sel, 5.5, 5.5), true);
+  assert.equal(sel.pickingDestinations, true);
+  assert.equal(tap(sel, 5.5, 5.5), true); // staying in its own free footprint is legal
+  sel.destinations = {};
+  assert.equal(tap(sel, 23.5, 5.5), false);
+  sel.slot.level = 3;
+  assert.equal(tap(sel, 23.5, 5.5), true);
+  const p = board.test.compactPlan(sel, 1);
+  assert.equal(p.ready, true);
+  const meta = {
+    ...board.test.spellBoardMeta({ castId: 'vortex', caster: p.placement.caster }, p.placement.casterBase),
+    destinations: p.placement.destinations,
+    teleportSlot: 3,
+  };
+  const request = { spellId: sel.sp.id, board: meta };
+  await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: true });
+  assert.equal(poses.length, 0);
+  await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: false });
+  assert.equal(poses.length, 1);
+  assert.equal(s.tokens[1].x, 23);
+  assert.ok(messages.find(m => m.action === 'teleport' && m.spellId === 'vortex-warp'));
+  const remote = setup();
+  remote.board.test.spellResolution(plain(messages.find(m => m.action === 'teleport')));
+  assert.ok(remote.board.test.frames.has('enemy-token'));
+});
+
+test('target teleport destinations reject walls, unsupported terrain, overlaps and oversized footprints', () => {
+  const { board, s, selection, tap } = setup();
+  const sel = selection('vortex-warp');
+  tap(sel, 5.5, 5.5);
+  s.walls = [[8, 0, 8, 20]];
+  assert.equal(tap(sel, 10.5, 5.5), false);
+  s.walls = [];
+  s.terrain = BC.paint(s.grid, s.terrain, [[10, 5]], 'p');
+  assert.equal(tap(sel, 10.5, 5.5), false);
+  s.tokens[1].size = 3;
+  assert.equal(tap(sel, 29.5, 19.5), false);
+  assert.equal(tap(sel, 2.5, 5.5), false);
+  assert.equal(board.test.compactPlan(sel, 1).ready, false);
+});
+
+test('Scatter assigns separate destinations to up to five creatures; allies move willingly and enemies receive Wisdom saves with destinations', async () => {
+  const ctx = setup(),
+    { g, board, s, selection, tap, events } = ctx;
+  const { poses } = movementHarness(ctx);
+  s.tokens.push({ id: 'ally-token', character_id: 'ally', kind: 'pc', map_id: 'map', x: 3, y: 5, size: 1 });
+  const sel = selection('scatter');
+  assert.equal(tap(sel, 5.5, 5.5), true);
+  assert.equal(tap(sel, 3.5, 5.5), true);
+  sel.pickingDestinations = true;
+  assert.equal(tap(sel, 10.5, 5.5), true);
+  assert.equal(tap(sel, 10.5, 5.5), false);
+  assert.equal(tap(sel, 12.5, 5.5), true);
+  const p = board.test.compactPlan(sel, 5);
+  assert.equal(p.ready, true);
+  assert.deepEqual(plain(p.placement.hits.map(t => t.willing)), [false, true]);
+  const meta = {
+    ...board.test.spellBoardMeta({ castId: 'scatter', caster: p.placement.caster }, p.placement.casterBase),
+    destinations: p.placement.destinations,
+    teleportSlot: 6,
+  };
+  const result = await g.RollUI.resolveBoardCast(sel.sp, 6, {
+    placement: p.placement,
+    boardCast: meta,
+    form: new FormData(),
+  });
+  assert.equal(poses.length, 1);
+  assert.equal(s.tokens.find(t => t.id === 'ally-token').x, 12);
+  const request = events.find(e => e[1] === 'creature-save')[2];
+  assert.equal(request.ability, 'wis');
+  assert.equal(request.damage, 0);
+  assert.deepEqual(plain(request.targets.map(t => t.id)), ['enemy']);
+  assert.equal(request.board.destinations['enemy-token'].x, 10);
+  assert.deepEqual(Object.keys(result.saves), ['enemy-token']);
+  await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: false });
+  assert.equal(s.tokens[1].x, 10);
+});
+
+test('players delegate unowned passengers and teleport saves to the DM; only the DM applies their poses', async () => {
+  const ctx = setup(),
+    { board, s, selection, tap, messages } = ctx;
+  const { poses } = movementHarness(ctx);
+  s.isDM = false;
+  s.me = { id: 'owner' };
+  s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+  s.tokens.push({ id: 'passenger', character_id: 'ally', kind: 'pc', map_id: 'map', size: 1, x: 3, y: 5 });
+  const sel = selection('dimension');
+  tap(sel, 10.5, 5.5);
+  tap(sel, 3.5, 5.5);
+  const p = board.test.compactPlan(sel, 1).placement;
+  await board.test.moveMistyStep({ ...p, spellId: 'dimension' }, 'passengers');
+  assert.equal(poses.length, 0);
+  const delegated = messages.find(m => m.action === 'teleport-request');
+  assert.ok(delegated);
+  await board.resolveSpellSave(
+    'campaign',
+    {
+      spellId: 'vortex-warp',
+      board: { castId: 'v', map: 'map', origin: { x: 2.5, y: 5.5 }, destinations: { 'enemy-token': { x: 12, y: 5 } } },
+    },
+    { combatant: 'enemy' },
+    { saved: false },
+  );
+  assert.ok(messages.find(m => m.action === 'teleport-save'));
+  assert.equal(poses.length, 0);
+  const dm = setup();
+  const dmMoves = movementHarness(dm);
+  dm.s.tokens.push(plain(s.tokens.at(-1)));
+  dm.board.test.onMessage(plain(delegated));
+  await new Promise(resolve => setTimeout(resolve, 560));
+  assert.equal(dmMoves.poses.length, 1);
+  assert.equal(dmMoves.poses[0].length, 2);
+});
+
+test('Steel Wind Strike keeps five attacks, then offers a visible adjacent destination or a skip', async () => {
+  const ctx = setup(),
+    { g, board, s, selection } = ctx;
+  movementHarness(ctx);
+  const targets = s.tokens.slice(1);
+  for (let i = 0; i < 4; i++) {
+    const t = { ...s.tokens[1], id: 't' + i, combatant_id: 'enemy' + i, x: 5, y: 6 + i };
+    s.tokens.push(t);
+    targets.push(t);
+  }
+  const sel = selection('steel-wind-strike');
+  sel.selected = targets.map(t => t.id);
+  const plan = board.test.compactPlan(sel, 5);
+  assert.equal(plan.ready, true);
+  assert.equal(plan.placement.rays.length, 5);
+  const attacks = [];
+  g.TableUI.resolveTarget = async id => {
+    attacks.push(id);
+    return { hit: false };
+  };
+  g.characterD20 = () => 15;
+  await g.RollUI.resolveBoardCast(sel.sp, 5, { placement: plan.placement, form: new FormData() });
+  assert.equal(attacks.length, 5);
+  assert.equal(s.tokens[0].x, 2);
+  sel.teleportAfter = true;
+  assert.equal(board.test.compactPlan(sel, 5).ready, false);
+  sel.aim = { x: 6.5, y: 5.5 };
+  assert.equal(board.test.compactPlan(sel, 5).ready, true, 'missed targets still allow a teleport');
+  s.walls = [[6, 0, 6, 20]];
+  assert.equal(board.test.compactPlan(sel, 5).ready, false);
+  s.walls = [];
+  await board.test.finishSteelTeleport(sel, board.test.compactPlan(sel, 5).placement);
+  assert.equal(s.tokens[0].x, 6);
+});
+
+test('Tree Stride requires different trees, repeats once per round while concentrated, and restores its use; Winds uses a reaction and ends', async () => {
+  const ctx = setup(),
+    { g, board, s, events } = ctx;
+  movementHarness(ctx);
+  g.state.concentration = 'tree-stride';
+  s.terrain = BC.paint(
+    s.grid,
+    s.terrain,
+    [
+      [3, 5],
+      [11, 5],
+      [16, 5],
+    ],
+    't',
+  );
+  board.test.addSpellCast({
+    id: 'tree-stride',
+    castId: 'tree',
+    caster: 'caster-token',
+    point: { x: 2.5, y: 5.5 },
+    concentration: true,
+    rounds: 10,
+    level: 5,
+  });
+  s.party.encounter = { active: true, round: 1 };
+  await assert.rejects(board.useTraversal('tree-stride', { x: 8.5, y: 5.5 }), /árbol/);
+  await board.useTraversal('tree-stride', { x: 10.5, y: 5.5 });
+  assert.equal(s.tokens[0].x, 10);
+  await assert.rejects(board.useTraversal('tree-stride', { x: 15.5, y: 5.5 }), /esta ronda/);
+  const restored = setup();
+  movementHarness(restored);
+  restored.g.state.concentration = 'tree-stride';
+  restored.s.party.encounter = s.party.encounter;
+  restored.board.test.restoreSpellZones(
+    events
+      .filter(e => e[1] === 'spell-zone')
+      .map(e => ({ payload: plain(e[2]) }))
+      .reverse(),
+  );
+  assert.equal(restored.board.test.activeTraversal('tree-stride').strideRound, 'round:1');
+  s.party.encounter.round = 2;
+  await board.useTraversal('tree-stride', { x: 15.5, y: 5.5 });
+  assert.equal(s.tokens[0].x, 15);
+  g.state.concentration = null;
+  await assert.rejects(board.useTraversal('tree-stride', { x: 10.5, y: 5.5 }), /activo/);
+  const winds = g.spellById('freedom-of-the-winds');
+  assert.equal(winds.level, 5);
+  assert.match(winds.text, /reacción.*60 pies/);
+  const p = board.spellPlacement(winds, { x: 15, y: 5 });
+  assert.equal(p.teleport, undefined, 'casting the buff does not teleport');
+  g.state.concentration = winds.id;
+  board.test.addSpellCast({
+    id: winds.id,
+    castId: 'winds',
+    caster: 'caster-token',
+    point: { x: 15.5, y: 5.5 },
+    concentration: true,
+    rounds: 100,
+    level: 5,
+  });
+  vm.runInContext(
+    read('board-player.js').replace('window.BoardPlayer = {', 'window.BoardPlayer = { testHooks: hooks,'),
+    g,
+  );
+  board.test.configure(g.BoardPlayer.testHooks);
+  g.state.reactionUsed = true;
+  await assert.rejects(board.useTraversal(winds.id, { x: 14.5, y: 5.5 }), /reacción/);
+  g.state.reactionUsed = false;
+  await board.useTraversal(winds.id, { x: 14.5, y: 5.5 });
+  assert.equal(g.state.reactionUsed, true);
+  assert.equal(g.state.concentration, null);
+  assert.equal(s.tokens[0].x, 14);
+  await assert.rejects(board.useTraversal(winds.id, { x: 13.5, y: 5.5 }), /activo/);
+});
+
+test('casting controls stage Scatter destinations and let Steel Wind Strike teleport or skip after resources are spent', async () => {
+  for (const skip of [false, true]) {
+    const ctx = setup(),
+      { g, board, selection } = ctx;
+    movementHarness(ctx);
+    let spent = false,
+      casts = 0,
+      teleports = 0;
+    g.Combat.spellBlock = () => (spent ? 'Ya usaste tu acción' : '');
+    g.Combat.availableSlots = sp => [{ level: sp.level, value: sp.level, left: 1 }];
+    g.Combat.specialCast = () => null;
+    g.requestAnimationFrame = () => {};
+    g.RollFX = { faceHTML: () => '' };
+    const listeners = [],
+      classes = { toggle() {} };
+    const host = {
+      dataset: {},
+      classList: classes,
+      closest: () => ({ classList: classes }),
+      querySelector: () => null,
+      addEventListener: (name, fn) => {
+        if (name === 'click') listeners.push(fn);
+      },
+    };
+    vm.runInContext(read('board-casting.js'), g);
+    const ui = g.BoardCasting.mount(host, {
+      spells: () => [g.spellById('steel-wind-strike'), g.spellById('scatter')],
+      plan: board.test.compactPlan,
+      target: board.test.compactTarget,
+      dirty() {},
+      focus() {},
+      status() {},
+      online: () => true,
+      scope: () => 'scope',
+      cast: async () => {
+        casts++;
+        spent = true;
+        return { name: 'Golpe', rows: ['Ataques resueltos'], saves: {} };
+      },
+      teleport: async (s, p) => {
+        teleports++;
+        await board.test.finishSteelTeleport(s, p);
+      },
+    });
+    const click = action => listeners[0]({ target: { closest: () => ({ dataset: { bc: action } }) } });
+    ui.begin('scatter');
+    Object.assign(ui.aim(), { selected: ['enemy-token'] });
+    ui.render();
+    assert.match(host.innerHTML, /Elegir destinos/);
+    click('destinations');
+    assert.equal(ui.aim().pickingDestinations, true);
+    ui.begin('steel-wind-strike');
+    Object.assign(ui.aim(), { selected: ['enemy-token'] });
+    await ui.confirm();
+    assert.equal(casts, 1);
+    assert.ok(ui.aim()?.teleportAfter);
+    assert.match(host.innerHTML, /Omitir/);
+    assert.doesNotMatch(host.innerHTML, /data-bc="advanced"/);
+    if (skip) click('teleport-skip');
+    else {
+      const cell = g.Miniatures.boardCell;
+      ui.mapTap({ w: { x: 6.5 * cell, y: 5.5 * cell } });
+      await ui.confirm();
+    }
+    assert.equal(casts, 1);
+    assert.equal(teleports, skip ? 0 : 1);
+    assert.equal(ui.aim(), null);
+    assert.match(host.innerHTML, /Ataques resueltos/);
+  }
+});
+
+test('projectSpell carries departure and destination metadata through the existing cast channel', async () => {
+  for (const id of ['misty-step', 'far-step', 'dimension', 'thunder-step', 'vortex-warp', 'scatter']) {
+    const ctx = setup(),
+      { board, g, selection, tap, messages } = ctx;
+    const { poses } = movementHarness(ctx);
+    const sel = selection(id);
+    if (Spells.targetTeleport(id)) {
+      tap(sel, 5.5, 5.5);
+      sel.pickingDestinations = true;
+      tap(sel, 9.5, 5.5);
+    } else tap(sel, 7.5, 5.5);
+    const p = board.test.compactPlan(sel, 5).placement;
+    const meta = board.projectSpell(p, ['magic'], sel.sp, sel.slot.level);
+    assert.ok(meta.castId);
+    if (Spells.targetTeleport(id)) {
+      assert.equal(meta.destinations['enemy-token'].x, 9);
+      assert.equal(meta.teleportSlot, sel.slot.level);
+      assert.equal(poses.length, 0);
+    } else {
+      const cast = messages.find(m => m.t === 'spell-fx').cast;
+      assert.deepEqual(plain(cast.departure), { x: 2.5, y: 5.5 });
+      assert.equal(cast.teleport, true);
+      assert.equal(board.test.frames.get('caster-token').teleport.to.x, 7.5);
+      await new Promise(resolve => setTimeout(resolve, 560));
+      assert.equal(poses.length, 1);
+    }
+  }
+});
+
+test('the initial Tree Stride counts against the round on remote boards and cannot end inside a tree', async () => {
+  const ctx = setup(),
+    { g, board, s, selection, tap, messages } = ctx;
+  movementHarness(ctx);
+  s.party.encounter = { active: true, round: 4 };
+  g.state.concentration = 'tree-stride';
+  s.terrain = BC.paint(
+    s.grid,
+    s.terrain,
+    [
+      [3, 5],
+      [11, 5],
+    ],
+    't',
+  );
+  const sel = selection('tree-stride');
+  assert.equal(tap(sel, 11.5, 5.5), false);
+  assert.equal(tap(sel, 10.5, 5.5), true);
+  const p = board.test.compactPlan(sel, 1).placement;
+  board.projectSpell(p, ['magic'], sel.sp, 5);
+  const remote = setup();
+  movementHarness(remote);
+  remote.g.state.concentration = 'tree-stride';
+  remote.s.party.encounter = plain(s.party.encounter);
+  remote.s.terrain = s.terrain;
+  const cast = messages.find(m => m.t === 'spell-fx').cast;
+  assert.equal(cast.strideRound, 'round:4');
+  remote.board.test.addSpellCast(plain(cast));
+  await assert.rejects(remote.board.useTraversal('tree-stride', { x: 10.5, y: 5.5 }), /esta ronda/);
+  await new Promise(resolve => setTimeout(resolve, 560));
+  assert.equal(s.tokens[0].x, 10);
+});
+
+test('a delayed teleport save rechecks occupied space, terrain and walls before starting the move', async () => {
+  const ctx = setup(),
+    { board, s } = ctx;
+  const { poses } = movementHarness(ctx);
+  const request = {
+    spellId: 'vortex-warp',
+    board: {
+      map: 'map',
+      castId: 'delayed',
+      teleportSlot: 2,
+      origin: { x: 2.5, y: 5.5, span: 1 },
+      destinations: { 'enemy-token': { x: 10, y: 5 } },
+    },
+  };
+  const subject = { combatant: 'enemy' };
+  s.tokens.push({ id: 'new-occupant', kind: 'monster', map_id: 'map', size: 1, x: 10, y: 5 });
+  await board.resolveSpellSave('campaign', request, subject, { saved: false });
+  s.tokens.pop();
+  s.walls = [[8, 0, 8, 20]];
+  await board.resolveSpellSave('campaign', request, subject, { saved: false });
+  s.walls = [];
+  s.terrain = BC.paint(s.grid, s.terrain, [[10, 5]], '#');
+  await board.resolveSpellSave('campaign', request, subject, { saved: false });
+  assert.equal(poses.length, 0);
+  assert.equal(s.tokens[1].x, 5);
+  assert.equal(board.test.frames.size, 0);
 });

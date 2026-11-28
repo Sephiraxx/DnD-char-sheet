@@ -61,7 +61,7 @@
   );
   classify(
     'teleport',
-    'arcane-gate astral-projection banishment blink demiplane dimension dream-of-the-blue-veil etherealness far-step freedom-of-the-winds gate leomunds-secret-chest maze misty-step plane-shift scatter steel-wind-strike teleport teleportation-circle temporal-shunt thunder-step transport-via-plants tree-stride vortex-warp word-of-recall',
+    'arcane-gate astral-projection banishment blink demiplane dimension dimension-door dream-of-the-blue-veil etherealness far-step freedom-of-the-winds gate leomunds-secret-chest maze misty-step plane-shift scatter steel-wind-strike teleport teleportation-circle temporal-shunt thunder-step transport-via-plants tree-stride vortex-warp word-of-recall',
   );
   classify(
     'touch',
@@ -186,8 +186,68 @@
     'freedom-of-the-winds': { kind: 'reaction', range: 60 },
   });
   const weaponForm = value => (['mace', 'axe'].includes(value) ? value : 'hammer');
-  const destinationRange = id => ({ 'misty-step': 30, 'far-step': 60 })[id] || 0;
-  const targetRange = spell => (spell.id === 'lightning-lure' ? 15 : rangeFor(spell.range));
+  const destinationRange = id =>
+    ({
+      'misty-step': 30,
+      'far-step': 60,
+      dimension: 500,
+      'dimension-door': 500,
+      'thunder-step': 90,
+      'tree-stride': 500,
+      'freedom-of-the-winds': 60,
+    })[id] || 0;
+  const passengerSpell = id => ['dimension', 'dimension-door', 'thunder-step'].includes(id);
+  const targetTeleport = id => ['vortex-warp', 'scatter'].includes(id);
+  const teleportRange = (id, slot = 2) =>
+    id === 'scatter' ? 120 : id === 'vortex-warp' ? 90 + 30 * Math.max(0, slot - 2) : destinationRange(id);
+  const teleportSight = id => !['dimension', 'dimension-door', 'tree-stride'].includes(id);
+  // Terrain has one tree kind ('t'); props only have bushes, logs and stumps.
+  function treeDestination(grid, terrain, source, destination) {
+    const nearby = token => {
+      const trees = [],
+        span = Number(token.size) || 1;
+      for (let y = Math.max(0, Math.floor(token.y) - 1); y < Math.min(grid.rows, Math.ceil(token.y + span) + 1); y++)
+        for (let x = Math.max(0, Math.floor(token.x) - 1); x < Math.min(grid.cols, Math.ceil(token.x + span) + 1); x++)
+          if (terrain[y * grid.cols + x] === 't') trees.push({ x, y, size: 1 });
+      return trees.filter(tree => distance(token, tree, null, grid.feet) <= 5);
+    };
+    if (footprintCells(destination).some(([x, y]) => terrain[y * grid.cols + x] === 't')) return false;
+    return nearby(source).some(a =>
+      nearby(destination).some(b => (a.x !== b.x || a.y !== b.y) && distance(a, b, null, grid.feet) <= 500),
+    );
+  }
+
+  function adjacentDestination(grid, source, target, fits) {
+    const span = Number(target.size) || 1,
+      candidates = [];
+    for (
+      let y = Math.max(0, Math.floor(source.y - span));
+      y <= Math.min(grid.rows - span, source.y + (source.size || 1));
+      y += Math.min(1, span)
+    )
+      for (
+        let x = Math.max(0, Math.floor(source.x - span));
+        x <= Math.min(grid.cols - span, source.x + (source.size || 1));
+        x += Math.min(1, span)
+      ) {
+        const next = { ...target, x, y };
+        if (distance(source, next, null, grid.feet) <= 5 && fits(next)) candidates.push(next);
+      }
+    return (
+      candidates.sort(
+        (a, b) =>
+          Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y) ||
+          a.y - b.y ||
+          a.x - b.x,
+      )[0] || null
+    );
+  }
+  const targetRange = (spell, slot = spell.level) =>
+    spell.id === 'lightning-lure'
+      ? 15
+      : spell.id === 'vortex-warp'
+        ? teleportRange(spell.id, slot)
+        : rangeFor(spell.range);
   const placedSquare = id => ['grasping-vine', 'dust-devil'].includes(id);
   const forcedMoves = Object.freeze({
     thunderwave: { move: 'push', feet: 10, on: 'save', from: 'caster' },
@@ -630,6 +690,12 @@
     repeatable,
     weaponForm,
     destinationRange,
+    passengerSpell,
+    targetTeleport,
+    teleportRange,
+    teleportSight,
+    treeDestination,
+    adjacentDestination,
     targetRange,
     placedSquare,
     forcedMove,

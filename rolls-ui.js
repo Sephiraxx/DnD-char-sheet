@@ -325,11 +325,15 @@ const RollUI = (() => {
     };
   }
   function spellInfo(sp, slot) {
+    if (['dimension', 'dimension-door'].includes(sp.id))
+      return { dice: '', notes: [], attack: false, save: '', types: '', heal: false };
     const noDamageSave = {
       bane: ['cha', 'Carisma'],
       hold: ['wis', 'Sabiduría'],
       entangle: ['str', 'Fuerza'],
       'grasping-vine': ['dex', 'Destreza'],
+      'vortex-warp': ['con', 'Constitución'],
+      scatter: ['wis', 'Sabiduría'],
     }[sp.id];
     if (noDamageSave) {
       const [save, saveName] = noDamageSave;
@@ -430,6 +434,8 @@ const RollUI = (() => {
     'banishment',
   ]);
   function targetLimit(sp, slot = sp.level) {
+    if (['scatter', 'steel-wind-strike'].includes(sp.id)) return 5;
+    if (sp.id === 'vortex-warp') return 1;
     if (R.spellImpact(sp).area) return Infinity;
     const t = [sp.range, sp.brief, sp.text]
       .filter(Boolean)
@@ -1125,6 +1131,16 @@ const RollUI = (() => {
     const selected = TableUI.targets();
     const formTargets = new FormData();
     for (const target of placement?.hits || []) {
+      if (sp.id === 'scatter' && target.willing && boardCast) {
+        await globalThis.Board?.resolveSpellSave(
+          TableUI.link()?.campaignId,
+          { spellId: sp.id, board: boardCast },
+          target.combatant ? { combatant: target.combatant } : { character: target.character },
+          { saved: false },
+        );
+        result.rows.push((target.name || 'Aliado') + ' · traslado voluntario');
+        continue;
+      }
       if (target.character === selected.selfId) formTargets.append('who', 'self');
       else if (target.character) formTargets.append('who', 'pc:' + target.character);
       else if (target.combatant) formTargets.append('who', 'mon:' + target.combatant);
