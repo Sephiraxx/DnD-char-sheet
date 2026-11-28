@@ -368,6 +368,11 @@
   function onGain(s, id, picks = {}) {
     const e = data(id);
     checkPicks(id, s, picks);
+    const before = structuredClone({
+      abilities: s.abilities,
+      skills: s.proficiencies || [],
+      expertise: s.expertise || [],
+    });
     for (const [k, v] of Object.entries(e.ability?.fixed || {})) s.abilities[k] = Math.min(20, s.abilities[k] + v);
     if (picks.ability) s.abilities[picks.ability] = Math.min(20, s.abilities[picks.ability] + 1);
     const sk = [...(e.skills?.fixed || []), ...(picks.skills || [])];
@@ -377,10 +382,69 @@
     if (picks.ability) keep.ability = picks.ability;
     if (picks.skills?.length) keep.skills = picks.skills.slice();
     if (picks.expertise?.length) keep.expertise = picks.expertise.slice();
+    const gains = s.progression.featChoices?.[id]?.gains || [],
+      source = [...(s.progression.asiPicks || [])]
+        .reverse()
+        .find(p => p.kind === 'feat' && p.feat === id && !gains.some(g => g.slot === p.classId + ':' + p.classLevel));
+    keep.gains = [
+      ...gains,
+      {
+        ...(source ? { slot: source.classId + ':' + source.classLevel } : {}),
+        abilities: Object.fromEntries(
+          Object.keys(s.abilities)
+            .map(k => [k, s.abilities[k] - before.abilities[k]])
+            .filter(([, n]) => n),
+        ),
+        skills: sk.filter(k => !before.skills.includes(k)),
+        expertise: (picks.expertise || []).filter(k => !before.expertise.includes(k)),
+        picks: { ...keep },
+      },
+    ];
     s.progression.featChoices = {
       ...(s.progression.featChoices || {}),
       ...(Object.keys(keep).length ? { [id]: keep } : {}),
     };
+    return s;
+  }
+
+  // Compartido por las dotes adicionales y los cambios de mejora. Las fichas anteriores
+  // no guardaban deltas: para ellas se conserva la misma reversión que ya ofrecía la ficha.
+  function onRemove(s, id, bonus = false, slot = '') {
+    const drop = (arr, value) => {
+      const i = arr?.lastIndexOf(value) ?? -1;
+      if (i >= 0) arr.splice(i, 1);
+    };
+    drop(s.progression.learnedFeats, id);
+    if (bonus) {
+      drop(s.progression.bonusFeats, id);
+      if (!s.progression.bonusFeats?.length) delete s.progression.bonusFeats;
+    }
+    const e = data(id),
+      pick = s.progression.featChoices?.[id] || {},
+      gains = pick.gains?.slice(),
+      index = (slot ? gains?.findIndex(g => g.slot === slot) : bonus ? gains?.findLastIndex(g => !g.slot) : -1) ?? -1,
+      gain = gains?.splice(index >= 0 ? index : gains.length - 1, 1)[0],
+      last = !s.progression.learnedFeats.includes(id);
+    if (gain || last) {
+      const abilities = gain?.abilities || { ...(e.ability?.fixed || {}) };
+      if (!gain && pick.ability) abilities[pick.ability] = (abilities[pick.ability] || 0) + 1;
+      for (const [k, n] of Object.entries(abilities)) s.abilities[k] = Math.max(1, s.abilities[k] - n);
+      const skills = new Set(gain?.skills || [...(e.skills?.fixed || []), ...(pick.skills || [])]);
+      s.proficiencies = (s.proficiencies || []).filter(k => !skills.has(k));
+      s.expertise = (s.expertise || []).filter(
+        k => !(gain?.expertise || pick.expertise || []).includes(k) && !skills.has(k),
+      );
+    }
+    if (s.progression.featChoices) {
+      if (gains?.length) s.progression.featChoices[id] = { ...gains.at(-1).picks, gains };
+      else if (last) delete s.progression.featChoices[id];
+    }
+    if (last && !root.Grants?.originFeats(s).includes(id) && s.grantChoices) delete s.grantChoices['feat:' + id];
+    const name = feat(id)?.name || id,
+      i = s.features.findIndex(
+        x => x.name === name && /^Dote:/.test(x.text || '') && /^Dote: adicional/.test(x.text || '') === bonus,
+      );
+    if (i >= 0) s.features.splice(i, 1);
     return s;
   }
 
@@ -474,6 +538,40 @@
           ),
       );
     if (!ok) throw Error('Las elecciones de dotes no son válidas.');
+    for (const c of Object.values(fc))
+      if (c.gains !== undefined) {
+        if (
+          !Array.isArray(c.gains) ||
+          c.gains.length > 50 ||
+          c.gains.some(
+            g =>
+              !g ||
+              (g.slot !== undefined && (typeof g.slot !== 'string' || !/^[a-z-]+:\d{1,2}$/.test(g.slot))) ||
+              !g.abilities ||
+              typeof g.abilities !== 'object' ||
+              Array.isArray(g.abilities) ||
+              Object.entries(g.abilities).some(
+                ([k, n]) => !Object.hasOwn(ABIL, k) || !Number.isInteger(n) || n < 0 || n > 20,
+              ) ||
+              ['skills', 'expertise'].some(
+                k =>
+                  !Array.isArray(g[k]) || g[k].length > 18 || g[k].some(x => !root.Rules.skills.some(r => r[0] === x)),
+              ) ||
+              !g.picks ||
+              typeof g.picks !== 'object' ||
+              Array.isArray(g.picks) ||
+              (g.picks.ability !== undefined && !Object.hasOwn(ABIL, g.picks.ability)) ||
+              ['skills', 'expertise'].some(
+                k =>
+                  g.picks[k] !== undefined &&
+                  (!Array.isArray(g.picks[k]) ||
+                    g.picks[k].length > 18 ||
+                    g.picks[k].some(x => !root.Rules.skills.some(r => r[0] === x))),
+              ),
+          )
+        )
+          throw Error('Los efectos aplicados de dotes no son válidos.');
+      }
     const pick = fc['strixhaven-initiate'];
     if (
       pick &&
@@ -527,6 +625,7 @@
     needs,
     checkPicks,
     onGain,
+    onRemove,
     hpPerLevel,
     initiative,
     speed,
