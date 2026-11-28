@@ -325,6 +325,17 @@ const RollUI = (() => {
     };
   }
   function spellInfo(sp, slot) {
+    const away = globalThis.BoardSpells?.awayRule(sp.id, slot);
+    if (away)
+      return {
+        dice: '',
+        notes: [],
+        attack: false,
+        save: away.save || '',
+        saveName: away.save === 'cha' ? 'Carisma' : away.save === 'wis' ? 'Sabiduría' : '',
+        types: '',
+        heal: false,
+      };
     if (['dimension', 'dimension-door'].includes(sp.id))
       return { dice: '', notes: [], attack: false, save: '', types: '', heal: false };
     const noDamageSave = {
@@ -1106,6 +1117,8 @@ const RollUI = (() => {
   async function resolveBoardCast(sp, slot, options) {
     const { placement, boardCast, form } = options;
     const info = { ...spellInfo(sp, slot) };
+    const away = BoardSpells.awayRule(sp.id, slot, placement?.awayMode);
+    if (away?.attack) Object.assign(info, { attack: true, save: '' });
     if (options.types) info.types = options.types;
     const st = spellStats(sp);
     const mod = info.addMod ? st.mods[Classes.casting(caster(sp)).ability] || 0 : 0;
@@ -1212,13 +1225,15 @@ const RollUI = (() => {
         let verdict = null;
         if (id) verdict = await TableUI.resolveTarget(id, total, r.kept, 'Ataque con ' + sp.name, crit);
         const hit = r.kept !== 1 && verdict?.hit !== false;
-        if (verdict?.hit && BoardSpells.forcedMove(sp.id)?.on === 'hit' && boardCast)
-          globalThis.BoardPlayer?.spellHit(
+        if (verdict?.hit && (BoardSpells.forcedMove(sp.id)?.on === 'hit' || (away?.attack && hit)) && boardCast) {
+          const movement = globalThis.BoardPlayer?.spellHit(
             TableUI.link()?.campaignId,
             boardCast,
             target.combatant ? { combatant: target.combatant } : { character: target.character },
             sp.id,
           ).catch(() => toast('No se pudo mover la figura en el tablero.'));
+          if (away?.attack) await movement;
+        }
         const row =
           (target.name || 'Objetivo ' + (i + 1)) +
           ': ' +
@@ -1266,6 +1281,14 @@ const RollUI = (() => {
       if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
       if (info.dice)
         TableUI.shareRoll({ label: sp.name, total: rolled.total, rolls: rolled.dice.map(d => d.v), bonus: mod });
+    } else if (away && !away.save) {
+      result.rows.push(
+        away.blink
+          ? 'Intermitencia activa · d20 al final de cada turno; volvés al inicio del siguiente.'
+          : away.permanent
+            ? 'Fuera del tablero · el DM puede traer las fichas de vuelta.'
+            : 'Fuera del tablero mientras dure el conjuro.',
+      );
     } else if (isBuff(sp) && formTargets.getAll('who').length) {
       const names = await applyEffect(session, formTargets);
       for (const name of names)

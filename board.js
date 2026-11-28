@@ -279,6 +279,9 @@
     S.spellAim = null;
     spellCrumbles.clear();
     teleportFrames.clear();
+    awayEffects.clear();
+    awayNoRoom.clear();
+    etherealAim = null;
     weaponAim = null;
     vineAim = null;
     dustAim = null;
@@ -608,6 +611,15 @@
   }
   function onMessage(m) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'spell-resolution' && m.action === 'away-save' && m.map === S.mapId) {
+      if (dmView()) resolveSpellSave(S.id, m.request, m.subject, { saved: false }).catch(err => toast(err.message));
+      return;
+    }
+    if (m.t === 'spell-resolution' && m.action === 'away-request' && m.map === S.mapId) {
+      const token = tokenById(m.token);
+      if (token && dmView()) setTokenAway(token, m.life, m.returning).catch(err => toast(err.message));
+      return;
+    }
     if (m.t === 'drag' && m.map === S.mapId) S.remote.set(m.id, { x: m.x, y: m.y, facing: m.facing });
     if (m.t === 'drop' && S.remote.delete(m.id)) landing.set(m.id, performance.now());
     if (m.t === 'moved') setTimeout(() => onMoved(m), 300); // espera que llegue la posición final
@@ -919,6 +931,11 @@
       bits = playerView() ? seen() : null,
       baseline = playerView() && silhouettes && spellClouds.length ? seen(true) : bits;
     return mapTokens().filter(t => {
+      if (t.away && dmView() && !silhouettes) return false;
+      if (t.away && !dmView()) {
+        const frame = teleportFrames.get(t.id);
+        if (!frame || frame.awayDirection !== 'leave' || performance.now() - frame.started >= 535) return false;
+      }
       if (t.character_id && !spellCrumbles.has(t.id)) {
         const row = S.party?.characters?.find(c => c.id === t.character_id);
         const sheet = row && summary(row);
@@ -946,6 +963,249 @@
   const receivedCasts = new Set();
   const spellCrumbles = new Map();
   const teleportFrames = new Map();
+  const awayEffects = new Map(),
+    awayBusy = new Set(),
+    awayNoRoom = new Set();
+  let awayChecked = 0,
+    etherealAim = null;
+  function awayLife(cast) {
+    return (
+      cast.awayLife || {
+        id: cast.id,
+        name: cast.name,
+        caster: cast.caster,
+        castId: cast.castId,
+        concentration: cast.concentration,
+        ...cast.zone,
+      }
+    );
+  }
+  function awayEnded(life) {
+    const event = S.spellCasts.find(e => e.castId === life.castId);
+    if (life.ended || event?.endedAt != null || zoneRoundsLeft(life) <= 0) return true;
+    const source = tokenById(life.caster);
+    const own = H.compactCast && source?.character_id === H.actorId?.();
+    const row = own
+      ? { data: state }
+      : S.party?.characters?.concat(S.party?.enemyNpcs || []).find(r => r.id === source?.character_id);
+    if (life.concentration && row) {
+      if (ownsSpellEffect(row, life)) life.observed = true;
+      else if (own || life.observed || Date.now() - life.created > 12000) return true;
+    }
+    if (row && ['blink', 'etherealness'].includes(life.id)) {
+      const active = own
+        ? Effects.list(state).some(e => e.name === life.name && e.rounds !== 0)
+        : summary(row).effects?.some(e => e === life.name || e.startsWith(life.name + ' ('));
+      if (active) life.observedEffect = true;
+      else if (life.observedEffect || Date.now() - life.created > 12000) return true;
+    }
+    return false;
+  }
+  function awayArt(token, life, returning) {
+    if (playerView() && token.hidden) return;
+    const point = tokenCenter(token);
+    const castId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random();
+    const cast = { castId, id: life.id, name: life.name, caster: token.id, point, departure: point, teleport: true };
+    if (addSpellCast(cast)) {
+      const frame = teleportFrames.get(token.id);
+      if (frame) {
+        frame.awayDirection = returning ? 'return' : 'leave';
+        if (returning) frame.started -= 535;
+      }
+    }
+  }
+  const canSetAway = token => !TV && (S.isDM || myCharacters().includes(token.character_id));
+  async function setTokenAway(token, life, returning = false) {
+    if (!token || !Spells.awayRule(life?.id) || awayBusy.has(token.id)) return;
+    if (!canSetAway(token)) return sendAwayRequest(token, life, returning);
+    if (returning ? !token.away : token.away) return;
+    awayBusy.add(token.id);
+    try {
+      let patch;
+      if (returning) {
+        const a = token.away;
+        const occupants = teleportOccupants().filter(t => !t.away && t.id !== token.id);
+        const next = Spells.returnDestination(
+          S.grid,
+          token,
+          a.mobile ? { x: token.x, y: token.y } : a.departure,
+          candidate => BC.roomFor(S.grid, S.terrain, candidate, occupants),
+          a.id === 'blink' ? 10 : Infinity,
+        );
+        if (!next) {
+          if (!awayNoRoom.has(token.id))
+            toast('No hay lugar libre para que vuelva ' + (token.name || 'la criatura') + '.');
+          awayNoRoom.add(token.id);
+          return;
+        }
+        awayNoRoom.delete(token.id);
+        patch = { away: null, x: next.x, y: next.y };
+      } else {
+        patch = {
+          away: {
+            ...life,
+            departure: { x: token.x, y: token.y },
+            mobile: life.id === 'etherealness',
+            permanent: Boolean(Spells.awayRule(life.id)?.permanent),
+            leftTurn: life.leftTurn || turnZoneKey(S.party?.encounter),
+          },
+        };
+      }
+      const rows = await Cloud.updateToken(token.id, patch);
+      if (!rows?.length) throw Error('No se pudo actualizar la ausencia de esa ficha.');
+      S.tokens = S.tokens.map(t => (t.id === token.id ? sizedToken(rows[0]) : t));
+      // The database guard may return a row while preserving the previous absence.
+      if ((rows[0].away != null) !== (patch.away != null)) return sendAwayRequest(token, life, returning);
+      const m = { t: 'spell-resolution', action: 'away', map: S.mapId, token: token.id, patch, life, returning };
+      spellResolution(m);
+      S.channel?.send(m);
+      panel();
+    } finally {
+      awayBusy.delete(token.id);
+    }
+  }
+  async function requestAway(token, life, returning = false) {
+    if (!token) return;
+    if (canSetAway(token)) return setTokenAway(token, life, returning);
+    return sendAwayRequest(token, life, returning);
+  }
+  function sendAwayRequest(token, life, returning) {
+    return Cloud.broadcastBoardSpell(S.id, {
+      t: 'spell-resolution',
+      action: 'away-request',
+      map: S.mapId,
+      token: token.id,
+      life,
+      returning,
+    });
+  }
+  async function endAwaySpell(life) {
+    life.ended = true;
+    const m = { t: 'spell-resolution', action: 'away-end', map: S.mapId, castId: life.castId };
+    spellResolution(m);
+    S.channel?.send(m);
+    // A zero-round update prevents a restored Blink/Etherealness from starting again.
+    await Cloud.post(S.id, 'spell-zone', {
+      id: life.id,
+      name: life.name,
+      caster: life.caster,
+      castId: life.castId,
+      map: S.mapId,
+      point: tokenCenter(tokenById(life.caster) || { x: 0, y: 0 }),
+      rounds: 0,
+      zone: { ...life, rounds: 0, expiry: 0 },
+    });
+    for (const t of mapTokens().filter(t => t.away?.castId === life.castId)) await requestAway(t, life, true);
+  }
+  async function moveEthereal(token, point) {
+    if (!token?.away?.mobile || !canMove(token)) return;
+    const next = mistyDestination(token, point);
+    if (!Spells.footprintCells(next).every(([x, y]) => BC.inside(S.grid, x, y))) return;
+    await patchToken(token, { x: next.x, y: next.y });
+  }
+  async function checkAwayEffects() {
+    for (const life of awayEffects.values()) {
+      if (!awayEnded(life)) continue;
+      for (const token of mapTokens().filter(t => t.away?.castId === life.castId && !t.away.permanent && canMove(t)))
+        await setTokenAway(token, life, true);
+    }
+    // The token carries its lifetime as well, even if the cast's art has expired or was not restored.
+    for (const token of mapTokens().filter(t => t.away && !t.away.permanent && canMove(t)))
+      if (awayEnded(token.away)) await setTokenAway(token, token.away, true);
+  }
+  async function checkAwayTurn(token, phase, turn) {
+    if (!token || !canMove(token)) return;
+    // The unique event key elects one DM/owner tab before any automatic roll or transition.
+    const lives = [...awayEffects.values()].filter(l => l.caster === token.id && !awayEnded(l));
+    if (phase === 'start') {
+      for (const t of mapTokens().filter(
+        t =>
+          t.away &&
+          !t.away.permanent &&
+          t.away.caster === token.id &&
+          ['blink', 'temporal-shunt'].includes(t.away.id) &&
+          t.away.leftTurn !== turn,
+      ))
+        await requestAway(t, t.away, true);
+    }
+    if (phase !== 'end') return;
+    for (const life of lives.filter(l => l.id === 'blink')) {
+      const key = life.castId + ':' + turn;
+      try {
+        await Cloud.post(S.id, 'spell-away-turn', { key, map: S.mapId });
+      } catch (err) {
+        if (err.code === '23505' || /duplicate key/i.test(err.message)) continue;
+        throw err;
+      }
+      const face = 1 + Math.floor(Math.random() * 20);
+      await Cloud.post(S.id, 'roll', {
+        character: info(token).name || token.name,
+        characterId: token.character_id,
+        label: 'Intermitencia · fin del turno',
+        rolls: [face],
+        bonus: 0,
+        total: face,
+      });
+      if (face >= 11) await setTokenAway(token, { ...life, leftTurn: turn });
+    }
+  }
+  function awayPlan(s) {
+    const me = actor(),
+      rule = Spells.awayRule(s.sp.id, s.slot.level, s.awayMode);
+    const center = tokenCenter(me);
+    const valid = new Set(
+      visibleTokens()
+        .filter(
+          t =>
+            !t.away &&
+            t.kind !== 'object' &&
+            !info(t).dead &&
+            (!rule.group || (t.id !== me.id && (sideOf(t) === sideOf(me) || t.kind === 'npc'))) &&
+            Spells.distance(me, t, null, S.grid.feet) <= rule.range &&
+            Spells.unobstructed(center, tokenCenter(t), targetingWalls()),
+        )
+        .map(t => t.id),
+    );
+    const targets = s.selected.map(tokenById);
+    const clustered =
+      s.sp.id !== 'temporal-shunt' ||
+      targets.every(a => targets.every(b => a && b && Spells.distance(a, b, null, S.grid.feet) <= 30));
+    const ready =
+      s.selected.length <= rule.max &&
+      s.selected.every(id => valid.has(id)) &&
+      clustered &&
+      (rule.group || rule.self || s.selected.length > 0);
+    const travelers = rule.group || rule.self ? [me, ...targets] : targets;
+    return {
+      center,
+      aim: center,
+      range: rule.range,
+      valid,
+      ready,
+      prompt: rule.group
+        ? rule.max === 0
+          ? 'Sobre vos · podés moverte en el Etéreo o terminar el conjuro'
+          : `Elegí ${Number.isFinite(rule.max) ? 'hasta ' + rule.max : 'los'} aliados dispuestos a ${rule.range} pies; vos también viajás`
+        : rule.self
+          ? 'Sobre vos · se resuelve al final de cada turno'
+          : `Elegí hasta ${rule.max} criaturas visibles a ${rule.range} pies${s.sp.id === 'temporal-shunt' ? ', a 30 pies entre sí' : ''}`,
+      placement: {
+        campaign: S.id,
+        map: S.mapId,
+        actorId: H.actorId?.(),
+        cell: castCell(center),
+        aim: center,
+        caster: me.id,
+        casterBase: center,
+        point: center,
+        tokens: travelers.map(t => t?.id),
+        hits: travelers.filter(Boolean).map(castHit),
+        allies: [],
+        awayMode: s.awayMode || 'willing',
+        saveTargets: rule.save ? travelers.map(t => t?.id) : [],
+      },
+    };
+  }
   let weaponAim = null;
   let vineAim = null;
   let dustAim = null;
@@ -997,6 +1257,36 @@
     p.x <= S.grid.cols &&
     p.y <= S.grid.rows;
   function spellResolution(m) {
+    if (m.action === 'away') {
+      if (!m.patch || !Spells.awayRule(m.life?.id)) return;
+      const token = tokenById(m.token);
+      if (token) {
+        Object.assign(token, m.patch);
+        awayArt(token, m.life, m.returning);
+        S.dirty = true;
+        if (m.patch.away && S.target === token.id) S.target = null;
+        panel();
+      }
+      return;
+    }
+    if (m.action === 'away-end') {
+      const life = awayEffects.get(m.castId) || mapTokens().find(t => t.away?.castId === m.castId)?.away;
+      if (life) life.ended = true;
+      for (const token of mapTokens()) if (token.away?.castId === m.castId) token.away.ended = true;
+      const event = S.spellCasts.find(e => e.castId === m.castId);
+      if (event) event.endedAt = performance.now();
+      if (
+        life?.concentration &&
+        H.actorId?.() === tokenById(life.caster)?.character_id &&
+        state.concentration === life.id
+      )
+        commit('Terminar ' + life.name, s => Combat.endConcentration(s));
+      if (life?.id === 'etherealness' && H.actorId?.() === tokenById(life.caster)?.character_id)
+        commit('Terminar ' + life.name, s => {
+          s.timedEffects = (s.timedEffects || []).filter(effect => effect.name !== life.name);
+        });
+      return;
+    }
     if (m.action === 'teleport-cancel') {
       for (const e of S.spellCasts.filter(
         e =>
@@ -1060,13 +1350,37 @@
     if (
       !meta?.map ||
       !meta.castId ||
-      (!movement && !Spells.targetTeleport(request.spellId) && !['disintegrate', 'bane'].includes(request.spellId))
+      (!movement &&
+        !Spells.awayRule(request.spellId) &&
+        !Spells.targetTeleport(request.spellId) &&
+        !['disintegrate', 'bane'].includes(request.spellId))
     )
       return;
     if (movement?.on === 'hit' && !result.hit) return;
     if (result.saved && request.spellId !== 'bane')
       return request.spellId === 'lightning-lure' ? { damageAllowed: false } : undefined;
     if (request.spellId === 'disintegrate' && !result.destroyed) return;
+    if (Spells.awayRule(request.spellId)) {
+      if (S.id === campaign && activeId() !== meta.map) return;
+      if (request.spellId === 'plane-shift' && !meta.planeHit) return;
+      if (!meta.awayLife) return;
+      if (S.id !== campaign || S.mapId !== meta.map) {
+        await Cloud.broadcastBoardSpell(campaign, {
+          t: 'spell-resolution',
+          action: 'away-save',
+          map: meta.map,
+          request,
+          subject,
+        });
+        return;
+      }
+      if (!Spells.awayRule(request.spellId).permanent && awayEnded(meta.awayLife)) return;
+      const token = mapTokens().find(t =>
+        subject.combatant ? t.combatant_id === subject.combatant : t.character_id === subject.character,
+      );
+      if (token) await requestAway(token, meta.awayLife);
+      return;
+    }
     if (
       Spells.targetTeleport(request.spellId) &&
       !(S.id === campaign && (dmView() || (subject.character && H.actorId?.() === subject.character)))
@@ -1201,6 +1515,31 @@
   /* A spell attack that moves its target on a hit. Only the DM's board may
      move creature tokens, so a player's hit is sent to the DM's board, which applies it. */
   async function spellHit(campaign, meta, subject, spellId) {
+    if (spellId === 'plane-shift' && meta?.awayMode === 'unwilling' && meta.awayLife && subject) {
+      const caster = tokenById(meta.awayLife.caster);
+      const spell = H.spells?.().find(sp => sp.id === spellId) || globalThis.spellById?.(spellId);
+      const dc = spell && typeof RollUI !== 'undefined' && RollUI.spellStats(spell).dc;
+      if (!caster || !dc) return;
+      const request = {
+        caster: info(caster).name,
+        spell: 'Cambio de plano',
+        spellId,
+        ability: 'cha',
+        abilityName: 'Carisma',
+        dc,
+        damage: 0,
+        half: false,
+        types: '',
+        board: { ...meta, planeHit: true },
+      };
+      if (subject.combatant)
+        await Cloud.post(campaign, 'creature-save', {
+          ...request,
+          targets: [{ id: subject.combatant, name: 'Criatura alcanzada' }],
+        });
+      else await TableUI.sendTo(subject.character, 'area-save', request);
+      return;
+    }
     if (Spells.forcedMove(spellId)?.on !== 'hit' || !meta?.map || !meta.castId || !subject) return;
     const m = {
       t: 'spell-resolution',
@@ -1274,6 +1613,8 @@
     for (const payload of [...latest.values()].reverse()) {
       const rounds = zoneRoundsLeft(payload.zone);
       if (rounds > 0) addSpellCast({ ...payload, rounds, restored: true });
+      else if (Spells.awayRule(payload.id))
+        for (const token of mapTokens()) if (token.away?.castId === payload.castId) token.away.ended = true;
     }
   }
   function zoneRoundsLeft(zone) {
@@ -1329,6 +1670,7 @@
     return { ...cast.area, ...center, origin: center, elev: source.elev || 0 };
   }
   function zoneTarget(cast, token, rule) {
+    if (token?.away) return false;
     if (!token || !sideOf(token) || info(token).dead) return false;
     if (!rule.hostile) return true;
     if (token.id === cast.caster || cast.zone.excluded.includes(token.id)) return false;
@@ -1449,6 +1791,15 @@
       p.x <= S.grid.cols &&
       p.y <= S.grid.rows;
     if (!boundedPoint(raw.point)) return false;
+    if (!raw.restored && raw.concentration)
+      for (const life of awayEffects.values())
+        if (life.caster === raw.caster && life.castId !== raw.castId) life.ended = true;
+    if (Spells.awayRule(raw.id) && !Spells.awayRule(raw.id).permanent && (raw.awayLife || raw.zone)) {
+      if (!raw.restored)
+        for (const life of awayEffects.values())
+          if (life.caster === raw.caster && life.id === raw.id && life.castId !== raw.castId) life.ended = true;
+      awayEffects.set(raw.castId, awayLife(raw));
+    }
     const area =
       raw.area &&
       syncableArea.has(raw.area.kind) &&
@@ -1936,6 +2287,11 @@
     return p && !p.error && !(castRays.has(sp.id) && p.caster === t.id);
   }
   function prepareCompactCast(p, spell, level, s) {
+    if (Spells.awayRule(spell.id)) {
+      const plan = awayPlan({ ...s, sp: spell, slot: { level } });
+      if (!plan.ready) throw Error('Revisá los objetivos del viaje planar.');
+      return plan.placement;
+    }
     const visible = visibleTokens();
     if (Spells.targetTeleport(spell.id)) {
       const targets = s.selected.map(id => visible.find(t => t.id === id));
@@ -2053,6 +2409,7 @@
     );
   }
   function teleportOccupants(tokens = mapTokens()) {
+    tokens = tokens.filter(t => !t.away);
     if (dmView()) return tokens;
     const visible = new Set(visibleTokens().map(t => t.id));
     return tokens.filter(t => visible.has(t.id));
@@ -2120,6 +2477,7 @@
     if (s.teleportAfter) return steelTeleportPlan(s);
     const me = actor();
     if (!me) return { ready: false, prompt: 'Tu ficha no está en este mapa' };
+    if (Spells.awayRule(s.sp.id)) return awayPlan(s);
     const { sp, slot } = s,
       center = tokenCenter(me),
       shape = Spells.areaFor(sp, slot.level, Rules.spellImpact(sp, slot.level).area);
@@ -2258,6 +2616,15 @@
       p = compactPlan(s, max);
     if (!p.center || !BC.inside(S.grid, cell.x, cell.y)) return false;
     const id = hitToken(w)?.id;
+    if (Spells.awayRule(s.sp.id)) {
+      if (drag || !p.valid.has(id)) return false;
+      const at = s.selected.indexOf(id),
+        limit = Spells.awayRule(s.sp.id, s.slot.level, s.awayMode).max;
+      if (at >= 0) s.selected.splice(at, 1);
+      else if (limit === 1) s.selected = [id];
+      else if (s.selected.length < limit) s.selected.push(id);
+      return true;
+    }
     if (s.teleportAfter) {
       if (drag || !teleportDestination({ ...s.sp, teleportTargets: s.selected }, s.slot.level, actor(), aim))
         return false;
@@ -2542,6 +2909,26 @@
         concentration: spell.concentration,
         rounds: globalThis.Effects?.roundsFrom(spell.duration),
       };
+      const awayRule = Spells.awayRule(spell.id, slot, placement.awayMode);
+      if (awayRule) {
+        const created = Date.now();
+        cast.awayLife = {
+          id: cast.id,
+          name: cast.name,
+          caster: cast.caster,
+          castId: cast.castId,
+          concentration: cast.concentration,
+          created,
+          rounds: cast.rounds || 1,
+          expiry: created + (cast.rounds || 1) * 6000,
+          round: S.party?.encounter?.round || 0,
+          turn: turnZoneKey(S.party?.encounter),
+        };
+        if (!awayRule.permanent)
+          Cloud.post(S.id, 'spell-zone', { ...cast, map: S.mapId, zone: cast.awayLife }).catch(err =>
+            toast(err.message),
+          );
+      }
       if (zone && cast.area) {
         const created = Date.now(),
           encounter = S.party?.encounter,
@@ -2566,6 +2953,8 @@
       }
       if (spell.id === 'tree-stride') cast.strideRound = traversalRound();
       if (addSpellCast(cast)) S.channel?.send({ t: 'spell-fx', map: S.mapId, cast });
+      if (awayRule && !awayRule.save && !awayRule.blink)
+        for (const id of placement.tokens) requestAway(tokenById(id), cast.awayLife).catch(err => toast(err.message));
       if (placement.teleport) moveMistyStep({ ...placement, spellId: spell.id, initialAnimated: true }, cast.castId);
       if (['tree-stride', 'freedom-of-the-winds'].includes(spell.id)) {
         const event = S.spellCasts.find(e => e.castId === cast.castId);
@@ -2604,6 +2993,7 @@
         zone: Boolean(cast.zone),
         destinations: placement.destinations,
         teleportSlot: slot,
+        ...(awayRule ? { awayLife: cast.awayLife, awayMode: placement.awayMode } : {}),
       };
     }
     for (const type of kinds) {
@@ -3227,6 +3617,10 @@
   function draw() {
     if (!shown) return requestAnimationFrame(draw);
     const now = performance.now();
+    if (now - awayChecked > 500) {
+      awayChecked = now;
+      checkAwayEffects().catch(err => toast(err.message));
+    }
     for (const [id, e] of teleportFrames) if (now - e.started > 950) teleportFrames.delete(id);
     for (const [id, e] of spellCrumbles) if (now - e.at > 850) spellCrumbles.delete(id);
     const settling = landing.size > 0;
@@ -3440,7 +3834,7 @@
       ctx.setLineDash([]);
     }
     drawPings();
-    const readable = playerView() ? pieces.filter(p => !tokenInSpellCloud(p.t)) : pieces;
+    const readable = pieces.filter(p => !p.t.away && (!playerView() || !tokenInSpellCloud(p.t)));
     drawMiniLabel(readable);
     positionCard(readable);
     positionRotationHandle(readable);
@@ -3981,7 +4375,7 @@
     return {
       t,
       motion: figureMotion(t, d, now),
-      alpha: teleportAlpha * (1 - crumble),
+      alpha: (t.away && (!tele || travel >= 535) ? 0.14 : teleportAlpha) * (1 - crumble),
       crumble,
       foot,
       d,
@@ -4191,6 +4585,7 @@
     return record;
   }
   function covers(a, b) {
+    if (a.t.away || b.t.away) return false;
     if (!a.sprite || !b.sprite || b.t.hidden) return false;
     const back = a.bounds,
       front = b.bounds;
@@ -4676,7 +5071,10 @@
     pick();
   }
   function hitToken(w) {
-    const list = visibleTokens().sort(tokenOrder).reverse();
+    const list = visibleTokens()
+      .filter(t => !t.away)
+      .sort(tokenOrder)
+      .reverse();
     const p = toCellF(w);
     return list.find(t => BC.inFootprint({ ...t, ...tokenPos(t) }, p.x, p.y));
   }
@@ -4825,6 +5223,13 @@
       cell = toCell(w);
     press = { p, at: performance.now(), moved: false, timer: 0 };
     const tool = S.tool;
+    if (etherealAim) {
+      const token = tokenById(etherealAim);
+      etherealAim = null;
+      moveEthereal(token, toCellF(w)).catch(err => toast(err.message));
+      hint('');
+      return;
+    }
     if (tool === 'move' || tool === 'tokens' || tool === 'enc') {
       if (TV) {
         S.drag = { pan: { x: S.view.x, y: S.view.y, p } };
@@ -5310,7 +5715,7 @@
   const tokenLight = t => BC.lightFeet(t.stage) || (t.kind === 'monster' ? S.tokenLights[t.id] || 0 : 0);
   function lightSources() {
     return mapTokens()
-      .filter(t => !t.hidden && tokenLight(t))
+      .filter(t => !t.away && !t.hidden && tokenLight(t))
       .map(t => ({
         x: t.x + (t.size || 1) / 2,
         y: t.y + (t.size || 1) / 2,
@@ -5327,7 +5732,7 @@
       own = lightSources(),
       carried = v.light
         ? mapTokens()
-            .filter(t => t.kind === 'pc' && !t.hidden && tokenLight(t) < v.light)
+            .filter(t => !t.away && t.kind === 'pc' && !t.hidden && tokenLight(t) < v.light)
             .map(t => ({
               x: t.x + (t.size || 1) / 2,
               y: t.y + (t.size || 1) / 2,
@@ -5340,7 +5745,7 @@
   // Quién mira: los personajes en el mapa. Con «cada jugador ve lo suyo», la pantalla de un jugador usa solo
   // a sus personajes (si tiene alguno acá); el DM, la tele y la pantalla compartida ven lo de toda la party.
   function viewerTokens() {
-    const pcs = mapTokens().filter(t => t.kind === 'pc' && !t.hidden);
+    const pcs = mapTokens().filter(t => !t.away && t.kind === 'pc' && !t.hidden);
     if (!S.grid.vision?.own || S.isDM || TV || PLAYER_SCREEN) return pcs;
     const mine = pcs.filter(t => myCharacters().includes(t.character_id));
     return mine.length ? mine : pcs;
@@ -6090,10 +6495,12 @@
     if (TV) return null;
     if (dmView()) {
       const t = tokenById(S.sel);
-      return t && t.map_id === S.mapId && t.kind !== 'object' ? t : null;
+      return t && !t.away && t.map_id === S.mapId && t.kind !== 'object' ? t : null;
     }
     const id = H.actorId?.();
-    return mapTokens().find(t => (id ? t.character_id === id : myCharacters().includes(t.character_id))) || null;
+    return (
+      mapTokens().find(t => !t.away && (id ? t.character_id === id : myCharacters().includes(t.character_id))) || null
+    );
   }
   // Tocar una ficha: con alguien que actúa, tocar a otro lo marca como objetivo (el DM elige objetivo
   // solo entre enemigos de su criatura; tocar a otra la selecciona).
@@ -6433,6 +6840,12 @@
             k.combatant_id === combatant ||
             (k.character_id && S.party?.combatants?.some(c => c.id === combatant && c.character_id === k.character_id)),
         );
+      const priorTurn = zoneTurn;
+      if (zoneKey)
+        (async () => {
+          if (priorTurn) await checkAwayTurn(tokenFor(priorTurn.id), 'end', priorTurn.key);
+          await checkAwayTurn(tokenFor(id), 'start', zoneKey);
+        })().catch(err => toast(err.message));
       if (zoneTurn && zoneKey) checkZoneTurn(tokenFor(zoneTurn.id), 'end', zoneTurn.key);
       zoneTurn = zoneKey ? { key: zoneKey, id } : null;
       if (zoneTurn) checkZoneTurn(tokenFor(id), 'start', zoneKey);
@@ -6740,6 +7153,14 @@
       }`;
     }
     if (S.tool === 'enc' && S.isDM) html = encounterPanel();
+    const away = mapTokens().filter(t => t.away && (dmView() || (canMove(t) && t.away.mobile)));
+    if (away.length)
+      html += `<div class="board-token-list"><b>Fuera del tablero</b>${away
+        .map(
+          t =>
+            `<div class="board-row"><span>${esc(info(t).name || t.name)} · ${esc(t.away.name)}</span>${dmView() ? button('Traer de vuelta', 'away-return', 'secondary', `data-id="${esc(t.id)}"`) : ''}${dmView() && t.away.id === 'banishment' && !t.away.permanent ? button('Mantener fuera', 'away-keep', 'secondary', `data-id="${esc(t.id)}"`) : ''}${t.away.mobile && canMove(t) ? button('Mover en el Etéreo', 'ethereal-move', 'secondary', `data-id="${esc(t.id)}"`) + button('Terminar conjuro', 'away-dismiss', 'secondary', `data-id="${esc(t.id)}"`) : ''}</div>`,
+        )
+        .join('')}</div>`;
     el.hidden = !html;
     // Plegable: el panel no tapa el mapa mientras pintás.
     const title =
@@ -6751,7 +7172,7 @@
         enc: 'Encuentros preparados',
         area: 'Área de efecto',
         scene: 'Efectos del mapa',
-      }[S.tool] || '';
+      }[S.tool] || 'Tablero';
     el.classList.toggle('min', S.panelMin);
     el.innerHTML = html
       ? `<div class="board-panel-head"><b>${title}</b><button type="button" class="icon-btn" data-action="bd-panel-min" aria-expanded="${!S.panelMin}" aria-label="${S.panelMin ? 'Mostrar opciones' : 'Plegar opciones'}">${S.panelMin ? '▴' : '▾'}</button></div>${S.panelMin ? '' : html}`
@@ -6908,6 +7329,29 @@
     const a = el.dataset.action.slice(3);
     try {
       if (a === 'close') return close();
+      if (a === 'away-keep' && dmView()) {
+        const token = tokenById(el.dataset.id);
+        if (token?.away) await patchToken(token, { away: { ...token.away, permanent: true } });
+        panel();
+        return;
+      }
+      if (a === 'away-return' || a === 'away-dismiss') {
+        const token = tokenById(el.dataset.id);
+        if (token?.away && (dmView() || (a === 'away-dismiss' && canMove(token) && token.away.mobile))) {
+          if (token.away.permanent) await setTokenAway(token, token.away, true);
+          else if (a === 'away-dismiss' || token.away.id === 'maze') await endAwaySpell(token.away);
+          else await setTokenAway(token, token.away, true);
+        }
+        return;
+      }
+      if (a === 'ethereal-move') {
+        const token = tokenById(el.dataset.id);
+        if (token?.away?.mobile && canMove(token)) {
+          etherealAim = token.id;
+          hint('Tocá la nueva casilla en el Etéreo. Podés atravesar criaturas y terreno.');
+        }
+        return;
+      }
       if (a === 'cast-picker' || (a === 'tool' && el.dataset.tool === 'cast')) {
         if (!quickPick?.swiped) casting?.begin();
         return;
@@ -7338,7 +7782,7 @@
   // Mover el grupo entero: todas las fichas se desplazan lo mismo y se guardan juntas.
   function overlapsPieces(a, others) {
     if (a.kind === 'object') return false;
-    return others.some(b => a.id !== b.id && b.kind !== 'object' && BC.overlaps(a, b));
+    return others.some(b => !b.away && a.id !== b.id && b.kind !== 'object' && BC.overlaps(a, b));
   }
   async function dropGroup(d, dx, dy) {
     const all = [d.token, ...d.group].map(k => S.tokens.find(x => x.id === k.id)).filter(Boolean);

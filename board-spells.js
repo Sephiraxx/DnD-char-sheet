@@ -198,6 +198,43 @@
     })[id] || 0;
   const passengerSpell = id => ['dimension', 'dimension-door', 'thunder-step'].includes(id);
   const targetTeleport = id => ['vortex-warp', 'scatter'].includes(id);
+  // Away tokens keep their identity and departure square; DM concealment remains independent.
+  const awayRule = (id, slot = 0, mode = '') => {
+    const up = base => Math.max(0, slot - base);
+    return (
+      {
+        teleport: { group: true, range: 10, max: 8, permanent: true },
+        'plane-shift':
+          mode === 'unwilling'
+            ? { range: 5, max: 1, attack: true, save: 'cha', permanent: true }
+            : { group: true, range: 5, max: 8, permanent: true },
+        'word-of-recall': { group: true, range: 5, max: 5, permanent: true },
+        'transport-via-plants': { group: true, range: 5, max: Infinity, permanent: true },
+        banishment: { range: 60, max: 1 + up(4), save: 'cha' },
+        maze: { range: 60, max: 1 },
+        'temporal-shunt': { range: 120, max: 1 + up(5), save: 'wis', nextTurn: true },
+        blink: { self: true, range: 0, max: 0, blink: true },
+        etherealness: { group: true, range: 10, max: slot > 7 ? 3 * up(7) - 1 : 0, mobile: true },
+      }[id] || null
+    );
+  };
+  function returnDestination(grid, target, departure, fits, feet = Infinity) {
+    const start = { ...target, ...departure },
+      candidates = [];
+    if (fits(start)) return start;
+    const step = Math.min(1, Number(target.size) || 1);
+    for (let y = 0; y <= grid.rows - (target.size || 1); y += step)
+      for (let x = 0; x <= grid.cols - (target.size || 1); x += step) {
+        const next = { ...target, x, y };
+        if (distance(start, next, null, grid.feet) <= feet && fits(next)) candidates.push(next);
+      }
+    return (
+      candidates.sort(
+        (a, b) =>
+          Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y) || a.y - b.y || a.x - b.x,
+      )[0] || null
+    );
+  }
   const teleportRange = (id, slot = 2) =>
     id === 'scatter' ? 120 : id === 'vortex-warp' ? 90 + 30 * Math.max(0, slot - 2) : destinationRange(id);
   const teleportSight = id => !['dimension', 'dimension-door', 'tree-stride'].includes(id);
@@ -692,6 +729,8 @@
     destinationRange,
     passengerSpell,
     targetTeleport,
+    awayRule,
+    returnDestination,
     teleportRange,
     teleportSight,
     treeDestination,

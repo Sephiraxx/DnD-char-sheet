@@ -5,6 +5,60 @@ const spells = require('../board-spells.js');
 const grid = { cols: 20, rows: 15, feet: 5 };
 const includes = (cells, x, y) => cells.some(([cx, cy]) => cx === x && cy === y);
 
+test('away spells use their own targets, ranges, modes and upcasts', () => {
+  for (const [id, range, max] of [
+    ['teleport', 10, 8],
+    ['word-of-recall', 5, 5],
+    ['plane-shift', 5, 8],
+  ]) {
+    assert.equal(spells.awayRule(id, 7).range, range);
+    assert.equal(spells.awayRule(id, 7).max, max);
+    assert.equal(spells.awayRule(id).permanent, true);
+  }
+  assert.equal(spells.awayRule('plane-shift', 7, 'unwilling').attack, true);
+  assert.equal(spells.awayRule('plane-shift', 7, 'unwilling').save, 'cha');
+  assert.equal(spells.awayRule('transport-via-plants').max, Infinity);
+  assert.equal(spells.awayRule('banishment', 6).max, 3);
+  assert.equal(spells.awayRule('temporal-shunt', 7).max, 3);
+  assert.equal(spells.awayRule('temporal-shunt', 5).save, 'wis');
+  assert.equal(spells.awayRule('maze', 8).save, undefined);
+  assert.equal(spells.awayRule('etherealness', 7).max, 0);
+  assert.equal(spells.awayRule('etherealness', 8).max, 2);
+  assert.equal(spells.awayRule('etherealness', 9).max, 5);
+  assert.equal(spells.awayRule('blink').blink, true);
+  for (const id of ['misty-step', 'far-step', 'scatter', 'disintegrate', 'thorn-whip'])
+    assert.equal(spells.awayRule(id), null);
+});
+
+test('returns fit whole footprints, ignore away occupants and respect Blink distance', () => {
+  const BC = require('../board-core');
+  const terrain = BC.cells(grid, '');
+  for (const size of [0.5, 1, 2, 3]) {
+    const token = { x: 6, y: 6, size },
+      origin = { x: 6, y: 6 };
+    const occupied = { ...token, away: { id: 'maze' } };
+    const fits = t => BC.roomFor(grid, terrain, t, [occupied]);
+    assert.deepEqual(spells.returnDestination(grid, token, origin, fits), token);
+    occupied.away = null;
+    const next = spells.returnDestination(grid, token, origin, fits);
+    assert.ok(next);
+    assert.equal(BC.overlaps(next, occupied), false);
+    assert.equal(
+      spells.returnDestination(grid, token, origin, () => false, 10),
+      null,
+    );
+    assert.equal(
+      spells.returnDestination(grid, token, origin, t => t.x === 15 && t.y === 6, 10),
+      null,
+    );
+  }
+  const blocked = Array(grid.cols * grid.rows).fill('r');
+  assert.equal(
+    spells.returnDestination(grid, { x: 0, y: 0, size: 2 }, { x: 0, y: 0 }, t => BC.roomFor(grid, blocked, t, [])),
+    null,
+  );
+});
+
 test('Lightning Lure overrides only its Personal range; placed spells use free squares', () => {
   assert.equal(spells.targetRange({ id: 'lightning-lure', range: 'Personal · radio de 15 pies' }), 15);
   for (const [id, range, expected] of [

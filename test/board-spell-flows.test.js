@@ -9,7 +9,7 @@ const Spells = require('../board-spells.js');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function setup() {
+function setup({ moveMonsters = false } = {}) {
   const g = load();
   const events = [],
     messages = [];
@@ -67,14 +67,22 @@ function setup() {
   g.RollUI = vm.runInContext('RollUI', g);
   // Expose private geometry/turn entry points only inside this test VM, leaving production API unchanged.
   vm.runInContext(
-    read('board.js').replace(
-      'window.Board = {',
-      `window.Board = {
+    // Simulate a movement grant independent of character ownership.
+    read('board.js')
+      .replace(
+        'const canMove = t =>',
+        moveMonsters ? 'const canMove = t => t.kind === "monster" ||' : 'const canMove = t =>',
+      )
+      .replace(
+        'window.Board = {',
+        `window.Board = {
     test: { configure(h) { H = h; shown = true; }, compactPlan, compactTarget, spellBoardMeta,
       checkZoneTurn, rememberSpellZone, zoneArea, spellResolution, addSpellCast, restoreSpellZones,
       prepareCompactCast, moveMistyStep, teleportDestination, finishSteelTeleport, onMessage, traversalRound, activeTraversal,
+      awayPlan, awayEnded, checkAwayEffects, checkAwayTurn, setTokenAway, requestAway, canMove, endAwaySpell, visibleTokens,
+      awayEffects, viewerTokens, lightSources, turnChanged, moveEthereal,
       quiet() { pick = tools = panel = () => {}; toast = msg => globalThis.toast(msg); }, frames: teleportFrames },`,
-    ),
+      ),
     g,
   );
   const board = g.Board,
@@ -122,6 +130,486 @@ function setup() {
     board.test.compactTarget(sel, { w: { x: x * g.Miniatures.boardCell, y: y * g.Miniatures.boardCell } }, 1, false);
   return { g, board, s, hooks, selection, tap, events, messages };
 }
+
+function awaySetup(options) {
+  const ctx = setup(options),
+    { g, board, s } = ctx;
+  board.test.quiet();
+  g.BoardSpellFX = { phase: () => ({}) };
+  s.tokens.push({
+    id: 'ally-token',
+    character_id: 'ally',
+    map_id: 'map',
+    kind: 'pc',
+    name: 'Aliado',
+    x: 3,
+    y: 5,
+    size: 1,
+  });
+  const changes = [],
+    claims = new Set();
+  g.Miniatures.loadTerrainArt = async () => {};
+  g.Cloud.updateToken = async (id, patch) => {
+    changes.push({ id, patch: plain(patch) });
+    return [{ ...s.tokens.find(t => t.id === id), ...plain(patch) }];
+  };
+  g.Cloud.broadcastBoardSpell = async (id, m) => ctx.messages.push(m);
+  const post = g.Cloud.post;
+  g.Cloud.post = async (...args) => {
+    if (args[1] === 'spell-away-turn') {
+      if (claims.has(args[2].key)) throw Object.assign(Error('duplicate key'), { code: '23505' });
+      claims.add(args[2].key);
+    }
+    return post(...args);
+  };
+  vm.runInContext(read('board-player.js'), g);
+  const life = (id, extra = {}) => ({
+    id,
+    name: id,
+    caster: 'caster-token',
+    castId: 'away-' + id,
+    created: Date.now(),
+    expiry: Date.now() + 60000,
+    rounds: 10,
+    round: 1,
+    ...extra,
+  });
+  return { ...ctx, changes, life };
+}
+
+test('removed group spells pick nearby allies, retain identity and departure, and never return automatically', async () => {
+  for (const id of ['teleport', 'plane-shift', 'word-of-recall', 'transport-via-plants']) {
+    const { board, s, selection, tap, changes, life } = awaySetup();
+    const sel = selection(id);
+    assert.equal(board.test.compactPlan(sel, 1).ready, true);
+    assert.equal(tap(sel, 5.5, 5.5), false, 'hostiles are not willing allies');
+    assert.equal(tap(sel, 3.5, 5.5), true);
+    const plan = board.test.compactPlan(sel, 1);
+    assert.deepEqual(plain(plan.placement.tokens), ['caster-token', 'ally-token']);
+    assert.deepEqual(plain(plan.placement.cell), { x: 2, y: 5 });
+    assert.equal(plan.placement.actorId, 'caster');
+    s.tokens[2].x = id === 'teleport' ? 5 : 4;
+    assert.equal(board.test.compactPlan(sel, 1).ready, false);
+    s.tokens[2].x = 3;
+    const originalId = s.tokens[0].id;
+    await board.test.setTokenAway(s.tokens[0], life(id, { expiry: 1, rounds: 0 }));
+    assert.equal(s.tokens[0].id, originalId);
+    assert.deepEqual(plain(s.tokens[0].away.departure), { x: 2, y: 5 });
+    assert.equal(s.tokens[0].hidden, undefined);
+    assert.equal(
+      board.test.visibleTokens().some(t => t.id === originalId),
+      false,
+    );
+    assert.equal(
+      board.test.visibleTokens(true).some(t => t.id === originalId),
+      true,
+      'DM has a faint ghost',
+    );
+    await board.test.checkAwayEffects();
+    assert.equal(changes.length, 1);
+    await board.test.setTokenAway(s.tokens[0], life(id), true);
+    assert.equal(s.tokens[0].away, null);
+    assert.equal(s.tokens.length, 3);
+  }
+});
+
+test('Banishment upcasts and Temporal Shunt clusters targets; their normal saves hide only on failure', async () => {
+  for (const [id, level, ability] of [
+    ['banishment', 5, 'cha'],
+    ['temporal-shunt', 6, 'wis'],
+  ]) {
+    const { g, board, s, selection, tap, events, life, changes } = awaySetup();
+    const sel = selection(id);
+    sel.slot.level = level;
+    assert.equal(tap(sel, 5.5, 5.5), true);
+    assert.equal(tap(sel, 3.5, 5.5), true);
+    let plan = board.test.compactPlan(sel, 2);
+    assert.equal(plan.ready, true);
+    if (id === 'temporal-shunt') {
+      s.tokens[1].x = 15;
+      assert.equal(board.test.compactPlan(sel, 2).ready, false);
+      s.tokens[1].x = 5;
+    }
+    g.state.concentration = id;
+    const meta = { map: 'map', castId: 'cast', awayLife: life(id, { concentration: id === 'banishment' }) };
+    await g.RollUI.resolveBoardCast(sel.sp, level, {
+      placement: plan.placement,
+      boardCast: meta,
+      form: new FormData(),
+    });
+    const request = events.find(e => e[1] === 'creature-save')[2];
+    assert.equal(request.ability, ability);
+    await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: true });
+    assert.equal(changes.length, 0);
+    await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: false });
+    assert.equal(s.tokens.find(t => t.id === 'enemy-token').away.id, id);
+  }
+});
+
+test('Plane Shift unwilling mode makes an attack, then a Charisma save, then removes on failure', async () => {
+  const { g, board, s, selection, tap, events, changes, life } = awaySetup();
+  s.tokens[1].x = 3;
+  const sel = selection('plane-shift');
+  sel.awayMode = 'unwilling';
+  assert.equal(tap(sel, 3.5, 5.5), true);
+  const plan = board.test.compactPlan(sel, 1);
+  assert.deepEqual(plain(plan.placement.tokens), ['enemy-token']);
+  const meta = { map: 'map', castId: 'plane', awayMode: 'unwilling', awayLife: life('plane-shift') };
+  g.TableUI.resolveTarget = async () => ({ hit: false });
+  g.characterD20 = () => 15;
+  const form = new FormData();
+  form.set('myD20', '15');
+  await g.RollUI.resolveBoardCast(sel.sp, 7, { placement: plan.placement, boardCast: meta, form });
+  assert.equal(events.length, 0);
+  g.TableUI.resolveTarget = async () => ({ hit: true });
+  await g.RollUI.resolveBoardCast(sel.sp, 7, { placement: plan.placement, boardCast: meta, form });
+  const request = events.find(e => e[1] === 'creature-save')[2];
+  assert.equal(request.ability, 'cha');
+  assert.equal(request.board.planeHit, true);
+  assert.equal(changes.length, 0, 'hit alone does not transport');
+  await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: true });
+  assert.equal(changes.length, 0);
+  await board.resolveSpellSave('campaign', request, { combatant: 'enemy' }, { saved: false });
+  assert.equal(changes[0].patch.away.permanent, true);
+});
+
+test('Maze has no save, returns when concentration ends, and manual return ends its board lifetime', async () => {
+  const { g, board, s, selection, tap, events, life } = awaySetup();
+  const sel = selection('maze');
+  tap(sel, 5.5, 5.5);
+  const plan = board.test.compactPlan(sel, 1);
+  await g.RollUI.resolveBoardCast(sel.sp, 8, { placement: plan.placement, form: new FormData() });
+  assert.equal(events.length, 0);
+  g.state.concentration = 'maze';
+  const spell = life('maze', { concentration: true });
+  board.test.awayEffects.set(spell.castId, spell);
+  await board.test.setTokenAway(s.tokens[1], spell);
+  s.tokens[2].x = 5;
+  g.state.concentration = null;
+  await board.test.checkAwayEffects();
+  const target = s.tokens.find(t => t.id === 'enemy-token');
+  assert.equal(target.away, null);
+  assert.notDeepEqual({ x: target.x, y: target.y }, { x: 5, y: 5 });
+  assert.equal(BC.overlaps(target, s.tokens[2]), false);
+  g.state.concentration = 'maze';
+  await board.test.setTokenAway(target, spell);
+  await board.test.endAwaySpell(s.tokens.find(t => t.id === target.id).away);
+  assert.equal(s.tokens.find(t => t.id === target.id).away, null);
+  assert.equal(g.state.concentration, null);
+});
+
+test('Blink rolls visibly once per turn, hides on 11+, returns at turn start and expires without concentration', async () => {
+  const { g, board, s, life, events } = awaySetup();
+  const spell = life('blink');
+  board.test.awayEffects.set(spell.castId, spell);
+  vm.runInContext('Math.random = () => 0.5', g);
+  await board.test.checkAwayTurn(s.tokens[0], 'end', '1:caster');
+  await board.test.checkAwayTurn(s.tokens[0], 'end', '1:caster');
+  assert.equal(events.filter(e => e[1] === 'roll').length, 1);
+  assert.equal(events.find(e => e[1] === 'roll')[2].total, 11);
+  assert.equal(s.tokens[0].away.id, 'blink');
+  await board.test.checkAwayTurn(s.tokens[0], 'start', '2:other');
+  assert.equal(s.tokens[0].away, null);
+  vm.runInContext('Math.random = () => 0.45', g);
+  await board.test.checkAwayTurn(s.tokens[0], 'end', '2:caster');
+  assert.equal(s.tokens[0].away, null, '10 does not vanish');
+  await board.test.setTokenAway(s.tokens[0], spell);
+  s.tokens[0].away.expiry = 1;
+  await board.test.checkAwayEffects();
+  assert.equal(s.tokens[0].away, null);
+});
+
+test('Temporal Shunt returns only at the caster next turn, including restored token state', async () => {
+  const { board, s, life } = awaySetup();
+  s.party.encounter = { active: true, round: 1, current_id: 'enemy' };
+  const spell = life('temporal-shunt', { turn: '1:enemy:' });
+  await board.test.setTokenAway(s.tokens[1], spell);
+  board.test.awayEffects.clear();
+  await board.test.checkAwayTurn(s.tokens[2], 'start', '1:ally:');
+  assert.ok(s.tokens[1].away);
+  await board.test.checkAwayTurn(s.tokens[0], 'start', '1:caster:');
+  assert.equal(s.tokens[1].away, null);
+});
+
+test('Blink also returns when its caster is the only combatant, and a full board never deletes a returning token', async () => {
+  const { g, board, s, life, events } = awaySetup();
+  const spell = life('blink', { turn: '1:caster:' });
+  board.test.awayEffects.set(spell.castId, spell);
+  s.party.encounter = { active: true, round: 2, current_id: 'caster' };
+  vm.runInContext('Math.random = () => 0.5', g);
+  await board.test.checkAwayTurn(s.tokens[0], 'end', '1:caster:');
+  assert.equal(s.tokens[0].away.leftTurn, '1:caster:');
+  await board.test.checkAwayTurn(s.tokens[0], 'start', '2:caster:');
+  assert.equal(s.tokens[0].away, null);
+  await board.test.setTokenAway(s.tokens[0], spell);
+  s.terrain = 'r'.repeat(s.grid.cols * s.grid.rows);
+  await board.test.endAwaySpell(s.tokens[0].away);
+  assert.ok(s.tokens[0].away);
+  const restored = awaySetup();
+  restored.s.tokens = plain(s.tokens);
+  restored.board.test.restoreSpellZones(
+    events
+      .filter(e => e[1] === 'spell-zone')
+      .reverse()
+      .map(e => ({ payload: plain(e[2]) })),
+  );
+  await restored.board.test.checkAwayEffects();
+  assert.equal(restored.s.tokens[0].away, null, 'the persisted end retries once space is free');
+});
+
+test('Etherealness upcasts include the caster, keeps player tokens invisible, and returns at the current square', async () => {
+  const { board, s, selection, tap, life, messages } = awaySetup();
+  const sel = selection('etherealness');
+  assert.equal(tap(sel, 3.5, 5.5), true);
+  assert.deepEqual(plain(sel.selected), [], 'level 7 only takes the caster');
+  sel.slot.level = 8;
+  tap(sel, 3.5, 5.5);
+  assert.equal(board.test.compactPlan(sel, 2).placement.tokens.length, 2);
+  const spell = life('etherealness');
+  await board.test.setTokenAway(s.tokens[0], spell);
+  s.isDM = false;
+  s.me = { id: 'owner' };
+  s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+  board.test.frames.clear();
+  assert.equal(
+    board.test.visibleTokens(true).some(t => t.id === 'caster-token'),
+    false,
+  );
+  s.terrain = [...s.terrain];
+  s.terrain[10 * s.grid.cols + 10] = 'r';
+  await board.test.moveEthereal(s.tokens[0], { x: 10.5, y: 10.5 });
+  assert.equal(s.tokens[0].x, 10, 'the owner can move through solid terrain');
+  s.terrain[10 * s.grid.cols + 10] = '.';
+  await board.test.setTokenAway(s.tokens[0], spell, true);
+  assert.equal(s.tokens[0].away, null);
+  assert.deepEqual({ x: s.tokens[0].x, y: s.tokens[0].y }, { x: 10, y: 10 });
+  assert.ok(messages.some(m => m.action === 'away' && m.returning));
+});
+
+test('away requests delegate foreign tokens; board messages synchronize absence and return without deletion', async () => {
+  const { board, s, g, life, messages, changes } = awaySetup();
+  s.isDM = false;
+  s.me = { id: 'owner' };
+  s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+  const meta = { map: 'map', castId: 'banish', awayLife: life('banishment') };
+  await board.resolveSpellSave(
+    'campaign',
+    { spellId: 'banishment', board: meta },
+    { combatant: 'enemy' },
+    { saved: false },
+  );
+  assert.equal(changes.length, 0);
+  const request = messages.find(m => m.action === 'away-request');
+  s.isDM = true;
+  board.test.onMessage(request);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(changes.length, 1);
+  const update = messages.find(m => m.action === 'away');
+  s.tokens[1].away = null;
+  s.isDM = false;
+  board.test.onMessage(update);
+  assert.equal(s.tokens[1].away.id, 'banishment');
+  assert.equal(changes.length, 1, 'receivers do not write token changes');
+  board.test.spellResolution({ ...update, returning: true, patch: { away: null, x: 7, y: 5 } });
+  assert.equal(s.tokens[1].away, null);
+  assert.equal(s.tokens[1].x, 7);
+  assert.equal(s.tokens.length, 3);
+  assert.equal(typeof g.Cloud.removeToken, 'undefined');
+});
+
+test('monster movement grants delegate away departures and returns to the DM without writing or hiding locally', async () => {
+  for (const entry of ['requestAway', 'setTokenAway']) {
+    for (const returning of [false, true]) {
+      for (const character of [null, 'ally']) {
+        const { board, s, life, messages, changes } = awaySetup({ moveMonsters: true });
+        s.isDM = false;
+        s.me = { id: 'owner' };
+        s.party.characters = [
+          { id: 'caster', owner_id: 'owner' },
+          { id: 'ally', owner_id: 'other' },
+        ];
+        const token = s.tokens[1],
+          spell = life('banishment');
+        token.character_id = character;
+        token.away = returning ? { ...spell, departure: { x: token.x, y: token.y } } : null;
+        const before = plain(token);
+        assert.equal(board.test.canMove(token), true);
+        await board.test[entry](token, spell, returning);
+        assert.equal(changes.length, 0);
+        assert.deepEqual(plain(s.tokens[1]), before);
+        assert.equal(board.test.frames.size, 0);
+        assert.deepEqual(plain(messages), [
+          {
+            t: 'spell-resolution',
+            action: 'away-request',
+            map: 'map',
+            token: token.id,
+            life: spell,
+            returning,
+          },
+        ]);
+        // Other players with the same movement grant must not process or relay the request.
+        board.test.onMessage(messages[0]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(changes.length, 0);
+        assert.equal(messages.length, 1);
+        s.isDM = true;
+        board.test.onMessage(messages[0]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(changes.length, 1);
+        assert.equal(s.tokens[1].away != null, !returning);
+        assert.equal(messages.filter(m => m.action === 'away').length, 1);
+      }
+    }
+  }
+});
+
+test('DMs and character owners write away directly and broadcast confirmed departures and returns', async () => {
+  for (const view of ['dm', 'dm-preview', 'owner']) {
+    for (const entry of ['requestAway', 'setTokenAway']) {
+      const { board, s, life, messages, changes } = awaySetup();
+      s.isDM = view !== 'owner';
+      s.asPlayer = view === 'dm-preview';
+      s.me = { id: 'owner' };
+      s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+      const index = view === 'owner' ? 0 : 1,
+        spell = life('banishment');
+      // Ownership applies to the character ID regardless of token kind.
+      s.tokens[index].kind = 'monster';
+      await board.test[entry](s.tokens[index], spell);
+      assert.equal(s.tokens[index].away.id, spell.id);
+      await board.test[entry](s.tokens[index], spell, true);
+      assert.equal(s.tokens[index].away, null);
+      assert.equal(changes.length, 2);
+      assert.deepEqual(
+        messages.map(m => [m.action, m.returning]),
+        [
+          ['away', false],
+          ['away', true],
+        ],
+      );
+    }
+  }
+});
+
+test('unchanged away rows delegate to the DM without broadcasting an unpersisted departure or return', async () => {
+  for (const entry of ['requestAway', 'setTokenAway']) {
+    for (const returning of [false, true]) {
+      const { g, board, s, life, messages } = awaySetup();
+      s.isDM = false;
+      s.me = { id: 'owner' };
+      s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+      const token = s.tokens[0],
+        spell = life('banishment');
+      token.away = returning ? { ...spell, departure: { x: token.x, y: token.y } } : null;
+      const before = plain(token);
+      const writes = [];
+      g.Cloud.updateToken = async (id, patch) => {
+        writes.push({ id, patch: plain(patch) });
+        return [{ ...before, ...plain(patch), away: before.away, updated_at: 'from-database' }];
+      };
+      await board.test[entry](token, spell, returning);
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].patch.away != null, !returning);
+      assert.deepEqual(plain(s.tokens[0].away), before.away);
+      assert.equal(s.tokens[0].updated_at, 'from-database', 'local state retains the authoritative returned row');
+      assert.equal(board.test.frames.size, 0, 'no departure or return animation for an unchanged away value');
+      assert.deepEqual(plain(messages), [
+        {
+          t: 'spell-resolution',
+          action: 'away-request',
+          map: 'map',
+          token: token.id,
+          life: spell,
+          returning,
+        },
+      ]);
+      // A failed write must release the busy flag so that a later confirmed update can succeed.
+      s.isDM = true;
+      g.Cloud.updateToken = async (id, patch) => [{ ...s.tokens.find(t => t.id === id), ...plain(patch) }];
+      await board.test.setTokenAway(s.tokens[0], spell, returning);
+      assert.equal(s.tokens[0].away != null, !returning);
+      assert.equal(messages.filter(m => m.action === 'away').length, 1);
+    }
+  }
+});
+
+test('away casts survive app placement revalidation and restore duration without replaying departures', async () => {
+  for (const id of [
+    'teleport',
+    'plane-shift',
+    'word-of-recall',
+    'transport-via-plants',
+    'banishment',
+    'maze',
+    'temporal-shunt',
+    'blink',
+    'etherealness',
+  ]) {
+    const { g, board, s, selection, tap, events, changes } = awaySetup();
+    const sel = selection(id);
+    if (['banishment', 'maze', 'temporal-shunt'].includes(id)) tap(sel, 5.5, 5.5);
+    else if (Spells.awayRule(id).group && id !== 'etherealness') tap(sel, 3.5, 5.5);
+    const p = board.test.compactPlan(sel, 8).placement;
+    const revalidated = board.spellPlacement(sel.sp, p.cell, sel.slot.level, p.aim, p.tokenId);
+    assert.equal(revalidated.error, undefined, id);
+    assert.equal(revalidated.actorId, p.actorId);
+    const prepared = board.prepareCompactCast(revalidated, sel.sp, sel.slot.level, sel);
+    if (sel.sp.concentration) g.state.concentration = id;
+    const meta = board.projectSpell(prepared, ['magic'], sel.sp, sel.slot.level);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(meta.awayLife.id, id);
+    const rule = Spells.awayRule(id);
+    assert.equal(changes.length, rule.save || rule.blink ? 0 : prepared.tokens.length, id);
+    if (rule.permanent) continue;
+    const persisted = events.filter(e => e[1] === 'spell-zone');
+    assert.equal(persisted.length, 1, id);
+    const other = awaySetup();
+    other.g.state.concentration = id;
+    other.board.test.restoreSpellZones(persisted.map(e => ({ payload: plain(e[2]) })));
+    assert.equal(other.board.test.awayEffects.get(meta.castId).id, id);
+    assert.equal(other.changes.length, 0, 'reload does not replay a spell');
+    if (rule.blink) {
+      await board.test.endAwaySpell(meta.awayLife);
+      const latest = events
+        .filter(e => e[1] === 'spell-zone')
+        .reverse()
+        .map(e => ({ payload: plain(e[2]) }));
+      other.board.test.awayEffects.clear();
+      other.board.test.restoreSpellZones(latest);
+      assert.equal(other.board.test.awayEffects.size, 0, 'dismissal is durable');
+    }
+    assert.equal(s.tokens.length, 3);
+  }
+});
+
+test('away duration uses combat rounds and concentration replacement and does not need an art event', async () => {
+  const { board, s, life, g } = awaySetup();
+  g.state.concentration = 'banishment';
+  s.party.encounter = { active: true, round: 1, current_id: 'enemy' };
+  const spell = life('banishment', { concentration: true, rounds: 10, round: 1, turn: '1:enemy:' });
+  board.test.addSpellCast({ ...spell, point: { x: 5.5, y: 5.5 }, awayLife: spell });
+  await board.test.setTokenAway(s.tokens[1], spell);
+  s.party.encounter.round = 10;
+  await board.test.checkAwayEffects();
+  assert.ok(s.tokens[1].away);
+  s.party.encounter.round = 11;
+  await board.test.checkAwayEffects();
+  assert.equal(s.tokens[1].away, null);
+  spell.round = 11;
+  await board.test.setTokenAway(s.tokens[1], spell);
+  board.test.addSpellCast({
+    id: 'hold',
+    castId: 'new-concentration',
+    caster: spell.caster,
+    point: { x: 5.5, y: 5.5 },
+    rounds: 10,
+    concentration: true,
+  });
+  s.spellCasts = [];
+  await board.test.checkAwayEffects();
+  assert.equal(s.tokens[1].away, null, 'concentration replacement outlives the art');
+});
 
 test('Lightning Lure picks another creature within 15 ft and posts its normal Strength save', async () => {
   const { g, board, s, selection, tap, events } = setup();
@@ -1303,7 +1791,7 @@ test('casting controls stage Scatter destinations and let Steel Wind Strike tele
     };
     vm.runInContext(read('board-casting.js'), g);
     const ui = g.BoardCasting.mount(host, {
-      spells: () => [g.spellById('steel-wind-strike'), g.spellById('scatter')],
+      spells: () => [g.spellById('steel-wind-strike'), g.spellById('scatter'), g.spellById('plane-shift')],
       plan: board.test.compactPlan,
       target: board.test.compactTarget,
       dirty() {},
@@ -1321,7 +1809,15 @@ test('casting controls stage Scatter destinations and let Steel Wind Strike tele
         await board.test.finishSteelTeleport(s, p);
       },
     });
-    const click = action => listeners[0]({ target: { closest: () => ({ dataset: { bc: action } }) } });
+    const click = (action, value) => listeners[0]({ target: { closest: () => ({ dataset: { bc: action, value } }) } });
+    ui.begin('plane-shift');
+    assert.match(host.innerHTML, /Viaje voluntario/);
+    assert.match(host.innerHTML, /Desterrar criatura/);
+    ui.aim().selected = ['ally-token'];
+    click('away-mode', 'unwilling');
+    assert.equal(ui.aim().awayMode, 'unwilling');
+    assert.deepEqual(plain(ui.aim().selected), []);
+    assert.match(host.innerHTML, /Ventaja/);
     ui.begin('scatter');
     Object.assign(ui.aim(), { selected: ['enemy-token'] });
     ui.render();

@@ -145,6 +145,8 @@
       requestAnimationFrame(() => api.focus(selection?.sp));
     }
     function limit(s) {
+      const away = BoardSpells.awayRule(s.sp.id, s.slot.level, s.awayMode);
+      if (away) return away.max;
       const { sp, slot } = s;
       if (sp.id === 'magic-missile') return BoardSpells.missileCount(slot.level);
       if (sp.id === 'eldritch-blast') return BoardSpells.beamCount(Rules.totalLevel(state));
@@ -233,6 +235,8 @@
         { sp } = s,
         p = plan(),
         info = RollUI.spellInfo(sp, s.slot.level);
+      if (BoardSpells.awayRule(sp.id, s.slot.level, s.awayMode)?.attack)
+        Object.assign(info, { attack: true, save: '' });
       const impact = Rules.spellImpact(sp, s.slot.level);
       const blocked = s.teleportAfter ? '' : combatBlock(sp),
         st = RollUI.spellStats(sp);
@@ -249,6 +253,12 @@
         : '';
       const alternatives = slots(sp);
       const extra = [
+        ...(sp.id === 'plane-shift'
+          ? [
+              chip('Viaje voluntario', 'away-mode', 'willing', s.awayMode !== 'unwilling'),
+              chip('Desterrar criatura', 'away-mode', 'unwilling', s.awayMode === 'unwilling'),
+            ]
+          : []),
         ...impact.choices.map(type => chip(esc(type), 'type', type, s.type === type)),
         ...(sp.id === 'wall-of-fire'
           ? [chip('Línea', 'wall', 'line', !s.ring), chip('Anillo', 'wall', 'ring', s.ring)]
@@ -441,6 +451,10 @@
       if (pending && el.dataset.bc !== 'close') return;
       const value = el.dataset.value;
       switch (el.dataset.bc) {
+        case 'away-mode':
+          selection.awayMode = value;
+          selection.selected = [];
+          break;
         case 'close':
           return close();
         case 'choose':

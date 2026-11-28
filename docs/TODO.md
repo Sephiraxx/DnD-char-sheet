@@ -90,9 +90,10 @@ These need a new helper: a pull toward a point, or a push away from a point, app
 | control-winds | Gusts and downdraft (optional) |
 | reverse-gravity | Fall upward, then back down (optional) |
 
-### 3. Teleports that need a destination pick
+### 3. Teleports
 
-These work like Misty Step: a destination square for the caster, and for some spells the targets too.
+Some work like Misty Step: a destination square for the caster, and for some spells the targets too. Others mark
+creatures as away, with a manual return or an automatic return when their spell ends.
 
 | Spell | Who moves, and how far | Status |
 |---|---|---|
@@ -103,15 +104,21 @@ These work like Misty Step: a destination square for the caster, and for some sp
 | scatter | Up to five creatures, up to 120 ft each | Done: choose up to five visible targets within 30 ft, then assign distinct visible free destinations within 120 ft; same-side allies move willingly, others move on failed WIS saves |
 | tree-stride | Caster, tree to tree | Done: start adjacent to terrain trees (`t`), pick a free square outside and adjacent to a different tree within 500 ft; Zancada arbórea repeats once per round during concentration, with duration and round use restored after reload. The map has no tree species or trunk sizes; the table adjudicates those |
 | freedom-of-the-winds | Caster | Done: defined in book-content.js (Tal'Dorei, level 5; the lab's level 2 fallback is incorrect). Cast the buff, then Vientos · reacción chooses a visible free destination within 60 ft, spends the reaction and ends concentration. The table confirms the triggering attack/spell and whether leaving its range avoids it |
-| teleport | Removed from the map | Deferred: separate remove/hide task |
-| plane-shift | Removed from the map | Deferred: separate remove/hide task |
-| word-of-recall | Removed from the map | Deferred: separate remove/hide task |
-| transport-via-plants | Removed from the map | Deferred: separate remove/hide task |
-| banishment | Hidden until it ends | Deferred: separate remove/hide task |
-| maze | Hidden until it ends | Deferred: separate remove/hide task |
-| temporal-shunt | Hidden until it ends | Deferred: separate remove/hide task |
-| blink | Hidden until it ends | Deferred: separate remove/hide task |
-| etherealness | Hidden until it ends | Deferred: separate remove/hide task |
+| teleport | Removed from the map | Done: caster plus up to eight picked willing allies within 10 ft become away; the DM restores them manually. Objects and destination/mishap adjudication stay at the table |
+| plane-shift | Removed from the map | Done: choose willing travel (caster plus up to eight allies within 5 ft) or an unwilling creature within reach (melee spell attack, then CHA save on hit; failure becomes away). The DM restores them manually |
+| word-of-recall | Removed from the map | Done: caster plus up to five picked willing allies within 5 ft become away; the DM restores them manually. Sanctuary designation stays at the table |
+| transport-via-plants | Removed from the map | Done: caster plus picked willing allies within 5 ft become away; the DM restores them manually. Suitable plants and stepping through later stay at the table |
+| banishment | Hidden until it ends | Done: CHA saves within 60 ft, one extra target per slot above 4th; failures become away and return when concentration/duration ends, to departure or the nearest free footprint. Native-plane exceptions stay at the table; the DM can use Mantener fuera |
+| maze | Hidden until it ends | Done: one visible creature within 60 ft, no save; becomes away until concentration/duration ends. Manual DM return ends its board lifetime too. The DC 20 INT escape action and automatic escapes stay at the table |
+| temporal-shunt | Hidden until it ends | Done: WIS saves within 120 ft, one extra target per slot above 5th, all targets within 30 ft of one another; failures become away until the caster's next turn starts. The table confirms the reaction trigger |
+| blink | Hidden until it ends | Done: for 1 minute, one logged d20 at each caster turn end; 11+ becomes away and returns at the next turn start or spell end. Landing automatically uses departure or the nearest free footprint within 10 ft |
+| etherealness | Hidden until it ends | Done: caster becomes away for up to 8 hours; at higher slots pick up to three willing creatures total per slot above 7th, including caster, within 10 ft. Owner/DM can move it through terrain while away or dismiss it; return uses its current square or nearest free footprint |
+
+Away tokens are retained and synchronized independently of DM concealment (`hidden`). The DM sees a faint ghost and
+a **Fuera del tablero** list with manual return controls. Apply `supabase/migrations/030_board_away.sql` for persisted
+absence and the unique Blink turn-roll claim. Lifetimes reuse spell-zone persistence, concentration, duration and
+the zone turn hooks. If no legal return square exists (including Blink's 10 ft limit), the token remains away for
+the DM to make space; no token is deleted.
 
 ### Forced movement from conditions
 
