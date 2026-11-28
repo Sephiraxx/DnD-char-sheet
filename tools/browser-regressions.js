@@ -696,9 +696,116 @@ async function main() {
     await page.locator('[name=facing]').focus();
     await page.locator('[name=facing]').press('End');
     check('Miniaturas: la vista previa gira en el editor', firstMini !== (await miniSnapshot()));
+    await page.locator('[name=facing]').fill('0');
+    await page.getByRole('button', { name: 'Pintar', exact: true }).click();
+    await page.getByLabel('Color personalizado para pintar').fill('#ff00ff');
+    await miniSnapshot();
+    const paintTargets = await page.evaluate(() => {
+      const values = Object.fromEntries(new FormData(document.getElementById('dialog-form')));
+      const mini = Miniatures.clean({ ...values, height: Number(values.height), facing: 0, heightMode: 'custom' });
+      const preview = document.getElementById('mini-preview');
+      const output = document.createElement('canvas');
+      output.width = output.height = 360;
+      const projection = Miniatures.drawPixel(output.getContext('2d'), mini, 360);
+      const figure = projection.figure;
+      const candidates = [];
+      for (let i = 0; i < figure.miniSurface.hits.length && candidates.length < 3; i++) {
+        const hit = figure.miniSurface.hits[i];
+        if (!hit?.[0].startsWith('torso.') || hit[1] >= 128) continue;
+        const paint = Miniatures.encodePaint([[...hit, '#ff00ff']]);
+        if (Miniatures.pixelFigure({ ...mini, paint }, { rotation: 180 }).miniSurface.painted.size) continue;
+        if (candidates.length && i !== candidates.at(-1) + 1) candidates.length = 0;
+        candidates.push(i);
+      }
+      const rect = preview.getBoundingClientRect();
+      const fit = Math.min(rect.width / 360, rect.height / 360);
+      return candidates.map(i => ({
+        x:
+          rect.left +
+          (rect.width - 360 * fit) / 2 +
+          (projection.x + ((i % figure.width) - projection.left + 0.5) * projection.scale) * fit,
+        y:
+          rect.top +
+          (rect.height - 360 * fit) / 2 +
+          (projection.y + (Math.floor(i / figure.width) - projection.top + 0.5) * projection.scale) * fit,
+      }));
+    });
+    check('Pintura: se pueden elegir tres píxeles de superficie frontal', paintTargets.length === 3);
+    for (const point of paintTargets) await page.mouse.click(point.x, point.y);
+    const paintedMini = await miniSnapshot();
+    const paintedPixels = () =>
+      page.locator('#mini-preview').evaluate(canvas => {
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === 255 && data[i + 1] === 0 && data[i + 2] === 255) count++;
+        return count;
+      });
+    check(
+      'Pintura: tres clics pintan tres píxeles y actualizan la paleta',
+      (await paintedPixels()) > 0 &&
+        (await page.locator('[data-mini-paint-count]').innerText()).startsWith('3 /') &&
+        (await page
+          .getByRole('group', { name: 'Colores de la figura', exact: true })
+          .getByRole('button', { name: 'Pintar con #ff00ff', exact: true })
+          .count()) === 1,
+    );
+    await page.getByRole('button', { name: 'Borrar pintura', exact: true }).click();
+    await miniSnapshot();
+    await page.mouse.move(paintTargets[0].x, paintTargets[0].y);
+    await page.mouse.down();
+    await page.mouse.move(paintTargets[2].x, paintTargets[2].y);
+    await page.mouse.up();
+    check('Pintura: arrastrar interpola los píxeles sin dejar huecos', (await miniSnapshot()) === paintedMini);
+    await page.getByRole('button', { name: 'Borrar pintura', exact: true }).click();
+    await miniSnapshot();
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [paintTargets[0]] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [paintTargets[2]] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch.detach();
+    check('Pintura: un trazo táctil pinta los mismos píxeles', (await miniSnapshot()) === paintedMini);
+    // The whole drag is one undo step. Restore the separate clicks for the tool checks.
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+    await miniSnapshot();
+    check('Pintura: deshacer un trazo táctil retira el trazo entero', (await paintedPixels()) === 0);
+    for (const point of paintTargets) await page.mouse.click(point.x, point.y);
+    await miniSnapshot();
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+    await miniSnapshot();
+    check(
+      'Pintura: deshacer retira el último trazo',
+      (await page.locator('[data-mini-paint-count]').innerText()).startsWith('2 /'),
+    );
+    await page.getByRole('button', { name: 'Rehacer', exact: true }).click();
+    check('Pintura: rehacer recupera los píxeles exactos', (await miniSnapshot()) === paintedMini);
+    await page.getByRole('button', { name: 'Goma', exact: true }).click();
+    await page.mouse.click(paintTargets[0].x, paintTargets[0].y);
+    await miniSnapshot();
+    check(
+      'Pintura: la goma restaura el color original',
+      (await page.locator('[data-mini-paint-count]').innerText()).startsWith('2 /'),
+    );
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+    await page.getByRole('button', { name: 'Borrar pintura', exact: true }).click();
+    await miniSnapshot();
+    check('Pintura: borrar pintura limpia todas las marcas', (await paintedPixels()) === 0);
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+    for (let i = 0; i < 4; i++)
+      await page.getByRole('button', { name: 'Girar miniatura a la derecha', exact: true }).click();
+    await miniSnapshot();
+    check('Pintura: al girar 180° las marcas frontales quedan ocultas', (await paintedPixels()) === 0);
+    for (let i = 0; i < 4; i++)
+      await page.getByRole('button', { name: 'Girar miniatura a la derecha', exact: true }).click();
+    check('Pintura: al volver al frente reaparecen en sus píxeles', (await miniSnapshot()) === paintedMini);
     await page.getByRole('button', { name: 'Guardar miniatura' }).click();
     await page.reload();
     await page.getByRole('button', { name: 'Editar miniatura' }).click();
+    await miniSnapshot();
+    check(
+      'Pintura: la pintura queda guardada después de recargar y reabrir el editor',
+      (await miniSnapshot()) === paintedMini && (await paintedPixels()) > 0,
+    );
     check(
       'Miniaturas: raza, género, altura y arma siguen en la ficha tras recargar',
       (await page.getByLabel('Raza de la miniatura').inputValue()) === 'minotaur' &&

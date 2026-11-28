@@ -245,3 +245,217 @@ test('campaign and creature pixel canvases match the existing pack PNGs in all e
     }
   }
 });
+
+test('paint encoding validates records, canonicalizes duplicates and caps storage', () => {
+  const { M } = setup();
+  const point = ['torso.tunic.body:0', 68, 12345, 54321, '#aAbBcC'];
+  const encoded = M.encodePaint([point]);
+  assert.equal(encoded.length, '1|torso.tunic.body:0|'.length + 14);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.decodePaint(encoded))), [[...point.slice(0, 4), '#aabbcc']]);
+  assert.equal(M.encodePaint(M.decodePaint(encoded)), encoded);
+  assert.equal(M.decodePaint(M.encodePaint([point, [...point.slice(0, 4), '#123456']])).length, 1);
+  for (const invalid of [
+    null,
+    [],
+    {},
+    10,
+    '',
+    encoded + '|extra',
+    '2|x|AAAAAAAAAAAAAA',
+    '1|<script>|AAAAAAAAAAAAAA',
+    '1|x|!!!!!',
+    'x'.repeat(80001),
+  ])
+    assert.equal(M.decodePaint(invalid).length, 0);
+  for (const p of [
+    [...point.slice(0, 4), '#bad'],
+    ['x', -1, 0, 0, '#ffffff'],
+    ['x', 0, NaN, 0, '#ffffff'],
+    ['x', 0, 0, 65536, '#ffffff'],
+    ['x', 4096, 0, 0, '#ffffff'],
+  ])
+    assert.equal(M.encodePaint([p]), '');
+  const many = Array.from({ length: 2100 }, (_, i) => [point[0], 68, i, i, '#123456']);
+  const capped = M.decodePaint(M.encodePaint(many));
+  assert.equal(capped.length, 2000);
+  assert.equal(capped[0][2], 100);
+  assert.equal(M.decodePaint('1|x|' + 'A'.repeat(14 * 2001)).length, 0);
+});
+
+test('unpainted characters remain pixel-identical to 0670687 at both densities and all facings', () => {
+  const { createHash } = require('node:crypto');
+  const { M } = setup();
+  const cases = [
+    [{ race: 'human', facing: 0 }, 'df319a082031a65d5f3e0ca57624510cd7cf3adacd0d42d6847949b6e0059f81'],
+    [
+      { race: 'warforged', gear: 'sword', offhand: 'shield', pose: 'ready', facing: 22 },
+      'a769c6a22a5eef35b5b71093ea46aca8b2a9a7fbed4aef9819fb9de0da79b6d8',
+    ],
+    [
+      {
+        race: 'minotaur',
+        height: 218,
+        heightMode: 'custom',
+        build: 'powerful',
+        headwear: 'cowl',
+        outfit: 'vestments',
+        gear: 'hammer',
+        offhand: 'shield',
+      },
+      'fa0d1054a2f94854a7637e3ce0943d655fb1bd169c6163f328b05231e72b2bdc',
+    ],
+  ];
+  for (const [mini, expected] of cases) {
+    const hash = createHash('sha256');
+    for (const density of [16, 32])
+      for (let rotation = 0; rotation < 360; rotation += 45) {
+        const figure = M.pixelFigure(mini, { density, rotation });
+        hash.update(JSON.stringify([figure.width, figure.height, figure.anchor, figure.head]));
+        hash.update(figure.pixels);
+      }
+    assert.equal(hash.digest('hex'), expected, mini.race);
+  }
+});
+
+test('paint is picked from the winning surface, replaces one art pixel and erases to the original', () => {
+  const { M } = setup();
+  const mini = { race: 'human', facing: 0, hair: 'bald' };
+  const base = M.pixelFigure(mini);
+  const i = base.miniSurface.hits.findIndex(h => h?.[0] === 'torso.tunic.body:0' && h[1] < 4094);
+  assert.ok(i >= 0);
+  const x = i % base.width,
+    y = Math.floor(i / base.width);
+  const paint = M.paintPixel(mini, base, x, y, '#ff00ff');
+  const painted = M.pixelFigure({ ...mini, paint });
+  assert.notEqual(painted, base);
+  assert.equal(M.clean({ ...mini, paint }).paint, paint);
+  assert.equal(M.boardAppearance({ ...mini, paint }).paint, paint);
+  const changed = [];
+  for (let p = 0; p < base.pixels.length; p += 4)
+    if (String(base.pixels.subarray(p, p + 4)) !== String(painted.pixels.subarray(p, p + 4))) changed.push(p / 4);
+  assert.deepEqual(changed, [i]);
+  const repainted = M.paintPixel({ paint }, painted, x, y, '#123456');
+  assert.equal(M.decodePaint(repainted).length, 1);
+  const erased = M.paintPixel({ paint }, painted, x, y, null);
+  assert.equal(erased, '');
+  assert.equal(M.pixelFigure({ ...mini, paint: erased }), base);
+  assert.equal(M.paintPixel(mini, base, 0, 0, '#ff00ff'), '');
+  assert.equal(M.paintPixel({ paint }, painted, -1, y, '#ff00ff'), paint);
+});
+
+test('surface paint survives height/build changes and removed pieces are pruned by both cleaners', () => {
+  const { M } = setup();
+  const mini = { race: 'human', facing: 0, hair: 'bald', gear: 'staff' };
+  const base = M.pixelFigure(mini);
+  const pick = part => {
+    const candidates = base.miniSurface.hits
+      .map((h, i) => ({ h, i }))
+      .filter(({ h }) => h?.[0].startsWith(part) && h[1] < 4094);
+    const i = candidates[Math.floor(candidates.length / 2)]?.i ?? -1;
+    assert.ok(i >= 0, part);
+    return [...base.miniSurface.hits[i], '#ff00ff'];
+  };
+  const torso = pick('torso.'),
+    staff = pick('item.1.staff');
+  const paint = M.encodePaint([torso, staff, ['missing:0', 0, 0, 0, '#ffffff']]);
+  const changed = M.clean({ ...mini, paint, height: 190, heightMode: 'custom', build: 'heavy' });
+  assert.equal(M.decodePaint(changed.paint).length, 2);
+  assert.ok(
+    Array.from({ length: 8 }, (_, i) => M.pixelFigure(changed, { rotation: i * 45 }).miniSurface.painted.size).some(
+      Boolean,
+    ),
+  );
+  for (const cleaner of [M.clean, M.boardAppearance]) {
+    const removed = cleaner({ ...changed, gear: 'none' });
+    assert.equal(M.decodePaint(removed.paint).length, 1);
+    assert.equal(M.decodePaint(removed.paint)[0][0], torso[0]);
+    assert.equal(cleaner({ ...removed, outfit: 'armor' }).paint, undefined);
+    assert.equal(cleaner({ ...mini, paint: '1|bad|AAAAAAAAAAAAAA' }).paint, undefined);
+  }
+});
+
+test('surface marks follow all eight facings, including side/back painting, and are occluded', () => {
+  const { M } = setup();
+  const mini = { race: 'human', facing: 0, hair: 'bald' };
+  // Pick low on the front torso, away from the upward-facing shoulders.
+  const front = M.pixelFigure(mini);
+  const hits = front.miniSurface.hits
+    .map((h, i) => ({ h, i }))
+    .filter(({ h }) => h?.[0] === 'torso.tunic.body:0' && h[1] < 128 && h[1] % 64 >= 1 && h[1] % 64 <= 4);
+  assert.ok(hits.length >= 3);
+  const paint = M.encodePaint(hits.slice(0, 3).map(({ h }) => [...h, '#ff00ff']));
+  assert.equal(M.pixelFigure({ ...mini, paint }).miniSurface.painted.size, 3);
+  assert.equal(M.pixelFigure({ ...mini, paint }, { rotation: 180 }).miniSurface.painted.size, 0);
+  let visible = 0,
+    hidden = 0;
+  for (let rotation = 0; rotation < 360; rotation += 45) {
+    const figure = M.pixelFigure({ ...mini, paint }, { rotation });
+    if (figure.miniSurface.painted.size) visible++;
+    else hidden++;
+  }
+  assert.ok(visible >= 2 && hidden >= 2);
+  for (const rotation of [90, 180, 270]) {
+    const figure = M.pixelFigure(mini, { rotation });
+    const i = figure.miniSurface.hits.findIndex(h => h?.[0] === 'torso.tunic.body:0' && h[1] < 128);
+    assert.ok(i >= 0);
+    const layer = M.paintPixel(mini, figure, i % figure.width, Math.floor(i / figure.width), '#ff00ff');
+    assert.ok(M.pixelFigure({ ...mini, paint: layer }, { rotation }).miniSurface.painted.size > 0);
+    assert.equal(
+      M.pixelFigure({ ...mini, paint: layer }, { rotation: (rotation + 180) % 360 }).miniSurface.painted.size,
+      0,
+    );
+  }
+});
+
+test('intervening opaque and translucent surfaces hide marks using the rasterizer draw order', () => {
+  const { g } = setup();
+  const render = (paint = [], cover = null, facing = 0) => {
+    const canvas = g.document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    Object.assign(ctx, { miniBoard: true, miniPixel: 32 });
+    const mesh = g.MiniatureMesh.create(facing, ctx);
+    const triangle = z => [
+      [-0.5, 0.5, z],
+      [0.5, 0.5, z],
+      [0, 1.5, z],
+    ];
+    mesh.part('subject');
+    mesh.membrane(...triangle(0), '#cccccc');
+    if (cover) {
+      mesh.part('cover');
+      mesh.membrane(...triangle(0.1), cover);
+    }
+    mesh.paint(ctx, 64, 1, undefined, paint);
+    return canvas;
+  };
+  const plain = render();
+  const candidates = plain.miniSurface.hits
+    .map((h, i) => ({ h, i }))
+    .filter(({ h }) => h && h[2] > 16000 && h[3] > 16000 && h[2] + h[3] < 49000);
+  assert.ok(candidates.length);
+  const paint = candidates.map(({ h }) => [...h, '#ff00ff']);
+  assert.ok(render(paint).miniSurface.painted.size > 0);
+  assert.equal(render(paint, '#333333').miniSurface.painted.size, 0);
+  assert.equal(render(paint, { color: '#333333', alpha: 0.7, layered: true }).miniSurface.painted.size, 0);
+  const checker = render(paint, { color: '#333333', alpha: 0.3, layered: true });
+  assert.ok(checker.miniSurface.painted.size > 0 && checker.miniSurface.painted.size < paint.length);
+  assert.equal(render(paint, null, 180).miniSurface.painted.size, 0);
+});
+
+test('paint shares and keys every character renderer; smooth mode and pack creatures ignore it', () => {
+  const { g, M } = setup();
+  const mini = { race: 'human', facing: 0 };
+  const figure = M.pixelFigure(mini);
+  const i = figure.miniSurface.hits.findIndex(h => h?.[0].startsWith('head.'));
+  const paint = M.paintPixel(mini, figure, i % figure.width, Math.floor(i / figure.width), '#ff00ff');
+  const painted = { ...mini, paint };
+  assert.notEqual(M.appearanceKey(painted), M.appearanceKey(mini));
+  assert.notEqual(g.PartyView.miniFace(painted), g.PartyView.miniFace(mini));
+  assert.equal(g.PartyView.rowSummary({ name: 'Lyra', summary: { miniature: painted } }).miniature.paint, paint);
+  M.setPixelStyle(32);
+  assert.notEqual(M.boardPack(painted), M.boardPack(mini));
+  assert.equal(M.sprite(painted), M.pixelFigure(painted));
+  M.setPixelStyle(0);
+  assert.deepEqual(M.boardPack(painted).sculpt.pixels, M.boardPack(mini).sculpt.pixels);
+  assert.equal(M.pixelCreatureFigure('goblin', { paint }), M.pixelCreatureFigure('goblin'));
+});

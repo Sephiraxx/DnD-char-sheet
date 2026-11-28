@@ -37,6 +37,7 @@
     }
   }
   function clothing(mesh, m, body) {
+    mesh.part('clothing.' + m.outfit);
     const { form, oval, rod } = mesh;
     const { chest, chestY, shoulderZ, hip, waist, beltY, belly, bellyZ } = body;
     const breast = shoulderZ + 0.232,
@@ -146,6 +147,7 @@
             m.accent,
           );
     }
+    mesh.part('accessory-neck.' + m.neck);
     if (m.neck === 'scarf') {
       form(
         0,
@@ -207,6 +209,7 @@
         oval(0, y, z + 0.026, 0.033, 0.045, 0.014, '#639c95');
       }
     }
+    mesh.part('accessory-belt.' + m.belt);
     const x = waist * 0.9,
       z = bellyZ + belly * 0.65;
     if (m.belt === 'pouch' || m.belt === 'satchel') {
@@ -427,7 +430,9 @@
       );
   }
   function face(mesh, m, h, covered) {
+    mesh.part('hairstyle.' + m.hair);
     hairstyle(mesh, m, h, covered);
+    mesh.part('beard.' + m.beard);
     if (m.beard !== 'none') {
       const col = m.hairColor;
       for (const s of [-1, 1]) mesh.oval(s * 0.06, h - 0.115, 0.208, 0.076, 0.029, 0.04, col);
@@ -460,6 +465,7 @@
       }
     }
     // Scar paths follow the cheek toward the ear; the eyelid remains visible.
+    mesh.part('scar.' + m.scar);
     const mark =
       '#' +
       [1, 3, 5]
@@ -494,7 +500,9 @@
           mark,
         );
     }
+    mesh.part('eyewear.' + m.eyewear);
     eyewear(mesh, m, h);
+    mesh.part('headwear.' + m.headwear);
     if (['hood', 'cowl'].includes(m.headwear)) hood(mesh, h, m);
     else if (m.headwear === 'hat') {
       mesh.form(
