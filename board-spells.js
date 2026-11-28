@@ -76,6 +76,14 @@
     'blade-barrier prismatic-wall tsunami wall-of-fire wall-of-force wall-of-ice wall-of-light wall-of-sand wall-of-stone wall-of-thorns wall-of-water wind-wall',
   );
   classify('buff', 'bardic-inspiration barbarian-rage symbiotic-entity');
+  const featureAuras = Object.freeze({
+    'aura-of-protection': 'Aura de protección',
+    'aura-of-devotion': 'Aura de devoción',
+    'aura-of-warding': 'Aura de custodia',
+    'aura-of-courage': 'Aura de coraje',
+    'halo-of-spores': 'Halo de esporas',
+  });
+  classify('aura-persistent', Object.keys(featureAuras).join(' '));
   classify('strike', 'halo-of-spores');
   classify('utility', 'counterspell');
 
@@ -91,16 +99,16 @@
     10,
     0,
     true,
-    'antilife-shell antimagic-field arms-of-hadar earth-tremor globe-of-invulnerability warding-wind',
+    'antilife-shell antimagic-field arms-of-hadar earth-tremor globe-of-invulnerability spirit-shroud warding-wind',
   );
-  area('circle', 15, 0, false, 'darkness zone-of-truth');
+  area('circle', 15, 0, false, 'zone-of-truth');
   area('circle', 15, 0, true, 'spirit-guardians');
   area(
     'circle',
     20,
     0,
     false,
-    'calm-emotions cloudkill delayed-blast-fireball fireball fog-cloud gravity-sinkhole hunger-of-hadar incendiary-cloud insect-plague silence sleep spike-growth stinking-cloud storm-sphere synaptic-static vitriolic-sphere',
+    'calm-emotions delayed-blast-fireball fireball gravity-sinkhole incendiary-cloud insect-plague silence sleep spike-growth storm-sphere synaptic-static vitriolic-sphere',
   );
   area('circle', 30, 0, false, 'incite-greed sickening-radiance weird');
   area('circle', 30, 0, false, 'maelstrom');
@@ -142,6 +150,7 @@
   area('cube', 15, 0, true, 'thunderwave');
   area('cube', 5, 0, false, 'cloud-of-daggers create-bonfire dust-devil');
   area('cube', 20, 0, false, 'entangle faeriefire web');
+  area('cube', 10, 0, false, 'grease');
   for (const [id, feet, width, height] of [
     ['tsunami', 300, 50, 300],
     ['blade-barrier', 100, 5, 20],
@@ -150,6 +159,11 @@
     ['wall-of-sand', 30, 10, 10],
     ['wall-of-water', 30, 1, 10],
     ['wind-wall', 50, 1, 15],
+    ['wall-of-force', 100, 1, 10],
+    ['wall-of-ice', 100, 1, 10],
+    ['wall-of-stone', 100, 0.5, 10],
+    ['wall-of-thorns', 60, 5, 10],
+    ['prismatic-wall', 90, 1, 30],
   ])
     shapes[id] = { kind: 'wall', feet, width, height, self: false };
 
@@ -179,6 +193,15 @@
   ]);
   const implemented = id => Object.hasOwn(archetypes, id) && effectArchetypes.has(kindFor(id));
   const markedCast = kind => ['buff', 'summon', 'multi', 'on-hit', 'teleport'].includes(kind);
+  // These spheres all use the same opaque sight geometry, independent of light/darkvision.
+  const obscuringSpells = Object.freeze({
+    'fog-cloud': { kind: 'circle', feet: 20, perSlot: 20 },
+    darkness: { kind: 'circle', feet: 15 },
+    'hunger-of-hadar': { kind: 'circle', feet: 20 },
+    'stinking-cloud': { kind: 'circle', feet: 20 },
+    cloudkill: { kind: 'circle', feet: 20 },
+  });
+  const obscuringSpell = id => Object.hasOwn(obscuringSpells, id);
   const missileCount = slot => 2 + clamp(Math.trunc(Number(slot)) || 1, 1, 9);
   const beamCount = level => 1 + Number(level >= 5) + Number(level >= 11) + Number(level >= 17);
   const chainCount = slot => 4 + clamp(Math.trunc(Number(slot)) || 6, 6, 9) - 6;
@@ -313,6 +336,7 @@
       'watery-sphere': { label: 'Esfera', feet: 30, carries: true },
       whirlwind: { label: 'Torbellino', feet: 30, carries: true },
       tsunami: { feet: 50, carries: true, automatic: true },
+      cloudkill: { feet: 10, automatic: true },
     })[id] || null;
   // Check the complete straight path, including every intermediate footprint.
   function translatedDestination(grid, target, offset, fits) {
@@ -402,9 +426,17 @@
     ].includes(id);
 
   function areaFor(spell, slot = spell.level, legacyArea = null) {
+    const obscuring = obscuringSpells[spell.id];
+    if (obscuring)
+      return {
+        kind: obscuring.kind,
+        feet: obscuring.feet + (obscuring.perSlot || 0) * Math.max(0, slot - spell.level),
+        width: 0,
+        self: false,
+      };
     const entry = shapes[spell.id];
     if (!entry) return legacyArea;
-    const growth = { 'fog-cloud': 20, confusion: 5 }[spell.id] || 0;
+    const growth = spell.id === 'confusion' ? 5 : 0;
     return { ...entry, feet: entry.feet + growth * Math.max(0, slot - spell.level) };
   }
 
@@ -787,6 +819,9 @@
     pullDestination,
     implemented,
     markedCast,
+    featureAuras,
+    obscuringSpells,
+    obscuringSpell,
     missileCount,
     beamCount,
     chainCount,

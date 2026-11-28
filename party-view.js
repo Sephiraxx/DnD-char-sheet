@@ -16,6 +16,24 @@
   function classLine(s) {
     return root.Classes.label(s, true);
   }
+  // Only the aura IDs/radii are shared; class levels and subclass choices stay on the sheet.
+  const auraIds = ['aura-of-protection', 'aura-of-devotion', 'aura-of-warding', 'aura-of-courage', 'halo-of-spores'];
+  function classAuras(s) {
+    const auras = [];
+    for (const v of root.Classes.views(s)) {
+      if (v.classId === 'paladin') {
+        const feet = v.level >= 18 ? 30 : 10;
+        if (v.level >= 6) auras.push({ id: 'aura-of-protection', feet });
+        if (v.level >= 7 && v.classSubclass === 'paladin-oath-of-devotion')
+          auras.push({ id: 'aura-of-devotion', feet });
+        if (v.level >= 7 && v.classSubclass === 'paladin-oath-of-the-ancients')
+          auras.push({ id: 'aura-of-warding', feet });
+        if (v.level >= 10) auras.push({ id: 'aura-of-courage', feet });
+      }
+      if (root.Spores?.is(v)) auras.push({ id: 'halo-of-spores', feet: 10 });
+    }
+    return auras;
+  }
   // Datos que la mesa necesita ver de un vistazo, calculados con las mismas reglas de la ficha.
   function summarize(data) {
     let s;
@@ -76,6 +94,7 @@
           ? ['bardic-inspiration']
           : []),
       ],
+      boardAuras: classAuras(s),
       bonusDice: (s.bonusDice || []).map(b => 'd' + b.die + (b.reason ? ' · ' + b.reason : '')),
       inCombat: Boolean(c.active),
       darkvision: Number(root.Campaign?.race?.(s)?.darkvision) || 0,
@@ -118,6 +137,12 @@
         : [],
       conditions: strings(x.conditions),
       effects: strings(x.effects),
+      boardAuras: Array.isArray(x.boardAuras)
+        ? x.boardAuras
+            .filter(a => a && auraIds.includes(a.id))
+            .slice(0, 5)
+            .map(a => ({ id: a.id, feet: a.id !== 'halo-of-spores' && a.feet === 30 ? 30 : 10 }))
+        : [],
       boardTraits: strings(x.boardTraits).filter(trait =>
         ['barbarian-rage', 'symbiotic-entity', 'shillelagh', 'bardic-inspiration'].includes(trait),
       ),
@@ -377,6 +402,7 @@
     initiativeStrip,
     esc,
     summarize,
+    classAuras,
     rowSummary,
     card,
     rollText,

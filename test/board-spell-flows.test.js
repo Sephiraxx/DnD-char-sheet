@@ -9,6 +9,13 @@ const Spells = require('../board-spells.js');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 
+const lastingTerrain = `grease spike-growth entangle web cloud-of-daggers moonbeam spirit-guardians
+  fog-cloud darkness stinking-cloud cloudkill hunger-of-hadar silence wall-of-fire wall-of-force
+  wall-of-ice wall-of-light wall-of-sand wall-of-stone wall-of-thorns wall-of-water wind-wall
+  blade-barrier prismatic-wall`.split(/\s+/);
+const lastingBuffs = `bless shield-of-faith haste heroism aura-of-vitality aura-of-purity aura-of-life
+  holy-aura crusaders-mantle`.split(/\s+/);
+
 function setup({ moveMonsters = false } = {}) {
   const g = load();
   const events = [],
@@ -53,6 +60,7 @@ function setup({ moveMonsters = false } = {}) {
     },
   });
   g.window = g;
+  vm.runInContext(read('board-spell-fx.js'), g);
   g.location.search = '';
   g.spellById = id => g.Rules.allSpells(g.state).find(sp => sp.id === id);
   vm.runInContext(
@@ -84,6 +92,8 @@ function setup({ moveMonsters = false } = {}) {
       prepareCompactCast, moveMistyStep, teleportDestination, finishSteelTeleport, onMessage, traversalRound, activeTraversal,
       awayPlan, awayEnded, checkAwayEffects, checkAwayTurn, setTokenAway, requestAway, canMove, endAwaySpell, visibleTokens,
       awayEffects, viewerTokens, lightSources, turnChanged, moveEthereal,
+      spellCastExpiry, trimSpellCasts, updateSpellClouds, tokenInSpellCloud, seen, canSeeGround,
+      updateClassAuras, evaluateSpellCasts, spellPoses: () => lastSpellPoses,
       quiet() { pick = tools = panel = () => {}; toast = msg => globalThis.toast(msg); }, frames: teleportFrames },`,
       ),
     g,
@@ -2517,4 +2527,422 @@ test('a delayed teleport save rechecks occupied space, terrain and walls before 
   assert.equal(poses.length, 0);
   assert.equal(s.tokens[1].x, 5);
   assert.equal(board.test.frames.size, 0);
+});
+
+// Exercise the real cast -> persist -> lifetime path, rather than duplicating the duration table.
+test('lasting TODO spells and every timed buff/aura/wall use combat rounds and a bounded real-time fallback', () => {
+  const { g, s, board, events, hooks } = setup();
+  board.test.quiet();
+  board.test.configure({ ...hooks, compactCast: false }); // no sheet: the board must still expire every event
+  vm.runInContext('globalThis.testClock = 1000000; Date.now = () => testClock;', g);
+  const catalog = g.Rules.allSpells(g.state);
+  const ids = new Set([
+    ...lastingTerrain,
+    ...lastingBuffs,
+    ...catalog
+      .filter(
+        sp =>
+          ['buff', 'aura-persistent', 'wall'].includes(Spells.kindFor(sp.id)) && g.Effects.roundsFrom(sp.duration) > 0,
+      )
+      .map(sp => sp.id),
+  ]);
+  assert.ok(ids.size > 150, 'includes similar duration buffs, not only the named examples');
+  for (const id of ids) {
+    const sp = catalog.find(sp => sp.id === id);
+    assert.ok(sp, id);
+    const rounds = g.Effects.roundsFrom(sp.duration);
+    assert.ok(rounds > 0, id + ' has a finite duration');
+    for (const combat of [false, true]) {
+      s.spellCasts = [];
+      events.length = 0;
+      g.testClock = 1000000;
+      s.party.encounter = { active: combat, round: 1, current_id: 'caster-turn' };
+      const shape = Spells.areaFor(sp, sp.level, g.Rules.spellImpact(sp, sp.level).area);
+      if (lastingTerrain.includes(id) || Spells.kindFor(id) === 'aura-persistent')
+        assert.ok(shape, id + ' has lasting geometry');
+      const area = shape && Spells.makeTemplate(s.grid, shape, s.tokens[0], { x: 10, y: 10 });
+      board.projectSpell(
+        {
+          campaign: 'campaign',
+          map: 'map',
+          caster: 'caster-token',
+          casterBase: { x: 2.5, y: 5.5 },
+          point: area?.origin || { x: 10, y: 10 },
+          area,
+          tokens: ['enemy-token'],
+          allies: [],
+          hits: [],
+        },
+        [],
+        sp,
+        sp.level,
+      );
+      const event = s.spellCasts.at(-1);
+      assert.ok(event?.until > 1000, id + ' gets a lasting event');
+      assert.ok(
+        events.some(e => e[1] === 'spell-zone'),
+        id + ' persists its lifetime',
+      );
+      const persisted = plain(events.find(e => e[1] === 'spell-zone')[2]);
+      assert.equal((persisted.zone || persisted.life).rounds, rounds, id);
+      if (combat) {
+        g.testClock += (rounds + 1) * 6000; // slow human turns must not consume combat duration
+        s.party.encounter.round = rounds;
+        assert.equal(board.test.spellCastExpiry(event, 1000 + (rounds + 1) * 6000), Infinity, id);
+        s.party.encounter.round = rounds + 1;
+      } else {
+        g.testClock += rounds * 6000 - 1;
+        assert.ok(board.test.spellCastExpiry(event, 1000 + rounds * 6000 - 1) > 1000 + rounds * 6000 - 1, id);
+        g.testClock++;
+      }
+      const now = 1000 + (rounds + 1) * 6000;
+      assert.equal(board.test.spellCastExpiry(event, now), now, id + ' ends even without a sheet');
+    }
+  }
+});
+
+test('lasting events observe concentration and sheet removal, survive reload, and never outlive their round limit', () => {
+  const { g, board, s, events } = setup();
+  board.test.quiet();
+  for (const id of [...lastingTerrain, ...lastingBuffs]) {
+    s.spellCasts = [];
+    events.length = 0;
+    s.party.encounter = { active: true, round: 1, current_id: 'caster-turn' };
+    const sp = g.spellById(id),
+      rounds = g.Effects.roundsFrom(sp.duration);
+    g.state.concentration = sp.concentration ? id : null;
+    g.state.timedEffects = [{ name: sp.name, rounds }];
+    const shape = Spells.areaFor(sp, sp.level, g.Rules.spellImpact(sp, sp.level).area);
+    const area = shape && Spells.makeTemplate(s.grid, shape, s.tokens[0], { x: 12, y: 10 });
+    board.projectSpell(
+      {
+        campaign: 'campaign',
+        map: 'map',
+        caster: 'caster-token',
+        casterBase: { x: 2.5, y: 5.5 },
+        point: area?.origin || { x: 12, y: 10 },
+        area,
+        tokens: [],
+        hits: [],
+        allies: [],
+      },
+      [],
+      sp,
+      sp.level,
+    );
+    const event = s.spellCasts[0];
+    assert.equal(board.test.spellCastExpiry(event, 2000), Infinity, id);
+    assert.equal(event.observedDuration, true, id);
+    // A stale sheet/concentration flag must not make an expired zone or buff immortal.
+    s.party.encounter.round = rounds + 1;
+    assert.equal(board.test.spellCastExpiry(event, 2500), 2500, id);
+    s.party.encounter.round = 1;
+    delete event.endedAt;
+    g.state.concentration = null;
+    g.state.timedEffects = [];
+    assert.equal(board.test.spellCastExpiry(event, 3000), 3000, id + ' sheet removal ends it');
+  }
+  // Non-damaging terrain, a buff and an aura all restore with their original round, not a fresh duration.
+  const remote = setup();
+  remote.s.party.encounter = { active: true, round: 2, current_id: 'next-turn' };
+  for (const id of ['grease', 'bless', 'aura-of-vitality', 'darkness']) {
+    const sp = g.spellById(id),
+      rounds = g.Effects.roundsFrom(sp.duration);
+    const shape = Spells.areaFor(sp, sp.level, g.Rules.spellImpact(sp, sp.level).area);
+    const area = shape && Spells.makeTemplate(s.grid, shape, s.tokens[0], { x: 12, y: 10 });
+    const payload = {
+      id,
+      name: sp.name,
+      castId: 'restored-' + id,
+      caster: 'caster-token',
+      point: area?.origin || { x: 12, y: 10 },
+      area,
+      concentration: sp.concentration,
+      life: { rounds, round: 1, turn: 'original', created: Date.now(), expiry: Date.now() + rounds * 6000 },
+    };
+    remote.g.state.concentration = id;
+    remote.board.test.restoreSpellZones([{ payload }]);
+    const event = remote.s.spellCasts.at(-1);
+    assert.equal(event.life.round, 1);
+    assert.equal(remote.board.test.spellCastExpiry(event, 2000), Infinity);
+    remote.s.party.encounter.round = rounds + 1;
+    assert.equal(remote.board.test.spellCastExpiry(event, 3000), 3000);
+    remote.s.party.encounter.round = 2;
+  }
+});
+
+test('all opaque spell spheres hide figures, block sight and targeting in both directions, regardless of light', () => {
+  for (const [id, radius] of [
+    ['fog-cloud', 40],
+    ['darkness', 15],
+    ['hunger-of-hadar', 20],
+    ['stinking-cloud', 20],
+    ['cloudkill', 20],
+  ]) {
+    const { board, g, s } = setup();
+    board.test.quiet();
+    g.state.concentration = id;
+    const sp = g.spellById(id),
+      slot = id === 'fog-cloud' ? 2 : sp.level;
+    const shape = Spells.areaFor(sp, slot);
+    assert.equal(shape.kind, 'circle');
+    assert.equal(shape.feet, radius);
+    s.tokens[0].y = 10;
+    s.tokens[1].x = 12;
+    s.tokens[1].y = 10;
+    const area = Spells.makeTemplate(s.grid, shape, s.tokens[0], { x: 12.5, y: 10.5 });
+    board.test.addSpellCast({
+      castId: 'opaque',
+      id,
+      name: sp.name,
+      point: area.origin,
+      area,
+      caster: 'caster-token',
+      rounds: 100,
+      concentration: true,
+      level: slot,
+    });
+    s.isDM = false;
+    s.me = { id: 'owner' };
+    s.party.characters = [{ id: 'caster', owner_id: 'owner' }];
+    g.PartyView.rowSummary = () => ({ darkvision: 120 });
+    board.test.updateSpellClouds(2000);
+    assert.equal(board.test.tokenInSpellCloud(s.tokens[1]), true, id);
+    assert.equal(
+      board.test.visibleTokens().some(t => t.id === 'enemy-token'),
+      false,
+      id + ' hides figure',
+    );
+    for (const dark of [false, true]) {
+      s.grid.vision = { los: true, dark };
+      s.fixedLights = [[12, 10, 120]];
+      assert.equal(board.test.canSeeGround({ x: 12.5, y: 10.5 }), false, id + ' blocks targeting inside');
+      assert.equal(board.test.canSeeGround({ x: 24.5, y: 10.5 }), false, id + ' blocks sight through');
+      s.tokens[0].x = 12;
+      assert.equal(board.test.canSeeGround({ x: 2.5, y: 10.5 }), false, id + ' blocks sight out');
+      s.tokens[0].x = 2;
+    }
+    g.state.concentration = null;
+    board.test.updateSpellClouds(15000);
+    assert.equal(board.test.tokenInSpellCloud(s.tokens[1]), false, id + ' stops obscuring when concentration ends');
+  }
+});
+
+test('Cloudkill moves away from the current caster once per turn, persists/restores movement and keeps CON damage', async () => {
+  const ctx = movingFixture('cloudkill', { point: { x: 10, y: 5.5 } });
+  const { board, s, g, events, messages, cast } = ctx;
+  const roll = g.RollUI.zoneRoll(g.spellById('cloudkill'), 5);
+  assert.equal(roll.ability, 'con');
+  assert.equal(roll.formula, '5d8');
+  assert.equal(roll.half, true);
+  board.test.updateSpellClouds(2000);
+  s.tokens[1].x = 7;
+  assert.equal(board.test.tokenInSpellCloud(s.tokens[1]), true);
+  await board.test.checkMovingTurn(s.tokens[1], 'start', 'enemy');
+  await board.test.checkMovingTurn(s.tokens[0], 'end', 'cast-turn');
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'cast-turn');
+  assert.equal(s.spellCasts[0].point.x, 10);
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'next-turn');
+  await board.test.checkMovingTurn(s.tokens[0], 'start', 'next-turn');
+  assert.equal(s.spellCasts[0].point.x, 12);
+  assert.equal(s.spellCasts[0].area.origin.x, 12);
+  board.test.updateSpellClouds(2000);
+  assert.equal(board.test.tokenInSpellCloud(s.tokens[1]), false, 'sight area moved too');
+  const snapshots = events.filter(e => e[1] === 'spell-zone');
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0][2].zone.expiry, cast.zone.expiry);
+  const remote = setup();
+  remote.g.state.concentration = 'cloudkill';
+  remote.board.test.addSpellCast(plain(cast));
+  remote.board.test.spellResolution(plain(messages.find(m => m.action === 'effect-state')));
+  assert.equal(remote.s.spellCasts[0].point.x, 12);
+  const restored = setup();
+  restored.g.state.concentration = 'cloudkill';
+  restored.board.test.quiet();
+  restored.board.test.restoreSpellZones([{ payload: plain(snapshots[0][2]) }]);
+  await restored.board.test.checkMovingTurn(restored.s.tokens[0], 'start', 'next-turn');
+  assert.equal(restored.s.spellCasts[0].point.x, 12, 'reload does not repeat the same turn');
+  restored.s.tokens[0].x = 20;
+  await restored.board.test.checkMovingTurn(restored.s.tokens[0], 'start', 'third-turn');
+  assert.equal(restored.s.spellCasts[0].point.x, 10, 'direction follows current caster');
+  restored.g.state.concentration = null;
+  await restored.board.test.checkMovingTurn(restored.s.tokens[0], 'start', 'fourth-turn');
+  assert.equal(restored.s.spellCasts[0].point.x, 10, 'ended cloud stops moving');
+});
+
+test('cast trimming retains active lasting effects through instant spam and bounds active and recent histories', () => {
+  const { board, s, g } = setup();
+  const area = { kind: 'cube', feet: 10, x: 6, y: 5, origin: { x: 7, y: 5 } };
+  for (let i = 0; i < 90; i++)
+    board.test.addSpellCast({
+      id: 'grease',
+      name: 'Grasa',
+      castId: 'lasting-' + i,
+      caster: 'caster-token',
+      point: area.origin,
+      area,
+      rounds: 10,
+    });
+  assert.equal(s.spellCasts.length, 80);
+  assert.equal(s.spellCasts[0].castId, 'lasting-10', 'oldest active effects are bounded at 80');
+  for (let i = 0; i < 150; i++)
+    board.test.addSpellCast({ id: 'fire-bolt', castId: 'instant-' + i, point: { x: 5, y: 5 } });
+  assert.equal(s.spellCasts.length, 120);
+  assert.equal(s.spellCasts.filter(e => e.id === 'grease').length, 80);
+  s.spellCasts.find(e => e.castId === 'lasting-10').endedAt = 500;
+  board.test.addSpellCast({ id: 'grease', castId: 'new-active', point: area.origin, area, rounds: 10 });
+  assert.equal(s.spellCasts.filter(e => e.id === 'grease').length, 80);
+  assert.equal(
+    s.spellCasts.some(e => e.castId === 'lasting-10'),
+    false,
+    'finished events go first',
+  );
+});
+
+test('class auras use class/subclass levels, follow tokens, stop at zero HP, and work from shared summaries', () => {
+  const { g, board, s, hooks } = setup();
+  g.state = g.Rules.initial();
+  vm.runInContext(read('party-view.js'), g);
+  board.test.quiet();
+  for (const [level, subclass, ids] of [
+    [5, 'paladin-oath-of-devotion', []],
+    [6, 'paladin-oath-of-devotion', ['aura-of-protection']],
+    [7, 'paladin-oath-of-devotion', ['aura-of-protection', 'aura-of-devotion']],
+    [7, 'paladin-oath-of-the-ancients', ['aura-of-protection', 'aura-of-warding']],
+    [10, 'paladin-oath-of-vengeance', ['aura-of-protection', 'aura-of-courage']],
+    [18, 'paladin-oath-of-devotion', ['aura-of-protection', 'aura-of-devotion', 'aura-of-courage']],
+  ]) {
+    Object.assign(g.state, { classId: 'paladin', classSubclass: subclass, level });
+    const data = g.PartyView.summarize(g.state);
+    assert.deepEqual(plain(data.boardAuras.map(a => a.id)), ids);
+    assert.ok(data.boardAuras.every(a => a.feet === (level >= 18 ? 30 : 10)));
+  }
+  Object.assign(g.state, {
+    classId: 'wizard',
+    level: 2,
+    classSubclass: '',
+    multiclass: [{ classId: 'paladin', level: 18, subclass: 'paladin-oath-of-the-ancients', spells: [], prepared: [] }],
+  });
+  assert.deepEqual(plain(g.PartyView.summarize(g.state).boardAuras), [
+    { id: 'aura-of-protection', feet: 30 },
+    { id: 'aura-of-warding', feet: 30 },
+    { id: 'aura-of-courage', feet: 30 },
+  ]);
+  Object.assign(g.state, { classId: 'druid', classSubclass: 'druid-circle-of-spores', level: 2, multiclass: [] });
+  assert.deepEqual(plain(g.PartyView.summarize(g.state).boardAuras), [{ id: 'halo-of-spores', feet: 10 }]);
+  g.state.hp = 1;
+  board.test.updateClassAuras(2000);
+  let event = s.spellCasts.find(e => e.id === 'halo-of-spores');
+  assert.ok(event?.featureAura);
+  assert.equal(event.area.feet, 10);
+  assert.equal(board.test.spellCastExpiry(event, 100000000), Infinity);
+  s.tokens[0].x = 7;
+  board.test.updateClassAuras(3000);
+  assert.equal(event.point.x, 7.5);
+  assert.equal(event.area.x, 7.5);
+  assert.equal(s.spellCasts.filter(e => e.featureAura).length, 1, 'no duplicate aura');
+  g.state.hp = 0;
+  board.test.updateClassAuras(4000);
+  assert.equal(board.test.spellCastExpiry(event, 4000), 4000);
+  g.state.hp = 1;
+  board.test.updateClassAuras(5000);
+  assert.equal(board.test.spellCastExpiry(event, 5000), Infinity, 'healing restores aura');
+  g.state.conditions = ['Inconsciente'];
+  board.test.updateClassAuras(5100);
+  assert.equal(board.test.spellCastExpiry(event, 5100), 5100, 'unconscious characters do not radiate');
+  g.state.conditions = [];
+  g.state.hp = null;
+  board.test.updateClassAuras(5200);
+  assert.equal(board.test.spellCastExpiry(event, 5200), Infinity, 'unconfirmed HP follows the board alive-state rule');
+  g.state.hp = 1;
+  s.tokens[0].away = { id: 'maze' };
+  board.test.updateClassAuras(6000);
+  assert.equal(board.test.spellCastExpiry(event, 6000), 6000);
+  s.tokens[0].away = null;
+  const shared = plain(g.PartyView.summarize(g.state));
+  board.test.configure({ ...hooks, compactCast: false });
+  s.party.characters = [{ id: 'caster', updated_at: 'shared', name: 'Druida', summary: shared }];
+  board.test.updateClassAuras(7000);
+  assert.equal(board.test.spellCastExpiry(event, 7000), Infinity, 'public summary carries class aura');
+  const sanitized = g.PartyView.rowSummary({
+    name: 'fake',
+    summary: {
+      boardAuras: [
+        { id: 'halo-of-spores', feet: 1000 },
+        { id: 'fireball', feet: 30 },
+      ],
+    },
+  });
+  assert.deepEqual(plain(sanitized.boardAuras), [{ id: 'halo-of-spores', feet: 10 }]);
+  s.tokens = [];
+  board.test.updateClassAuras(8000);
+  assert.equal(board.test.spellCastExpiry(event, 8000), 8000, 'removing token ends aura');
+});
+
+test('lasting events hand art a following aura and fade linger from one to zero before removal', () => {
+  const { g, board, s } = setup();
+  vm.runInContext(read('party-view.js'), g);
+  g.state = g.Rules.initial();
+  Object.assign(g.state, { classId: 'paladin', classSubclass: 'paladin-oath-of-devotion', level: 6, hp: 1 });
+  board.test.updateClassAuras(1000);
+  const event = s.spellCasts[0];
+  assert.equal(event.kind, 'aura-persistent');
+  assert.equal(event.castSound, true);
+  assert.equal(event.sounded, true);
+  s.tokens[0].x = 8;
+  board.test.updateClassAuras(2000);
+  const c = g.Miniatures.boardCell;
+  const piece = {
+    t: s.tokens[0],
+    foot: { x: 8.5 * c, y: 6 * c },
+    bounds: { x: 8 * c, y: 5 * c, w: c, h: c },
+    alpha: 1,
+  };
+  board.test.evaluateSpellCasts(4000, [piece]);
+  const pose = board.test.spellPoses()[0];
+  assert.equal(pose.area.x, 8.5);
+  assert.equal(pose.area.y, 6);
+  assert.equal(pose.event.id, 'aura-of-protection');
+  assert.equal(pose.linger, 1);
+  g.state.hp = 0;
+  board.test.updateClassAuras(4000);
+  board.test.evaluateSpellCasts(4250, [piece]);
+  assert.equal(board.test.spellPoses()[0].linger, 0.5);
+  board.test.evaluateSpellCasts(4501, [piece]);
+  assert.equal(s.spellCasts.length, 0);
+  assert.equal(board.test.spellPoses().length, 0);
+});
+
+test('dismissing visual-only terrain persists an end marker so reload cannot revive it', () => {
+  const { g, board, s, events } = setup();
+  const sp = g.spellById('grease');
+  const area = Spells.makeTemplate(s.grid, Spells.areaFor(sp), s.tokens[0], { x: 10, y: 10 });
+  board.projectSpell(
+    {
+      campaign: 'campaign',
+      map: 'map',
+      caster: 'caster-token',
+      point: area.origin,
+      area,
+      hits: [],
+      tokens: [],
+      allies: [],
+    },
+    [],
+    sp,
+    1,
+  );
+  const event = s.spellCasts[0];
+  g.state.timedEffects = [{ name: sp.name, rounds: 10 }];
+  assert.ok(board.test.spellCastExpiry(event, 2000) > 2000);
+  g.state.timedEffects = [];
+  assert.equal(board.test.spellCastExpiry(event, 3000), 3000);
+  const history = events
+    .filter(e => e[1] === 'spell-zone')
+    .map(e => ({ payload: plain(e[2]) }))
+    .reverse();
+  assert.equal(history[0].payload.life.rounds, 0);
+  const restored = setup();
+  restored.board.test.restoreSpellZones(history);
+  assert.equal(restored.s.spellCasts.length, 0);
 });
