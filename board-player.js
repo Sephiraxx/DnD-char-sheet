@@ -112,6 +112,7 @@
     './board-pixel-props-02.js',
     './board-pixel-props-03.js',
     './board-pixel-props-04.js',
+    './board-pixel-props-05.js',
     './board-gen.js',
     './sigils.js',
     './board-casting.js',
