@@ -1221,7 +1221,7 @@
   let dustAim = null;
   let effectAim = null;
   let traversalAim = null;
-  const fxPrefs = { reduced: false, shake: true, pixelMinis: true };
+  const fxPrefs = { reduced: false, shake: true, pixelMinis: true, pixelTerrain: true };
   // Pixel-art figures: art pixels per square for the sprite set in assets/minis-pixel.
   const PIXEL_MINIS = 32;
   try {
@@ -1229,6 +1229,7 @@
     fxPrefs.reduced = prefs.reduced === true;
     fxPrefs.shake = prefs.shake !== false;
     fxPrefs.pixelMinis = prefs.pixelMinis !== false;
+    fxPrefs.pixelTerrain = prefs.pixelTerrain !== false;
     fxPrefs.reactionSeconds = prefs.reactionSeconds;
   } catch {}
   const reduceEffects = () => fxPrefs.reduced || reducedMotion.matches;
@@ -4570,8 +4571,12 @@
     // Terreno: en los mapas pintados, una ilustración guardada en un lienzo aparte (board-art.js);
     // sobre una imagen, solo marcas semitransparentes.
     const art = S.img ? null : terrainArt();
-    if (art) ctx.drawImage(art, 0, 0, art.width, art.height, o.x, o.y, g.cols * c, g.rows * c);
-    else
+    if (art) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = !fxPrefs.pixelTerrain;
+      ctx.drawImage(art, 0, 0, art.width, art.height, o.x, o.y, g.cols * c, g.rows * c);
+      ctx.restore();
+    } else
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const code = S.terrain[y * g.cols + x];
@@ -4596,13 +4601,18 @@
     drawLightMarks();
     // Muebles y objetos de escena
     const furniture = propsArt();
-    if (furniture) ctx.drawImage(furniture, 0, 0, furniture.width, furniture.height, o.x, o.y, g.cols * c, g.rows * c);
+    if (furniture) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = !fxPrefs.pixelTerrain;
+      ctx.drawImage(furniture, 0, 0, furniture.width, furniture.height, o.x, o.y, g.cols * c, g.rows * c);
+      ctx.restore();
+    }
     if (S.tool === 'props' && S.propHover && BP?.get(S.propId) && !S.drag) {
       const spot = propSpot(S.propHover);
       ctx.save();
       ctx.globalAlpha = BP.fits(g, spot[0], spot[1], S.propId, S.propRot) ? 0.6 : 0.2;
       ctx.translate(o.x, o.y);
-      BP.drawOne(ctx, c, [spot[0], spot[1], S.propId, S.propRot]);
+      BP.drawOne(ctx, c, [spot[0], spot[1], S.propId, S.propRot], fxPrefs.pixelTerrain);
       ctx.restore();
     }
     // Áreas de efecto (debajo de las fichas)
@@ -4735,16 +4745,23 @@
     const A = globalThis.BoardArt,
       g = S.grid;
     if (!A) return null;
-    const tile = A.tileFor(g);
-    if (!artCache.canvas || artCache.cols !== g.cols || artCache.rows !== g.rows || artCache.tile !== tile) {
+    const tile = fxPrefs.pixelTerrain ? A.pixelTile : A.tileFor(g);
+    if (
+      !artCache.canvas ||
+      artCache.cols !== g.cols ||
+      artCache.rows !== g.rows ||
+      artCache.tile !== tile ||
+      artCache.pixel !== fxPrefs.pixelTerrain
+    ) {
       artCache.canvas ||= document.createElement('canvas');
       artCache.canvas.width = g.cols * tile;
       artCache.canvas.height = g.rows * tile;
-      Object.assign(artCache, { cols: g.cols, rows: g.rows, tile, terrain: null });
+      Object.assign(artCache, { cols: g.cols, rows: g.rows, tile, terrain: null, pixel: fxPrefs.pixelTerrain });
     }
     if (artCache.terrain !== S.terrain) {
       const region = artCache.terrain === null ? undefined : A.changed(g, artCache.terrain, S.terrain);
-      if (region !== null) A.paint(artCache.canvas.getContext('2d'), g, S.terrain, tile, region);
+      if (region !== null)
+        (fxPrefs.pixelTerrain ? A.paintPixel : A.paint)(artCache.canvas.getContext('2d'), g, S.terrain, tile, region);
       artCache.terrain = S.terrain;
     }
     return artCache.canvas;
@@ -4752,22 +4769,36 @@
   // Los muebles se dibujan una vez en un lienzo aparte y se rehacen solo cuando cambian.
   const propCache = { canvas: null, props: null, cols: 0, rows: 0, tile: 0 };
   function propsArt() {
-    if (!BP || !S.props.length) return null;
+    if (!BP || (!S.props.length && !propCache.canvas)) return null;
     const g = S.grid,
-      tile = globalThis.BoardArt?.tileFor(g) || 48;
+      tile = fxPrefs.pixelTerrain ? 32 : globalThis.BoardArt?.tileFor(g) || 48;
     if (
-      propCache.props !== S.props ||
+      !propCache.canvas ||
       propCache.cols !== g.cols ||
       propCache.rows !== g.rows ||
-      propCache.tile !== tile
+      propCache.tile !== tile ||
+      propCache.pixel !== fxPrefs.pixelTerrain
     ) {
       propCache.canvas ||= document.createElement('canvas');
       propCache.canvas.width = g.cols * tile;
       propCache.canvas.height = g.rows * tile;
-      BP.paint(propCache.canvas.getContext('2d'), S.props, tile);
-      Object.assign(propCache, { props: S.props, cols: g.cols, rows: g.rows, tile });
+      Object.assign(propCache, { props: null, cols: g.cols, rows: g.rows, tile, pixel: fxPrefs.pixelTerrain });
     }
-    return propCache.canvas;
+    if (propCache.props !== S.props) {
+      const region = BP.changed(g, propCache.props, S.props);
+      if (region) {
+        const c = propCache.canvas.getContext('2d');
+        c.clearRect(
+          region.x0 * tile,
+          region.y0 * tile,
+          (region.x1 - region.x0 + 1) * tile,
+          (region.y1 - region.y0 + 1) * tile,
+        );
+        BP.paint(c, S.props, tile, fxPrefs.pixelTerrain, region);
+      }
+      propCache.props = S.props;
+    }
+    return S.props.length ? propCache.canvas : null;
   }
   // Esquina donde cae la pieza elegida al tocar una casilla: centrada sobre el toque.
   function propSpot(cell) {
@@ -7843,11 +7874,10 @@
           t('tokens', '♟', 'Fichas') +
           t('enc', '⚔', 'Encuentros')
         : '');
-    if (H.compactCast)
-      $('#board-tools').insertAdjacentHTML(
-        'beforeend',
-        button('⚙', 'cast-settings', 'secondary', 'aria-label="Ajustes del tablero"'),
-      );
+    $('#board-tools').insertAdjacentHTML(
+      'beforeend',
+      button('⚙', 'cast-settings', 'secondary', 'aria-label="Ajustes del tablero"'),
+    );
     if (H.compactCast && activeSpiritualWeapon())
       $('#board-tools').insertAdjacentHTML(
         'beforeend',
@@ -8072,7 +8102,8 @@
     el.innerHTML = html
       ? `<div class="board-panel-head"><b>${title}</b><button type="button" class="icon-btn" data-action="bd-panel-min" aria-expanded="${!S.panelMin}" aria-label="${S.panelMin ? 'Mostrar opciones' : 'Plegar opciones'}">${S.panelMin ? '▴' : '▾'}</button></div>${S.panelMin ? '' : html}`
       : '';
-    if (BP) el.querySelectorAll('canvas[data-prop]').forEach(cv => BP.thumb(cv, cv.dataset.prop));
+    if (BP)
+      el.querySelectorAll('canvas[data-prop]').forEach(cv => BP.thumb(cv, cv.dataset.prop, 44, fxPrefs.pixelTerrain));
   }
   function card() {
     const el = $('#board-card'),
@@ -8254,7 +8285,7 @@
       if (a === 'cast-settings')
         return modal(
           'Ajustes del tablero',
-          `<label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label><label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label>`,
+          `<label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label><label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label>`,
           null,
         );
       if (a === 'dock-min') S.dockMin = !S.dockMin;
@@ -8453,13 +8484,20 @@
     } else if (a === 'bd-reaction-seconds') {
       fxPrefs.reactionSeconds = Number(e.target.value);
       localStorage.setItem('dnd-board-spell-effects', JSON.stringify(fxPrefs));
-    } else if (a === 'bd-fx-reduced' || a === 'bd-fx-shake' || a === 'bd-fx-pixel') {
-      fxPrefs[{ 'bd-fx-reduced': 'reduced', 'bd-fx-shake': 'shake', 'bd-fx-pixel': 'pixelMinis' }[a]] =
-        e.target.checked;
+    } else if (a === 'bd-fx-reduced' || a === 'bd-fx-shake' || a === 'bd-fx-pixel' || a === 'bd-fx-pixel-terrain') {
+      fxPrefs[
+        {
+          'bd-fx-reduced': 'reduced',
+          'bd-fx-shake': 'shake',
+          'bd-fx-pixel': 'pixelMinis',
+          'bd-fx-pixel-terrain': 'pixelTerrain',
+        }[a]
+      ] = e.target.checked;
       try {
         localStorage.setItem('dnd-board-spell-effects', JSON.stringify(fxPrefs));
       } catch {}
       if (a === 'bd-fx-pixel') loadMiniPack();
+      if (a === 'bd-fx-pixel-terrain') panel();
       S.dirty = true;
     } else if (a === 'bd-fog-on') {
       S.fogOn = e.target.checked;
@@ -8817,8 +8855,15 @@
         c2 = canvas.getContext('2d');
       c2.fillStyle = '#0b1114';
       c2.fillRect(0, 0, canvas.width, canvas.height);
-      globalThis.BoardArt?.paint(c2, BC.normGrid({ cols: m.cols, rows: m.rows }), floor.terrain, tile);
-      BP?.paint(c2, floor.props, tile);
+      const A = globalThis.BoardArt;
+      if (A)
+        (fxPrefs.pixelTerrain ? A.paintPixel : A.paint)(
+          c2,
+          BC.normGrid({ cols: m.cols, rows: m.rows }),
+          floor.terrain,
+          tile,
+        );
+      BP?.paint(c2, floor.props, tile, fxPrefs.pixelTerrain);
       $('#gen-multi').hidden = !multi;
       $('#gen-cellar').checked = Boolean(genState.cellar);
       form.querySelectorAll('[data-gen-floors]').forEach(b => {

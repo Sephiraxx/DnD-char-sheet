@@ -898,7 +898,8 @@
         py = h[Math.min(m.cols - 1, px)];
       for (let y = py - 2; y <= py + 3; y++)
         for (let x = px - 3; x <= px + 3; x++) if (m.inside(x, y)) m.set(x, y, 'f');
-      m.set(px, py, 'w');
+      // El pozo del medio de la plaza es una pieza (con su brocal), no un charco.
+      m.put(px, py, 'well', 0, c => c === 'f');
       // Casas: paredes, piso de madera y una puerta hacia el camino más cercano.
       const houses = [];
       for (let tries = 0; tries < 1500 && houses.length < Math.round((m.cols * m.rows) / 85); tries++) {

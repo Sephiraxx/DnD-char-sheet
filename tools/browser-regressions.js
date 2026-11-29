@@ -130,6 +130,34 @@ async function wallsAndDoors(browser, base, errors) {
   };
   const dm = await open('dm'),
     player = await open('p1');
+  await dm.evaluate(() => {
+    window.terrainPaints = { pixel: 0, illustrated: 0 };
+    for (const [method, style] of [
+      ['paintPixel', 'pixel'],
+      ['paint', 'illustrated'],
+    ]) {
+      const paint = BoardArt[method];
+      BoardArt[method] = (...args) => {
+        window.terrainPaints[style]++;
+        return paint(...args);
+      };
+    }
+  });
+  await dm.getByRole('button', { name: 'Ajustes del tablero', exact: true }).click();
+  const pixelGround = dm.getByLabel('Terreno y muebles pixelados');
+  check('Terreno pixelado: ajuste activado por defecto en el tablero completo', await pixelGround.isChecked());
+  await pixelGround.uncheck();
+  await dm.waitForFunction(() => window.terrainPaints.illustrated > 0);
+  await pixelGround.check();
+  await dm.waitForFunction(() => window.terrainPaints.pixel > 0);
+  check(
+    'Terreno pixelado: cambiar la preferencia reconstruye la caché con el pintor elegido',
+    await dm.evaluate(() => {
+      const prefs = JSON.parse(localStorage.getItem('dnd-board-spell-effects'));
+      return prefs.pixelTerrain && prefs.pixelMinis && terrainPaints.illustrated === 1 && terrainPaints.pixel === 1;
+    }),
+  );
+  await dm.keyboard.press('Escape');
   // Punto de la pantalla en (x, y) casillas.
   const at = (page, x, y) =>
     page.evaluate(
@@ -433,6 +461,148 @@ async function asiSwaps(browser, base, errors) {
         return normal;
       }),
     );
+  } finally {
+    await context.close();
+  }
+}
+
+async function pixelTerrain(browser, base, errors) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/pixel-terrain-check.html', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<meta charset="utf-8"><script src="board-core.js"></script><script src="board-art.js"></script><script src="board-props.js"></script>',
+    }),
+  );
+  try {
+    await page.goto(base + 'pixel-terrain-check.html');
+    const results = await page.evaluate(() => {
+      const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }),
+        pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data,
+        equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const codes = BoardCore.TERRAIN.map(t => t.code).join(''),
+        grid = { cols: codes.length, rows: 3 },
+        full = canvas(grid.cols * 32, 96),
+        partial = canvas(grid.cols * 32, 96),
+        terrain = codes.repeat(3);
+      BoardArt.paintPixel(full.getContext('2d'), grid, terrain, 32);
+      for (let x = 0; x < grid.cols; x++)
+        BoardArt.paintPixel(partial.getContext('2d'), grid, terrain, 32, { x0: x, y0: 0, x1: x, y1: 2 });
+      const region = equal(pixels(full), pixels(partial));
+      const softGrid = { cols: 14, rows: 12 },
+        softFull = canvas(448, 384),
+        softPartial = canvas(448, 384),
+        softRepeat = canvas(448, 384);
+      let softTerrain = Array.from({ length: 168 }, (_, i) => {
+        const x = i % 14,
+          y = Math.floor(i / 14);
+        return x > 2 && x < 12 && y > 1 && y < 10 ? ((x + y) % 2 ? 'w' : 'W') : x < 5 ? 'g' : 's';
+      }).join('');
+      BoardArt.paintPixel(softFull.getContext('2d'), softGrid, softTerrain, 32);
+      BoardArt.paintPixel(softRepeat.getContext('2d'), softGrid, softTerrain, 32);
+      const deterministic = equal(pixels(softFull), pixels(softRepeat));
+      for (let y = 11; y >= 0; y--)
+        for (let x = 13; x >= 0; x--)
+          BoardArt.paintPixel(softPartial.getContext('2d'), softGrid, softTerrain, 32, { x0: x, y0: y, x1: x, y1: y });
+      let softRegion = equal(pixels(softFull), pixels(softPartial));
+      for (const [x, y, code] of [
+        [6, 5, 'a'],
+        [7, 5, 'r'],
+        [6, 5, 'h'],
+        [6, 5, 'w'],
+        [0, 0, 'g'],
+        [13, 11, 'w'],
+      ]) {
+        const i = y * 14 + x,
+          next = softTerrain.slice(0, i) + code + softTerrain.slice(i + 1);
+        BoardArt.paintPixel(
+          softPartial.getContext('2d'),
+          softGrid,
+          next,
+          32,
+          BoardArt.changed(softGrid, softTerrain, next),
+        );
+        BoardArt.paintPixel(softFull.getContext('2d'), softGrid, next, 32);
+        softRegion &&= equal(pixels(softFull), pixels(softPartial));
+        softTerrain = next;
+      }
+      const small = canvas(32, 32),
+        scaled = canvas(96, 96);
+      BoardArt.paintPixel(small.getContext('2d'), { cols: 1, rows: 1 }, 't', 32);
+      BoardArt.paintPixel(scaled.getContext('2d'), { cols: 1, rows: 1 }, 't', 96);
+      const a = pixels(small),
+        b = pixels(scaled);
+      let nearest = true;
+      for (let y = 0; y < 96; y++)
+        for (let x = 0; x < 96; x++)
+          for (let k = 0; k < 4; k++)
+            if (a[(Math.floor(y / 3) * 32 + Math.floor(x / 3)) * 4 + k] !== b[(y * 96 + x) * 4 + k]) nearest = false;
+      const propsGrid = { cols: 12, rows: 10 },
+        cached = canvas(384, 320),
+        fresh = canvas(384, 320);
+      let before = [
+        [2, 2, 'rug', 0],
+        [2, 2, 'table', 0],
+        [5, 5, 'bed', 0],
+      ];
+      BoardProps.paint(cached.getContext('2d'), before, 32, true);
+      let propsRegion = true;
+      for (const after of [
+        [
+          [2, 2, 'rug', 0],
+          [3, 2, 'table', 0],
+          [5, 5, 'bed', 1],
+        ],
+        [
+          [3, 2, 'table', 0],
+          [2, 2, 'rug', 0],
+        ],
+        [],
+      ]) {
+        const r = BoardProps.changed(propsGrid, before, after),
+          c = cached.getContext('2d');
+        c.clearRect(r.x0 * 32, r.y0 * 32, (r.x1 - r.x0 + 1) * 32, (r.y1 - r.y0 + 1) * 32);
+        BoardProps.paint(c, after, 32, true, r);
+        fresh.getContext('2d').clearRect(0, 0, 384, 320);
+        BoardProps.paint(fresh.getContext('2d'), after, 32, true);
+        propsRegion &&= equal(pixels(cached), pixels(fresh));
+        before = after;
+      }
+      let catalogue = true;
+      for (const prop of BoardProps.CATALOG) {
+        const thumb = canvas(96, 96);
+        BoardProps.thumb(thumb, prop.id, 96, true);
+        for (let rot = 0; rot < 4; rot++) {
+          const c = canvas(160, 160);
+          BoardProps.drawOne(c.getContext('2d'), 32, [1, 1, prop.id, rot], true);
+          const data = pixels(c);
+          catalogue &&= data.some((v, i) => i % 4 === 3 && v === 255);
+          catalogue &&= data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255);
+        }
+      }
+      const defaultStyle = BoardArt.pixelStyle();
+      localStorage.setItem('dnd-board-spell-effects', JSON.stringify({ pixelTerrain: false }));
+      const alternative = !BoardArt.pixelStyle();
+      BoardArt.paint(full.getContext('2d'), grid, terrain, 32);
+      return {
+        region,
+        softRegion,
+        deterministic,
+        nearest,
+        propsRegion,
+        catalogue,
+        preference: defaultStyle && alternative,
+      };
+    });
+    check('Terreno pixelado: repintado parcial idéntico al completo en Canvas real', results.region);
+    check('Terreno pixelado: contornos, profundidad e islas coinciden en cada borde del repintado', results.softRegion);
+    check('Terreno pixelado: campos naturales deterministas en Canvas real', results.deterministic);
+    check('Terreno pixelado: ampliación exacta sin suavizado', results.nearest);
+    check('Muebles pixelados: mover, girar, superponer y borrar coincide con repintar todo', results.propsRegion);
+    check('Muebles pixelados: catálogo y cuatro giros sin transparencias suaves', results.catalogue);
+    check('Terreno pixelado: predeterminado y alternativa ilustrada disponibles', results.preference);
   } finally {
     await context.close();
   }
@@ -1879,6 +2049,7 @@ async function main() {
     await wallsAndDoors(browser, base, errors);
     await entryPages(browser, base, errors);
     await asiSwaps(browser, base, errors);
+    await pixelTerrain(browser, base, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

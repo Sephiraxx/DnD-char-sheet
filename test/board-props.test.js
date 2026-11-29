@@ -190,6 +190,7 @@ test('generador: las casas de la aldea tienen cama o un oficio, y el castillo su
   for (let seed = 1; seed <= 10; seed++) {
     const v = G.generate('village', { seed }),
       ids = v.props.map(p => p[2]);
+    assert.ok(ids.includes('well') && !v.terrain.includes('w'), `aldea ${seed}: sin pozo en la plaza`);
     assert.ok(v.props.length >= 20, `aldea ${seed}: ${v.props.length} piezas`);
     assert.ok(ids.includes('bed') || ids.includes('bed2'), `aldea ${seed}: sin camas`);
     assert.ok(ids.includes('forge') || ids.includes('altar') || ids.includes('bar'), `aldea ${seed}: sin oficios`);

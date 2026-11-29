@@ -524,21 +524,31 @@ const Persona = (() => {
       const y = Math.max(121, Math.ceil(pack.anchor.y * scale + 8));
       const below = Math.max(35, Math.ceil((height - pack.anchor.y) * scale + 4));
       for (const surface of compare.querySelectorAll('canvas')) {
-        const code = surface.dataset.ground;
+        const code = surface.dataset.ground,
+          pixel = BoardArt.pixelStyle(),
+          key = code + ':' + pixel;
         surface.width = half * 2;
         surface.height = y + below;
         const ctx = surface.getContext('2d');
         ctx.imageSmoothingEnabled = false;
         const x = half;
-        if (!terrain.has(code)) {
+        if (!terrain.has(key)) {
           const sample = document.createElement('canvas');
-          sample.width = sample.height = tile * 5;
-          BoardArt.paint(sample.getContext('2d'), { cols: 5, rows: 5 }, code.repeat(25), tile);
-          terrain.set(code, sample);
+          const artTile = pixel ? BoardArt.pixelTile : tile;
+          sample.width = sample.height = artTile * 5;
+          (pixel ? BoardArt.paintPixel : BoardArt.paint)(
+            sample.getContext('2d'),
+            { cols: 5, rows: 5 },
+            code.repeat(25),
+            artTile,
+          );
+          terrain.set(key, sample);
         }
         const dx = x - 2.5 * tile,
           dy = y - 2.5 * tile;
-        ctx.drawImage(terrain.get(code), dx, dy);
+        ctx.imageSmoothingEnabled = !pixel;
+        ctx.drawImage(terrain.get(key), dx, dy, tile * 5, tile * 5);
+        ctx.imageSmoothingEnabled = false;
         ctx.beginPath();
         for (let i = 1; i < 5; i++) {
           const xx = dx + i * tile + 0.5,

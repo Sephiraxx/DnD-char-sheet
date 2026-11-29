@@ -1373,9 +1373,17 @@
         : [x, rows - y - h, id, rot % 2 ? rot : (rot + 2) & 3];
     });
   }
-  function drawOne(ctx, T, [x, y, id, rot]) {
+  function drawOne(ctx, T, [x, y, id, rot], pixel = false) {
     const p = BY_ID[id];
     if (!p) return;
+    if (pixel) {
+      const sprite = pixelSprite(id, rot);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, (x - 3 / 32) * T, (y - 3 / 32) * T, (sprite.width * T) / 32, (sprite.height * T) / 32);
+      ctx.restore();
+      return;
+    }
     const [w, h] = footprint(id, rot);
     ctx.save();
     ctx.translate((x + w / 2) * T, (y + h / 2) * T);
@@ -1385,12 +1393,152 @@
     ctx.restore();
   }
   // Dibuja todas las piezas: primero las que van pegadas al piso (alfombras, huesos), después el resto.
-  function paint(ctx, props, T) {
+  function paint(ctx, props, T, pixel = false, region) {
+    if (region) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(region.x0 * T, region.y0 * T, (region.x1 - region.x0 + 1) * T, (region.y1 - region.y0 + 1) * T);
+      ctx.clip();
+    }
     for (const flatPass of [true, false])
-      for (const it of props) if (Boolean(BY_ID[it[2]]?.flat) === flatPass) drawOne(ctx, T, it);
+      for (const it of props) {
+        if (Boolean(BY_ID[it[2]]?.flat) !== flatPass) continue;
+        const [x, y, id, rot] = it,
+          [w, h] = footprint(id, rot);
+        if (region && (x + w < region.x0 || y + h < region.y0 || x > region.x1 + 1 || y > region.y1 + 1)) continue;
+        drawOne(ctx, T, it, pixel);
+      }
+    if (region) ctx.restore();
+  }
+  // Include both the old and new silhouettes (and overlap order) when a piece is moved or removed.
+  function changed(grid, before, after) {
+    if (!before) return { x0: 0, y0: 0, x1: grid.cols - 1, y1: grid.rows - 1 };
+    let x0 = grid.cols,
+      y0 = grid.rows,
+      x1 = -1,
+      y1 = -1;
+    for (let i = 0; i < Math.max(before.length, after.length); i++) {
+      if (JSON.stringify(before[i]) === JSON.stringify(after[i])) continue;
+      for (const it of [before[i], after[i]]) {
+        if (!it) continue;
+        const [x, y, id, rot] = it,
+          [w, h] = footprint(id, rot);
+        x0 = Math.min(x0, x - 1);
+        y0 = Math.min(y0, y - 1);
+        x1 = Math.max(x1, x + w);
+        y1 = Math.max(y1, y + h);
+      }
+    }
+    return x1 < 0
+      ? null
+      : { x0: Math.max(0, x0), y0: Math.max(0, y0), x1: Math.min(grid.cols - 1, x1), y1: Math.min(grid.rows - 1, y1) };
+  }
+  // Temporary shared treatment until the catalogue has hand-drawn pixel sprites.
+  // Thresholding removes soft shadows/antialiasing; a fixed palette creates flat colour bands.
+  const PROP_PALETTE = [
+    '#25282a',
+    '#42372e',
+    '#65482f',
+    '#8b623c',
+    '#b18a53',
+    '#d5b578',
+    '#41494b',
+    '#626c6c',
+    '#89918a',
+    '#b2b5a3',
+    '#d4d3bb',
+    '#eeead3',
+    '#482d35',
+    '#713c43',
+    '#9b5052',
+    '#c57b70',
+    '#263e49',
+    '#365d70',
+    '#537f94',
+    '#8db3bd',
+    '#2c4033',
+    '#456044',
+    '#718253',
+    '#a5b075',
+    '#493844',
+    '#70516b',
+    '#a17c97',
+    '#c5adbd',
+    '#783c26',
+    '#b55a2b',
+    '#e69740',
+    '#f5ce76',
+  ].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  function pixelPostPass(image) {
+    const { width, height, data } = image,
+      source = new Uint8ClampedArray(data),
+      solid = (x, y) => x >= 0 && y >= 0 && x < width && y < height && source[(y * width + x) * 4 + 3] >= 128,
+      colors = new Map();
+    data.fill(0);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const k = (y * width + x) * 4;
+        let color;
+        if (solid(x, y)) {
+          const key = (source[k] << 16) | (source[k + 1] << 8) | source[k + 2];
+          color = colors.get(key);
+          if (!color) {
+            let distance = Infinity;
+            for (const candidate of PROP_PALETTE) {
+              const d = candidate.reduce((sum, value, i) => sum + (value - source[k + i]) ** 2, 0);
+              if (d < distance) {
+                distance = d;
+                color = candidate;
+              }
+            }
+            colors.set(key, color);
+          }
+        } else if (
+          solid(x - 1, y) ||
+          solid(x + 1, y) ||
+          solid(x, y - 1) ||
+          solid(x, y + 1) ||
+          solid(x - 1, y - 1) ||
+          solid(x + 1, y - 1) ||
+          solid(x - 1, y + 1) ||
+          solid(x + 1, y + 1)
+        )
+          color = PROP_PALETTE[0];
+        if (color) {
+          data[k] = color[0];
+          data[k + 1] = color[1];
+          data[k + 2] = color[2];
+          data[k + 3] = 255;
+        }
+      }
+    return image;
+  }
+  const pixelSprites = new Map();
+  function pixelSprite(id, rot = 0) {
+    const registered = root.BoardPixelProps?.sprite(id, rot);
+    if (registered) return registered;
+    return interimSprite(id, rot);
+  }
+  // Kept separately so the art checker can compare against the original interim treatment.
+  function interimSprite(id, rot = 0) {
+    const key = id + ':' + rot;
+    if (pixelSprites.has(key)) return pixelSprites.get(key);
+    const [w, h] = footprint(id, rot),
+      canvas =
+        typeof OffscreenCanvas !== 'undefined'
+          ? new OffscreenCanvas(w * 32 + 6, h * 32 + 6)
+          : document.createElement('canvas');
+    canvas.width = w * 32 + 6;
+    canvas.height = h * 32 + 6;
+    const c = canvas.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    drawOne(c, 32, [3 / 32, 3 / 32, id, rot]);
+    c.putImageData(pixelPostPass(c.getImageData(0, 0, canvas.width, canvas.height)), 0, 0);
+    pixelSprites.set(key, canvas);
+    return canvas;
   }
   // Miniatura para el catálogo.
-  function thumb(canvas, id, size = 44) {
+  function thumb(canvas, id, size = 44, pixel = root.BoardArt?.pixelStyle() ?? true) {
     const p = BY_ID[id];
     if (!p || !canvas.getContext) return;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1,
@@ -1398,10 +1546,40 @@
     canvas.width = canvas.height = Math.round(size * dpr);
     canvas.style.width = canvas.style.height = size + 'px';
     const c = canvas.getContext('2d');
+    if (pixel) {
+      const sprite = pixelSprite(id),
+        scale = Math.min(canvas.width / sprite.width, canvas.height / sprite.height);
+      c.imageSmoothingEnabled = false;
+      c.drawImage(
+        sprite,
+        (canvas.width - sprite.width * scale) / 2,
+        (canvas.height - sprite.height * scale) / 2,
+        sprite.width * scale,
+        sprite.height * scale,
+      );
+      return;
+    }
     c.translate((canvas.width - p.w * T) / 2, (canvas.height - p.h * T) / 2);
     p.draw(c, T, p.w * T, p.h * T);
   }
-  const api = { GROUPS, CATALOG, MAX, get, footprint, norm, at, fits, lights, mirror, paint, drawOne, thumb };
+  const api = {
+    GROUPS,
+    CATALOG,
+    MAX,
+    get,
+    footprint,
+    norm,
+    at,
+    fits,
+    lights,
+    mirror,
+    paint,
+    drawOne,
+    thumb,
+    pixelPostPass,
+    interimSprite,
+    changed,
+  };
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardProps = api;
 })(typeof window !== 'undefined' ? window : globalThis);
