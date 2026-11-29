@@ -37,6 +37,7 @@ const LOGIC = [
   'homebrew.js',
   'equipment.js',
   'class-rules.js',
+  'asi.js',
   'party-store.js',
   'combat-engine.js',
   'effects.js',

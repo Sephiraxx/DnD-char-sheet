@@ -975,6 +975,23 @@
     )
       fail();
     for (const key of ['expanded', 'versatility', 'magical', 'feats']) if (typeof pc[key] !== 'boolean') fail();
+    if (pc.asiPicks !== undefined) {
+      if (
+        !list(pc.asiPicks, 20) ||
+        pc.asiPicks.some(
+          p =>
+            !p ||
+            !root.ClassData.classes[p.classId] ||
+            !int(p.classLevel, 1, 20) ||
+            !root.Classes.asiLevels({ classId: p.classId }).includes(p.classLevel) ||
+            (p.kind === 'scores'
+              ? !Object.hasOwn(attrs, p.a1) || !Object.hasOwn(attrs, p.a2)
+              : p.kind !== 'feat' || !txt(p.feat, 100)),
+        ) ||
+        new Set(pc.asiPicks.map(p => p.classId + ':' + p.classLevel)).size !== pc.asiPicks.length
+      )
+        fail();
+    }
     const c = o.combatState;
     if (
       !c ||

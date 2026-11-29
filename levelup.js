@@ -34,6 +34,7 @@ const LevelUp = (() => {
   // Modo «opciones de clase»: sin subir de nivel, se eligen o cambian estilos, invocaciones, maniobras…
   let editMode = false,
     spellsOnly = false,
+    swap = null,
     target = '';
   // Ficha virtual de una clase secundaria: su nivel, subclase, conjuros y opciones, con el resto del personaje.
   function virtualOf(s, classId) {
@@ -51,6 +52,7 @@ const LevelUp = (() => {
     return v;
   }
   function next() {
+    if (swap) return clone(base);
     if (spellsOnly) return clone(base);
     if (editMode) return { ...clone(base), classChoices: {} };
     // Con la mejora todavía incompleta se calcula sin aplicarla (una dote cualquiera solo para la vista previa).
@@ -110,6 +112,7 @@ const LevelUp = (() => {
       .filter(g => g.count > g.have);
   }
   function steps() {
+    if (swap) return [['asi', 'Cambiar mejora o dote']];
     if (spellsOnly)
       return [
         ['spells', 'Conjuros'],
@@ -147,11 +150,13 @@ const LevelUp = (() => {
     start(mode === 'spells' ? 'spells' : false, classId);
   }
   function start(options = false, classId = '') {
+    if (options !== 'asi-swap') swap = null;
     editMode = options === true;
     spellsOnly = options === 'spells';
     target = classId && classId !== state.classId ? classId : '';
-    if (!editMode && !spellsOnly && R.totalLevel(state) >= 20) throw Error('Ya estás en nivel 20 de personaje.');
-    base = target ? virtualOf(state, target) : clone(state);
+    if (!swap && !editMode && !spellsOnly && R.totalLevel(state) >= 20)
+      throw Error('Ya estás en nivel 20 de personaje.');
+    base = swap ? ASI.undo(state, swap.slot, swap.oldScores) : target ? virtualOf(state, target) : clone(state);
     const c = C.info(base);
     d = {
       hpMethod: 'fixed',
@@ -187,11 +192,18 @@ const LevelUp = (() => {
       host.addEventListener('submit', e => e.preventDefault());
       host.addEventListener('keydown', e => e.key === 'Escape' && close());
     }
+    host.setAttribute('aria-label', swap ? 'Cambiar mejora o dote' : 'Subir de nivel');
     document.getElementById('modal')?.open && document.getElementById('modal').close();
     host.hidden = false;
     document.body.classList.add('creator-open');
     draw();
     globalThis.OverlayFocus?.open(host);
+  }
+  function startSwap(slot, oldScores = {}) {
+    // Comprobá los puntos originales antes de abrir; una falla deja el selector de mejoras abierto.
+    ASI.undo(state, slot, oldScores);
+    swap = { slot, oldScores };
+    start('asi-swap');
   }
   function close() {
     host.hidden = true;
@@ -215,9 +227,15 @@ const LevelUp = (() => {
         '',
       )}</nav><form class="creator-body" id="levelup-form" novalidate><div id="levelup-error" class="creator-error" role="alert"></div>${body(id)}</form><footer class="creator-foot"><p class="creator-summary">${summary()}</p><div class="actions">${step ? btn('Atrás', 'back', 'secondary') : ''}${btn(id === 'review' ? (editMode || spellsOnly ? 'Guardar' : 'Confirmar subida') : 'Siguiente', 'next')}</div></footer></div>`;
     const b = host.querySelector('.creator-body');
+    if (swap) {
+      host.querySelector('.eyebrow').textContent =
+        `${D.classes[swap.slot.classId].name} · nivel ${swap.slot.classLevel} · ${ASI.label(swap.slot)}`;
+      host.querySelector('[data-lv=next]').textContent = 'Revisar cambio';
+    }
     if (b) b.scrollTop = top;
   }
   function summary() {
+    if (swap) return `<b>${esc(base.name)}:</b> elegí el reemplazo de ${esc(ASI.label(swap.slot))}.`;
     const n = next(),
       before = R.stats(base),
       after = R.stats(n);
@@ -314,7 +332,7 @@ const LevelUp = (() => {
         },
       ).join('')}</div>`;
     }
-    const taken = new Set(base.progression?.learnedFeats || []);
+    const taken = new Set(swap ? Grants.feats(base) : base.progression?.learnedFeats || []);
     const list = Catalog.feats
       .filter(f => Campaign.enabled(base, f) && !(taken.has(f.id) && !f.repeatable))
       .filter(f => !q || canon(f.name + ' ' + (f.english || '')).includes(canon(q)))
@@ -567,6 +585,33 @@ const LevelUp = (() => {
   }
   function apply() {
     const picks = d;
+    if (swap) {
+      const selected = swap,
+        choice = {
+          kind: picks.asi,
+          a1: picks.a1,
+          a2: picks.a2,
+          feat: picks.feat,
+          featNotes: picks.featNotes,
+          reviewed: true,
+        },
+        effects = featPicks(),
+        result = ASI.plan(state, selected.slot, choice, effects, selected.oldScores);
+      close();
+      modal(
+        'Confirmar cambio de mejora',
+        `<p><b>${esc(result.history)}</b></p><ul>${result.changes.map(x => `<li>${esc(x)}</li>`).join('') || '<li>Las características, habilidades y pericias no cambian.</li>'}</ul>${result.warnings.map(x => `<p class="banner">${esc(x)}</p>`).join('')}${choice.kind === 'feat' ? '<label class="check"><input type="checkbox" name="reviewed" required>Revisé los requisitos de la dote con mi DM.</label><p class="small">Si la dote concede conjuros u otras elecciones de origen, completalos desde Beneficios de tu personaje, igual que al subir de nivel.</p>' : ''}`,
+        fd => {
+          if (choice.kind === 'feat' && !fd.has('reviewed')) throw Error('Confirmá que revisaste los requisitos.');
+          commit(result.history, s =>
+            Object.assign(s, ASI.plan(s, selected.slot, choice, effects, selected.oldScores).next),
+          );
+          toast('Mejora o dote cambiada.');
+        },
+        'Confirmar cambio',
+      );
+      return;
+    }
     if (spellsOnly) {
       commit('Conjuros actualizados', s => {
         const n = applyPicks(target ? virtualOf(s, target) : clone(s), { ...picks, choices: {} });
@@ -672,6 +717,7 @@ const LevelUp = (() => {
       if (a === 'close') return close();
       if (a === 'next') {
         validate(id);
+        if (swap) return apply();
         if (id === 'review') return apply();
         step++;
         q = '';
@@ -746,5 +792,5 @@ const LevelUp = (() => {
     el?.focus();
     el?.setSelectionRange(pos, pos);
   }
-  return { start, startFor, close, chooseOptions };
+  return { start, startFor, startSwap, close, chooseOptions };
 })();

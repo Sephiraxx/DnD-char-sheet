@@ -348,6 +348,96 @@ async function entryPages(browser, base, errors) {
   await context.close();
 }
 
+async function asiSwaps(browser, base, errors) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push('Cambio de mejora: ' + e.message));
+  try {
+    await page.goto(base + 'app.html');
+    const dex = await page.evaluate(fixture => {
+      const s = Classes.levelUp(Rules.validate(fixture), {
+        hpMethod: 'fixed',
+        asi: 'feat',
+        feat: 'alert',
+        reviewed: true,
+      });
+      FeatFX.onGain(s, 'alert');
+      const id = CharacterStorage.add(s);
+      localStorage.setItem('dnd-party-active-v1', id);
+      return s.abilities.dex;
+    }, fixture);
+    await page.goto(base + 'app.html?asi#traits');
+    const chooseSlot = async () => {
+      await page.getByRole('button', { name: 'Cambiar mejora o dote', exact: true }).click();
+      await page.locator('#dialog-form').getByRole('button', { name: 'Elegir reemplazo' }).click();
+      await page.locator('#levelup:not([hidden])').waitFor();
+    };
+    await chooseSlot();
+    await page.locator('#levelup [name=a1]').selectOption('dex');
+    await page.locator('#levelup [name=a2]').selectOption('dex');
+    await page.getByRole('button', { name: 'Revisar cambio', exact: true }).click();
+    check(
+      'Mejora: confirma antes → después sin tocar la ficha',
+      await page.evaluate(
+        () =>
+          state.progression.learnedFeats.includes('alert') &&
+          document.getElementById('dialog-form').textContent.includes('→'),
+      ),
+    );
+    await page.locator('#dialog-form').getByRole('button', { name: 'Confirmar cambio', exact: true }).click();
+    check(
+      'Mejora: cambia la dote de nivel 4 por +2 Destreza en una operación',
+      await page.evaluate(
+        dex =>
+          state.abilities.dex === dex + 2 &&
+          !state.progression.learnedFeats.includes('alert') &&
+          state.progression.asiPicks[0].kind === 'scores' &&
+          state.log.filter(x => /Cambio de mejora/.test(x.text)).length === 1,
+        dex,
+      ),
+    );
+    await page.reload();
+    await chooseSlot();
+    await page.locator('#levelup [data-lv=asimode][data-v=feat]').click();
+    await page.locator('#levelup [name=q]').fill('Alerta');
+    await page.locator('#levelup [data-lv=feat][data-id=alert]').click();
+    await page.getByRole('button', { name: 'Revisar cambio', exact: true }).click();
+    await page.locator('#dialog-form [name=reviewed]').check();
+    await page.locator('#dialog-form').getByRole('button', { name: 'Confirmar cambio', exact: true }).click();
+    await page.reload();
+    await page.getByRole('button', { name: 'Cambiar mejora o dote', exact: true }).waitFor();
+    check(
+      'Mejora: vuelve a Alerta y conserva el cambio al recargar',
+      await page.evaluate(
+        dex =>
+          state.abilities.dex === dex &&
+          state.progression.learnedFeats.includes('alert') &&
+          state.progression.asiPicks[0].feat === 'alert' &&
+          state.features.filter(f => f.name === Catalog.feats.find(f => f.id === 'alert').name).length === 1 &&
+          state.log.filter(x => /Cambio de mejora/.test(x.text)).length === 2,
+        dex,
+      ),
+    );
+    check(
+      'Mejora: el selector cabe en un teléfono',
+      await page.evaluate(() => document.documentElement.scrollWidth <= 391),
+    );
+    check(
+      'Mejora: después del cambio se puede abrir la subida normal',
+      await page.evaluate(() => {
+        LevelUp.start();
+        const normal =
+          document.getElementById('levelup').getAttribute('aria-label') === 'Subir de nivel' &&
+          document.querySelector('#levelup h1').textContent === 'Qué ganás';
+        LevelUp.close();
+        return normal;
+      }),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   let chromium;
   try {
@@ -1788,6 +1878,7 @@ async function main() {
     await dm.close();
     await wallsAndDoors(browser, base, errors);
     await entryPages(browser, base, errors);
+    await asiSwaps(browser, base, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

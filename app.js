@@ -487,7 +487,11 @@ function render() {
         gear,
         character,
         traits: () =>
-          header('Tus rasgos.', Classes.label(state, true), button('Dotes', 'feat-add')) +
+          header(
+            'Tus rasgos.',
+            Classes.label(state, true),
+            button('Dotes', 'feat-add') + (ASI.slots(state).length ? button('Cambiar mejora o dote', 'asi-swap') : ''),
+          ) +
           PartyUI.strixhavenCard(state) +
           GrantUI.card(state) +
           Campaign.traitsCard(state) +

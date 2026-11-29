@@ -917,6 +917,7 @@
         next.progression.learnedFeats.push(feat.id);
         next.features.push({ name: feat.name, text: 'Dote: ' + choice.featNotes });
       }
+      recordASI(next, choice, id(s), l);
     }
     const con = mod(R().scores(next).con);
     next.hpBase += Math.max(1, roll + con) - con;
@@ -944,6 +945,11 @@
     });
     return R().validate(next);
   }
+  function recordASI(s, choice, classId, classLevel) {
+    const pick =
+      choice.asi === 'scores' ? { kind: 'scores', a1: choice.a1, a2: choice.a2 } : { kind: 'feat', feat: choice.feat };
+    s.progression.asiPicks = [...(s.progression.asiPicks || []), { classId, classLevel, ...pick }];
+  }
   // Subir un nivel en una clase secundaria o empezar una nueva.
   function levelUpSecondary(s, choice) {
     const next = clone(s);
@@ -968,6 +974,21 @@
     });
     if (pact(next) && next.pactSpent === undefined) next.pactSpent = 0;
     const asi = asiLevels(view(next, mc)).includes(mc.level);
+    // La interfaz usa levelUp sobre una vista de clase; esta entrada también acepta una elección resuelta.
+    if (asi && (choice.asi || choice.feat)) {
+      if (choice.asi === 'scores') {
+        for (const a of [choice.a1, choice.a2]) {
+          if (!Object.hasOwn(next.abilities, a)) throw Error('Elegí las características.');
+          if (++next.abilities[a] > 20) throw Error('La mejora no puede superar 20.');
+        }
+      } else {
+        const feat = root.Catalog.feats.find(f => f.id === choice.feat);
+        if (!feat || !choice.reviewed) throw Error('Elegí una dote y revisá sus requisitos.');
+        next.progression.learnedFeats.push(feat.id);
+        next.features.push({ name: feat.name, text: 'Dote: ' + (choice.featNotes || '') });
+      }
+      recordASI(next, choice, mc.classId, mc.level);
+    }
     next.levelHistory.push({
       level: totalLevel(next),
       note:

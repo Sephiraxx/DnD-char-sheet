@@ -357,7 +357,7 @@ const GrantUI = (() => {
           : ''
       }</div>`;
     };
-    featHost.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">DOTES · ${esc(Classes.label(s)).toUpperCase()}</p><h1>Tus dotes</h1></div><div class="actions"><button type="button" class="button secondary" data-fb="close">Cerrar</button></div></header><div class="creator-rail spell-meters">${meters || '<span class="small muted">Todavía no tenés dotes.</span>'}</div><div class="creator-body"><div id="featbook-error" class="creator-error" role="alert"></div><div class="creator-search"><input type="search" name="fq" value="${esc(featQuery)}" placeholder="Buscar por nombre o por lo que hace" aria-label="Buscar dote"></div><div class="chips spell-filter">${chip('available', 'Libros habilitados')}${chip('mine', 'Mis dotes')}${Catalog.feats.some(f => f.homebrew) ? chip('homebrew', 'Homebrew') : ''}</div><p class="small">${list.length} dotes. Tocá una para ver qué hace. Al subir de nivel, la dote se elige en «Mejora o dote»; acá podés sumar una adicional (la que da el DM, una recompensa o un rasgo).</p><div class="creator-grid small-cards">${list.map(card).join('') || '<p class="muted">Ninguna dote coincide.</p>'}</div></div><footer class="creator-foot"><p class="creator-summary">${esc(s.name)}: revisá los requisitos con tu DM.</p><div class="actions"><button type="button" class="button" data-fb="close">Listo</button></div></footer></div>`;
+    featHost.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">DOTES · ${esc(Classes.label(s)).toUpperCase()}</p><h1>Tus dotes</h1></div><div class="actions">${ASI.slots(s).length ? '<button type="button" class="button secondary" data-fb="swap">Cambiar mejora o dote</button>' : ''}<button type="button" class="button secondary" data-fb="close">Cerrar</button></div></header><div class="creator-rail spell-meters">${meters || '<span class="small muted">Todavía no tenés dotes.</span>'}</div><div class="creator-body"><div id="featbook-error" class="creator-error" role="alert"></div><div class="creator-search"><input type="search" name="fq" value="${esc(featQuery)}" placeholder="Buscar por nombre o por lo que hace" aria-label="Buscar dote"></div><div class="chips spell-filter">${chip('available', 'Libros habilitados')}${chip('mine', 'Mis dotes')}${Catalog.feats.some(f => f.homebrew) ? chip('homebrew', 'Homebrew') : ''}</div><p class="small">${list.length} dotes. Tocá una para ver qué hace. Al subir de nivel, la dote se elige en «Mejora o dote»; acá podés sumar una adicional (la que da el DM, una recompensa o un rasgo).</p><div class="creator-grid small-cards">${list.map(card).join('') || '<p class="muted">Ninguna dote coincide.</p>'}</div></div><footer class="creator-foot"><p class="creator-summary">${esc(s.name)}: revisá los requisitos con tu DM.</p><div class="actions"><button type="button" class="button" data-fb="close">Listo</button></div></footer></div>`;
     const b = featHost.querySelector('.creator-body');
     if (b) b.scrollTop = top;
   }
@@ -392,6 +392,10 @@ const GrantUI = (() => {
       err = featHost.querySelector('#featbook-error');
     try {
       if (a === 'close') return closeFeats();
+      if (a === 'swap') {
+        closeFeats();
+        return changeASI();
+      }
       if (a === 'scope') featScope = t.dataset.v;
       if (a === 'open') featOpen = featOpen === t.dataset.id ? '' : t.dataset.id;
       if (a === 'add') {
@@ -436,34 +440,58 @@ const GrantUI = (() => {
       `Se quita ${name} y lo que sumó al ganarla (características, habilidades y pericias que eligió). Revisá después tus competencias si alguna venía también de otro lado.`,
       () =>
         commit('Dote adicional quitada: ' + name, s => {
-          const drop = (arr, v) => {
-            const i = arr.lastIndexOf(v);
-            if (i >= 0) arr.splice(i, 1);
-          };
-          drop(s.progression.learnedFeats, id);
-          drop(s.progression.bonusFeats, id);
-          if (!s.progression.bonusFeats.length) delete s.progression.bonusFeats;
-          const e = FeatData[id] || {},
-            pick = s.progression.featChoices?.[id] || {};
-          if (!s.progression.learnedFeats.includes(id)) {
-            for (const [k, v] of Object.entries(e.ability?.fixed || {}))
-              s.abilities[k] = Math.max(1, s.abilities[k] - v);
-            if (pick.ability) s.abilities[pick.ability] = Math.max(1, s.abilities[pick.ability] - 1);
-            const sk = new Set([...(e.skills?.fixed || []), ...(pick.skills || [])]);
-            s.proficiencies = (s.proficiencies || []).filter(k => !sk.has(k));
-            s.expertise = (s.expertise || []).filter(k => !(pick.expertise || []).includes(k) && !sk.has(k));
-            if (s.progression.featChoices) delete s.progression.featChoices[id];
-          }
-          const i = s.features.findIndex(x => x.name === name && /^Dote: adicional/.test(x.text || ''));
-          if (i >= 0) s.features.splice(i, 1);
+          FeatFX.onRemove(s, id, true);
           setTimeout(() => after?.(), 0);
         }),
       'Quitar',
     );
   }
+  function changeASI() {
+    const slots = ASI.slots(state);
+    if (!slots.length) throw Error('Todavía no llegaste a una mejora de características de tu clase.');
+    let selected = 0;
+    const draw = () => {
+      const slot = slots[selected],
+        oldScores = slot.kind === 'scores' && !slot.recorded;
+      modal(
+        'Cambiar mejora o dote',
+        select(
+          'Mejora por clase y nivel',
+          'asiSlot',
+          slots.map((p, i) => [
+            i,
+            `${ClassData.classes[p.classId].name} · nivel ${p.classLevel}: ${ASI.label(p)}${!p.recorded && p.kind === 'feat' ? ' (sin registro; asignación estimada)' : ''}`,
+          ]),
+          selected,
+        ) +
+          '<p class="small">Las mejoras sin registro se reconstruyen con tus dotes de nivel, excluyendo las adicionales y las de origen. La asignación a un nivel es estimada; al cambiarla queda registrada.</p>' +
+          (oldScores
+            ? '<p>¿Dónde habías puesto los dos puntos de esta mejora? Se van a retirar antes de aplicar la nueva elección. No se puede bajar de 8 ni del mínimo computable con raza y trasfondo.</p><div class="form-grid">' +
+              ['a1', 'a2']
+                .map((name, i) =>
+                  select(`Punto original ${i + 1}`, name, [['', 'Elegí…'], ...Object.entries(Rules.attrs)], ''),
+                )
+                .join('') +
+              '</div>'
+            : ''),
+        fd => {
+          const points = { a1: fd.get('a1'), a2: fd.get('a2') };
+          ASI.undo(state, slot, points);
+          setTimeout(() => LevelUp.startSwap(slot, points), 0);
+        },
+        'Elegir reemplazo',
+      );
+      document.querySelector('[name=asiSlot]').addEventListener('change', e => {
+        selected = Number(e.target.value);
+        draw();
+      });
+    };
+    draw();
+  }
   function install() {
     Object.assign(actions, {
       'feat-add': addFeat,
+      'asi-swap': changeASI,
       'feat-remove': el => removeFeat(el.dataset.id),
       'grant-tool': () => {
         const tools = Grants.proficiencies(state, 'tool');
