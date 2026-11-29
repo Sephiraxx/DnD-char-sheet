@@ -451,61 +451,195 @@
     },
   });
 
-  // Estatua: figura de piedra con tunica sobre un pedestal, vista desde arriba.
+  // Estatua: figura encapuchada de piedra clara con lanza diagonal sobre un pedestal oscuro.
   Props.register('statue', {
     draw(s, k) {
-      const stone = k.palettes.stone;
-      const cx = s.margin + 16,
-        cy = s.margin + 15;
-      // Pedestal escalonado de piedra mas oscura para que la figura clara resalte.
-      k.rect(cx - 12, cy - 10, 24, 24, stone[1]);
-      k.stoneBlock(cx - 12, cy - 11, 24, 23, stone);
-      k.rect(cx - 9, cy - 8, 18, 17, stone[0]);
-      k.rect(cx - 8, cy - 7, 16, 15, stone[1]);
-      k.line(cx - 8, cy - 7, cx + 7, cy - 7, stone[2]);
-      k.line(cx - 8, cy - 7, cx - 8, cy + 7, stone[2]);
-      // Sombra proyectada de la figura sobre el pedestal.
-      k.ellipse(cx + 1, cy + 3, 9, 6, stone[0]);
-      // Manto y hombros amplios esculpidos mirando hacia abajo.
-      k.ellipse(cx, cy + 1, 10, 6, stone[0]);
-      for (let dy = -5; dy <= 5; dy++)
-        for (let dx = -9; dx <= 9; dx++) {
-          const d = (dx / 9) ** 2 + (dy / 5) ** 2;
-          if (d > 1) continue;
-          let col = stone[3];
-          if (dx + dy < -4) col = stone[4];
-          else if (dx + dy > 5 || dy > 3) col = stone[2];
-          else if (dx > 5 && dy > 1) col = stone[1];
-          k.px(cx + dx, cy + 1 + dy, col);
-        }
-      // Pliegues tallados del manto sobre ambos hombros.
-      k.line(cx - 5, cy - 2, cx - 3, cy + 4, stone[2]);
-      k.line(cx + 4, cy - 2, cx + 6, cy + 4, stone[1]);
-      // Mangas adelantadas y manos juntas sosteniendo un tomo al frente.
-      k.rect(cx - 7, cy + 4, 4, 4, stone[3]);
-      k.line(cx - 7, cy + 4, cx - 5, cy + 4, stone[4]);
-      k.line(cx - 7, cy + 7, cx - 4, cy + 7, stone[1]);
-      k.rect(cx + 3, cy + 4, 4, 4, stone[2]);
-      k.px(cx + 3, cy + 4, stone[3]);
-      k.line(cx + 3, cy + 7, cx + 6, cy + 7, stone[1]);
-      k.rect(cx - 2, cy + 5, 4, 3, stone[3]);
-      k.line(cx - 2, cy + 5, cx + 1, cy + 5, stone[4]);
-      k.line(cx - 2, cy + 7, cx + 1, cy + 7, stone[1]);
-      // Cabeza y capucha clara talladas sobre los hombros.
-      k.disc(cx, cy - 1, 5, stone[0]);
-      for (let dy = -4; dy <= 4; dy++)
-        for (let dx = -4; dx <= 4; dx++) {
-          const d = dx * dx + dy * dy;
-          if (d > 16) continue;
+      const stone = k.palettes.stone,
+        moss = k.palettes.foliage;
+      const x = s.margin,
+        y = s.margin;
+      // Pedestal cuadrado (24x24) de piedra oscura con frente vertical breve y borde biselado.
+      k.rect(x + 4, y + 25, 24, 3, stone[1]);
+      k.line(x + 4, y + 25, x + 27, y + 25, stone[0]);
+      k.line(x + 5, y + 26, x + 15, y + 26, stone[2]);
+      // Cara superior oscura del pedestal con luz arriba-izquierda y sombra abajo-derecha.
+      k.rect(x + 4, y + 4, 24, 21, stone[1]);
+      k.line(x + 4, y + 4, x + 26, y + 4, stone[3]);
+      k.line(x + 4, y + 4, x + 4, y + 24, stone[3]);
+      k.line(x + 4, y + 4, x + 10, y + 4, stone[4]);
+      k.line(x + 4, y + 4, x + 4, y + 10, stone[4]);
+      k.line(x + 5, y + 5, x + 25, y + 5, stone[2]);
+      k.line(x + 5, y + 5, x + 5, y + 23, stone[2]);
+      k.line(x + 26, y + 5, x + 26, y + 24, stone[0]);
+      k.line(x + 27, y + 4, x + 27, y + 24, stone[1]);
+      // Toque sutil de musgo y fisura de desgaste en las esquinas del pedestal.
+      k.px(x + 6, y + 6, moss[2]);
+      k.px(x + 7, y + 6, moss[1]);
+      k.px(x + 6, y + 7, moss[1]);
+      k.line(x + 23, y + 21, x + 25, y + 23, stone[0]);
+      // Sombra proyectada de la figura y la lanza hacia abajo-derecha dejando visible el pedestal.
+      k.ellipse(x + 17, y + 18, 6, 4, stone[0]);
+      k.ellipse(x + 17, y + 22, 4, 2, stone[0]);
+      k.disc(x + 17, y + 13, 3.5, stone[0]);
+      k.line(x + 13, y + 24, x + 24, y + 13, stone[0]);
+      // Tunica y torso esculpido (cintura mas angosta que los hombros para leer la figura de pie).
+      k.poly(
+        [
+          [x + 11, y + 15],
+          [x + 18, y + 15],
+          [x + 19, y + 21],
+          [x + 17, y + 23],
+          [x + 12, y + 23],
+          [x + 10, y + 21],
+        ],
+        stone[0],
+      );
+      k.poly(
+        [
+          [x + 12, y + 15],
+          [x + 17, y + 15],
+          [x + 18, y + 20],
+          [x + 16, y + 22],
+          [x + 13, y + 22],
+          [x + 11, y + 20],
+        ],
+        stone[3],
+      );
+      k.line(x + 12, y + 16, x + 12, y + 21, stone[4]);
+      k.line(x + 15, y + 17, x + 15, y + 22, stone[2]);
+      k.line(x + 17, y + 16, x + 17, y + 21, stone[2]);
+      // Hombros anchos esculpidos flanqueando la cabeza, completamente visibles.
+      k.ellipse(x + 14, y + 14, 8, 4, stone[0]);
+      k.disc(x + 9, y + 14, 3.5, stone[0]);
+      k.disc(x + 19, y + 13, 3.5, stone[0]);
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -7; dx <= 7; dx++) {
+          if ((dx / 7) ** 2 + (dy / 3.2) ** 2 > 1) continue;
           let col = stone[3];
           if (dx + dy < -1) col = stone[4];
-          else if (dx + dy > 3) col = stone[1];
-          else if (dx > 1 || dy > 2) col = stone[2];
-          k.px(cx + dx, cy - 1 + dy, col);
+          else if (dx + dy > 4 || dy > 2) col = stone[2];
+          k.px(x + 14 + dx, y + 14 + dy, col);
         }
-      // Borde de la capucha y rostro mirando al sur.
-      k.line(cx - 2, cy + 2, cx + 2, cy + 2, stone[1]);
-      k.line(cx - 1, cy + 3, cx + 1, cy + 3, stone[3]);
+      // Hombrera izquierda con plano de luz palida arriba-izquierda.
+      k.disc(x + 9, y + 14, 2.5, stone[3]);
+      k.rect(x + 7, y + 12, 3, 2, stone[4]);
+      k.px(x + 7, y + 14, stone[4]);
+      k.line(x + 8, y + 16, x + 10, y + 16, stone[2]);
+      // Hombrera derecha clara y despejada antes del brazo extendido.
+      k.disc(x + 19, y + 13, 2.5, stone[3]);
+      k.rect(x + 17, y + 11, 3, 2, stone[4]);
+      k.line(x + 18, y + 15, x + 21, y + 15, stone[2]);
+      // Brazo izquierdo extendido hacia adelante-abajo con muesca oscura junto al torso.
+      k.poly(
+        [
+          [x + 6, y + 15],
+          [x + 9, y + 15],
+          [x + 12, y + 22],
+          [x + 9, y + 24],
+          [x + 6, y + 20],
+        ],
+        stone[0],
+      );
+      k.poly(
+        [
+          [x + 7, y + 15],
+          [x + 8, y + 16],
+          [x + 11, y + 22],
+          [x + 9, y + 23],
+          [x + 7, y + 19],
+        ],
+        stone[3],
+      );
+      k.line(x + 7, y + 15, x + 7, y + 19, stone[4]);
+      k.line(x + 8, y + 19, x + 10, y + 22, stone[4]);
+      k.line(x + 9, y + 18, x + 11, y + 21, stone[2]);
+      // Brazo derecho saliendo del hombro hacia afuera-derecha para sujetar el asta.
+      k.poly(
+        [
+          [x + 19, y + 12],
+          [x + 24, y + 11],
+          [x + 25, y + 15],
+          [x + 20, y + 16],
+        ],
+        stone[0],
+      );
+      k.poly(
+        [
+          [x + 20, y + 12],
+          [x + 23, y + 12],
+          [x + 24, y + 14],
+          [x + 20, y + 15],
+        ],
+        stone[3],
+      );
+      k.line(x + 20, y + 12, x + 23, y + 12, stone[4]);
+      k.line(x + 20, y + 14, x + 23, y + 14, stone[2]);
+      // Lanza tallada en diagonal continua (x + y = 35): rompe la silueta de hombros y pedestal.
+      k.line(x + 5, y + 29, x + 27, y + 7, stone[0]);
+      k.line(x + 7, y + 30, x + 28, y + 9, stone[0]);
+      k.line(x + 6, y + 29, x + 27, y + 8, stone[4]);
+      k.line(x + 6, y + 30, x + 27, y + 9, stone[2]);
+      // Regaton sobresaliendo en la esquina inferior izquierda.
+      k.rect(x + 5, y + 29, 2, 2, stone[3]);
+      k.px(x + 5, y + 29, stone[4]);
+      k.px(x + 6, y + 30, stone[2]);
+      // Punta foliada de lanza sobresaliendo mas alla del pedestal.
+      k.poly(
+        [
+          [x + 31, y + 4],
+          [x + 30, y + 8],
+          [x + 28, y + 9],
+          [x + 26, y + 7],
+          [x + 27, y + 5],
+        ],
+        stone[0],
+      );
+      k.poly(
+        [
+          [x + 31, y + 4],
+          [x + 29, y + 8],
+          [x + 27, y + 8],
+          [x + 27, y + 6],
+        ],
+        stone[3],
+      );
+      k.line(x + 31, y + 4, x + 27, y + 6, stone[4]);
+      k.px(x + 31, y + 4, stone[4]);
+      k.line(x + 29, y + 8, x + 27, y + 8, stone[2]);
+      // Dos manos de piedra cerradas sobre el asta conectadas limpiamente a las muñecas.
+      k.px(x + 10, y + 22, stone[4]);
+      k.px(x + 11, y + 22, stone[4]);
+      k.px(x + 11, y + 23, stone[3]);
+      k.px(x + 12, y + 23, stone[2]);
+      k.px(x + 13, y + 23, stone[0]);
+      k.px(x + 12, y + 24, stone[0]);
+      k.px(x + 22, y + 12, stone[4]);
+      k.px(x + 23, y + 12, stone[3]);
+      k.px(x + 22, y + 13, stone[3]);
+      k.px(x + 23, y + 13, stone[2]);
+      k.px(x + 24, y + 13, stone[0]);
+      k.px(x + 23, y + 14, stone[0]);
+      // Cabeza redonda con capucha tallada mirando al sur, claramente separada de los hombros.
+      k.disc(x + 14, y + 10, 4.4, stone[0]);
+      k.line(x + 13, y + 5, x + 15, y + 5, stone[0]);
+      k.px(x + 12, y + 6, stone[0]);
+      k.px(x + 16, y + 6, stone[0]);
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++) {
+          if (dx * dx + dy * dy > 11.5) continue;
+          let col = stone[3];
+          if (dx + dy <= -1) col = stone[4];
+          else if (dx + dy >= 3) col = stone[2];
+          k.px(x + 14 + dx, y + 10 + dy, col);
+        }
+      // Punta suave de la capucha centrada detras de la coronilla y rostro en sombra al frente.
+      k.px(x + 13, y + 6, stone[4]);
+      k.px(x + 14, y + 6, stone[4]);
+      k.px(x + 15, y + 6, stone[3]);
+      k.line(x + 13, y + 12, x + 15, y + 12, stone[1]);
+      k.px(x + 14, y + 13, stone[3]);
+      k.px(x + 13, y + 13, stone[1]);
+      k.px(x + 15, y + 13, stone[1]);
     },
   });
 
