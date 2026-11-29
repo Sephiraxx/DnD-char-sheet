@@ -63,7 +63,7 @@ test('arte del tablero: el mismo mapa da el mismo dibujo y solo se repinta lo qu
     a = '.'.repeat(100),
     b = a.slice(0, 55) + 'w' + a.slice(56);
   assert.equal(A.changed(g, a, a.slice()), null);
-  assert.deepEqual(A.changed(g, a, b), { x0: 3, y0: 3, x1: 7, y1: 7 });
+  assert.deepEqual(A.changed(g, a, b), { x0: 1, y0: 1, x1: 9, y1: 9 });
   assert.deepEqual(A.changed(g, a, 'g'), { x0: 0, y0: 0, x1: 9, y1: 9 });
   // El lienzo nunca pasa de 3072 px de lado y las casillas no bajan de 12 px.
   assert.equal(A.tileFor(B.normGrid({ cols: 30, rows: 20 })), 64);

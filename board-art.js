@@ -850,15 +850,506 @@
         if (y > y1) y1 = y;
       }
     if (x1 < 0) return null;
-    // Margen: lo que una casilla dibuja fuera de sí misma (copas, sombras, bordes).
+    // Four cells cover substrate neighbours, displaced contours and the 40 art-pixel depth bands.
     return {
-      x0: Math.max(0, x0 - 2),
-      y0: Math.max(0, y0 - 2),
-      x1: Math.min(g.cols - 1, x1 + 2),
-      y1: Math.min(g.rows - 1, y1 + 2),
+      x0: Math.max(0, x0 - 4),
+      y0: Math.max(0, y0 - 4),
+      x1: Math.min(g.cols - 1, x1 + 4),
+      y1: Math.min(g.rows - 1, y1 + 4),
     };
   }
-  const api = { paint, tileFor, changed, hash };
+  // Pixel terrain is rasterized with integer coordinates, including silhouettes and rims.
+  // No Canvas paths, gradients, font rendering or devicePixelRatio enter these pixels.
+  const PIXEL = 32;
+  const RAMPS = {
+    '.': ['18242a', '233138', '18242a', '233138'],
+    f: ['625f56', '79766b', '898679', 'a29d8c'],
+    m: ['503925', '755135', '88613f', 'a17a50'],
+    a: ['655139', '7a6245', '896f4d', '9b8059'],
+    s: ['ab925f', 'bea570', 'ceb981', 'dfcb98'],
+    g: ['3b5832', '4b6c3b', '587b44', '6d8d50'],
+    d: ['57534b', '70695c', '827969', '9b907b'],
+    h: ['87b2c3', 'adcdd7', 'c8e0e5', 'e5eff0'],
+    w: ['315875', '3d7293', '4e8ba8', 'a3cbd1'],
+    W: ['233f5b', '2d526f', '386781', '6997ac'],
+    l: ['492b25', '71362a', 'b14c29', 'e68a3b', 'f5c66a'],
+    p: ['131316', '1c1b1e', '544c43', '887968'],
+  };
+  const rgb = hex => [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  const PIXEL_RAMPS = Object.fromEntries(Object.entries(RAMPS).map(([c, ramp]) => [c, ramp.map(rgb)]));
+  function pixelStyle() {
+    try {
+      return JSON.parse(root.localStorage?.getItem('dnd-board-spell-effects') || '{}').pixelTerrain !== false;
+    } catch {
+      return true;
+    }
+  }
+  // World-space noise selects flat palette steps; it never blends colours.
+  function noise2(x, y, seed) {
+    const ix = Math.floor(x),
+      iy = Math.floor(y),
+      fx = x - ix,
+      fy = y - iy,
+      u = fx * fx * (3 - 2 * fx),
+      v = fy * fy * (3 - 2 * fy),
+      a = hash(ix, iy, seed),
+      b = hash(ix + 1, iy, seed),
+      c = hash(ix, iy + 1, seed),
+      d = hash(ix + 1, iy + 1, seed);
+    return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+  }
+  function pixelTile(code, x, y) {
+    const ramp = PIXEL_RAMPS[code] || PIXEL_RAMPS['.'],
+      out = new Uint8Array(PIXEL * PIXEL),
+      put = (px, py, w, h, tone) => {
+        for (let j = Math.max(0, py); j < Math.min(32, py + h); j++)
+          out.fill(tone, j * 32 + Math.max(0, px), j * 32 + Math.min(32, px + w));
+      },
+      n = seed => Math.floor(hash(x, y, seed) * 26) + 3;
+    out.fill(code === 'p' || code === '.' ? 0 : 2);
+    if ('asgdh'.includes(code)) {
+      // Broad patches cross many cells; smaller fields roughen their silhouettes.
+      for (let py = 0; py < 32; py += 2)
+        for (let px = 0; px < 32; px += 2) {
+          const gx = x * 32 + px,
+            gy = y * 32 + py,
+            field =
+              noise2(gx / 112, gy / 112, 1201) * 0.62 +
+              noise2(gx / 39, gy / 39, 1202) * 0.28 +
+              noise2(gx / 13, gy / 13, 1203) * 0.1;
+          put(px, py, 2, 2, field < 0.41 ? 1 : field > 0.58 ? 3 : 2);
+        }
+    }
+    if (code === '.') {
+      put(0, 0, 3, 1, 1);
+      put(0, 0, 1, 3, 1);
+    } else if (code === 'f') {
+      const sx = 13 + Math.floor(hash(x, y, 1) * 6),
+        sy = 13 + Math.floor(hash(x, y, 2) * 6);
+      for (const [i, [px, py, w, h]] of [
+        [0, 0, sx, sy],
+        [sx, 0, 32 - sx, sy],
+        [0, sy, sx, 32 - sy],
+        [sx, sy, 32 - sx, 32 - sy],
+      ].entries()) {
+        put(px, py, w, h, hash(x, y, 50 + i) < 0.25 ? 1 : 2);
+        put(px, py, w, 1, 0);
+        put(px, py, 1, h, 0);
+        put(px + 1, py + 1, w - 2, 1, 3);
+      }
+      for (let i = 0; i < 3; i++) put(n(60 + i), n(70 + i), 1, 1, 1);
+    } else if (code === 'm') {
+      for (let i = 0; i < 4; i++) {
+        const row = y * 4 + i,
+          end = 5 + Math.floor(hash(x, row, 6) * 22);
+        put(0, i * 8, 32, 8, hash(x, row, 80) < 0.35 ? 1 : 2);
+        put(0, i * 8, 32, 1, 0);
+        put(0, i * 8 + 1, 32, 1, 3);
+        put(end, i * 8, 1, 8, 0);
+        put(end - 2, i * 8 + 3, 1, 1, 0);
+        put(end + 2, i * 8 + 5, 1, 1, 0);
+        put(n(90 + i), i * 8 + 5, 5, 1, 1);
+      }
+    } else if (code === 'g') {
+      for (let i = 0; i < 3; i++) {
+        const px = n(300 + i),
+          py = n(310 + i),
+          tone = i % 2 ? 1 : 3;
+        for (const [dx, dy] of [
+          [0, 0],
+          [-3, 2],
+          [3, 1],
+        ]) {
+          put(px + dx, py + dy - 2, 1, 3, tone);
+          put(px + dx - 1, py + dy - 1, 3, 1, tone);
+        }
+      }
+      if (hash(x, y, 340) < 0.28) {
+        const px = n(341),
+          py = n(342);
+        put(px - 1, py, 3, 1, 3);
+        put(px, py - 1, 1, 3, 3);
+        put(px, py, 1, 1, 0);
+      }
+    } else if (code === 'w' || code === 'W') {
+      // Zero means no ripple; depth supplies the background in paintPixel.
+      out.fill(0);
+      if (hash(x, y, 600) < 0.55) {
+        const px = 3 + Math.floor(hash(x, y, 601) * 14),
+          py = n(610);
+        put(px, py, 7, 1, 1);
+        put(px + 3, py - 1, 5, 1, 3);
+      }
+    } else if (code === 'l') {
+      out.fill(1);
+      for (let i = 0; i < 3; i++) {
+        const px = n(700 + i),
+          py = n(710 + i);
+        put(px - 3, py, 8, 2, 2);
+        put(px + 3, py + 1, 2, 5, 2);
+        put(px - 2, py, 6, 1, 3);
+        put(px + 3, py + 2, 1, 3, 4);
+      }
+    } else if (code === 'h' || code === 's') {
+      // Wind-combed snow and low dunes: broken stepped strokes with a lit lip.
+      for (let i = 0; i < 2; i++) {
+        const px = n(500 + i),
+          py = n(510 + i),
+          length = 7 + Math.floor(hash(x, y, 520 + i) * 8);
+        for (let k = 0; k < length; k++) {
+          const yy = py - Math.floor(k / (code === 'h' ? 5 : 7));
+          put(px - 4 + k, yy, 1, 1, 1);
+          if (k > 2 && k < length - 2) put(px - 4 + k, yy - 1, 1, 1, 3);
+        }
+      }
+      if (code === 's') for (let i = 0; i < 4; i++) put(n(250 + i), n(260 + i), 1, 1, 1);
+    } else if (code === 'a' || code === 'd') {
+      for (let i = 0; i < 5; i++) {
+        const px = n(200 + i),
+          py = n(210 + i),
+          size = i % 3 === 0 ? 2 : 1;
+        put(px, py, size + 1, size, 1);
+        put(px, py - 1, size, 1, 3);
+      }
+      if (hash(x, y, 230) < 0.5) {
+        const px = n(231),
+          py = n(232);
+        put(px, py, 4, 1, 1);
+        put(px + 3, py + 1, 1, 3, 1);
+        put(px + 4, py + 3, 3, 1, 1);
+        put(px + 2, py - 2, 1, 2, 1);
+      }
+    }
+    return { pixels: out, ramp };
+  }
+  function paintPixel(ctx, g, terrain, T = PIXEL, region) {
+    const R = region || { x0: 0, y0: 0, x1: g.cols - 1, y1: g.rows - 1 },
+      at = (x, y) => (x >= 0 && y >= 0 && x < g.cols && y < g.rows ? terrain[y * g.cols + x] || '.' : '.'),
+      ground = (x, y) => {
+        const c = at(x, y);
+        if (c === 't') return 'g';
+        if (DOOR.has(c) || c === 'S') return 'f';
+        if (c !== 'r') return c === 'W' ? 'w' : c;
+        const near = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].map(n =>
+          n === 't' ? 'g' : n === 'W' ? 'w' : n,
+        );
+        return near.find(n => n === 'f' || n === 'm') || near.find(n => 'gasdh'.includes(n)) || 'a';
+      },
+      ox = R.x0 * 32,
+      oy = R.y0 * 32,
+      width = (R.x1 - R.x0 + 1) * 32,
+      height = (R.y1 - R.y0 + 1) * 32,
+      // A 48 px halo includes every shore that can affect the capped 40 px depth field.
+      halo = 48,
+      stride = width + halo * 2,
+      fieldHeight = height + halo * 2,
+      owners = new Uint8Array(stride * fieldHeight),
+      codes = ['.', 'f', 'm', ...SOFT],
+      index = c => Math.max(0, codes.indexOf(c)),
+      each = fn => {
+        for (let y = Math.max(0, R.y0 - 2); y <= Math.min(g.rows - 1, R.y1 + 2); y++)
+          for (let x = Math.max(0, R.x0 - 2); x <= Math.min(g.cols - 1, R.x1 + 2); x++) fn(x, y, at(x, y));
+      },
+      // Cache cell substrates, including the halo and interpolation support.
+      cellX = Math.floor((ox - halo) / 32) - 2,
+      cellY = Math.floor((oy - halo) / 32) - 2,
+      cellWidth = Math.ceil(stride / 32) + 5,
+      cellHeight = Math.ceil(fieldHeight / 32) + 5,
+      cells = new Uint8Array(cellWidth * cellHeight),
+      cell = (x, y) => cells[(y - cellY) * cellWidth + x - cellX];
+    for (let y = 0; y < cellHeight; y++)
+      for (let x = 0; x < cellWidth; x++) cells[y * cellWidth + x] = index(ground(cellX + x, cellY + y));
+    const uniform = new Uint8Array(cells.length);
+    for (let y = 1; y < cellHeight - 1; y++)
+      for (let x = 1; x < cellWidth - 1; x++) {
+        const p = y * cellWidth + x,
+          c = cells[p];
+        uniform[p] = [-cellWidth - 1, -cellWidth, -cellWidth + 1, -1, 1, cellWidth - 1, cellWidth, cellWidth + 1].every(
+          d => cells[p + d] === c,
+        )
+          ? 1
+          : 0;
+      }
+    const scores = new Float64Array(codes.length);
+    for (let j = 0; j < fieldHeight; j++)
+      for (let i = 0; i < stride; i++) {
+        const gx = ox + i - halo,
+          gy = oy + j - halo,
+          cx = Math.floor(gx / 32),
+          cy = Math.floor(gy / 32),
+          cp = (cy - cellY) * cellWidth + cx - cellX,
+          current = cells[cp];
+        let owner = current;
+        if (current >= 3 && !uniform[cp]) {
+          // Warp a smoothed cell-centre field in world pixels, never along grid-line segments.
+          const wx = (noise2(gx / 63, gy / 63, 1301) - 0.5) * 14 + (noise2(gx / 21, gy / 21, 1303) - 0.5) * 4,
+            wy = (noise2(gx / 63, gy / 63, 1302) - 0.5) * 14 + (noise2(gx / 21, gy / 21, 1304) - 0.5) * 4,
+            fx = (gx + 0.5 + wx) / 32 - 0.5,
+            fy = (gy + 0.5 + wy) / 32 - 0.5,
+            ix = Math.floor(fx),
+            iy = Math.floor(fy),
+            ax = fx - ix,
+            ay = fy - iy,
+            u = ax * ax * (3 - 2 * ax),
+            v = ay * ay * (3 - 2 * ay);
+          scores.fill(0);
+          for (let dy = 0; dy < 2; dy++)
+            for (let dx = 0; dx < 2; dx++) {
+              const c = cell(ix + dx, iy + dy);
+              // Built floors, unpainted areas and wall frames retain straight silhouettes.
+              scores[c >= 3 ? c : current] += (dx ? u : 1 - u) * (dy ? v : 1 - v);
+            }
+          for (let c = 3; c < codes.length; c++) if (scores[c] > scores[owner]) owner = c;
+        }
+        owners[j * stride + i] = owner;
+      }
+    const water = index('w'),
+      distance = new Uint16Array(owners.length),
+      limit = 120;
+    // Integer 3/4 chamfer distance from the displaced shoreline, capped at 40 art pixels.
+    for (let i = 0; i < distance.length; i++) distance[i] = owners[i] === water ? limit : 0;
+    for (let y = 1; y < fieldHeight - 1; y++)
+      for (let x = 1; x < stride - 1; x++) {
+        const p = y * stride + x;
+        if (distance[p])
+          distance[p] = Math.min(
+            distance[p],
+            distance[p - 1] + 3,
+            distance[p - stride] + 3,
+            distance[p - stride - 1] + 4,
+            distance[p - stride + 1] + 4,
+          );
+      }
+    for (let y = fieldHeight - 2; y > 0; y--)
+      for (let x = stride - 2; x > 0; x--) {
+        const p = y * stride + x;
+        if (distance[p])
+          distance[p] = Math.min(
+            distance[p],
+            distance[p + 1] + 3,
+            distance[p + stride] + 3,
+            distance[p + stride - 1] + 4,
+            distance[p + stride + 1] + 4,
+          );
+      }
+    const image = ctx.createImageData(width, height),
+      data = image.data,
+      tiles = new Map(),
+      colorAt = (code, materialIndex, x, y, px, py) => {
+        const key = (y * g.cols + x) * 16 + materialIndex;
+        let tile = tiles.get(key);
+        if (!tile) tiles.set(key, (tile = pixelTile(code, x, y)));
+        return tile.ramp[tile.pixels[py * 32 + px]];
+      };
+    for (let j = 0; j < height; j++)
+      for (let i = 0; i < width; i++) {
+        const pos = (j + halo) * stride + i + halo,
+          owner = owners[pos],
+          code = codes[owner],
+          gx = ox + i,
+          gy = oy + j,
+          x = gx >> 5,
+          y = gy >> 5,
+          px = gx & 31,
+          py = gy & 31;
+        let color = colorAt(code, owner, x, y, px, py);
+        if (code === 'w') {
+          const depth = distance[pos] / 3,
+            // Only interior bands meander; the pale shoreline stays continuous.
+            band = depth + (noise2(gx / 47, gy / 47, 1401) - 0.5) * 7,
+            ripple = tiles.get((y * g.cols + x) * 16 + owner).pixels[py * 32 + px];
+          color =
+            depth <= 3
+              ? PIXEL_RAMPS.W[3]
+              : band < 9
+                ? PIXEL_RAMPS.w[2]
+                : band < 18
+                  ? PIXEL_RAMPS.w[1]
+                  : band < 29
+                    ? PIXEL_RAMPS.W[2]
+                    : PIXEL_RAMPS.W[1];
+          if (ripple && depth > 4) color = ripple === 3 ? PIXEL_RAMPS.w[2] : PIXEL_RAMPS.w[1];
+        }
+        if (
+          owner >= 3 &&
+          (owners[pos - 1] !== owner ||
+            owners[pos + 1] !== owner ||
+            owners[pos - stride] !== owner ||
+            owners[pos + stride] !== owner)
+        ) {
+          const ramp = PIXEL_RAMPS[code];
+          color =
+            ramp[
+              code === 'w' || code === 'h' || code === 'p'
+                ? 3
+                : code === 'l'
+                  ? 4
+                  : owners[pos - 1] !== owner || owners[pos - stride] !== owner
+                    ? 3
+                    : 0
+            ];
+        }
+        const k = (j * width + i) * 4;
+        data[k] = color[0];
+        data[k + 1] = color[1];
+        data[k + 2] = color[2];
+        data[k + 3] = 255;
+      }
+    const colors = new Map(),
+      rect = (x, y, w, h, hex) => {
+        let color = colors.get(hex);
+        if (!color) colors.set(hex, (color = rgb(hex)));
+        const left = Math.max(0, x - ox),
+          right = Math.min(width, x + w - ox);
+        for (let j = Math.max(0, y - oy); j < Math.min(height, y + h - oy); j++)
+          for (let i = left; i < right; i++) {
+            const k = (j * width + i) * 4;
+            data[k] = color[0];
+            data[k + 1] = color[1];
+            data[k + 2] = color[2];
+          }
+      },
+      outline = '25282a';
+    // Stepped solid silhouettes: an integer mask, one-pixel outline, then flat facets.
+    function crown(cx, cy, radius, tree, seedX, seedY) {
+      const spans = [],
+        ramp = tree ? ['20352a', '304f32', '456d3b', '668747'] : [outline, '525657', '787d78', 'a0a395'];
+      for (let j = -radius; j <= radius; j++) {
+        const band = Math.floor((j + radius) / 3),
+          half = tree
+            ? Math.max(3, radius - Math.floor(Math.abs(j) / 3) * 2 + Math.floor(hash(seedX, seedY, 950 + band) * 3) - 1)
+            : Math.max(2, radius - Math.floor(Math.abs(j) / 2));
+        spans.push([j, -half, half]);
+      }
+      for (const [j, left, right] of spans)
+        rect(cx + left, cy + j + 3, right - left + 4, 1, tree ? '354534' : '464942');
+      for (const [j, left, right] of spans) rect(cx + left - 1, cy + j - 1, right - left + 3, 3, ramp[0]);
+      for (const [j, left, right] of spans)
+        for (let i = left; i <= right; i++) {
+          const facet = tree
+            ? (i + 5) * (i + 5) + (j + 6) * (j + 6) < (radius * radius) / 2
+              ? 3
+              : (i - 6) * (i - 6) + (j - 7) * (j - 7) < 45 ||
+                  (i + 6) * (i + 6) + (j - 10) * (j - 10) < 30 ||
+                  (i - 10) * (i - 10) + (j + 4) * (j + 4) < 25
+                ? 1
+                : 2
+            : i + j < -radius / 2
+              ? 3
+              : i + j > radius / 2
+                ? 1
+                : 2;
+          rect(cx + i, cy + j, 1, 1, ramp[facet]);
+        }
+    }
+    each((x, y, c) => {
+      if (c === 'r') {
+        const radius = 11 + Math.floor(hash(x, y, 830) * 4),
+          shift = Math.floor(hash(x, y, 831) * 4);
+        crown(x * 32 + 15 + shift, y * 32 + 16, radius, false, x, y);
+        crown(x * 32 + 7 + shift, y * 32 + 22 + shift, 5 + Math.floor(hash(x, y, 832) * 3), false, x + 1, y);
+      }
+      if (c === '#') rect(x * 32 + 3, y * 32 + 4, 32, 32, '373830');
+    });
+    each((x, y, c) => {
+      if (c !== '#') return;
+      const px = x * 32,
+        py = y * 32,
+        south = at(x, y + 1) !== '#';
+      rect(px, py, 32, 32, '77776b');
+      for (let row = 0; row < 4; row++) {
+        const yy = row * 8;
+        rect(px, py + yy, 32, 1, '55584f');
+        for (let k = row % 2 ? 8 : 0; k < 32; k += 16) {
+          rect(px + k, py + yy, 1, 8, '55584f');
+          rect(px + k + 1, py + yy + 1, Math.min(14, 31 - k), 1, '979582');
+        }
+      }
+      if (south) {
+        rect(px, py + 23, 32, 8, '484c48');
+        rect(px, py + 23, 32, 1, 'a09a82');
+        rect(px + 15, py + 24, 1, 7, '303634');
+        rect(px, py + 31, 32, 1, outline);
+      }
+      if (at(x, y - 1) !== '#') {
+        rect(px, py, 32, 1, outline);
+        rect(px + 1, py + 1, 30, 1, 'b0aa91');
+      }
+      if (at(x - 1, y) !== '#') {
+        rect(px, py, 1, 32, outline);
+        rect(px + 1, py + 2, 1, south ? 21 : 30, '979582');
+      }
+      if (at(x + 1, y) !== '#') rect(px + 31, py, 1, 32, outline);
+    });
+    each((x, y, c) => {
+      const px = x * 32,
+        py = y * 32;
+      if (c === 'S') {
+        rect(px + 3, py + 2, 26, 28, outline);
+        for (let i = 0; i < 5; i++) {
+          rect(px + 5, py + 3 + i * 5, 22, 4, ['aaa591', '93917f', '7b7d70', '62685f', '4b534e'][i]);
+          rect(px + 5, py + 3 + i * 5, 22, 1, 'b9b39c');
+        }
+        rect(px + 3, py + 3, 2, 26, '93917f');
+      }
+      if (!DOOR.has(c)) return;
+      const wall = (dx, dy) =>
+          (BLOCK.has(at(x + dx, y + dy)) || DOOR.has(at(x + dx, y + dy))) && at(x + dx, y + dy) !== 'r',
+        vertical = wall(0, -1) && wall(0, 1) && !(wall(-1, 0) && wall(1, 0)),
+        doorRect = (a, b, w, h, color) =>
+          vertical ? rect(px + 32 - b - h, py + a, h, w, color) : rect(px + a, py + b, w, h, color);
+      for (const a of [0, 28]) {
+        doorRect(a, 9, 4, 15, outline);
+        doorRect(a + 1, 10, 2, 12, '8b8b7b');
+        if (vertical) doorRect(a + 1, 10, 1, 12, 'b0aa91');
+        else doorRect(a + 1, 10, 2, 1, 'b0aa91');
+      }
+      if (c === 'O') {
+        doorRect(4, 11, 5, 19, outline);
+        doorRect(5, 12, 3, 17, '8e653e');
+        if (vertical) doorRect(5, 12, 3, 1, 'ba9258');
+        else doorRect(5, 12, 1, 17, 'ba9258');
+      } else {
+        doorRect(4, 11, 24, 11, outline);
+        doorRect(5, 12, 22, 8, '8e653e');
+        if (vertical) {
+          doorRect(5, 12, 1, 8, 'ba9258');
+          doorRect(5, 19, 22, 1, 'ba9258');
+        } else doorRect(5, 12, 22, 1, 'ba9258');
+        for (const a of [10, 16, 22]) doorRect(a, 13, 1, 7, '58432d');
+        doorRect(5, vertical ? 12 : 19, 22, 1, '343c3c');
+        doorRect(24, 15, 2, 2, 'd5bc7a');
+        if (c === 'L') {
+          doorRect(3, 16, 26, 2, '343c3c');
+          doorRect(14, 13, 4, 3, 'd5bc7a');
+          doorRect(15, 14, 2, 2, outline);
+          doorRect(13, 16, 6, 5, 'd5bc7a');
+          doorRect(15, 17, 2, 2, outline);
+        }
+      }
+    });
+    each((x, y, c) => {
+      if (c !== 't') return;
+      const cx = x * 32 + 14 + Math.floor(hash(x, y, 950) * 5),
+        cy = y * 32 + 14 + Math.floor(hash(x, y, 951) * 4);
+      rect(cx - 2, cy + 9, 5, 11, outline);
+      rect(cx - 1, cy + 10, 2, 9, '82633e');
+      crown(cx, cy, 14 + Math.floor(hash(x, y, 952) * 3), true, x, y);
+    });
+    if (T === PIXEL) ctx.putImageData(image, ox, oy);
+    else {
+      const canvas =
+        typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height) : document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').putImageData(image, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(canvas, R.x0 * T, R.y0 * T, (R.x1 - R.x0 + 1) * T, (R.y1 - R.y0 + 1) * T);
+      ctx.restore();
+    }
+  }
+  const api = { paint, paintPixel, pixelStyle, pixelTile: PIXEL, tileFor, changed, hash };
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardArt = api;
 })(typeof window !== 'undefined' ? window : globalThis);
