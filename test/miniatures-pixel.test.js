@@ -282,11 +282,11 @@ test('paint encoding validates records, canonicalizes duplicates and caps storag
   assert.equal(M.decodePaint('1|x|' + 'A'.repeat(14 * 2001)).length, 0);
 });
 
-test('unpainted characters remain pixel-identical to 0670687 at both densities and all facings', () => {
+test('hair coverage and unchanged covered/forged figures retain their pixel snapshots in all facings', () => {
   const { createHash } = require('node:crypto');
   const { M } = setup();
   const cases = [
-    [{ race: 'human', facing: 0 }, 'df319a082031a65d5f3e0ca57624510cd7cf3adacd0d42d6847949b6e0059f81'],
+    [{ race: 'human', facing: 0 }, '10b039cc42a74218476a292dbb7d04b2204db7e7c6ef651e4dd8ecc4cc57726a'],
     [
       { race: 'warforged', gear: 'sword', offhand: 'shield', pose: 'ready', facing: 22 },
       'a769c6a22a5eef35b5b71093ea46aca8b2a9a7fbed4aef9819fb9de0da79b6d8',
@@ -458,4 +458,132 @@ test('paint shares and keys every character renderer; smooth mode and pack creat
   M.setPixelStyle(0);
   assert.deepEqual(M.boardPack(painted).sculpt.pixels, M.boardPack(mini).sculpt.pixels);
   assert.equal(M.pixelCreatureFigure('goblin', { paint }), M.pixelCreatureFigure('goblin'));
+});
+
+test('every hairstyle covers the upper skull in all eight facings at 32 px, with light and dark hair', () => {
+  const { g, M } = setup();
+  for (const race of ['human', 'elf', 'dwarf', 'gnome', 'githzerai', 'verdan', 'orc']) {
+    const [rise] = g.MiniatureAncestries.skull(race);
+    const frontTop = Math.min(0.185, Math.max(0.135, (race === 'orc' ? 0.17 : 0.15) / rise));
+    const styles = ['human', 'elf', 'dwarf'].includes(race) ? Object.keys(M.parts.hair) : ['shorn'];
+    for (let rotation = 0; rotation < 360; rotation += 45) {
+      const raw = { race, facing: 0, headwear: 'none', beard: 'none', gear: 'none' };
+      const bald = M.pixelFigure({ ...raw, hair: 'bald' }, { rotation });
+      const skull = bald.miniSurface.hits.flatMap((hit, i) => {
+        if (hit?.[0] !== 'head.' + race + ':0') return [];
+        if (hit[1] === 4095 || (hit[1] >= 192 && hit[1] < 256)) return [i];
+        if (hit[1] < 128 || hit[1] >= 192) return [];
+        const sides = race === 'elf' ? 10 : 14,
+          front = Math.sin((((hit[1] % 64) + hit[3] / 65535) / sides) * Math.PI * 2),
+          y = 0.02 + 0.15 * (hit[2] / 65535),
+          hairline = front > 0 ? 0.005 + (frontTop - 0.005) * front ** 0.35 : 0.005 + 0.075 * front;
+        return y > hairline + 0.025 ? [i] : [];
+      });
+      assert.ok(skull.length > 0, race + '/' + rotation + ': visible crown');
+      for (const hair of styles.filter(hair => hair !== 'bald' && hair !== 'topknot'))
+        for (const hairColor of ['#211b29', '#e8c070']) {
+          const figure = M.pixelFigure({ ...raw, hair, hairColor }, { rotation });
+          for (const i of skull) {
+            const x = (i % bald.width) + figure.anchor.x - bald.anchor.x;
+            const y = Math.floor(i / bald.width) + figure.anchor.y - bald.anchor.y;
+            const hit = figure.miniSurface.hits[y * figure.width + x];
+            assert.ok(hit && hit[0] !== 'head.' + race + ':0', race + '/' + hair + '/' + rotation + ': covered crown');
+          }
+          assert.ok(
+            figure.miniSurface.hits.some(hit => hit?.[0].startsWith('scalp.')),
+            race + '/' + hair + ': cap visible',
+          );
+        }
+    }
+  }
+});
+
+test('topknot, orc crest and minotaur keep bare scalps, and hairline stays above brows and eyes on every head shape', () => {
+  const { M } = setup();
+  for (const [race, hair] of [
+    ['githyanki', 'topknot'],
+    ['kender', 'topknot'],
+    ['human', 'topknot'],
+    ['orc', 'crest'],
+    ['minotaur', 'mane'],
+    ['minotaur', 'braid'],
+  ]) {
+    const figure = M.pixelFigure({ race, hair, facing: 0, headwear: 'none', beard: 'none', gear: 'none' });
+    assert.ok(
+      !figure.miniSurface.hits.some(hit => hit?.[0].startsWith('scalp.')),
+      race + '/' + hair + ': no full scalp cap',
+    );
+    assert.ok(
+      figure.miniSurface.hits.some(hit => hit?.[0] === 'head.' + race + ':0'),
+      race + '/' + hair + ': bare scalp visible',
+    );
+  }
+  for (const [race, hair] of [
+    ['human', 'swept'],
+    ['elf', 'long'],
+    ['dwarf', 'crest'],
+    ['gnome', 'wild'],
+    ['firbolg', 'wild'],
+    ['orc', 'shorn'],
+    ['halfOrc', 'bob'],
+    ['goblin', 'shorn'],
+    ['verdan', 'shorn'],
+    ['reborn', 'shorn'],
+    ['githyanki', 'shorn'],
+    ['kender', 'shorn'],
+  ]) {
+    const raw = { race, facing: 0, headwear: 'none', beard: 'none', gear: 'none', offhand: 'none' };
+    for (const rotation of [0, 45, 90, 270, 315]) {
+      const bald = M.pixelFigure({ ...raw, hair: 'bald' }, { rotation });
+      const figure = M.pixelFigure({ ...raw, hair }, { rotation });
+      bald.miniSurface.hits.forEach((hit, i) => {
+        if (!hit) return;
+        const part = hit[0];
+        const isEye =
+          (part.startsWith('eye.') && part.endsWith(':0')) ||
+          (race === 'gnome' && part.startsWith('face.gnome:') && Number(part.split(':')[1]) >= 1);
+        const isBrow = part.startsWith('eye.') && part.endsWith(':1');
+        if (!isEye && !isBrow) return;
+        if (rotation === 90 && (part.startsWith('eye.1.') || part === 'face.gnome:3' || part === 'face.gnome:4'))
+          return;
+        if (rotation === 270 && (part.startsWith('eye.-1.') || part === 'face.gnome:1' || part === 'face.gnome:2'))
+          return;
+        const x = (i % bald.width) + figure.anchor.x - bald.anchor.x;
+        const y = Math.floor(i / bald.width) + figure.anchor.y - bald.anchor.y;
+        const next = figure.miniSurface.hits[y * figure.width + x];
+        assert.ok(!next?.[0].startsWith('scalp.'), race + '/' + hair + '/' + rotation + ': scalp covered ' + part);
+      });
+    }
+  }
+});
+
+test('new scalp surfaces preserve legacy hair paint IDs, headwear suppression and pack anchors', () => {
+  const { M } = setup();
+  for (const hair of Object.keys(M.parts.hair).filter(hair => hair !== 'bald')) {
+    const raw = { race: 'human', hair, facing: 0 };
+    const paint = M.encodePaint([['hair.human.' + hair + ':0', 0, 32768, 32768, '#ff00ff']]);
+    assert.equal(M.clean({ ...raw, paint }).paint, paint, hair + ': legacy hair paint survives');
+    for (const headwear of ['hood', 'cowl', 'hat']) {
+      const figure = M.pixelFigure({ ...raw, headwear });
+      assert.ok(!figure.miniSurface.hits.some(hit => hit?.[0].startsWith('scalp.')), hair + '/' + headwear);
+    }
+  }
+  const figure = M.pixelFigure({ race: 'human', hair: 'shorn', facing: 0 });
+  const i = figure.miniSurface.hits.findIndex(hit => hit?.[0].startsWith('scalp.'));
+  const paint = M.paintPixel(
+    { race: 'human', hair: 'shorn', facing: 0 },
+    figure,
+    i % figure.width,
+    Math.floor(i / figure.width),
+    '#ff00ff',
+  );
+  assert.ok(M.pixelFigure({ race: 'human', hair: 'shorn', facing: 0, paint }).miniSurface.painted.size > 0);
+  const index = require('../assets/minis-pixel/index.json');
+  for (const [id, angle, x, y] of [
+    ['enano', '180', 31, 35],
+    ['bandit', '135', 20, 39],
+    ['berserker', '180', 35, 41],
+    ['orc', '180', 37, 43],
+  ])
+    assert.deepEqual(index.find(row => row.id === id).rotations[angle].anchor, { x, y });
 });

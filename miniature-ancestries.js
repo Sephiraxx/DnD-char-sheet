@@ -463,7 +463,70 @@
     for (const p of points) spike(mesh, grip, p, 0.028, claw ? shade(m.skin, 0.7) : color);
     if (!claw) mesh.membrane(grip, points[0], points[2], shade(m.skin, 1.18));
   }
+  function scalp(mesh, m, h) {
+    const [rise, width] = heads[m.race] || [1, 1];
+    const short = m.hair === 'shorn';
+    const clearance = short ? 0.022 : 0.032;
+    // The dwarf's low crest needs a close crown so its tips remain exposed.
+    const crownClearance = m.race === 'dwarf' && m.hair === 'crest' ? 0.008 : clearance;
+    // Keep the front hairline above the brows and eyes on every head shape,
+    // including short skulls (dwarf, goblin, reborn) and heavy orc brows.
+    const frontTop = Math.min(0.185, Math.max(0.135, (m.race === 'orc' ? 0.17 : 0.15) / rise));
+    // The new shell fits inside the sprite's existing padding. Keep the same
+    // framing/anchor as the original sculpture in every facing.
+    const material = { color: m.hairColor, bounds: false };
+    // Follow the skull's actual sections, including its broad, flat crown. An
+    // ellipsoid fitted to the top alone cuts through the temples and occiput.
+    const profile = [
+      [-0.16, 0.223 * width, 0.21],
+      [0.02, 0.265 * width, 0.24],
+      [0.17, 0.24 * width, 0.215],
+      [0.24, 0.16 * width, 0.15],
+      [0.24 + crownClearance / rise, 0.08 * width, 0.075],
+      [0.24 + (crownClearance + 0.012) / rise, 0, 0],
+    ];
+    // Include every change in the skull profile exactly: skipping a shoulder
+    // with evenly spaced rings can cut a chord through a tall race's crown.
+    const levels = [null, 0.02, 0.1, 0.17, 0.205, ...profile.slice(3).map(p => p[0])];
+    const rings = levels.map((level, row) =>
+      Array.from({ length: 32 }, (_, i) => {
+        const angle = (i * Math.PI * 2) / 32,
+          front = Math.cos(angle),
+          // Arch broadly across the forehead and temples above the brows and
+          // eyes; descend behind the temples toward the ears and the nape.
+          bottom = front > 0 ? 0.005 + (frontTop - 0.005) * front ** 0.35 : 0.005 + 0.075 * front,
+          y = row === 0 ? bottom : Math.max(bottom, level),
+          section = profile.findIndex(p => p[0] >= y),
+          a = profile[section - 1],
+          b = profile[section],
+          t = (y - a[0]) / (b[0] - a[0]),
+          // Bevel the front hairline snugly into the forehead so the 55°
+          // tabletop view never casts a visor overhang onto the brows.
+          lift = front > 0 ? Math.min(1, (y - bottom) / 0.045) : 1,
+          edge = front > 0 ? 0.25 + 0.75 * Math.max(lift, Math.max(0, 1 - front * 2)) : 1,
+          taper = row === levels.length - 1 ? 0 : edge,
+          w = a[1] + (b[1] - a[1]) * t + clearance * taper,
+          d = a[2] + (b[2] - a[2]) * t + clearance * taper;
+        return [w * Math.sin(angle), h + y * rise, d * front];
+      }),
+    );
+    // A separate namespace leaves every pre-existing primitive/patch paint ID
+    // intact, including the long-hair curtain added by Miniatures.draw.
+    mesh.part('scalp.' + m.race + '.' + m.hair);
+    for (let row = 1; row < rings.length; row++)
+      for (let i = 0; i < 32; i++) {
+        const j = (i + 1) % 32;
+        mesh.membrane(rings[row - 1][i], rings[row][i], rings[row][j], material);
+        mesh.membrane(rings[row - 1][i], rings[row][j], rings[row - 1][j], material);
+      }
+    mesh.part('hair.' + m.race + '.' + m.hair);
+  }
   function hair(mesh, m, h) {
+    // Topknots grow from a shaved scalp; the orc's narrow crest leaves the
+    // green skull exposed (as in the original pack sculpt); animal heads
+    // (minotaur) keep their furred forehead and horns bare with only their mane/braid.
+    if (m.hair !== 'topknot' && !(m.race === 'orc' && m.hair === 'crest') && !animalHeads.has(m.race))
+      scalp(mesh, m, h);
     const c = m.hairColor;
     const { oval, rod } = mesh;
     const [rise, width] = heads[m.race] || [1, 1];
@@ -521,7 +584,10 @@
       }
       return;
     }
-    oval(0, y + 0.031, -0.031, 0.212 * width, 0.083, 0.205, c);
+    // Keep the first hair primitive/paint ID, but make a topknot's root only
+    // as wide as its tuft instead of laying a dome across the shaved crown.
+    const knot = m.hair === 'topknot';
+    oval(0, y + 0.031, -0.031, knot ? 0.073 : 0.212 * width, 0.083, knot ? 0.073 : 0.205, c);
     if (m.hair === 'topknot') {
       const kender = m.race === 'kender';
       oval(0, y + (kender ? 0.224 : 0.16), -0.089, kender ? 0.115 : 0.078, 0.102, 0.091, c);

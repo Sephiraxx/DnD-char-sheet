@@ -415,6 +415,7 @@
         metallic = 0,
         roughness = 0.68,
         layered = false,
+        bounds = true,
       } = typeof material === 'string' ? { color: material } : material;
       const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
       const light = lighting(nx, ny, nz, shine, rimPower, metallic, roughness);
@@ -431,6 +432,7 @@
         surface: primitive && uv ? { part: primitive, patch, uv } : null,
         alpha,
         layered,
+        bounds,
         neutral: metallic > 0 && Math.max(...rgb) - Math.min(...rgb) <= 3,
         rgb,
         lights,
@@ -625,7 +627,7 @@
           maxX = 0,
           minY = 0,
           maxY = 0;
-        for (const face of faces)
+        for (const face of faces.filter(face => face.bounds))
           for (const [x, y] of face.p) {
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
@@ -645,7 +647,7 @@
       let scale = size * zoom;
       // Las orejas largas y las alas deben entrar en la casilla incluso en una figura alta.
       if (!focus)
-        for (const f of faces)
+        for (const f of faces.filter(face => face.bounds))
           for (const [x, y] of f.p) {
             if (Math.abs(x) * scale > size * 0.48) scale = (size * 0.48) / Math.abs(x);
             if (y * scale > size * 0.87) scale = (size * 0.87) / y;
