@@ -1515,6 +1515,12 @@
   }
   const pixelSprites = new Map();
   function pixelSprite(id, rot = 0) {
+    const registered = root.BoardPixelProps?.sprite(id, rot);
+    if (registered) return registered;
+    return interimSprite(id, rot);
+  }
+  // Kept separately so the art checker can compare against the original interim treatment.
+  function interimSprite(id, rot = 0) {
     const key = id + ':' + rot;
     if (pixelSprites.has(key)) return pixelSprites.get(key);
     const [w, h] = footprint(id, rot),
@@ -1571,6 +1577,7 @@
     drawOne,
     thumb,
     pixelPostPass,
+    interimSprite,
     changed,
   };
   if (typeof module !== 'undefined') module.exports = api;

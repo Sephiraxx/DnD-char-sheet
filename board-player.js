@@ -106,6 +106,8 @@
     './board-ink.js',
     './board-spell-fx.js',
     './board-props.js',
+    './board-pixel-props.js',
+    './board-pixel-props-00.js',
     './board-gen.js',
     './sigils.js',
     './board-casting.js',
