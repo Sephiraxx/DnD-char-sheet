@@ -338,7 +338,7 @@ h3 {
 }
 .feature-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 20px;
   max-width: 1200px;
   margin: 0 auto;
@@ -353,7 +353,7 @@ h3 {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
   background: #071014;
   border-bottom: 1px solid var(--line);
