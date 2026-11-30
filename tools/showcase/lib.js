@@ -1,5 +1,5 @@
 // Video de la portada (assets/showcase.*): ayudas para grabarlo desde la app real con Playwright.
-// Servidor local, mesa simulada en memoria (sin Supabase) y un cursor visible.
+// Servidor local, mesa simulada en memoria (sin Supabase), sin agregar elementos a la UI.
 const http = require('http'),
   fs = require('fs'),
   path = require('path');
@@ -13,6 +13,8 @@ const TYPES = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
   '.woff2': 'font/woff2',
 };
 function serve() {
@@ -23,8 +25,23 @@ function serve() {
       res.writeHead(404);
       return res.end();
     }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
+    const size = fs.statSync(file).size;
+    const headers = {
+      'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'accept-ranges': 'bytes',
+    };
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'content-range': `bytes */${size}` });
+      return res.end();
+    }
+    headers['content-length'] = end - start + 1;
+    if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
+    res.writeHead(range ? 206 : 200, headers);
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file, { start, end }).pipe(res);
   });
   return new Promise(ok => server.listen(0, '127.0.0.1', () => ok(server)));
 }
@@ -233,37 +250,14 @@ async function stubCloud(page, who, extra = '') {
         hiddenTurnsReady: async () => true,
         myDmTables: async () => [],
         backups: async () => [],
+        libraryBooks: async () => [],
+        libraryEntries: async () => [],
         applyUnloadedEnemyDamage: async () => false,
         post: async () => ({}),
       });
       ${extra}`,
     }),
   );
-}
-// Cursor visible en la grabación (Playwright no dibuja el del sistema).
-async function cursor(page) {
-  await page.addInitScript(() => {
-    addEventListener('DOMContentLoaded', () => {
-      const c = document.createElement('div');
-      c.id = 'rec-cursor';
-      c.style.cssText =
-        'position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #fff;background:rgba(224,190,128,.45);box-shadow:0 0 0 2px rgba(0,0,0,.35);z-index:2147483647;pointer-events:none;transition:transform .12s ease;transform:translate(-100px,-100px)';
-      document.documentElement.append(c);
-      let x = -100,
-        y = -100;
-      addEventListener(
-        'mousemove',
-        e => {
-          x = e.clientX;
-          y = e.clientY;
-          c.style.transform = `translate(${x}px,${y}px)`;
-        },
-        true,
-      );
-      addEventListener('mousedown', () => (c.style.transform = `translate(${x}px,${y}px) scale(.7)`), true);
-      addEventListener('mouseup', () => (c.style.transform = `translate(${x}px,${y}px)`), true);
-    });
-  });
 }
 // Mueve el mouse de a poco hasta un elemento o punto, y hace clic.
 async function glide(page, target, { steps = 18, click = true, pause = 250 } = {}) {
@@ -279,7 +273,7 @@ async function glide(page, target, { steps = 18, click = true, pause = 250 } = {
   await page.waitForTimeout(pause);
   if (click) await page.mouse.click(x, y);
 }
-module.exports = { serve, party, event, stubCloud, cursor, glide, fixture, sheet, PARTY, ROOT };
+module.exports = { serve, party, event, stubCloud, glide, fixture, sheet, PARTY, ROOT };
 // Mapas generados con la misma herramienta del tablero.
 globalThis.BoardProps = require(ROOT + '/board-props.js');
 const Gen = require(ROOT + '/board-gen.js');
@@ -334,3 +328,58 @@ async function exposeBoard(ctx, board) {
   );
 }
 module.exports.exposeBoard = exposeBoard;
+
+// Wait for the real renderers and every requested asset before the first retained frame.
+async function ready(page, board = false) {
+  await page.evaluate(() => document.fonts.ready);
+  if (board) {
+    await page.waitForFunction(() => window.Board?._state().mapId === 'map');
+    await page.waitForFunction(() => window.BoardPixelFX && window.BoardPixelProps);
+    await page.evaluate(() => {
+      if (!BoardArt.pixelStyle()) throw new Error('Pixel terrain must be enabled');
+      for (const prop of Board._state().props) {
+        if (!BoardPixelProps.has(prop[2])) throw new Error('Missing pixel prop: ' + prop[2]);
+      }
+      for (const c of Board._state().party.characters) {
+        const f = Miniatures.pixelFigure(c.data.miniature);
+        if (
+          !f ||
+          !f
+            .getContext('2d')
+            .getImageData(0, 0, f.width, f.height)
+            .data.some((n, i) => i % 4 === 3 && n)
+        )
+          throw new Error('Missing pixel miniature: ' + c.name);
+      }
+    });
+  }
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(async () => {
+    await Promise.all([...document.images].filter(i => i.getClientRects().length && i.currentSrc).map(i => i.decode()));
+  });
+  await page.waitForTimeout(350);
+}
+async function at(page, x, y) {
+  return page.evaluate(
+    ([x, y]) => {
+      const S = Board._state(),
+        r = document.querySelector('#board').getBoundingClientRect();
+      const c = Miniatures.boardCell * S.view.s;
+      return { x: r.left + S.view.x + x * c, y: r.top + S.view.y + y * c };
+    },
+    [x, y],
+  );
+}
+async function drag(page, from, to) {
+  const a = await at(page, ...from),
+    b = await at(page, ...to);
+  await page.mouse.move(a.x, a.y, { steps: 12 });
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 28 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+}
+module.exports.ready = ready;
+module.exports.at = at;
+module.exports.drag = drag;

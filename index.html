@@ -63,7 +63,7 @@
               <div class="showcase-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               <video
                 id="showcase"
-                data-chapters="0,7.5,13.5,19.9"
+                data-chapters="0,4.1,15,21.5,29.3"
                 muted
                 loop
                 playsinline
@@ -71,7 +71,7 @@
                 width="1280"
                 height="720"
                 poster="./assets/showcase-poster.webp"
-                aria-label="Recorrido por la app: creador de personajes, mesa en vivo, conjuros en el tablero y luz dinámica"
+                aria-label="Recorrido por la app: creador de personajes, miniaturas pixeladas, mesa en vivo, conjuros en el tablero y luz dinámica"
               >
                 <source src="./assets/showcase.webm" type="video/webm" />
                 <source src="./assets/showcase.mp4" type="video/mp4" />
@@ -80,9 +80,10 @@
             <figcaption class="showcase-controls">
               <ol class="chapters" aria-label="Qué se ve en el video">
                 <li><button type="button" data-chapter="0">Creador de personajes</button></li>
-                <li><button type="button" data-chapter="1">Mesa en vivo</button></li>
-                <li><button type="button" data-chapter="2">Conjuros</button></li>
-                <li><button type="button" data-chapter="3">Luz dinámica</button></li>
+                <li><button type="button" data-chapter="1">Miniaturas</button></li>
+                <li><button type="button" data-chapter="2">Mesa en vivo</button></li>
+                <li><button type="button" data-chapter="3">Conjuros</button></li>
+                <li><button type="button" data-chapter="4">Luz dinámica</button></li>
               </ol>
               <button type="button" class="video-toggle" id="video-toggle" aria-label="Pausar el video" hidden>
                 <span aria-hidden="true">❚❚</span>
@@ -103,7 +104,7 @@
               src="./assets/landing-creator.webp"
               alt="El creador de personajes, eligiendo la clase entre tarjetas"
               width="640"
-              height="400"
+              height="360"
               loading="lazy"
             />
             <h3>Creador de personajes</h3>
@@ -114,10 +115,24 @@
           </article>
           <article class="feature">
             <img
+              src="./assets/landing-minis.webp"
+              alt="La miniatura pixelada de Lyra de frente, con controles de peinado, pintura y giro"
+              width="640"
+              height="360"
+              loading="lazy"
+            />
+            <h3>Miniaturas a tu manera</h3>
+            <p>
+              Cada personaje tiene su mini pixelada: vestila, elegí los colores y pintá los detalles. La misma figura te
+              acompaña en la ficha y juega en el tablero.
+            </p>
+          </article>
+          <article class="feature">
+            <img
               src="./assets/landing-table.webp"
               alt="La pantalla del DM con la party, sus puntos de golpe y la iniciativa"
               width="640"
-              height="400"
+              height="360"
               loading="lazy"
             />
             <h3>Mesa en vivo</h3>
@@ -129,15 +144,15 @@
           <article class="feature">
             <img
               src="./assets/landing-spells.webp"
-              alt="Una bola de fuego estallando sobre el tablero"
+              alt="Una bola de fuego pixelada estallando entre criaturas sobre el tablero"
               width="640"
-              height="400"
+              height="360"
               loading="lazy"
             />
             <h3>Conjuros en el tablero</h3>
             <p>
               Apuntá un conjuro desde tu ficha y caé sobre el mapa: áreas, salvaciones y daño calculados con tus
-              números, y un efecto que ve toda la mesa.
+              números, y efectos pixelados que ve toda la mesa. Teletransportate o dejá un área que siga en el mapa.
             </p>
           </article>
           <article class="feature">
@@ -145,7 +160,7 @@
               src="./assets/landing-lighting.webp"
               alt="Un mapa a oscuras iluminado por antorchas, con sombras que siguen las paredes"
               width="640"
-              height="400"
+              height="360"
               loading="lazy"
             />
             <h3>Luz dinámica</h3>

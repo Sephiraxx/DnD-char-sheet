@@ -38,11 +38,10 @@ module.exports = async function record(browser, base, out, shots = false) {
   await ctx.exposeFunction('recParty', () => party);
   await L.exposeBoard(ctx, board);
   const page = await ctx.newPage();
-  await L.cursor(page);
   await L.stubCloud(page, 'p1');
   await page.goto(base + 'board.html#camp');
   await page.waitForFunction(() => window.Board?._state().mapId === 'map');
-  await page.waitForTimeout(2000);
+  await L.ready(page, true);
   // Más cerca, sobre el recorrido de Lyra, sin salirse del mapa (como encuadra la vista del jugador).
   await page.evaluate(() => {
     const S = Board._state(),
@@ -100,16 +99,14 @@ module.exports = async function record(browser, base, out, shots = false) {
     await page.keyboard.press('Escape');
   };
   const tokenAt = (x, y) =>
-    page
-      .waitForFunction(
-        ([x, y]) => {
-          const t = Board._state().tokens.find(t => t.id === 't1');
-          return t.x === x && t.y === y;
-        },
-        [x, y],
-        { timeout: 3000 },
-      )
-      .catch(() => null);
+    page.waitForFunction(
+      ([x, y]) => {
+        const t = Board._state().tokens.find(t => t.id === 't1');
+        return t.x === x && t.y === y;
+      },
+      [x, y],
+      { timeout: 3000 },
+    );
   await settle();
   const a0 = await at(12.5, 10.5);
   await page.mouse.move(a0.x + 120, a0.y + 60);
