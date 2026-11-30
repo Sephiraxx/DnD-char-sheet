@@ -2051,6 +2051,7 @@ async function main() {
     await entryPages(browser, base, errors);
     await asiSwaps(browser, base, errors);
     await pixelTerrain(browser, base, errors);
+    await require('./browser-checks')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

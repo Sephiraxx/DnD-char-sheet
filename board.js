@@ -711,7 +711,11 @@
   }
   let partyTimer = 0,
     partyVersion = 0;
-  function onParty(table) {
+  function onParty(table, payload) {
+    if (table === 'events' && payload?.eventType === 'INSERT') {
+      const ev = payload.new;
+      onRoll(ev, bubbleRequests.get(ev.payload?.requestId));
+    }
     if (table === 'presence') return;
     const version = ++partyVersion,
       id = S.id;
@@ -4500,6 +4504,12 @@
   function draw() {
     if (!shown) return requestAnimationFrame(draw);
     const now = performance.now();
+    for (const [id, bubble] of rollBubbles)
+      if (now - bubble.at >= 4000) {
+        rollBubbles.delete(id);
+        S.dirty = true;
+      }
+    if (rollBubbles.size) S.dirty = true;
     if (now - awayChecked > 500) {
       awayChecked = now;
       checkAwayEffects().catch(err => toast(err.message));
@@ -4729,6 +4739,7 @@
     }
     drawPings();
     const readable = pieces.filter(p => !p.t.away && (!playerView() || !tokenInSpellCloud(p.t)));
+    drawRollBubbles(readable, now);
     drawMiniLabel(readable);
     positionCard(readable);
     positionRotationHandle(readable);
@@ -5631,6 +5642,63 @@
     }
     for (const [item, blockers] of occluded) drawOcclusion(item, blockers);
     for (const piece of clear) if (piece.alpha > 0.76) drawTokenStatus(piece);
+  }
+  const rollBubbles = new Map(),
+    bubbleEvents = new Set(),
+    bubbleRequests = new Map();
+  function onRoll(ev, request) {
+    if (!shown || !S.mapId) return;
+    if (['roll-request', 'area-save'].includes(ev?.kind)) {
+      bubbleRequests.set(ev.id, ev);
+      if (bubbleRequests.size > 200) bubbleRequests.delete(bubbleRequests.keys().next().value);
+      return;
+    }
+    if (!['roll', 'roll-response'].includes(ev?.kind)) return;
+    request ||= bubbleRequests.get(ev.payload?.requestId);
+    if (((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret) && !dmView()) return;
+    if (bubbleEvents.has(ev.id)) return;
+    const p = ev.payload;
+    if (!Number.isFinite(p?.total)) return;
+    const token = mapTokens().find(
+      t => (p.characterId && t.character_id === p.characterId) || (p.combatantId && t.combatant_id === p.combatantId),
+    );
+    if (!token) return;
+    bubbleEvents.add(ev.id);
+    if (bubbleEvents.size > 200) bubbleEvents.delete(bubbleEvents.values().next().value);
+    const dc = request?.kind === 'area-save' || request?.payload?.showDc ? request.payload.dc : null;
+    rollBubbles.set(token.id, {
+      at: performance.now(),
+      map: S.mapId,
+      total: p.total,
+      success: dc != null ? p.total >= dc : null,
+    });
+    S.dirty = true;
+  }
+  function drawRollBubbles(pieces, now) {
+    for (const piece of pieces) {
+      const bubble = rollBubbles.get(piece.t.id);
+      if (!bubble || bubble.map !== S.mapId || piece.alpha < 0.76) continue;
+      const text = String(bubble.total) + (bubble.success === null ? '' : bubble.success ? ' ✓' : ' ✗');
+      const scale = S.view.s,
+        h = 28 / scale,
+        x = piece.foot.x,
+        y = piece.bounds.y - 34 / scale;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (4000 - (now - bubble.at)) / 700);
+      ctx.font = `bold ${18 / scale}px monospace`;
+      const w = ctx.measureText(text).width + 18 / scale;
+      ctx.fillStyle = '#111b22';
+      ctx.fillRect(x - w / 2, y, w, h);
+      ctx.fillRect(x - 3 / scale, y + h, 6 / scale, 5 / scale);
+      ctx.strokeStyle = '#d7be83';
+      ctx.lineWidth = 2 / scale;
+      ctx.strokeRect(x - w / 2, y, w, h);
+      ctx.fillStyle = bubble.success === true ? '#a4e5a0' : bubble.success === false ? '#ffa7a0' : '#fff1cc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + h / 2);
+      ctx.restore();
+    }
   }
   function drawMiniLabel(tokens) {
     const fallback = $('#board-hover-name');
@@ -9588,7 +9656,8 @@
     close,
     isOpen: () => shown && !STANDALONE,
     // La página avisa los cambios de la mesa (personajes, iniciativa…) y cuándo cambió su propia ficha.
-    onParty: table => S.id && onParty(table),
+    onParty: (table, payload) => S.id && onParty(table, payload),
+    onRoll,
     refresh: () => mounted && S.id && (dock(), card(), casting?.top()),
     context: () => combatContext(),
     selectedPlacement,

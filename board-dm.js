@@ -35,7 +35,29 @@
   }
   function dock(c) {
     const pending = saves();
-    return pending + dockBody(c);
+    return resultsCard() + pending + dockBody(c);
+  }
+  const dismissed = () => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('dnd-board-checks-' + current) || '[]'));
+    } catch {
+      return new Set();
+    }
+  };
+  let requestsSeen = new Set();
+  function resultsCard() {
+    const closed = dismissed();
+    const requests = feed.filter(
+      e => e.kind === 'roll-request' && Date.parse(e.created_at) > Date.now() - 3 * 60 * 60 * 1000 && !closed.has(e.id),
+    );
+    if (requests.some(r => !requestsSeen.has(r.id))) setTimeout(() => Board.expand(), 0);
+    requestsSeen = new Set(requests.map(r => r.id));
+    return requests
+      .map(r => {
+        const summary = Checks.summary(r, feed, party.characters);
+        return `<section class="banner board-check-results"><p><b>${esc(r.payload.label)}</b>${r.payload.dc != null ? ' · CD ' + esc(r.payload.dc) : ''}${r.payload.secret ? ' · solo DM' : ''}</p><div class="chips">${summary.rows.map(x => `<span class="chip ${x.success === true ? 'check-success' : x.success === false ? 'check-failure' : ''}">${esc(x.name)}: ${esc(x.text)}</span>`).join('')}</div>${summary.group ? `<p class="small">Prueba grupal: ${summary.group}</p>` : ''}<div class="actions">${button('Cerrar', 'board-check-dismiss', 'text-btn', `data-id="${r.id}"`)}</div></section>`;
+      })
+      .join('');
   }
   function dockBody(c) {
     const t = tracker(),
@@ -45,25 +67,35 @@
         : '';
     const head = turn ? `<p class="small muted">Ronda ${t.round} · turno de <b>${esc(turn.name)}</b></p>` : '';
     const entry = c.actor?.combatantId ? t.entries.find(e => e.id === c.actor.combatantId) : null;
+    const characterId = entry?.characterId || c.actor?.characterId;
+    const request = button(
+      characterId ? 'Pedir tirada' : 'Pedir tirada a la party',
+      'request',
+      '',
+      `data-targets="1" ${characterId ? `data-id="${characterId}"` : ''}`,
+    );
+    const checks =
+      entry && !entry.characterId ? button('Tirar prueba', 'board-creature-check', '', `data-entry="${entry.id}"`) : '';
+    const controls = `<div class="actions section-space">${request}${checks}</div>`;
     if (!entry) {
       if (c.actor?.characterId) {
         const row = party?.characters.find(x => x.id === c.actor.characterId),
           x = row && PV.summarize(row.data);
-        return `${head}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><p class="small muted">Los jugadores atacan desde su ficha. Tocá una criatura para sus acciones.</p><div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${c.actor.characterId}" title="Le permite repetir una tirada de ataque o de conjuro"`)}</div>${next}`;
+        return `${head}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><p class="small muted">Los jugadores atacan desde su ficha. Tocá una criatura para sus acciones.</p><div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${c.actor.characterId}" title="Le permite repetir una tirada de ataque o de conjuro"`)}</div>${next}`;
       }
-      return `${head}<p class="small muted">Tocá una criatura del mapa para ver sus acciones. Después tocá a un personaje para elegirlo como objetivo: la ventana de ataque ya lo trae elegido, con ventaja si lo flanquean.</p><p class="small muted">Al mover una ficha en combate, quien sale del alcance de un enemigo provoca un ataque de oportunidad (Mayúsculas al soltar: movimiento libre).</p>${next}`;
+      return `${head}${controls}<p class="small muted">Tocá una criatura del mapa para ver sus acciones. Después tocá a un personaje para elegirlo como objetivo: la ventana de ataque ya lo trae elegido, con ventaja si lo flanquean.</p><p class="small muted">Al mover una ficha en combate, quien sale del alcance de un enemigo provoca un ataque de oportunidad (Mayúsculas al soltar: movimiento libre).</p>${next}`;
     }
     const m = monsterOf(entry);
     const stats = `<div class="dm-dock-stats"><span><b>${esc(entry.name)}</b></span><span>PG ${entry.hp ?? '-'}/${entry.max ?? '-'}</span>${entry.ac ? `<span>CA ${entry.ac}</span>` : ''}${m ? `<span>${esc(m.speed)}</span>` : ''}${entry.conditions.length ? `<span>${esc(entry.conditions.join(', '))}</span>` : ''}</div>${entry.boardOnly ? button('Añadir a iniciativa', 'init-set', 'secondary', `data-entry="${entry.id}"`) : ''}`;
     if (entry.characterId)
-      return `${head}${stats}<div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${entry.characterId}"`)}</div>${next}`;
+      return `${head}${stats}${controls}<div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${entry.characterId}"`)}</div>${next}`;
     if (!m)
-      return `${head}${stats}<p class="small muted">${entry.monsterId ? 'Cargando sus acciones…' : 'Criatura sin estadísticas del SRD: resolvé sus ataques a mano.'}</p>${next}`;
+      return `${head}${stats}${controls}<p class="small muted">${entry.monsterId ? 'Cargando sus acciones…' : 'Criatura sin estadísticas del SRD: resolvé sus ataques a mano.'}</p>${next}`;
     const list = (arr, kind, title) =>
       arr.length
         ? `<h3 class="small eyebrow section-space">${title}</h3>${arr.map(a => `<div class="dm-dock-action"><p class="small"><b>${esc(a.n)}.</b> ${esc(short(a.d || ''))}</p>${actionButtons(entry, a, kind) ? `<div class="actions">${actionButtons(entry, a, kind)}</div>` : ''}</div>`).join('')}`
         : '';
-    return `${head}${stats}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>${next}`;
+    return `${head}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>${next}`;
   }
   function pick(c) {
     window.boardPick = c.actor?.combatantId
@@ -103,6 +135,54 @@
   }
   const hooks = { pick, dock, reach, opportunity };
   Object.assign(actions, {
+    'board-check-dismiss': e => {
+      const ids = dismissed();
+      ids.add(Number(e.dataset.id));
+      localStorage.setItem('dnd-board-checks-' + current, JSON.stringify([...ids].slice(-200)));
+      Board.refresh();
+    },
+    'board-creature-check': e => {
+      const entry = tracker().entries.find(x => x.id === e.dataset.entry);
+      if (!entry) throw Error('Esa criatura ya no está en el encuentro.');
+      RollUI.checkPicker(
+        Checks.creatureOptions(monsterOf(entry), entry, Rules),
+        'board-creature-roll',
+        `data-entry="${entry.id}"`,
+      );
+    },
+    'board-creature-roll': e => {
+      const entry = tracker().entries.find(x => x.id === e.dataset.entry);
+      if (!entry) throw Error('Esa criatura ya no está en el encuentro.');
+      const monster = monsterOf(entry),
+        option = Checks.creatureOptions(monster, entry, Rules).find(
+          x => x.type === e.dataset.type && x.id === e.dataset.id,
+        );
+      if (!option) return;
+      RollUI.d20({
+        ...option,
+        title: entry.name + ' · ' + option.label,
+        share: false,
+        actor: { creature: true, conditions: entry.conditions || [], exhaustion: entry.exhaustion || 0 },
+        editableBonus: !monster,
+        fields: '<label class="check"><input type="checkbox" name="public">Mostrar a la party</label>',
+        onDone: r =>
+          send(
+            'roll',
+            {
+              character: entry.name,
+              combatantId: entry.id,
+              label: option.label,
+              rolls: r.rolls,
+              natural: r.natural,
+              bonus: r.bonus,
+              total: r.total,
+              physical: r.physical,
+            },
+            null,
+            r.public ? 'all' : 'dm',
+          ),
+      });
+    },
     'board-open': () => {
       if (!current) throw Error('Abrí una mesa primero.');
       MonsterUI.load()

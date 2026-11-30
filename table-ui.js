@@ -104,16 +104,16 @@ const TableUI = (() => {
       e =>
         (e.kind === 'roll-request' || (e.kind === 'area-save' && e.target_character === l.characterId)) &&
         !answered.has(e.id) &&
-        (!e.target_character || e.target_character === l.characterId) &&
+        Checks.targets(e, l.characterId) &&
         new Date(e.created_at).getTime() > recent,
     );
   }
-  function requestBanner() {
+  function requestBanner(board = false) {
     return openRequests()
       .map(r =>
         r.kind === 'area-save'
-          ? `<section class="banner request"><p><b>${PV.esc(r.payload.spell)}</b> de ${PV.esc(r.payload.caster)}: salvación de ${PV.esc(r.payload.abilityName || r.payload.ability)} CD ${PV.esc(r.payload.dc)} · ${PV.esc(r.payload.damage)} de daño${r.payload.half ? ' (mitad si salvás)' : ''}</p>${button('Responder', 'table-answer', '', `data-id="${r.id}"`)}</section>`
-          : `<section class="banner request"><p><b>El DM pide:</b> ${PV.esc(r.payload.label)}${r.payload.dc && r.payload.showDc ? ' · CD ' + PV.esc(r.payload.dc) : ''}</p>${button('Responder', 'table-answer', '', `data-id="${r.id}"`)}</section>`,
+          ? `<section class="banner request"><p><b>${PV.esc(r.payload.spell)}</b> de ${PV.esc(r.payload.caster)}: salvación de ${PV.esc(r.payload.abilityName || r.payload.ability)} CD ${PV.esc(r.payload.dc)} · ${PV.esc(r.payload.damage)} de daño${r.payload.half ? ' (mitad si salvás)' : ''}</p>${button(board ? 'Tirar' : 'Responder', 'table-answer', '', `data-id="${r.id}"`)}</section>`
+          : `<section class="banner request"><p><b>El DM pide:</b> ${PV.esc(r.payload.label)}${r.payload.dc && r.payload.showDc ? ' · CD ' + PV.esc(r.payload.dc) : ''}</p>${button(board ? 'Tirar' : 'Responder', 'table-answer', '', `data-id="${r.id}"`)}</section>`,
       )
       .join('');
   }
@@ -298,6 +298,7 @@ const TableUI = (() => {
   }
 
   function redraw() {
+    globalThis.Board?.refresh();
     showStatus();
     if (view === 'table' && !document.getElementById('modal').open) render();
     else if (view === 'combat') {
@@ -656,6 +657,10 @@ const TableUI = (() => {
     if (table === 'events' && payload.eventType === 'INSERT') {
       const ev = payload.new;
       feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 100);
+      globalThis.Board?.onRoll(
+        ev,
+        feed.find(r => r.id === ev.payload?.requestId),
+      );
       if (ev.kind === 'attack' && ev.payload?.hit && ev.payload.targetId === l.characterId) {
         requestShield({ total: ev.payload.total, natural: ev.payload.natural, attackId: ev.payload.attackId });
       }
@@ -673,7 +678,7 @@ const TableUI = (() => {
       } else if (ev.kind === 'turn' || ev.kind === 'combat-end') {
         onTurn(ev);
         refresh();
-      } else if (ev.kind === 'roll-request' && (!ev.target_character || ev.target_character === l.characterId))
+      } else if (ev.kind === 'roll-request' && Checks.targets(ev, l.characterId))
         toast('El DM pide: ' + ev.payload.label);
       else if (ev.kind === 'note' && ev.target_character === l.characterId) toast('Mensaje del DM: ' + ev.payload.text);
       else if (ev.kind === 'area-save' && ev.target_character === l.characterId)
@@ -868,6 +873,7 @@ const TableUI = (() => {
     )
       .then(ev => {
         feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+        globalThis.Board?.onRoll(ev);
       })
       .catch(() => toast('La tirada no se compartió con la mesa (sin conexión).'));
   }
@@ -876,33 +882,15 @@ const TableUI = (() => {
   function answer(id) {
     const l = link(),
       req = feed.find(e => e.id === Number(id));
-    if (!l || !req) throw Error('Ese pedido ya no está disponible.');
+    if (!l || !req || !Checks.targets(req, l.characterId) || !openRequests().some(r => r.id === req.id))
+      throw Error('Ese pedido ya no está disponible.');
     if (req.kind === 'area-save') return areaSave(req);
     const p = req.payload;
-    let bonus = 0,
-      kind = 'check',
-      parts = null;
-    if (p.type === 'skill') {
-      bonus = R.skillBonus(state, p.id);
-      parts = R.checkParts(state, R.skills.find(x => x[0] === p.id)?.[2] || 'str', p.id);
-    } else if (p.type === 'save') {
-      bonus = R.saveBonus(state, p.id);
-      kind = 'save';
-    } else if (p.type === 'ability') {
-      // Prueba sin habilidad: también lleva Polivalente o Atleta excepcional.
-      parts = R.checkParts(state, p.id);
-      bonus = parts.reduce((t, x) => t + x.value, 0);
-    } else if (p.type === 'initiative') {
-      bonus = R.stats(state).initiative;
-      parts = R.initiativeParts(state);
-    }
-    RollUI.d20({
+    RollUI.check(state, {
+      type: p.type,
+      id: p.id,
       title: 'El DM pide: ' + p.label,
       label: p.label + ' (pedido del DM)',
-      bonus,
-      kind,
-      ability: p.type === 'save' ? p.id : '',
-      parts,
       share: false,
       onDone: r =>
         Cloud.post(
@@ -914,7 +902,8 @@ const TableUI = (() => {
             requestId: req.id,
             label: p.label,
             rolls: r.rolls,
-            bonus,
+            natural: r.natural,
+            bonus: r.bonus,
             total: r.total,
             physical: r.physical,
           },
@@ -922,6 +911,7 @@ const TableUI = (() => {
         )
           .then(ev => {
             feed = [ev, ...feed];
+            globalThis.Board?.onRoll(ev, req);
             redraw();
           })
           .catch(e => toast(e.message)),
@@ -1158,6 +1148,8 @@ const TableUI = (() => {
     watch,
     shareRoll,
     requestBanner,
+    openRequests,
+    answer,
     showStatus,
   };
 })();
