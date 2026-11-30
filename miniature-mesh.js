@@ -325,7 +325,8 @@
       st = Math.sin(turn);
     const tabletop = !!context?.miniBoard,
       collecting = typeof context?.captureMesh === 'function' || typeof context?.captureSurface === 'function',
-      pitch = ((context?.miniProfile ? 0 : tabletop ? 55 : 20) * Math.PI) / 180,
+      // The workbench keeps the board rasterizer/density, with an eye-level camera.
+      pitch = ((context?.miniProfile ? 0 : context?.miniView === 'front' ? 3 : tabletop ? 55 : 20) * Math.PI) / 180,
       cp = Math.cos(pitch),
       sp = Math.sin(pitch);
     let scale = 1,

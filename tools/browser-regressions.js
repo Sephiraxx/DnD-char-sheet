@@ -811,7 +811,7 @@ async function main() {
     await page.getByRole('button', { name: 'Usar atuendo encapuchado' }).click();
     const firstMini = await miniSnapshot();
     check(
-      'Miniaturas: el editor usa los mismos píxeles que el tablero con el estilo global apagado',
+      'Miniaturas: el editor usa la vista frontal pixelada con el estilo global apagado',
       await page.evaluate(() => {
         const form = document.getElementById('dialog-form');
         const values = Object.fromEntries(new FormData(form));
@@ -823,7 +823,7 @@ async function main() {
         });
         const expected = document.createElement('canvas');
         expected.width = expected.height = 360;
-        Miniatures.drawPixel(expected.getContext('2d'), mini, 360);
+        Miniatures.drawPixel(expected.getContext('2d'), mini, 360, { view: 'front' });
         const preview = document.getElementById('mini-preview');
         return (
           Miniatures.pixelDensity === 0 &&
@@ -851,7 +851,7 @@ async function main() {
             });
             const expected = document.createElement('canvas');
             expected.width = expected.height = 360;
-            Miniatures.drawPixel(expected.getContext('2d'), mini, 360);
+            Miniatures.drawPixel(expected.getContext('2d'), mini, 360, { view: 'front' });
             const preview = document.getElementById('mini-preview');
             const { data } = preview.getContext('2d').getImageData(0, 0, 360, 360);
             let left = 360,
@@ -899,7 +899,7 @@ async function main() {
             });
             const expected = document.createElement('canvas');
             expected.width = expected.height = 360;
-            Miniatures.drawPixel(expected.getContext('2d'), mini, 360, { closeUp: true });
+            Miniatures.drawPixel(expected.getContext('2d'), mini, 360, { closeUp: true, view: 'front' });
             return expected.toDataURL() === document.getElementById('mini-preview').toDataURL();
           })),
       );
@@ -966,14 +966,15 @@ async function main() {
       const preview = document.getElementById('mini-preview');
       const output = document.createElement('canvas');
       output.width = output.height = 360;
-      const projection = Miniatures.drawPixel(output.getContext('2d'), mini, 360);
+      const projection = Miniatures.drawPixel(output.getContext('2d'), mini, 360, { view: 'front' });
       const figure = projection.figure;
       const candidates = [];
       for (let i = 0; i < figure.miniSurface.hits.length && candidates.length < 3; i++) {
         const hit = figure.miniSurface.hits[i];
         if (!hit?.[0].startsWith('torso.') || hit[1] >= 128) continue;
         const paint = Miniatures.encodePaint([[...hit, '#ff00ff']]);
-        if (Miniatures.pixelFigure({ ...mini, paint }, { rotation: 180 }).miniSurface.painted.size) continue;
+        if (Miniatures.pixelFigure({ ...mini, paint }, { rotation: 180, view: 'front' }).miniSurface.painted.size)
+          continue;
         if (candidates.length && i !== candidates.at(-1) + 1) candidates.length = 0;
         candidates.push(i);
       }
