@@ -28,6 +28,7 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: npm run browser
+      - run: node --test test/board-pixel-props.test.js
   database:
     runs-on: ubuntu-latest
     services:
