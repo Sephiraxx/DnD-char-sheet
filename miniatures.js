@@ -1372,18 +1372,20 @@
   }
   const { pixelsPerSquare } = root.MiniatureMesh;
   const boardAngles = [0, 45, 90, 135, 180, 225, 270, 315];
-  // Independent of setPixelStyle: one art-resolution canvas per appearance and visible facing.
+  // Independent of setPixelStyle: one art-resolution canvas per appearance, view and visible facing.
   // Rotation is an offset from the saved facing, just as it is in boardPack.rotations.
   const pixelFigures = new Map();
-  function cachedPixelFigure(key, render, size, { density = 32, rotation = 0 } = {}) {
+  function cachedPixelFigure(key, render, size, { density = 32, rotation = 0, view = 'tabletop' } = {}) {
     density = [16, 32].includes(density) ? density : 32;
     rotation = Number.isFinite(rotation) ? ((rotation % 360) + 360) % 360 : 0;
-    key += ':' + density + ':' + rotation;
+    view = view === 'front' ? 'front' : 'tabletop';
+    key += ':' + density + ':' + rotation + ':' + view;
     if (!pixelFigures.has(key)) {
       const figure = document.createElement('canvas');
       const ctx = figure.getContext('2d');
       ctx.miniBoard = true;
       ctx.miniRotation = rotation;
+      ctx.miniView = view;
       ctx.miniPixel = density;
       render(ctx, size);
       if (pixelFigures.size >= 128) pixelFigures.delete(pixelFigures.keys().next().value);
@@ -1436,8 +1438,8 @@
     }
     return pixelBounds.get(figure);
   }
-  function drawPixel(ctx, raw, size, { closeUp = false, density = 32, rotation = 0 } = {}) {
-    const figure = pixelFigure(raw, { density, rotation });
+  function drawPixel(ctx, raw, size, { closeUp = false, density = 32, rotation = 0, view = 'tabletop' } = {}) {
+    const figure = pixelFigure(raw, { density, rotation, view });
     if (!figure) return;
     const { left, top, right, bottom } = opaqueBounds(figure);
     const width = right - left,

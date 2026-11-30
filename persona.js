@@ -337,6 +337,12 @@ const Persona = (() => {
     paintMode.textContent = 'Pintar';
     paintMode.setAttribute('aria-pressed', 'false');
     form.querySelector('.mini-view-controls').append(paintMode);
+    form
+      .querySelector('.mini-view-controls')
+      .insertAdjacentHTML(
+        'afterend',
+        '<div class="mini-view-controls" data-mini-views role="group" aria-label="Ángulo de la vista previa"><button type="button" class="button secondary" data-mini-view="front" aria-pressed="true">De frente</button><button type="button" class="button secondary" data-mini-view="tabletop" aria-pressed="false">Desde arriba</button></div>',
+      );
     canvas.closest('.mini-stand').insertAdjacentHTML('beforeend', painting);
     const paintPanel = form.querySelector('.mini-paint');
     const paintColor = form.querySelector('[data-mini-paint-color]');
@@ -345,6 +351,7 @@ const Persona = (() => {
     const past = [],
       future = [];
     let paintingActive = false,
+      view = 'front',
       tool = 'pencil',
       projection = null,
       stroke = null;
@@ -589,6 +596,7 @@ const Persona = (() => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         projection = Miniatures.drawPixel(ctx, mini, canvas.width, {
           closeUp: zoom.getAttribute('aria-pressed') === 'true',
+          view,
         });
         if (paintingActive) {
           paintPanel
@@ -671,7 +679,7 @@ const Persona = (() => {
     const dab = (x, y) => {
       // Re-render only the small art canvas between dabs, so overlapping marks can be replaced/erased.
       const mini = read(new FormData(form));
-      const figure = Miniatures.pixelFigure(mini);
+      const figure = Miniatures.pixelFigure(mini, { view });
       paint = Miniatures.paintPixel(mini, figure, x, y, tool === 'eraser' ? null : paintColor.value);
     };
     canvas.addEventListener('pointerdown', event => {
@@ -697,6 +705,16 @@ const Persona = (() => {
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
       canvas.addEventListener(type, finishStroke);
+    form.querySelectorAll('[data-mini-view]').forEach(control => {
+      control.addEventListener('click', () => {
+        finishStroke();
+        view = control.dataset.miniView;
+        form.querySelectorAll('[data-mini-view]').forEach(button => {
+          button.setAttribute('aria-pressed', String(button === control));
+        });
+        preview();
+      });
+    });
     form.querySelectorAll('[data-mini-rotate]').forEach(control => {
       control.addEventListener('click', () => {
         form.elements.facing.value =
@@ -724,6 +742,8 @@ const Persona = (() => {
       }
       compare.hidden = !active;
       canvas.hidden = zoom.hidden = active;
+      // The board comparison always shows the tabletop angle, so the angle switch has nothing to do there.
+      form.querySelector('[data-mini-views]').hidden = active;
       board.setAttribute('aria-pressed', String(active));
       form.querySelector('.mini-workbench').classList.toggle('is-board-view', active);
       preview();

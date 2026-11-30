@@ -146,6 +146,107 @@ test('preview and face zoom enlarge the same cached pixels with nearest-neighbou
   assert.equal(ctx.imageSmoothingEnabled, true);
 });
 
+test('front figures are deterministic, separate view/rotation caches and retain density and projected anchors', () => {
+  const { M } = setup();
+  const fresh = setup().M;
+  for (const mini of [
+    { race: 'human', gear: 'sword', offhand: 'shield', outfit: 'armor', facing: 0 },
+    { race: 'dwarf', gear: 'hammer', facing: 0 },
+    { race: 'human', headwear: 'cowl', outfit: 'vestments', facing: 0 },
+  ]) {
+    for (const rotation of [0, 90, 180]) {
+      const front = M.pixelFigure(mini, { view: 'front', rotation });
+      const board = M.pixelFigure(mini, { rotation });
+      const again = fresh.pixelFigure(mini, { view: 'front', rotation });
+      assert.equal(M.pixelFigure(mini, { view: 'front', rotation: rotation + 360 }), front);
+      assert.equal(M.pixelFigure(mini, { view: 'tabletop', rotation }), board);
+      assert.equal(M.pixelFigure(mini, { view: 'invalid', rotation }), board);
+      assert.notEqual(front, board);
+      assert.notEqual(front, M.pixelFigure(mini, { view: 'front', rotation: rotation + 45 }));
+      assert.notEqual(front, M.pixelFigure(mini, { view: 'front', rotation, density: 16 }));
+      assert.notEqual(front, M.pixelFigure({ ...mini, cloth: '#123456' }, { view: 'front', rotation }));
+      assert.deepEqual(front.pixels, again.pixels);
+      assert.deepEqual({ ...front.anchor }, { ...again.anchor });
+      assert.deepEqual({ ...front.head }, { ...again.head });
+      assert.equal(JSON.stringify(front.miniSurface.hits), JSON.stringify(again.miniSurface.hits));
+      assert.ok(front.anchor.x > 0 && front.anchor.x < front.width);
+      assert.ok(front.head.y > 0 && front.head.y < front.anchor.y);
+      assert.ok(
+        front.anchor.y - front.head.y > board.anchor.y - board.head.y,
+        'eye-level camera exposes the full body height above the base',
+      );
+      assert.equal(front.miniSurface.hits.length, front.width * front.height);
+      assert.ok(
+        front.miniSurface.hits.some(
+          (hit, i) =>
+            hit &&
+            Math.abs((i % front.width) - front.head.x) < 5 &&
+            Math.abs(Math.floor(i / front.width) - front.head.y) < 5,
+        ),
+        'the head focus falls on the visible head or its hood',
+      );
+    }
+  }
+});
+
+test('front preview and face zoom use the front surface and keep the projected head centred', () => {
+  const { g, M } = setup();
+  const output = g.document.createElement('canvas');
+  output.width = output.height = 360;
+  for (const facing of [0, 90, 180]) {
+    const mini = { race: 'dwarf', facing };
+    const figure = M.pixelFigure(mini, { view: 'front' });
+    for (const closeUp of [false, true]) {
+      const projection = M.drawPixel(output.getContext('2d'), mini, 360, { view: 'front', closeUp });
+      const draw = output.draws.at(-1);
+      assert.equal(projection.figure, figure);
+      assert.equal(draw.image, figure);
+      assert.equal(draw.smoothing, false);
+      assert.equal(Number.isInteger(projection.scale), true);
+      const focus = closeUp ? figure.head : figure.anchor;
+      assert.ok(Math.abs(projection.x + (focus.x - projection.left) * projection.scale - 180) <= 0.5);
+      if (closeUp) assert.ok(Math.abs(projection.y + (focus.y - projection.top) * projection.scale - 180) <= 0.5);
+      else {
+        assert.ok(draw.x >= 0 && draw.x + draw.w <= 360);
+        assert.ok(draw.y >= 0 && draw.y + draw.h <= 360);
+      }
+    }
+  }
+});
+
+test('front torso dabs at front/side/back are shared with tabletop and the board pack, then erase cleanly', () => {
+  const { M } = setup();
+  M.setPixelStyle(32);
+  for (const facing of [0, 90, 180]) {
+    const mini = { race: 'human', facing, hair: 'bald', gear: 'none', offhand: 'none' };
+    const front = M.pixelFigure(mini, { view: 'front' });
+    const torso = front.miniSurface.hits.flatMap((hit, i) =>
+      hit?.[0] === 'torso.tunic.body:0' && hit[1] < 128 ? [i] : [],
+    );
+    const i = torso[Math.floor(torso.length / 2)];
+    assert.ok(i >= 0);
+    const x = i % front.width,
+      y = Math.floor(i / front.width);
+    const paint = M.paintPixel(mini, front, x, y, '#ff00ff');
+    assert.equal(M.decodePaint(paint).length, 1);
+    assert.deepEqual([...M.decodePaint(paint)[0].slice(0, 4)], [...front.miniSurface.hits[i]]);
+    const painted = { ...mini, paint };
+    const paintedFront = M.pixelFigure(painted, { view: 'front' });
+    assert.deepEqual([...paintedFront.pixels.slice(i * 4, i * 4 + 3)], [255, 0, 255]);
+    const board = M.pixelFigure(painted);
+    assert.ok(board.miniSurface.painted.size > 0, 'the same surface point is visible at 55°');
+    assert.notDeepEqual(board.pixels, M.pixelFigure(mini).pixels);
+    assert.notDeepEqual(M.boardPack(painted).sculpt.pixels, M.boardPack(mini).sculpt.pixels);
+    const erased = M.paintPixel(painted, paintedFront, x, y, null);
+    assert.equal(erased, '');
+    assert.equal(M.pixelFigure({ ...mini, paint: erased }, { view: 'front' }), front);
+    // Existing tabletop paint also projects onto the new view without conversion.
+    const j = board.miniSurface.painted.keys().next().value;
+    const oldPaint = M.paintPixel(mini, M.pixelFigure(mini), j % board.width, Math.floor(j / board.width), '#00ffff');
+    assert.ok(M.pixelFigure({ ...mini, paint: oldPaint }, { view: 'front' }).miniSurface.painted.size > 0);
+  }
+});
+
 test('preview fits opaque pixels and keeps the base centred at the bottom in every facing', () => {
   const { g, M } = setup();
   const output = g.document.createElement('canvas');

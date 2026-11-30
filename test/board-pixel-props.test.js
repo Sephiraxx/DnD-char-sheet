@@ -7,6 +7,15 @@ const { spawnSync } = require('node:child_process');
 const { inspect } = require('../tools/check-pixel-props.js');
 const ROOT = path.resolve(__dirname, '..');
 fs.mkdirSync(path.join(ROOT, '.tmp-test'), { recursive: true });
+// The live checks need Playwright's Chromium: the CI `browser` job installs it, the plain `check` job doesn't.
+const hasPlaywright = (() => {
+  try {
+    require.resolve('playwright');
+    return true;
+  } catch {
+    return false;
+  }
+})();
 function setup(examples = false) {
   const g = vm.createContext({});
   vm.runInContext(
@@ -209,34 +218,38 @@ test('checker rejects forbidden APIs, missing/duplicate ids, syntax and bad defi
   }
 });
 
-test('checker exits 1 on live overflow, empty art, nondeterminism and slow rendering', { timeout: 30000 }, () => {
-  const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-test/pixel-props-live-'));
-  try {
-    const file = path.join(dir, 'bad.js');
-    fs.writeFileSync(
-      file,
-      `
+test(
+  'checker exits 1 on live overflow, empty art, nondeterminism and slow rendering',
+  { timeout: 30000, skip: !hasPlaywright && 'Playwright no está instalado' },
+  () => {
+    const dir = fs.mkdtempSync(path.join(ROOT, '.tmp-test/pixel-props-live-'));
+    try {
+      const file = path.join(dir, 'bad.js');
+      fs.writeFileSync(
+        file,
+        `
       BoardPixelProps.register('barrel', {draw(s,k){k.px(-1,0,'#ffffff');}});
       let n=0;
       BoardPixelProps.register('table2', {draw(s,k){k.px(8 + (n++ % 2),8,'#ffffff');}});
       BoardPixelProps.register('chair', {draw(){}});
       BoardPixelProps.register('bench', {draw(s,k){let v=0; for(let i=0;i<300000000;i++) v=(v+i)|0; k.px(10,10,v ? '#ffffff' : '#000000');}});
     `,
-    );
-    const cli = spawnSync(process.execPath, ['tools/check-pixel-props.js', file], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      timeout: 25000,
-    });
-    assert.equal(cli.status, 1, cli.stderr);
-    assert.match(cli.stderr, /fuera del sprite/);
-    assert.match(cli.stderr, /no determinista/);
-    assert.match(cli.stderr, /vacío/);
-    assert.match(cli.stderr, /máximo 100 ms/);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
+      );
+      const cli = spawnSync(process.execPath, ['tools/check-pixel-props.js', file], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        timeout: 25000,
+      });
+      assert.equal(cli.status, 1, cli.stderr);
+      assert.match(cli.stderr, /fuera del sprite/);
+      assert.match(cli.stderr, /no determinista/);
+      assert.match(cli.stderr, /vacío/);
+      assert.match(cli.stderr, /máximo 100 ms/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 test('every board entry point and the offline cache load the registry after the catalog', () => {
   for (const file of ['board.html', 'dm.html', 'board-player.js']) {

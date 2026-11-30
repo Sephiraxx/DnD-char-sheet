@@ -2367,7 +2367,8 @@ button.cc-stat {
 .mini-preset {
   margin-bottom: 0.8rem;
 }
-.mini-zoom[aria-pressed='true'] {
+.mini-zoom[aria-pressed='true'],
+[data-mini-view][aria-pressed='true'] {
   border-color: var(--gold);
   color: var(--gold);
 }
