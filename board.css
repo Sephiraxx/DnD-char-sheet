@@ -857,3 +857,35 @@ html.board-open body {
 .clock-sky.night {
   color: #dbe6ff;
 }
+
+.check-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.check-picker .button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.board-check-results .check-success {
+  color: #a4e5a0;
+  border-color: #568651;
+}
+.board-check-results .check-failure {
+  color: #ffa7a0;
+  border-color: #a45b54;
+}
+.board-check-results {
+  display: block;
+}
+.board-check-results .chips {
+  gap: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.5rem 0;
+}
+.board-check-results .actions {
+  margin-top: 0.4rem;
+}

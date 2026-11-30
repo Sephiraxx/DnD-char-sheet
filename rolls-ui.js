@@ -21,7 +21,8 @@ const RollUI = (() => {
     if (ex >= 1 && kind === 'check') dis.push('Agotamiento ' + ex);
     if (ex >= 3 && (kind === 'attack' || kind === 'save')) dis.push('Agotamiento ' + ex);
     // Regla variante de carga: muy cargado → desventaja en pruebas, ataques y salvaciones de FUE, DES y CON.
-    if (['str', 'dex', 'con'].includes(ability) && Rules.carrying(s).level === 'heavy') dis.push('Muy cargado');
+    if (!s.creature && ['str', 'dex', 'con'].includes(ability) && Rules.carrying(s).level === 'heavy')
+      dis.push('Muy cargado');
     if (kind === 'attack') {
       for (const c of ['Envenenado', 'Asustado', 'Derribado', 'Cegado', 'Restringido']) if (has(c)) dis.push(c);
       if (has('Invisible')) adv.push('Invisible');
@@ -119,6 +120,7 @@ const RollUI = (() => {
 
   // Bloque reutilizable: ventaja, Inspiración del DM, dados del DM y dado físico.
   function d20Fields(mods, extra = '', ctx = {}) {
+    const actor = ctx.actor || state;
     return `${mods.notes.length ? `<p class="small condition-note">${esc(mods.notes.join(' · '))}</p>` : ''}<fieldset class="attack-adv"><legend>Tirada</legend>${[
       ['', 'Normal'],
       ['adv', 'Con ventaja'],
@@ -130,22 +132,30 @@ const RollUI = (() => {
       )
       .join(
         '',
-      )}</fieldset>${state.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}${ctx.kind ? bonusFields(ctx.kind, ctx.skill) : ''}${extra}<details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.</p>${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`;
+      )}</fieldset>${actor.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}${ctx.kind ? bonusFields(ctx.kind, ctx.skill) : ''}${extra}<details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.</p>${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`;
   }
   // Resuelve el d20 según el formulario. Devuelve { rolls, kept, physical, heroic }.
-  function readD20(fd) {
+  function readD20(fd, creature = false) {
+    const die = value => {
+      if (!creature) return value === undefined ? characterD20() : characterD20(value);
+      if (value !== undefined) return value;
+      let n;
+      do n = crypto.getRandomValues(new Uint32Array(1))[0];
+      while (n >= 4294967280);
+      return (n % 20) + 1;
+    };
     const own = fd.get('myD20');
     const heroic = fd.has('heroic');
     if (own !== null && own !== '') {
       const n = Number(own);
       if (!Number.isInteger(n) || n < 1 || n > 20) throw Error('Tu d20 va de 1 a 20.');
-      const kept = characterD20(n);
+      const kept = die(n);
       return { rolls: [kept], kept, physical: true, heroic };
     }
     let mode = fd.get('adv') || '';
     if (heroic) mode = mode === 'dis' ? '' : 'adv';
-    const a = characterD20(),
-      b = mode ? characterD20() : null;
+    const a = die(),
+      b = mode ? die() : null;
     return {
       rolls: b === null ? [a] : [a, b],
       kept: mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a,
@@ -157,6 +167,100 @@ const RollUI = (() => {
     (r.rolls.length > 1 ? `d20 ${r.rolls.join(' / ')} → ${r.kept}` : `d20 ${r.kept}`) +
     (r.physical ? ' (dado físico)' : '') +
     (r.heroic ? ' (Inspiración)' : '');
+
+  // Una resolución para la ficha, el tablero y los pedidos del DM.
+  function checkOptions(s, { type, id, ...extra }) {
+    const skill = type === 'skill' ? Rules.skills.find(x => x[0] === id) : null;
+    const ability = skill ? skill[2] : type === 'initiative' ? '' : id;
+    const label = skill
+      ? skill[1]
+      : type === 'save'
+        ? 'Salvación de ' + Rules.attrs[id]
+        : type === 'initiative'
+          ? 'Iniciativa'
+          : 'Prueba de ' + Rules.attrs[id];
+    const parts =
+      type === 'skill' || type === 'ability'
+        ? Rules.checkParts(s, ability, skill ? id : undefined)
+        : type === 'initiative' && !s.wildShape
+          ? Rules.initiativeParts(s)
+          : null;
+    const bonus = skill
+      ? Rules.skillBonus(s, id)
+      : type === 'save'
+        ? Rules.saveBonus(s, id)
+        : type === 'initiative'
+          ? Rules.stats(s).initiative
+          : parts.reduce((n, x) => n + x.value, 0);
+    return {
+      title: label,
+      label,
+      bonus,
+      kind: type === 'save' ? 'save' : 'check',
+      ability,
+      skill: skill ? id : '',
+      parts,
+      min: skill && s.level >= 3 && s.subclass === 'eloquence' && ['persuasion', 'deception'].includes(id) ? 10 : 0,
+      ...extra,
+    };
+  }
+  function check(s, options) {
+    if (options.type === 'initiative') {
+      if (state.level >= 20 && state.inspirationSpent === R.stats(state).inspirationMax)
+        commit('Inspiración superior: recuperada una Inspiración al tirar iniciativa', s => s.inspirationSpent--);
+      // Rasgos de subclase que actúan al tirar iniciativa (Implacable, Maestro de la emboscada…).
+      if (typeof SubclassFX !== 'undefined') {
+        let notes = [];
+        const probe = clone(state);
+        if (SubclassFX.onInitiative(probe).length)
+          commit('Iniciativa: rasgos de subclase', s => {
+            notes = SubclassFX.onInitiative(s);
+          });
+        if (notes.length) setTimeout(() => toast(notes.join(' ')), 1200);
+      }
+      s = state;
+    }
+    return d20(checkOptions(s, options));
+  }
+  function checkPicker(options, action = 'board-check-roll', data = '') {
+    const groups = [
+      ['Habilidades', options.filter(x => x.type === 'skill')],
+      ['Pruebas de característica', options.filter(x => x.type === 'ability')],
+      ['Salvaciones', options.filter(x => x.type === 'save')],
+      ['Iniciativa', options.filter(x => x.type === 'initiative')],
+    ];
+    modal(
+      'Tirar prueba',
+      groups
+        .filter(([, rows]) => rows.length)
+        .map(
+          ([title, rows]) =>
+            '<h3 class="small eyebrow">' +
+            title +
+            '</h3><div class="check-picker">' +
+            rows
+              .map(x =>
+                button(
+                  esc(x.label) + ' <b>' + sign(x.bonus) + '</b>',
+                  action,
+                  'secondary',
+                  'data-type="' + x.type + '" data-id="' + x.id + '" ' + data,
+                ),
+              )
+              .join('') +
+            '</div>',
+        )
+        .join(''),
+      null,
+    );
+  }
+  function checkChoices(s) {
+    return [
+      ...Rules.skills.map(([id]) => ({ type: 'skill', id })),
+      ...['ability', 'save'].flatMap(type => Object.keys(Rules.attrs).map(id => ({ type, id }))),
+      { type: 'initiative', id: '' },
+    ].map(x => ({ ...x, ...checkOptions(s, x) }));
+  }
 
   // Diálogo de d20: pruebas, salvaciones, iniciativa, pedidos del DM.
   function d20({
@@ -171,10 +275,14 @@ const RollUI = (() => {
     advantage = '',
     parts = null,
     onDone,
+    actor = null,
+    editableBonus = false,
+    fields = '',
   }) {
-    const mods = conditionMods(state, kind, ability);
+    const creature = !!actor,
+      mods = conditionMods(actor || state, kind, ability);
     // Desglose del bono (característica, competencia, Polivalente…) si coincide con el total.
-    const shown =
+    let shown =
       parts && parts.reduce((t, x) => t + x.value, 0) === bonus && parts.length > 1 ? R.partsText(parts) : sign(bonus);
     // Ventaja propia de la tirada (por ejemplo, Lanzador de guerra en concentración).
     if (advantage) {
@@ -183,20 +291,28 @@ const RollUI = (() => {
     }
     modal(
       title,
-      `<p>Bono: <b>${sign(bonus)}</b>${shown !== sign(bonus) ? ` <span class="muted">(${esc(shown)})</span>` : ''}${min ? ` · Lengua de plata: un d20 menor que ${min} cuenta como ${min}` : ''}</p>${d20Fields(mods, '', { kind: kind === 'death' ? '' : kind, skill })}${mods.autoFail ? '<p class="small">Podés registrar la falla sin tirar.</p>' : ''}`,
+      `<p>Bono: <b>${sign(bonus)}</b>${shown !== sign(bonus) ? ` <span class="muted">(${esc(shown)})</span>` : ''}${min ? ` · Lengua de plata: un d20 menor que ${min} cuenta como ${min}` : ''}</p>${d20Fields(mods, fields + (editableBonus ? field('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required') : ''), { kind: creature || kind === 'death' ? '' : kind, skill, actor })}${mods.autoFail ? '<p class="small">Podés registrar la falla sin tirar.</p>' : ''}`,
       fd => {
-        const r = readD20(fd),
-          extra = readBonus(fd);
+        const r = readD20(fd, creature),
+          extra = creature ? { total: 0, text: '', ids: [] } : readBonus(fd);
+        r.natural = r.kept;
+        if (editableBonus) {
+          bonus = Number(fd.get('checkMod'));
+          if (!Number.isInteger(bonus) || Math.abs(bonus) > 100) throw Error('Revisá el modificador.');
+          shown = sign(bonus);
+        }
         if (min && r.kept < min) r.kept = min;
         const total = r.kept + bonus + extra.total;
-        commit(`${label}: ${diceText(r)} ${shown}${extra.text} = ${total}`, s => {
-          if (r.heroic) s.heroicInspiration = false;
-          spendBonus(s, extra.ids);
-        });
+        if (!creature)
+          commit(`${label}: ${diceText(r)} ${shown}${extra.text} = ${total}`, s => {
+            if (r.heroic) s.heroicInspiration = false;
+            spendBonus(s, extra.ids);
+          });
         if (share)
           TableUI.shareRoll({
             label: label + extra.text,
             rolls: r.rolls,
+            natural: r.natural,
             bonus: bonus + extra.total,
             total,
             physical: r.physical,
@@ -212,7 +328,7 @@ const RollUI = (() => {
             fumble: r.kept === 1,
           }),
         );
-        onDone?.({ ...r, total });
+        return onDone?.({ ...r, total, bonus: bonus + extra.total, public: fd.has('public') });
       },
       'Tirar',
     );
@@ -1420,44 +1536,19 @@ const RollUI = (() => {
     });
     Object.assign(actions, {
       roll: e => {
-        if (
-          e.dataset.label === 'Iniciativa' &&
-          state.level >= 20 &&
-          state.inspirationSpent === R.stats(state).inspirationMax
-        )
-          commit('Inspiración superior: recuperada una Inspiración al tirar iniciativa', s => s.inspirationSpent--);
-        // Rasgos de subclase que actúan al tirar iniciativa (Implacable, Maestro de la emboscada…).
-        if (e.dataset.label === 'Iniciativa' && typeof SubclassFX !== 'undefined') {
-          let notes = [];
-          const probe = clone(state);
-          if (SubclassFX.onInitiative(probe).length)
-            commit('Iniciativa: rasgos de subclase', s => {
-              notes = SubclassFX.onInitiative(s);
-            });
-          if (notes.length) setTimeout(() => toast(notes.join(' ')), 1200);
-        }
+        if (e.dataset.label === 'Iniciativa')
+          return check(state, { type: 'initiative', id: '', bonus: Number(e.dataset.bonus) });
         d20({
           title: e.dataset.label,
           label: e.dataset.label,
           bonus: Number(e.dataset.bonus),
-          kind: e.dataset.label === 'Iniciativa' ? 'check' : e.dataset.kind || 'check',
+          kind: e.dataset.kind || 'check',
           ability: e.dataset.ability || '',
-          parts: e.dataset.label === 'Iniciativa' && !state.wildShape ? R.initiativeParts(state) : null,
+          parts: null,
         });
       },
       // Prueba de característica sin habilidad (Fuerza para empujar una puerta, Inteligencia para recordar…).
-      'ability-check': e => {
-        const k = e.dataset.ability,
-          parts = R.checkParts(state, k);
-        d20({
-          title: 'Prueba de ' + R.attrs[k],
-          label: 'Prueba de ' + R.attrs[k],
-          bonus: parts.reduce((t, x) => t + x.value, 0),
-          kind: 'check',
-          ability: k,
-          parts,
-        });
-      },
+      'ability-check': e => check(state, { type: 'ability', id: e.dataset.ability }),
       'stonecunning-roll': () => {
         const bonus = Campaign.stonecunning(state);
         if (bonus === null) throw Error('Tu linaje seleccionado no concede Afinidad con la piedra.');
@@ -1469,29 +1560,8 @@ const RollUI = (() => {
           skill: 'history',
         });
       },
-      'skill-roll': e => {
-        const id = e.dataset.id,
-          name = R.skills.find(x => x[0] === id)[1];
-        const silver = state.level >= 3 && state.subclass === 'eloquence' && ['persuasion', 'deception'].includes(id);
-        d20({
-          title: name,
-          label: name,
-          bonus: R.skillBonus(state, id),
-          kind: 'check',
-          ability: R.skills.find(x => x[0] === id)[2],
-          skill: id,
-          parts: R.checkParts(state, R.skills.find(x => x[0] === id)[2], id),
-          min: silver ? 10 : 0,
-        });
-      },
-      'roll-save': e =>
-        d20({
-          title: 'Salvación de ' + R.attrs[e.dataset.ability],
-          label: 'Salvación de ' + R.attrs[e.dataset.ability],
-          bonus: R.saveBonus(state, e.dataset.ability),
-          kind: 'save',
-          ability: e.dataset.ability,
-        }),
+      'skill-roll': e => check(state, { type: 'skill', id: e.dataset.id }),
+      'roll-save': e => check(state, { type: 'save', id: e.dataset.ability }),
       'concentration-roll': concentration,
       'death-roll': deathSave,
       'bonus-discard': e =>
@@ -1533,6 +1603,10 @@ const RollUI = (() => {
     conditionMods,
     boardMods,
     d20,
+    check,
+    checkOptions,
+    checkPicker,
+    checkChoices,
     d20Fields,
     readD20,
     readBonus,

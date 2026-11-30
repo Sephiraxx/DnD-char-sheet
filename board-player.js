@@ -53,6 +53,24 @@
       once: true,
     });
   }
+  let requestsSeen = new Set();
+  function dock() {
+    if (!state) return '';
+    const requests = TableUI.openRequests();
+    if (requests.some(r => !requestsSeen.has(r.id))) setTimeout(() => Board.expand(), 0);
+    requestsSeen = new Set(requests.map(r => r.id));
+    return (
+      TableUI.requestBanner(true) +
+      '<div class="actions">' +
+      button('Tirar prueba', 'board-check', '') +
+      '</div>' +
+      (typeof combatCompact === 'function' ? combatCompact() : '')
+    );
+  }
+  Object.assign(actions, {
+    'board-check': () => RollUI.checkPicker(RollUI.checkChoices(state)),
+    'board-check-roll': e => RollUI.check(state, { type: e.dataset.type, id: e.dataset.id }),
+  });
   const hooks = {
     actorId,
     spells: () => [...new Set(Classes.usable(state))].map(spellById).filter(Boolean),
@@ -92,7 +110,7 @@
         form: new FormData(),
       }),
     pick: c => TableUI.setBoardContext(c),
-    dock: () => (state && typeof combatCompact === 'function' ? combatCompact() : ''),
+    dock,
     reach: t => (mine(t) ? reach() : null),
     disengaged: t => mine(t) && disengaged(),
     speed: t => (mine(t) ? speed() : null),

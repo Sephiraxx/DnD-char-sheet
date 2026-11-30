@@ -178,6 +178,10 @@ const summaries = () => (party?.characters || []).map(c => ({ row: c, x: PV.summ
 async function send(kind, payload, target = null, visibility = 'all') {
   const ev = await Cloud.post(current, kind, payload, { target, visibility });
   feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+  globalThis.Board?.onRoll(
+    ev,
+    feed.find(r => r.id === ev.payload?.requestId),
+  );
   draw();
   return ev;
 }
@@ -271,6 +275,10 @@ function onChange(table, payload) {
   } else if (table === 'events' && payload.eventType === 'INSERT') {
     const ev = payload.new;
     feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 200);
+    globalThis.Board?.onRoll(
+      ev,
+      feed.find(r => r.id === ev.payload?.requestId),
+    );
     if (ev.kind === 'damage' && party?.enemyNpcs?.some(row => row.id === ev.target_character)) refreshEnemyDamage();
     // Las respuestas de iniciativa completan el orden automáticamente.
     if (ev.kind === 'roll-response') {
@@ -775,6 +783,26 @@ const actions = {
   },
   request: e => {
     const id = e.dataset.id || null;
+    const choose = e.dataset.targets === '1';
+    const board = globalThis.Board?._state();
+    const onMap = new Set(board?.tokens.filter(t => t.map_id === board.mapId).map(t => t.character_id));
+    const roster = [...party.characters].sort((a, b) => Number(onMap.has(b.id)) - Number(onMap.has(a.id)));
+    const targetFields = choose
+      ? '<fieldset><legend>Personajes</legend>' +
+        roster
+          .map(
+            c =>
+              '<label class="check"><input type="checkbox" name="target" value="' +
+              esc(c.id) +
+              '" ' +
+              (!id || id === c.id ? 'checked' : '') +
+              '>' +
+              esc(c.name) +
+              '</label>',
+          )
+          .join('') +
+        '</fieldset>'
+      : '';
     const opts = [
       ['initiative:', 'Iniciativa'],
       ...Rules.skills.map(([k, n]) => ['skill:' + k, n]),
@@ -783,10 +811,12 @@ const actions = {
     ];
     modal(
       'Pedir tirada a ' + targetName(id),
-      `${select('Tirada', 'what', opts, 'skill:perception')}<div class="form-grid">${field('CD (opcional)', 'dc', '', 'number', 'min="1" max="40"')}</div><label class="check"><input type="checkbox" name="showDc">Mostrar la CD a los jugadores</label><label class="check"><input type="checkbox" name="secret">Respuestas solo para el DM</label>`,
+      `${targetFields}${select('Tirada', 'what', opts, 'skill:perception')}<div class="form-grid">${field('CD (opcional)', 'dc', '', 'number', 'min="1" max="40"')}</div><label class="check"><input type="checkbox" name="showDc">Mostrar la CD a los jugadores</label><label class="check"><input type="checkbox" name="secret">Respuestas solo para el DM</label>`,
       fd => {
         const [type, key] = String(fd.get('what')).split(':'),
           label = opts.find(o => o[0] === fd.get('what'))[1];
+        const chosen = choose ? roster.filter(c => fd.getAll('target').includes(c.id)).map(c => c.id) : null;
+        if (chosen && !chosen.length) throw Error('Elegí al menos un personaje.');
         return send(
           'roll-request',
           {
@@ -796,8 +826,9 @@ const actions = {
             dc: int(fd, 'dc', 1, 40, null),
             showDc: fd.has('showDc'),
             secret: fd.has('secret'),
+            ...(chosen && chosen.length > 1 && chosen.length < roster.length ? { targets: chosen } : {}),
           },
-          id,
+          chosen ? (chosen.length === 1 ? chosen[0] : null) : id,
         );
       },
     );
