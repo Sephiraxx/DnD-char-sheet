@@ -133,7 +133,25 @@
     );
     document.getElementById('modal').addEventListener('close', () => pick(Board.context()), { once: true });
   }
-  const hooks = { pick, dock, reach, opportunity };
+  function doorRoll(token, method, onDone) {
+    const entry = entryOf(token);
+    if (!entry) throw Error('Esa criatura ya no está en el encuentro.');
+    const monster = monsterOf(entry),
+      options = Checks.creatureOptions(monster, entry, Rules);
+    const option =
+      options.find(x =>
+        method === 'break' ? x.type === 'skill' && x.id === 'athletics' : x.type === 'ability' && x.id === 'dex',
+      ) || options.find(x => x.type === 'ability' && x.id === 'str');
+    RollUI.d20({
+      ...option,
+      title: entry.name + ' · ' + (method === 'break' ? 'Derribar la puerta' : 'Forzar la cerradura'),
+      share: false,
+      actor: { creature: true, conditions: entry.conditions || [], exhaustion: entry.exhaustion || 0 },
+      editableBonus: !monster,
+      onDone,
+    });
+  }
+  const hooks = { pick, dock, reach, opportunity, doorRoll };
   Object.assign(actions, {
     'board-check-dismiss': e => {
       const ids = dismissed();

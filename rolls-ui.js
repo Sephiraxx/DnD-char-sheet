@@ -1,6 +1,23 @@
 /* Tiradas de la ficha: d20 con ventaja por condiciones, Inspiración del DM, dados físicos y conjuros. */
 const RollUI = (() => {
   'use strict';
+  const htmlEsc = value =>
+    String(value ?? '').replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const inputField = (label, name, value = '', type = 'text', extra = '') =>
+    '<label class="field">' +
+    label +
+    '<input name="' +
+    name +
+    '" type="' +
+    type +
+    '" value="' +
+    htmlEsc(value) +
+    '" ' +
+    extra +
+    '></label>';
   const ABILITY_ES = {
     Fuerza: 'str',
     Destreza: 'dex',
@@ -75,37 +92,37 @@ const RollUI = (() => {
     return KIND_LABEL[b.kind] || KIND_LABEL.any;
   }
   // Dados que sirven para esta tirada. kind: 'check' | 'save' | 'attack'; skill: id de habilidad si aplica.
-  function bonusOptions(kind, skill = '') {
-    return (state.bonusDice || []).filter(
+  function bonusOptions(kind, skill = '', subject = state) {
+    return (subject.bonusDice || []).filter(
       b =>
         b.kind === 'any' ||
         (b.kind === kind && (kind !== 'check' || !b.skills?.length || (skill && b.skills.includes(skill)))),
     );
   }
-  function bonusFields(kind, skill) {
-    const list = bonusOptions(kind, skill);
+  function bonusFields(kind, skill, subject = state) {
+    const list = bonusOptions(kind, skill, subject);
     return list.length
       ? `<fieldset class="bonus-dice"><legend>Dados del DM</legend>${list
           .map(
             b =>
-              `<div class="bonus-die"><label class="check"><input type="checkbox" name="bonusDie" value="${esc(b.id)}">Sumar d${b.die}${b.reason ? ' · ' + esc(b.reason) : ''}</label><label class="physical-die"><span class="visually-hidden">Mi d${b.die}</span><input type="number" name="bonusOwn-${esc(b.id)}" min="1" max="${b.die}" inputmode="numeric" placeholder="d${b.die}" title="Si lo tiraste en la mesa"></label></div>`,
+              `<div class="bonus-die"><label class="check"><input type="checkbox" name="bonusDie" value="${htmlEsc(b.id)}">Sumar d${b.die}${b.reason ? ' · ' + htmlEsc(b.reason) : ''}</label><label class="physical-die"><span class="visually-hidden">Mi d${b.die}</span><input type="number" name="bonusOwn-${htmlEsc(b.id)}" min="1" max="${b.die}" inputmode="numeric" placeholder="d${b.die}" title="Si lo tiraste en la mesa"></label></div>`,
           )
           .join('')}<p class="small">Se gasta al usarlo. Si tiraste el dado en la mesa, anotalo al lado.</p></fieldset>`
       : '';
   }
   // Suma los dados del DM marcados. Devuelve { total, text, ids }.
-  function readBonus(fd) {
+  function readBonus(fd, subject = state, random = sides => roll(sides)[0]) {
     const ids = fd.getAll('bonusDie'),
       parts = [];
     for (const id of ids) {
-      const b = (state.bonusDice || []).find(x => x.id === id);
+      const b = (subject.bonusDice || []).find(x => x.id === id);
       if (!b) continue;
       const own = fd.get('bonusOwn-' + id);
       let v;
       if (own !== null && own !== '') {
         v = Number(own);
         if (!Number.isInteger(v) || v < 1 || v > b.die) throw Error(`Tu d${b.die} va de 1 a ${b.die}.`);
-      } else v = roll(b.die)[0];
+      } else v = random(b.die);
       parts.push({ die: b.die, value: v });
     }
     return {
@@ -121,7 +138,7 @@ const RollUI = (() => {
   // Bloque reutilizable: ventaja, Inspiración del DM, dados del DM y dado físico.
   function d20Fields(mods, extra = '', ctx = {}) {
     const actor = ctx.actor || state;
-    return `${mods.notes.length ? `<p class="small condition-note">${esc(mods.notes.join(' · '))}</p>` : ''}<fieldset class="attack-adv"><legend>Tirada</legend>${[
+    return `${mods.notes.length ? `<p class="small condition-note">${htmlEsc(mods.notes.join(' · '))}</p>` : ''}<fieldset class="attack-adv"><legend>Tirada</legend>${[
       ['', 'Normal'],
       ['adv', 'Con ventaja'],
       ['dis', 'Con desventaja'],
@@ -132,12 +149,13 @@ const RollUI = (() => {
       )
       .join(
         '',
-      )}</fieldset>${actor.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}${ctx.kind ? bonusFields(ctx.kind, ctx.skill) : ''}${extra}<details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.</p>${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`;
+      )}</fieldset>${actor.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}${ctx.kind ? bonusFields(ctx.kind, ctx.skill, ctx.subject || state) : ''}${extra}<details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.</p>${inputField('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`;
   }
   // Resuelve el d20 según el formulario. Devuelve { rolls, kept, physical, heroic }.
-  function readD20(fd, creature = false) {
+  function readD20(fd, creature = false, environment = null) {
     const die = value => {
-      if (!creature) return value === undefined ? characterD20() : characterD20(value);
+      if (!creature)
+        return environment ? environment.d20(value) : value === undefined ? characterD20() : characterD20(value);
       if (value !== undefined) return value;
       let n;
       do n = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -278,33 +296,40 @@ const RollUI = (() => {
     actor = null,
     editableBonus = false,
     fields = '',
+    environment = null,
   }) {
+    const subject = environment?.state || actor || state;
     const creature = !!actor,
-      mods = conditionMods(actor || state, kind, ability);
+      mods = conditionMods(subject, kind, ability);
+    const render = environment?.modal || modal,
+      write = (...args) => (environment?.commit || commit)(...args);
+    const fmt = n => (n >= 0 ? '+' : '') + n;
     // Desglose del bono (característica, competencia, Polivalente…) si coincide con el total.
     let shown =
-      parts && parts.reduce((t, x) => t + x.value, 0) === bonus && parts.length > 1 ? R.partsText(parts) : sign(bonus);
+      parts && parts.reduce((t, x) => t + x.value, 0) === bonus && parts.length > 1
+        ? Rules.partsText(parts)
+        : fmt(bonus);
     // Ventaja propia de la tirada (por ejemplo, Lanzador de guerra en concentración).
     if (advantage) {
       mods.mode = mods.mode === 'dis' ? '' : 'adv';
       mods.notes.push('Ventaja por ' + advantage);
     }
-    modal(
+    render(
       title,
-      `<p>Bono: <b>${sign(bonus)}</b>${shown !== sign(bonus) ? ` <span class="muted">(${esc(shown)})</span>` : ''}${min ? ` · Lengua de plata: un d20 menor que ${min} cuenta como ${min}` : ''}</p>${d20Fields(mods, fields + (editableBonus ? field('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required') : ''), { kind: creature || kind === 'death' ? '' : kind, skill, actor })}${mods.autoFail ? '<p class="small">Podés registrar la falla sin tirar.</p>' : ''}`,
+      `<p>Bono: <b>${fmt(bonus)}</b>${shown !== fmt(bonus) ? ` <span class="muted">(${htmlEsc(shown)})</span>` : ''}${min ? ` · Lengua de plata: un d20 menor que ${min} cuenta como ${min}` : ''}</p>${d20Fields(mods, fields + (editableBonus ? inputField('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required') : ''), { kind: creature || kind === 'death' ? '' : kind, skill, actor: subject, subject })}${mods.autoFail ? '<p class="small">Podés registrar la falla sin tirar.</p>' : ''}`,
       fd => {
-        const r = readD20(fd, creature),
-          extra = creature ? { total: 0, text: '', ids: [] } : readBonus(fd);
+        const r = readD20(fd, creature, environment),
+          extra = creature ? { total: 0, text: '', ids: [] } : readBonus(fd, subject, environment?.die);
         r.natural = r.kept;
         if (editableBonus) {
           bonus = Number(fd.get('checkMod'));
           if (!Number.isInteger(bonus) || Math.abs(bonus) > 100) throw Error('Revisá el modificador.');
-          shown = sign(bonus);
+          shown = fmt(bonus);
         }
         if (min && r.kept < min) r.kept = min;
         const total = r.kept + bonus + extra.total;
         if (!creature)
-          commit(`${label}: ${diceText(r)} ${shown}${extra.text} = ${total}`, s => {
+          write(`${label}: ${diceText(r)} ${shown}${extra.text} = ${total}`, s => {
             if (r.heroic) s.heroicInspiration = false;
             spendBonus(s, extra.ids);
           });
@@ -319,7 +344,7 @@ const RollUI = (() => {
             inspiration: r.heroic,
           });
         setTimeout(() =>
-          RollFX.show({
+          (environment?.show || (r => RollFX.show(r)))({
             label,
             total,
             face: r.kept,

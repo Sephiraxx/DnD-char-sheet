@@ -264,6 +264,29 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
       (await dm.locator('#board-dock .board-check-results').count()) === 0 &&
         feed.filter(e => e.kind === 'roll-request').length === 1,
     );
+    await dm.evaluate(() => {
+      const S = Board._state();
+      S.tokens.find(t => t.id === 'tg').x = 8;
+      S.tokens.find(t => t.id === 'tg').y = 3;
+      S.terrain = BoardCore.paint(S.grid, S.terrain, [[9, 3]], 'L');
+      S.locks = { '9,3': BoardCore.normLock({ breakDC: 5 }) };
+      S.sel = 'tg';
+      Board.refresh();
+    });
+    await dm.locator('#board-dock [data-action=bd-door-creature]').click();
+    await dm.getByRole('button', { name: 'Derribarla', exact: true }).click();
+    await dm.locator('.physical-dice summary').click();
+    await dm.locator('[name=myD20]').fill('10');
+    await dm.getByRole('button', { name: 'Tirar', exact: true }).click();
+    await dm.waitForFunction(() => Board._state().locks['9,3']?.broken);
+    check(
+      'Puertas: la criatura derriba desde su dock con el bono del bloque y la deja rota y abierta',
+      await dm.evaluate(
+        () =>
+          Board._state().terrain[3 * Board._state().grid.cols + 9] === 'O' &&
+          Board._state().doorNotices.some(n => n.text.includes('total 9') && n.text.includes('golpe fuerte')),
+      ),
+    );
     if (evidence) {
       fs.mkdirSync(path.join(ROOT, '.tmp-test/checks'), { recursive: true });
       const montage = await browser.newPage({ viewport: { width: 1920, height: 1414 }, deviceScaleFactor: 1 });
