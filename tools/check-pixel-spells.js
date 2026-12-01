@@ -1,5 +1,5 @@
 // Checks a batch of pixel spell definitions before it goes into the board.
-// Uso: node tools/check-pixel-spells.js board-pixel-spells-01.js [más archivos…]
+// Uso: node tools/check-pixel-spells.js fx/spells/board-pixel-spells-01.js [más archivos…]
 // 1. Static: syntax, forbidden APIs, every key is a real spell id or 'kind:<archetype>', field types.
 // 2. Live: casts every definition in tools/pixel-fx-lab.html (headless Chromium), catches errors and
 //    writes a contact sheet to .tmp-test/pixel-check/<file>.png (one row per spell, six moments each).
