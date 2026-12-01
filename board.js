@@ -38,6 +38,8 @@
     grid: BC.normGrid(),
     terrain: '',
     walls: [],
+    locks: {},
+    doorNotices: [],
     props: [], // muebles y objetos de escena: [x, y, id, giro]
     propId: 'table', // pieza elegida para colocar, o 'move' / 'erase'
     propRot: 0,
@@ -325,8 +327,10 @@
   function loadMapFields(m) {
     if (m && S.pending[m.id]) m = { ...m, ...S.pending[m.id].patch };
     S.grid = BC.normGrid(m?.grid || {});
-    S.terrain = BC.cells(S.grid, m?.terrain?.cells || '');
-    S.walls = BC.normWalls(m?.terrain?.walls);
+    const doors = BC.doorTerrain(S.grid, m?.terrain || {});
+    S.terrain = doors.cells;
+    S.walls = doors.walls;
+    S.locks = doors.locks;
     S.ambient = BC.ambientCells(S.grid, m?.terrain?.ambient);
     S.fixedLights = BC.normLights(S.grid, m?.terrain?.lights);
     S.tokenLights = BC.normTokenLights(m?.terrain?.tokenLights);
@@ -411,22 +415,29 @@
     })().finally(() => (savingMaps = null)));
   }
   const fogPatch = () => ({ fog: { on: S.fogOn, revealed: BC.fogEncode(S.fog) } });
-  const terrainPatch = () => ({
-    terrain: {
-      ...currentMap()?.terrain,
-      cells: S.terrain,
-      walls: S.walls,
-      links: BC.links(S.grid, S.terrain, S.links),
-      edges: BC.edges(S.edges, S.maps, S.mapId),
-      props: S.props,
-      ambient: /[bdn]/.test(S.ambient) ? S.ambient : '',
-      lights: S.fixedLights,
-      // Solo la luz de monstruos que siguen en este mapa.
-      tokenLights: Object.fromEntries(
-        Object.entries(S.tokenLights).filter(([id]) => mapTokens().some(t => t.id === id && t.kind === 'monster')),
-      ),
-    },
-  });
+  const terrainPatch = () => {
+    const doors = BC.doorTerrain(S.grid, { cells: S.terrain, walls: S.walls, locks: S.locks });
+    S.terrain = doors.cells;
+    S.walls = doors.walls;
+    S.locks = doors.locks;
+    return {
+      terrain: {
+        ...currentMap()?.terrain,
+        cells: S.terrain,
+        walls: S.walls,
+        locks: S.locks,
+        links: BC.links(S.grid, S.terrain, S.links),
+        edges: BC.edges(S.edges, S.maps, S.mapId),
+        props: S.props,
+        ambient: /[bdn]/.test(S.ambient) ? S.ambient : '',
+        lights: S.fixedLights,
+        // Solo la luz de monstruos que siguen en este mapa.
+        tokenLights: Object.fromEntries(
+          Object.entries(S.tokenLights).filter(([id]) => mapTokens().some(t => t.id === id && t.kind === 'monster')),
+        ),
+      },
+    };
+  };
 
   // ---------- Fichas automáticas (DM): la party y las criaturas del combate ----------
   let ensuring = false,
@@ -729,6 +740,14 @@
     if (m.t === 'tpl-clear' && m.map === S.mapId)
       S.templates = S.templates.filter(t => (m.all ? false : t.by !== m.by));
     if (m.t === 'refresh' && !S.isDM) reload();
+    if ((m.t === 'door-probe' || m.t === 'door-attempt') && m.map === S.mapId) onDoorAttempt(m);
+    if (m.t === 'door-result' && m.map === S.mapId && m.to === S.me?.id) {
+      const p = doorPending.get(m.id);
+      if (p?.map === S.mapId) {
+        doorPending.delete(m.id);
+        p.resolve(m);
+      }
+    }
     if (m.t === 'door' && m.map === S.mapId) onDoorAsk(m);
     if (m.t === 'wall-door' && m.map === S.mapId) onWallDoorAsk(m);
     if (m.t === 'explored-reset' && typeof m.map === 'string') forgetExplored(m.map);
@@ -4807,11 +4826,13 @@
       artCache.canvas.height = g.rows * tile;
       Object.assign(artCache, { cols: g.cols, rows: g.rows, tile, terrain: null, pixel: fxPrefs.pixelTerrain });
     }
-    if (artCache.terrain !== S.terrain) {
-      const region = artCache.terrain === null ? undefined : A.changed(g, artCache.terrain, S.terrain);
+    let terrain = S.terrain;
+    if (fxPrefs.pixelTerrain && playerView()) terrain = terrain.replaceAll('L', 'D');
+    if (artCache.terrain !== terrain) {
+      const region = artCache.terrain === null ? undefined : A.changed(g, artCache.terrain, terrain);
       if (region !== null)
-        (fxPrefs.pixelTerrain ? A.paintPixel : A.paint)(artCache.canvas.getContext('2d'), g, S.terrain, tile, region);
-      artCache.terrain = S.terrain;
+        (fxPrefs.pixelTerrain ? A.paintPixel : A.paint)(artCache.canvas.getContext('2d'), g, terrain, tile, region);
+      artCache.terrain = terrain;
     }
     return artCache.canvas;
   }
@@ -4916,7 +4937,7 @@
   // Las puertas que ven los jugadores van encima de la oscuridad: una puerta está justo en el borde entre lo que
   // se ve y lo que no. Se dibuja si alguna de las dos casillas que separa está a la vista (y sin niebla).
   function drawPlayerDoors() {
-    if (!playerView() || !S.walls.length) return;
+    if ((!playerView() && !fxPrefs.pixelTerrain) || !S.walls.length) return;
     const c = cellPx(),
       o = origin(),
       k = 1 / S.view.s,
@@ -4925,8 +4946,14 @@
       isSeen(bits, x, y) && (!S.fogOn || BC.isRevealed(S.grid, S.fog, x, y)) && BC.inside(S.grid, x, y);
     ctx.save();
     ctx.lineCap = 'round';
+    const drawn = new Set();
     for (const w of S.walls) {
       if (!BC.isWallDoor(w)) continue;
+      if (fxPrefs.pixelTerrain) {
+        const group = BC.doorGroup(S.grid, S.terrain, S.walls, BC.wallDoorKey(w));
+        if (group.cells.length || drawn.has(group.key)) continue;
+        drawn.add(group.key);
+      }
       const mx = (w[0] + w[2]) / 2,
         my = (w[1] + w[3]) / 2,
         len = Math.hypot(w[2] - w[0], w[3] - w[1]) || 1,
@@ -4936,9 +4963,17 @@
         [Math.floor(mx + nx), Math.floor(my + ny)],
         [Math.floor(mx - nx), Math.floor(my - ny)],
       ];
-      if (!sides.some(visible)) continue;
+      if (playerView() && !sides.some(visible)) continue;
       // Una trabada se ve igual que una cerrada: eso lo descubren al intentar abrirla.
       const open = BC.wallKind(w) === BC.WALL.open;
+      if (fxPrefs.pixelTerrain) {
+        ctx.save();
+        ctx.translate(o.x, o.y);
+        const group = BC.doorGroup(S.grid, S.terrain, S.walls, BC.wallDoorKey(w));
+        BoardArt.drawPixelDoor(ctx, w, c, open ? 'O' : 'D', S.locks[group.key]?.broken);
+        ctx.restore();
+        continue;
+      }
       for (const [color, width, dash] of [
         ['rgba(20,12,6,0.85)', open ? 5 : 9, null],
         [open ? '#d9a35b' : '#b57636', open ? 3 : 6, open ? [6, 5] : null],
@@ -4977,7 +5012,7 @@
         kind = BC.wallKind(w);
       if (all) {
         if (editing && i === S.wallHover) line(w, { color: 'rgba(255,255,255,0.9)' }, WALL_STYLE[kind].width + 5);
-        line(w, WALL_STYLE[kind]);
+        if (!fxPrefs.pixelTerrain || editing || !BC.isWallDoor(w)) line(w, WALL_STYLE[kind]);
       }
     }
     ctx.setLineDash([]);
@@ -6476,9 +6511,9 @@
     } else if (d?.rect && d.paint) {
       const { a, b } = d.rect;
       if (S.paintMode === 'room') {
-        S.terrain = BC.paint(S.grid, S.terrain, BC.rect(a.x, a.y, b.x, b.y), S.paintCode === '.' ? '.' : S.paintCode);
+        paintDoorCells(BC.rect(a.x, a.y, b.x, b.y), S.paintCode === '.' ? '.' : S.paintCode);
         S.terrain = BC.paint(S.grid, S.terrain, BC.outline(a.x, a.y, b.x, b.y), '#');
-      } else S.terrain = BC.paint(S.grid, S.terrain, BC.rect(a.x, a.y, b.x, b.y), S.paintCode);
+      } else paintDoorCells(BC.rect(a.x, a.y, b.x, b.y), S.paintCode);
       saveSoon(terrainPatch());
     }
     press = null;
@@ -7186,17 +7221,17 @@
     }
     if (!BC.isDoor(code)) return false;
     if (dmView()) {
-      if (code === 'L') lockedDialog(cell);
-      else setDoor(cell, code === 'D' ? 'O' : 'D');
+      lockedDialog(cell);
       return true;
     }
     // Un jugador abre o cierra la puerta que tiene al lado; el cambio lo guarda la pantalla del DM.
-    const me = mapTokens().find(t => myCharacters().includes(t.character_id));
+    const me = actor() || mapTokens().find(t => myCharacters().includes(t.character_id));
     if (!me) return false;
     const size = Math.max(1, Math.round(me.size || 1)),
       dx = Math.max(me.x - cell.x, 0, cell.x - (me.x + size - 1)),
       dy = Math.max(me.y - cell.y, 0, cell.y - (me.y + size - 1));
     if (Math.max(dx, dy) > 1) toast('Acercate a la puerta para abrirla o cerrarla.');
+    else if (code === 'L') playerLockedDialog(cell.x + ',' + cell.y, me);
     else
       S.channel?.send({
         t: 'door',
@@ -7208,13 +7243,20 @@
       });
     return true;
   }
-  function setDoor(cell, to) {
-    if (BC.at(S.grid, S.terrain, cell.x, cell.y) === to) return;
-    S.terrain = BC.paint(S.grid, S.terrain, [[cell.x, cell.y]], to);
+  function applyDoor(ref, state) {
+    const group = BC.doorGroup(S.grid, S.terrain, S.walls, ref);
+    if (!group.key) return;
+    if (S.locks[group.key]?.broken) state = 'O';
+    const next = BC.setDoorState(S.grid, S.terrain, S.walls, ref, state);
+    S.terrain = next.cells;
+    S.walls = next.walls;
     saveSoon(terrainPatch());
     S.dirty = true;
+    dock();
   }
-  // Pedido de un jugador: lo atiende la pantalla del DM que tiene ese mapa abierto.
+  function setDoor(cell, to) {
+    applyDoor(cell.x + ',' + cell.y, to);
+  }
   function onDoorAsk(m) {
     if (!S.isDM || TV || !Number.isInteger(m.x) || !Number.isInteger(m.y)) return;
     const code = BC.at(S.grid, S.terrain, m.x, m.y);
@@ -7222,12 +7264,220 @@
     else if ((code === 'D' && m.to === 'O') || (code === 'O' && m.to === 'D')) setDoor({ x: m.x, y: m.y }, m.to);
   }
   function lockedDialog(cell) {
+    doorDialog(cell.x + ',' + cell.y);
+  }
+  function doorDialog(ref) {
+    const group = BC.doorGroup(S.grid, S.terrain, S.walls, ref);
+    if (!group.key) return;
+    const lock = BC.normLock(S.locks[group.key]),
+      state = BC.doorState(S.grid, S.terrain, S.walls, group);
     modal(
-      'Puerta trabada',
-      '<p>Los jugadores no pueden abrirla. Para volver a trabarla, pintala con «Terreno» → «Puerta trabada».</p>',
-      async () => setDoor(cell, 'D'),
-      'Destrabar',
+      'Puerta',
+      '<label class="field">Estado<select name="state">' +
+        [
+          ['D', 'Cerrada'],
+          ['O', 'Abierta'],
+          ['L', 'Trabada'],
+        ]
+          .map(([v, l]) => '<option value="' + v + '" ' + (state === v ? 'selected' : '') + '>' + l + '</option>')
+          .join('') +
+        '</select></label>' +
+        '<fieldset data-door-lock><legend>Cerradura</legend><label class="field">CD para forzar la cerradura<input name="pickDC" type="number" min="1" max="100" required value="' +
+        lock.pickDC +
+        '"></label><p class="small">Destreza con herramientas de ladrón.</p><label class="field">CD para derribarla<input name="breakDC" type="number" min="1" max="100" value="' +
+        (lock.breakDC ?? 20) +
+        '"></label><p class="small">Fuerza (Atletismo).</p><label class="check"><input name="unbreakable" type="checkbox" ' +
+        (lock.breakDC === null ? 'checked' : '') +
+        '>No se puede derribar</label><label class="field">Se abre con<input name="key" maxlength="120" placeholder="Llave de hierro" value="' +
+        esc(lock.key) +
+        '"></label><label class="check"><input name="notify" type="checkbox" ' +
+        (lock.notify ? 'checked' : '') +
+        '>Avisarme de los intentos fallidos</label></fieldset>' +
+        (lock.broken ? '<p>La puerta está rota y queda abierta.</p>' : ''),
+      async fd => {
+        S.locks[group.key] = BC.normLock({
+          pickDC: Number(fd.get('pickDC')),
+          breakDC: fd.has('unbreakable') ? null : Number(fd.get('breakDC')),
+          key: String(fd.get('key') || ''),
+          notify: fd.has('notify'),
+          broken: lock.broken,
+        });
+        applyDoor(group.key, String(fd.get('state')));
+      },
     );
+    const update = () => {
+      $('[data-door-lock]').hidden = $('#dialog-form [name=state]').value !== 'L';
+    };
+    $('#dialog-form [name=state]').addEventListener('change', update);
+    update();
+  }
+  function nearDoor(token, group) {
+    if (!token || token.map_id !== S.mapId || token.away) return false;
+    const half = BC.tokenSpan(token) / 2,
+      cx = token.x + half,
+      cy = token.y + half;
+    return (
+      group.walls.some(i => BC.wallDistance(S.walls[i], cx, cy) <= half + 1.05) ||
+      group.cells.some(k => {
+        const [x, y] = k.split(',').map(Number);
+        return (
+          Math.max(
+            Math.max(token.x - x, 0, x - (token.x + 2 * half - 1)),
+            Math.max(token.y - y, 0, y - (token.y + 2 * half - 1)),
+          ) <= 1
+        );
+      })
+    );
+  }
+  function doorCharacter(token) {
+    return H.doorData?.(token) || S.party?.characters.find(c => c.id === token?.character_id)?.data;
+  }
+  function playerLockedDialog(ref, token) {
+    const group = BC.doorGroup(S.grid, S.terrain, S.walls, ref);
+    if (!group.key || !nearDoor(token, group)) return toast('Acercate a la puerta para abrirla o cerrarla.');
+    const lock = BC.normLock(S.locks[group.key]),
+      data = doorCharacter(token),
+      creature = dmView() && token.kind === 'monster';
+    const option = (method, label) =>
+      button(
+        esc(label),
+        'door-attempt',
+        'secondary',
+        'data-ref="' + esc(group.key) + '" data-token="' + esc(token.id) + '" data-method="' + method + '"',
+      );
+    modal(
+      'La puerta está trabada',
+      '<div class="actions">' +
+        (creature || BC.hasThievesTools(data) ? option('pick', 'Forzar la cerradura') : '') +
+        (lock.breakDC !== null ? option('break', 'Derribarla') : '') +
+        (lock.key && BC.carries(data, lock.key) ? option('key', 'Usar «' + lock.key + '»') : '') +
+        '</div>',
+      null,
+    );
+  }
+  const doorPending = new Map(),
+    doorReplies = new Map();
+  function doorExchange(message) {
+    const id = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        doorPending.delete(id);
+        reject(Error('El DM tiene que estar en la mesa con el tablero abierto.'));
+      }, 2400);
+      doorPending.set(id, {
+        map: S.mapId,
+        resolve: value => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+      });
+      S.channel?.send({ ...message, t: message.t || 'door-attempt', id, map: S.mapId, by: S.me?.id });
+    });
+  }
+  function validDoorActor(m, group) {
+    const token = tokenById(m.token);
+    return token &&
+      nearDoor(token, group) &&
+      S.party?.characters.some(c => c.id === token.character_id && c.owner_id === m.by)
+      ? token
+      : null;
+  }
+  function doorNotice(token, method, total, result) {
+    if (!result.success && !result.lock.notify && !result.loud) return;
+    const what = { pick: 'forzar la cerradura', break: 'derribar la puerta', key: 'usar la llave' }[method];
+    const text =
+      token.name +
+      ' intentó ' +
+      what +
+      (Number.isFinite(total) ? ' · total ' + total : '') +
+      ' · ' +
+      (result.success ? 'Lo logró.' : 'No lo logró.') +
+      (result.loud ? ' Se oyó un golpe fuerte.' : '');
+    S.doorNotices.unshift({ map: S.mapId, text });
+    S.doorNotices = S.doorNotices.slice(0, 20);
+    S.dockMin = false;
+    dock();
+  }
+  function onDoorAttempt(m) {
+    if (!S.isDM || TV || !shown || typeof m.id !== 'string' || typeof m.ref !== 'string') return;
+    const reply = value => S.channel?.send({ t: 'door-result', map: S.mapId, id: m.id, to: m.by, ...value });
+    if (doorReplies.has(m.id)) return reply(doorReplies.get(m.id));
+    const group = BC.doorGroup(S.grid, S.terrain, S.walls, m.ref),
+      token = validDoorActor(m, group);
+    if (!group.key || !token || BC.doorState(S.grid, S.terrain, S.walls, group) !== 'L')
+      return reply({ error: 'La puerta o tu ficha cambió. Volvé a tocarla.' });
+    if (m.t === 'door-probe') return reply({ ready: true });
+    if (!['key', 'pick', 'break'].includes(m.method)) return;
+    const result = BC.resolveLock(S.locks[group.key], m.method, m.total, doorCharacter(token));
+    if (result.success) {
+      S.locks[group.key] = result.lock;
+      applyDoor(group.key, 'O');
+    }
+    doorNotice(token, m.method, m.total, result);
+    const value = { success: result.success };
+    doorReplies.set(m.id, value);
+    if (doorReplies.size > 200) doorReplies.delete(doorReplies.keys().next().value);
+    reply(value);
+  }
+  async function tryDoor(ref, tokenId, method) {
+    const map = S.mapId,
+      token = tokenById(tokenId),
+      group = BC.doorGroup(S.grid, S.terrain, S.walls, ref);
+    if (!group.key || !nearDoor(token, group)) throw Error('Acercate a la puerta para intentarlo.');
+    if (!dmView()) {
+      const ready = await doorExchange({ t: 'door-probe', ref, token: tokenId });
+      if (ready.error) throw Error(ready.error);
+    }
+    if (map !== S.mapId) return;
+    const finish = async r => {
+      if (map !== S.mapId) return;
+      let result;
+      if (dmView()) {
+        result = BC.resolveLock(S.locks[group.key], method, r?.total, doorCharacter(token), token.kind === 'monster');
+        if (result.success) {
+          S.locks[group.key] = result.lock;
+          applyDoor(group.key, 'O');
+        }
+        doorNotice(token, method, r?.total, result);
+      } else result = await doorExchange({ ref, token: tokenId, method, total: r?.total });
+      if (result.error) throw Error(result.error);
+      toast(result.success ? 'La puerta se abrió.' : 'No lo lográs');
+    };
+    $('#modal').close();
+    if (method === 'key') return finish({});
+    const data = doorCharacter(token),
+      label = method === 'pick' ? 'Forzar la cerradura' : 'Derribar la puerta';
+    if (H.doorRoll) return H.doorRoll(token, method, finish);
+    const opts =
+      method === 'pick'
+        ? { title: label, label, kind: 'check', ability: 'dex', bonus: BC.thievesBonus(data) }
+        : RollUI.checkOptions(data, { type: 'skill', id: 'athletics', title: label, label });
+    if (globalThis.BoardRolls) BoardRolls.roll(data, { ...opts, onDone: finish });
+    else RollUI.d20({ ...opts, onDone: finish });
+  }
+  function creatureDoorButtons() {
+    const token = actor();
+    if (!dmView() || token?.kind !== 'monster' || !H.doorRoll) return '';
+    const refs = [
+        ...Array.from(S.terrain, (c, i) =>
+          c === 'L' ? (i % S.grid.cols) + ',' + Math.floor(i / S.grid.cols) : null,
+        ).filter(Boolean),
+        ...S.walls.filter(w => BC.wallKind(w) === BC.WALL.locked).map(BC.wallDoorKey),
+      ],
+      seen = new Set();
+    return refs
+      .map(ref => {
+        const g = BC.doorGroup(S.grid, S.terrain, S.walls, ref);
+        if (seen.has(g.key) || !nearDoor(token, g)) return '';
+        seen.add(g.key);
+        return button(
+          'Intentar abrir puerta trabada',
+          'door-creature',
+          'secondary',
+          'data-ref="' + esc(g.key) + '" data-token="' + esc(token.id) + '"',
+        );
+      })
+      .join('');
   }
   function stairsDialog(cell) {
     const key = cell.x + ',' + cell.y,
@@ -7438,8 +7688,17 @@
     S.channel?.send({ t: 'refresh' });
     S.dirty = true;
   }
+  function paintDoorCells(list, code) {
+    S.terrain = BC.paint(S.grid, S.terrain, list, code);
+    if (BC.isDoor(code))
+      for (const [x, y] of list) {
+        const next = BC.setDoorState(S.grid, S.terrain, S.walls, x + ',' + y, code);
+        S.terrain = next.cells;
+        S.walls = next.walls;
+      }
+  }
   function paintBrush(cell) {
-    S.terrain = BC.paint(S.grid, S.terrain, BC.brush(cell.x, cell.y, S.radius), S.paintCode);
+    paintDoorCells(BC.brush(cell.x, cell.y, S.radius), S.paintCode);
     saveSoon(terrainPatch());
   }
 
@@ -7603,23 +7862,25 @@
         ([k, name]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(name)}</option>`,
       ).join(
         '',
-      )}<option value="remove">Quitar el tramo</option></select></label><p class="small">Mide ${Math.round(len)} pies. Las puertas trabadas no las abren los jugadores; el DM las destraba tocándolas.</p>`,
+      )}<option value="remove">Quitar el tramo</option></select></label><p class="small">Mide ${Math.round(len)} pies. Tocá la puerta con «Mover» para configurar su cerradura.</p>`,
       async fd => {
         const v = String(fd.get('kind'));
-        changeWalls(v === 'remove' ? S.walls.filter((_, j) => j !== i) : BC.setWallKind(S.walls, i, Number(v)));
+        if (v !== 'remove' && [1, 2, 3].includes(Number(v)) && BC.isWallDoor(S.walls[i])) {
+          const ref = BC.wallDoorKey(S.walls[i]);
+          applyDoor(ref, { 1: 'D', 2: 'O', 3: 'L' }[v]);
+        } else changeWalls(v === 'remove' ? S.walls.filter((_, j) => j !== i) : BC.setWallKind(S.walls, i, Number(v)));
         ui();
       },
     );
   }
-  // Puertas dibujadas: el DM las abre y cierra con un toque; un jugador, si su personaje está al lado.
+  // Puertas dibujadas: el DM configura su estado y cerradura; el jugador las usa desde al lado.
   function tapWallDoor(f) {
     const i = BC.nearestWall(S.walls, f.x, f.y, touchReach(18), BC.isWallDoor);
     if (i < 0) return false;
     const w = S.walls[i],
       kind = BC.wallKind(w);
     if (dmView()) {
-      if (kind === BC.WALL.locked) lockedWallDialog(i);
-      else setWallDoor(i);
+      lockedWallDialog(i);
       return true;
     }
     const me = mapTokens().find(t => myCharacters().includes(t.character_id));
@@ -7627,7 +7888,7 @@
     const half = BC.tokenSpan(me) / 2;
     if (BC.wallDistance(w, me.x + half, me.y + half) > half + 1.05)
       toast('Acercate a la puerta para abrirla o cerrarla.');
-    else if (kind === BC.WALL.locked) toast('Esa puerta está trabada.');
+    else if (kind === BC.WALL.locked) playerLockedDialog(BC.wallDoorKey(w), me);
     else
       S.channel?.send({
         t: 'wall-door',
@@ -7641,24 +7902,14 @@
   }
   function setWallDoor(i, to = null) {
     const w = S.walls[i];
-    if (!w || (to !== null && BC.wallKind(w) === to)) return;
-    const next = BC.toggleWallDoor(S.walls, i);
-    if (!next) return;
-    S.walls = next;
-    saveSoon(terrainPatch());
-    S.dirty = true;
+    if (!BC.isWallDoor(w)) return;
+    applyDoor(
+      BC.wallDoorKey(w),
+      to === BC.WALL.open ? 'O' : to === BC.WALL.door ? 'D' : BC.wallKind(w) === BC.WALL.open ? 'D' : 'O',
+    );
   }
   function lockedWallDialog(i) {
-    modal(
-      'Puerta trabada',
-      '<p>Los jugadores no pueden abrirla. Para volver a trabarla, usá «Paredes» → «Cambiar tipo».</p>',
-      async () => {
-        S.walls = BC.setWallKind(S.walls, i, BC.WALL.door);
-        saveSoon(terrainPatch());
-        S.dirty = true;
-      },
-      'Destrabar',
-    );
+    if (S.walls[i]) doorDialog(BC.wallDoorKey(S.walls[i]));
   }
   // Pedido de un jugador: lo atiende la pantalla del DM. El índice se confirma con las puntas del tramo,
   // por si las paredes cambiaron mientras tanto.
@@ -7863,7 +8114,16 @@
           button(esc(`Pasar a «${S.maps.find(m => m.id === l.map).name}»`), 'edge-travel', '', `data-side="${side}"`),
         )
         .join(''),
-      html = passage + (shown && H.dock ? H.dock(c) : '');
+      html =
+        passage +
+        creatureDoorButtons() +
+        (dmView()
+          ? S.doorNotices
+              .filter(n => n.map === S.mapId)
+              .map(n => '<section class="banner board-door-notice"><p>' + esc(n.text) + '</p></section>')
+              .join('') + (S.doorNotices.length ? button('Cerrar avisos', 'door-notices-clear', 'text-btn') : '')
+          : '') +
+        (shown && H.dock ? H.dock(c) : '');
     if (exits.length) S.dockMin = false;
     el.hidden = !html || casting?.active();
     if (!html) return;
@@ -8535,6 +8795,13 @@
     if (!el || ['INPUT', 'SELECT'].includes(el.tagName)) return;
     const a = el.dataset.action.slice(3);
     try {
+      if (a === 'door-attempt') return await tryDoor(el.dataset.ref, el.dataset.token, el.dataset.method);
+      if (a === 'door-creature') return playerLockedDialog(el.dataset.ref, tokenById(el.dataset.token));
+      if (a === 'door-notices-clear') {
+        S.doorNotices = [];
+        dock();
+        return;
+      }
       if (a === 'close') return close();
       if (a === 'away-keep' && dmView()) {
         const token = tokenById(el.dataset.id);
@@ -10002,6 +10269,25 @@
       if (!mounted || !S.dockMin) return;
       S.dockMin = false;
       dock();
+    },
+    rollModal: modal,
+    saveDoorResources(data) {
+      const row = S.party?.characters.find(c => c.id === actor()?.character_id && c.owner_id === S.me?.id);
+      if (!row) return;
+      // Guardar solo si la tirada consumió recursos.
+      if (
+        row.data.heroicInspiration === data.heroicInspiration &&
+        JSON.stringify(row.data.bonusDice) === JSON.stringify(data.bonusDice)
+      )
+        return;
+      const id = Cloud.restore({ ...row, campaign_id: S.id, campaigns: { name: S.party.campaign.name } });
+      const item = CharacterStorage.list().find(x => x.id === id);
+      const saved = JSON.parse(localStorage.getItem(item.key));
+      saved.heroicInspiration = data.heroicInspiration;
+      saved.bonusDice = data.bonusDice;
+      CharacterStorage.replace(id, saved);
+      Object.assign(row.data, saved);
+      Cloud.changed(item.key, saved);
     },
     _state: () => S, // para pruebas y depuración
     _sightContext: () => sightCtx(),

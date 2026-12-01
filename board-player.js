@@ -73,6 +73,7 @@
   });
   const hooks = {
     actorId,
+    doorData: () => state,
     spells: () => [...new Set(Classes.usable(state))].map(spellById).filter(Boolean),
     cast,
     compactCast: true,

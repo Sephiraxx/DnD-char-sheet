@@ -1298,35 +1298,7 @@
         vertical = wall(0, -1) && wall(0, 1) && !(wall(-1, 0) && wall(1, 0)),
         doorRect = (a, b, w, h, color) =>
           vertical ? rect(px + 32 - b - h, py + a, h, w, color) : rect(px + a, py + b, w, h, color);
-      for (const a of [0, 28]) {
-        doorRect(a, 9, 4, 15, outline);
-        doorRect(a + 1, 10, 2, 12, '8b8b7b');
-        if (vertical) doorRect(a + 1, 10, 1, 12, 'b0aa91');
-        else doorRect(a + 1, 10, 2, 1, 'b0aa91');
-      }
-      if (c === 'O') {
-        doorRect(4, 11, 5, 19, outline);
-        doorRect(5, 12, 3, 17, '8e653e');
-        if (vertical) doorRect(5, 12, 3, 1, 'ba9258');
-        else doorRect(5, 12, 1, 17, 'ba9258');
-      } else {
-        doorRect(4, 11, 24, 11, outline);
-        doorRect(5, 12, 22, 8, '8e653e');
-        if (vertical) {
-          doorRect(5, 12, 1, 8, 'ba9258');
-          doorRect(5, 19, 22, 1, 'ba9258');
-        } else doorRect(5, 12, 22, 1, 'ba9258');
-        for (const a of [10, 16, 22]) doorRect(a, 13, 1, 7, '58432d');
-        doorRect(5, vertical ? 12 : 19, 22, 1, '343c3c');
-        doorRect(24, 15, 2, 2, 'd5bc7a');
-        if (c === 'L') {
-          doorRect(3, 16, 26, 2, '343c3c');
-          doorRect(14, 13, 4, 3, 'd5bc7a');
-          doorRect(15, 14, 2, 2, outline);
-          doorRect(13, 16, 6, 5, 'd5bc7a');
-          doorRect(15, 17, 2, 2, outline);
-        }
-      }
+      pixelDoor(doorRect, c, vertical);
     });
     each((x, y, c) => {
       if (c !== 't') return;
@@ -1349,7 +1321,60 @@
       ctx.restore();
     }
   }
-  const api = { paint, paintPixel, pixelStyle, pixelTile: PIXEL, tileFor, changed, hash };
+  // El terreno y las puertas de Paredes usan exactamente la misma paleta y geometría.
+  function pixelDoor(doorRect, c, vertical = false) {
+    const outline = '25282a';
+    for (const a of [0, 28]) {
+      doorRect(a, 9, 4, 15, outline);
+      doorRect(a + 1, 10, 2, 12, '8b8b7b');
+      if (vertical) doorRect(a + 1, 10, 1, 12, 'b0aa91');
+      else doorRect(a + 1, 10, 2, 1, 'b0aa91');
+    }
+    if (c === 'O') {
+      doorRect(4, 11, 5, 19, outline);
+      doorRect(5, 12, 3, 17, '8e653e');
+      if (vertical) doorRect(5, 12, 3, 1, 'ba9258');
+      else doorRect(5, 12, 1, 17, 'ba9258');
+    } else {
+      doorRect(4, 11, 24, 11, outline);
+      doorRect(5, 12, 22, 8, '8e653e');
+      if (vertical) {
+        doorRect(5, 12, 1, 8, 'ba9258');
+        doorRect(5, 19, 22, 1, 'ba9258');
+      } else doorRect(5, 12, 22, 1, 'ba9258');
+      for (const a of [10, 16, 22]) doorRect(a, 13, 1, 7, '58432d');
+      doorRect(5, vertical ? 12 : 19, 22, 1, '343c3c');
+      doorRect(24, 15, 2, 2, 'd5bc7a');
+      if (c === 'L') {
+        doorRect(3, 16, 26, 2, '343c3c');
+        doorRect(14, 13, 4, 3, 'd5bc7a');
+        doorRect(15, 14, 2, 2, outline);
+        doorRect(13, 16, 6, 5, 'd5bc7a');
+        doorRect(15, 17, 2, 2, outline);
+      }
+    }
+  }
+  function drawPixelDoor(ctx, w, size, state = 'D', broken = false) {
+    const length = Math.hypot(w[2] - w[0], w[3] - w[1]);
+    ctx.save();
+    ctx.translate(w[0] * size, w[1] * size);
+    ctx.rotate(Math.atan2(w[3] - w[1], w[2] - w[0]));
+    ctx.scale((length * size) / 32, size / 32);
+    pixelDoor(
+      (x, y, width, height, color) => {
+        ctx.fillStyle = '#' + color;
+        ctx.fillRect(x, y - 16, width, height);
+      },
+      broken ? 'O' : state,
+    );
+    if (broken) {
+      ctx.fillStyle = '#58432d';
+      ctx.fillRect(13, 3, 5, 2);
+      ctx.fillRect(21, -4, 3, 3);
+    }
+    ctx.restore();
+  }
+  const api = { drawPixelDoor, paint, paintPixel, pixelStyle, pixelTile: PIXEL, tileFor, changed, hash };
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardArt = api;
 })(typeof window !== 'undefined' ? window : globalThis);

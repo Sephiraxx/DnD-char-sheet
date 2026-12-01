@@ -32,6 +32,228 @@
   // Puertas: cerrada (D), abierta (O) o trabada (L). Abrir y cerrar alterna D y O; la trabada no se mueve.
   const isDoor = c => c === 'D' || c === 'O' || c === 'L';
   const DOOR_NEXT = { D: 'O', O: 'D' };
+  // Las puntas ordenadas identifican un tramo aun si se dibujó en sentido contrario.
+  function wallDoorKey(w) {
+    const a = w.slice(0, 2).map(round2),
+      b = w.slice(2, 4).map(round2);
+    return 'w:' + (a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [...a, ...b] : [...b, ...a]).join(',');
+  }
+  function doorOverlap(w, x, y, g, terrain) {
+    let lo = 0,
+      hi = 1;
+    for (const [start, delta, min, max] of [
+      [w[0], w[2] - w[0], x, x + 1],
+      [w[1], w[3] - w[1], y, y + 1],
+    ]) {
+      if (Math.abs(delta) < 0.0001) {
+        if (start < min - 0.001 || start > max + 0.001) return null;
+      } else {
+        const a = (min - start) / delta,
+          b = (max - start) / delta;
+        lo = Math.max(lo, Math.min(a, b));
+        hi = Math.min(hi, Math.max(a, b));
+      }
+    }
+    if (hi - lo <= 0.001) return null;
+    const mid = (lo + hi) / 2,
+      mx = w[0] + (w[2] - w[0]) * mid,
+      my = w[1] + (w[3] - w[1]) * mid;
+    if (mx > x + 0.001 && mx < x + 0.999 && my > y + 0.001 && my < y + 0.999) return [lo, hi];
+    // Along an edge, use the same doorway orientation as BoardArt.paintPixel.
+    const wall = (dx, dy) => ['#', 'D', 'O', 'L'].includes(at(g, terrain, x + dx, y + dy)),
+      vertical = wall(0, -1) && wall(0, 1) && !(wall(-1, 0) && wall(1, 0));
+    return (vertical ? Math.abs(w[2] - w[0]) < 0.0001 : Math.abs(w[3] - w[1]) < 0.0001) ? [lo, hi] : null;
+  }
+  function doorGroup(g, terrain, walls, ref) {
+    const cs = new Set(),
+      ws = new Set();
+    if (typeof ref === 'string' && ref.startsWith('w:')) {
+      const i = walls.findIndex(w => isWallDoor(w) && wallDoorKey(w) === ref);
+      if (i >= 0) ws.add(i);
+    } else {
+      const [x, y] = String(ref).split(',').map(Number);
+      if (Number.isInteger(x) && Number.isInteger(y) && isDoor(at(g, terrain, x, y))) cs.add(x + ',' + y);
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < walls.length; i++) {
+        const w = walls[i];
+        if (!isWallDoor(w)) continue;
+        for (
+          let y = Math.max(0, Math.ceil(Math.min(w[1], w[3])) - 1);
+          y < Math.min(g.rows, Math.floor(Math.max(w[1], w[3])) + 1);
+          y++
+        )
+          for (
+            let x = Math.max(0, Math.ceil(Math.min(w[0], w[2])) - 1);
+            x < Math.min(g.cols, Math.floor(Math.max(w[0], w[2])) + 1);
+            x++
+          ) {
+            const k = x + ',' + y;
+            if (!isDoor(at(g, terrain, x, y)) || !doorOverlap(w, x, y, g, terrain) || (!ws.has(i) && !cs.has(k)))
+              continue;
+            if (!ws.has(i) || !cs.has(k)) changed = true;
+            ws.add(i);
+            cs.add(k);
+          }
+      }
+    }
+    const cellKeys = [...cs].sort(),
+      wallKeys = [...ws].map(i => wallDoorKey(walls[i])).sort();
+    return {
+      key: cellKeys[0] || wallKeys[0] || null,
+      cells: cellKeys,
+      walls: [...ws],
+      aliases: [...cellKeys, ...wallKeys],
+    };
+  }
+  function doorState(g, terrain, walls, group) {
+    const states = [
+      ...group.cells.map(k => at(g, terrain, ...k.split(',').map(Number))),
+      ...group.walls.map(i => ({ 1: 'D', 2: 'O', 3: 'L' })[wallKind(walls[i])]),
+    ];
+    return states.includes('L') ? 'L' : states.includes('O') ? 'O' : 'D';
+  }
+  function setDoorState(g, terrain, walls, ref, state) {
+    const group = doorGroup(g, terrain, walls, ref);
+    if (!group.key || !isDoor(state)) return { cells: terrain, walls };
+    return {
+      cells: paint(
+        g,
+        terrain,
+        group.cells.map(k => k.split(',').map(Number)),
+        state,
+      ),
+      walls: walls.map((w, i) =>
+        group.walls.includes(i) ? [...w.slice(0, 4), { D: WALL.door, O: WALL.open, L: WALL.locked }[state]] : w,
+      ),
+    };
+  }
+  function normLock(raw = {}) {
+    const dc = (n, d) => (Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 100 ? Number(n) : d);
+    return {
+      pickDC: dc(raw?.pickDC, 15),
+      breakDC: raw?.breakDC === null ? null : dc(raw?.breakDC, 20),
+      key: typeof raw?.key === 'string' ? raw.key.trim().slice(0, 120) : '',
+      notify: raw?.notify !== false,
+      broken: raw?.broken === true,
+    };
+  }
+  function normLocks(g, terrain, walls, raw) {
+    const source = { ...raw };
+    // Borrar la celda pintada conserva la cerradura si sigue existiendo su puerta de Paredes.
+    for (const [ref, value] of Object.entries(source)) {
+      if (!/^\d+,\d+$/.test(ref)) continue;
+      const [x, y] = ref.split(',').map(Number);
+      if (isDoor(at(g, terrain, x, y))) continue;
+      const wall = walls.find(w => isWallDoor(w) && doorOverlap(w, x, y, g, terrain));
+      if (wall) source[wallDoorKey(wall)] ??= value;
+    }
+    const out = {},
+      visited = new Set();
+    const refs = [
+      ...Object.keys(source),
+      ...Array.from(terrain, (c, i) => (c === 'L' ? (i % g.cols) + ',' + Math.floor(i / g.cols) : null)).filter(
+        Boolean,
+      ),
+      ...walls.filter(w => wallKind(w) === WALL.locked).map(wallDoorKey),
+    ];
+    for (const ref of refs) {
+      const group = doorGroup(g, terrain, walls, ref);
+      if (!group.key || visited.has(group.key)) continue;
+      visited.add(group.key);
+      const value = group.aliases.map(k => source[k]).find(v => v && typeof v === 'object' && !Array.isArray(v));
+      if (value || doorState(g, terrain, walls, group) === 'L') out[group.key] = normLock(value);
+    }
+    return out;
+  }
+  function doorTerrain(g, raw = {}) {
+    let terrain = cells(g, raw.cells),
+      walls = normWalls(raw.walls);
+    // Una pared que cruza una puerta pintada deja una abertura del mismo tamaño.
+    for (let n = 0; n < terrain.length; n++)
+      if (isDoor(terrain[n])) {
+        const x = n % g.cols,
+          y = Math.floor(n / g.cols);
+        for (const w of [...walls])
+          if (wallKind(w) === WALL.wall) {
+            const hit = doorOverlap(w, x, y, g, terrain);
+            if (!hit) continue;
+            const [a, b] = hit,
+              segment = [
+                w[0] + (w[2] - w[0]) * a,
+                w[1] + (w[3] - w[1]) * a,
+                w[0] + (w[2] - w[0]) * b,
+                w[1] + (w[3] - w[1]) * b,
+                { D: 1, O: 2, L: 3 }[terrain[n]],
+              ];
+            walls = addWall(walls, segment);
+          }
+      }
+    const visited = new Set();
+    for (const w of walls.filter(isWallDoor)) {
+      const group = doorGroup(g, terrain, walls, wallDoorKey(w));
+      if (visited.has(group.key)) continue;
+      visited.add(group.key);
+      const next = setDoorState(g, terrain, walls, group.key, doorState(g, terrain, walls, group));
+      terrain = next.cells;
+      walls = next.walls;
+    }
+    return { ...raw, cells: terrain, walls, locks: normLocks(g, terrain, walls, raw.locks) };
+  }
+  const itemName = s =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  function carries(s, name) {
+    return (s?.inventory || []).some(
+      i =>
+        (i.qty ?? 1) > 0 &&
+        !/mula|carro|carreta|caballo|montura|campamento|casa|guardad|cofre|almac|banco|barco|depósito|deposito|stored|away/i.test(
+          i.location || '',
+        ) &&
+        itemName(i.name) === itemName(name),
+    );
+  }
+  function hasThievesTools(s) {
+    return (
+      carries(s, 'Herramientas de ladrón') ||
+      carries(s, "Thieves' tools") ||
+      (s?.inventory || []).some(
+        i =>
+          (i.qty ?? 1) > 0 &&
+          i.equipmentId === 'thieves-tools' &&
+          !/mula|carro|carreta|caballo|montura|campamento|casa|guardad|cofre|almac|banco|barco|depósito|deposito|stored|away/i.test(
+            i.location || '',
+          ),
+      )
+    );
+  }
+  function thievesBonus(s, rules = root.Rules, grants = root.Grants) {
+    const proficient = grants?.proficiencies(s, 'tool').includes("thieves' tools"),
+      expert = grants?.proficiencies(s, 'expertise').includes("thieves' tools");
+    return proficient && grants.toolBonus
+      ? grants.toolBonus(s, "thieves' tools", 'dex')
+      : rules.stats(s).mods.dex + (proficient ? rules.stats(s).prof * (expert ? 2 : 1) : 0);
+  }
+  function resolveLock(raw, method, total, s, creature = false) {
+    const lock = normLock(raw);
+    const success =
+      method === 'key'
+        ? !!lock.key && carries(s, lock.key)
+        : method === 'pick'
+          ? (creature || hasThievesTools(s)) && Number.isFinite(total) && total >= lock.pickDC
+          : method === 'break' && lock.breakDC !== null && Number.isFinite(total) && total >= lock.breakDC;
+    return {
+      success: !!success,
+      state: success ? 'O' : 'L',
+      lock: { ...lock, broken: lock.broken || (success && method === 'break') },
+      loud: method === 'break',
+    };
+  }
   // Devuelve el terreno con la puerta de (x,y) abierta o cerrada; null si no hay puerta o está trabada.
   function toggleDoor(g, s, x, y) {
     const to = DOOR_NEXT[at(g, s, x, y)];
@@ -867,6 +1089,18 @@
     WEATHER,
     TERRAIN,
     terrainType,
+    wallDoorKey,
+    doorOverlap,
+    doorGroup,
+    doorState,
+    setDoorState,
+    normLock,
+    normLocks,
+    doorTerrain,
+    carries,
+    hasThievesTools,
+    thievesBonus,
+    resolveLock,
     normGrid,
     inside,
     cells,
