@@ -272,6 +272,17 @@ module.exports = async function neighbours(browser, base, check, errors) {
     await dm.locator('[data-action=bd-edge][data-side=n]').click();
     await dm.getByRole('button', { name: 'Llevar la mesa ahora', exact: true }).click();
     await dm.waitForFunction(id => Board._state().mapId === id, castle.id);
+    // El mapa cambia antes de que se acomoden las fichas: esperar a que lleguen.
+    await dm
+      .waitForFunction(
+        ([id, spots]) =>
+          spots.every(([c, x, y]) =>
+            Board._state().tokens.some(t => t.map_id === id && t.character_id === c && t.x === x && t.y === y),
+          ),
+        [castle.id, before.map(t => [t.character_id, t.x, t.y])],
+        { timeout: 5000 },
+      )
+      .catch(() => {});
     check(
       'Vecinos: viajar de vuelta conserva las casillas',
       before.every(t =>
