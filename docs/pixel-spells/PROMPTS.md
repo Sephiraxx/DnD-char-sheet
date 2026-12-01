@@ -3,8 +3,8 @@
 How to use this file:
 
 1. Start a **new** Chat conversation for each group of about 5 batches (long conversations get sloppy).
-2. Attach `board-pixel-fx.js`, `board-pixel-spells-00.js` and `docs/pixel-spells/BRIEF.md`, then paste the **setup prompt**.
-3. Paste one **batch prompt** at a time. Save what Chat returns as `board-pixel-spells-NN.js` in the repo root on the branch, then tell Claude "batch NN is in". Claude runs the checker (no need to paste the code into Claude: that keeps your usage down).
+2. Attach `board-pixel-fx.js`, `fx/spells/board-pixel-spells-00.js` and `docs/pixel-spells/BRIEF.md`, then paste the **setup prompt**.
+3. Paste one **batch prompt** at a time. Save what Chat returns as `fx/spells/board-pixel-spells-NN.js` on the branch, then tell Claude "batch NN is in". Claude runs the checker (no need to paste the code into Claude: that keeps your usage down).
 4. If the checker fails, Claude gives you a short fix prompt to paste back into Chat.
 
 Batches 01 and 02 come first: they give every spell on the board a pixel animation. The rest make individual spells distinct; do them in order (cantrips and low levels are the ones you see most).

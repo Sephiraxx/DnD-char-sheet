@@ -2,7 +2,7 @@
 
 You are writing spell animations for a D&D 5e tabletop board (browser, canvas 2D). Four reference spells already exist (Fireball, Magic Missile, Eldritch Blast, Thorn Whip) plus a worked example (Fire Bolt, `board-pixel-spells-00.js`). Your job is to add more spells **in the same style, using only the kit below**.
 
-Attach these files to the conversation: `board-pixel-fx.js` (the engine and reference spells), `board-pixel-spells-00.js` (the example to copy) and this brief.
+Attach these files to the conversation: `board-pixel-fx.js` (the engine and reference spells), `fx/spells/board-pixel-spells-00.js` (the example to copy) and this brief.
 
 ## Style rules (non-negotiable)
 
@@ -135,4 +135,4 @@ Return **one JavaScript file** named `board-pixel-spells-NN.js` (NN = batch numb
 
 ## How your file is checked
 
-`node tools/check-pixel-spells.js board-pixel-spells-NN.js` loads it, rejects forbidden APIs (`Math.random`, DOM, timers, gradients, blur, additive blending), checks every id and field, casts every listed id with `lingerMs: 5000`, catches exceptions, enforces the 3.2 s cast limit and produces a contact sheet. Spells with lasting hooks use the last two shots for their lasting loop, including following-token poses for the five class auras. Cast and lasting frames are checked for repeatability, no more than 600 direct `kit.dot` calls per frame and sprite dimensions of 1–4096 art px per side. Anything that fails comes back to you as a short fix request.
+`node tools/check-pixel-spells.js fx/spells/board-pixel-spells-NN.js` loads it, rejects forbidden APIs (`Math.random`, DOM, timers, gradients, blur, additive blending), checks every id and field, casts every listed id with `lingerMs: 5000`, catches exceptions, enforces the 3.2 s cast limit and produces a contact sheet. Spells with lasting hooks use the last two shots for their lasting loop, including following-token poses for the five class auras. Cast and lasting frames are checked for repeatability, no more than 600 direct `kit.dot` calls per frame and sprite dimensions of 1–4096 art px per side. Anything that fails comes back to you as a short fix request.
