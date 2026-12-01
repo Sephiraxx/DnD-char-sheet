@@ -57,6 +57,163 @@
     return i < 0 ? null : [i % g.cols, Math.floor(i / g.cols)];
   }
 
+  const OPPOSITE = { n: 's', s: 'n', e: 'w', w: 'e' };
+  // El índice siempre crece de izquierda a derecha o de arriba hacia abajo.
+  function edges(raw, maps = null, own = null) {
+    const out = {},
+      ids = maps && new Set(maps.map(m => (typeof m === 'string' ? m : m.id)));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const side of Object.keys(OPPOSITE)) {
+      const v = raw[side];
+      if (
+        !v ||
+        typeof v.map !== 'string' ||
+        !v.map.trim() ||
+        v.map.length > 64 ||
+        v.map === own ||
+        (ids && !ids.has(v.map))
+      )
+        continue;
+      if (v.offset != null && (!Number.isInteger(v.offset) || Math.abs(v.offset) > MAX_SIDE)) continue;
+      out[side] = { map: v.map, offset: v.offset ?? 0 };
+    }
+    return out;
+  }
+  // Parches puros: reemplazar una unión libera también los extremos anteriores.
+  // side=null borra todas las uniones de un mapa (antes de eliminarlo).
+  function edgeChanges(maps, id, side = null, to = null, offset = 0) {
+    if (!maps.some(m => m.id === id) || (side && !OPPOSITE[side])) throw Error('Borde inválido.');
+    if (to && (!maps.some(m => m.id === to) || to === id || !Number.isInteger(offset) || Math.abs(offset) > MAX_SIDE))
+      throw Error('Unión inválida.');
+    const all = new Map(maps.map(m => [m.id, edges(m.terrain?.edges, maps, m.id)]));
+    const detach = (mid, s) => {
+      const link = all.get(mid)[s];
+      delete all.get(mid)[s];
+      if (link && all.get(link.map)?.[OPPOSITE[s]]?.map === mid) delete all.get(link.map)[OPPOSITE[s]];
+      for (const [other, es] of all) if (other !== mid && es[OPPOSITE[s]]?.map === mid) delete es[OPPOSITE[s]];
+    };
+    if (side) detach(id, side);
+    else for (const s of Object.keys(OPPOSITE)) detach(id, s);
+    if (side && to) {
+      detach(to, OPPOSITE[side]);
+      all.get(id)[side] = { map: to, offset };
+      all.get(to)[OPPOSITE[side]] = { map: id, offset: -offset || 0 };
+    }
+    return maps.flatMap(m =>
+      JSON.stringify(m.terrain?.edges || {}) === JSON.stringify(all.get(m.id))
+        ? []
+        : [{ id: m.id, terrain: { ...m.terrain, edges: all.get(m.id) } }],
+    );
+  }
+  const edgeLength = (g, side) => ('ns'.includes(side) ? g.cols : g.rows);
+  const edgeCell = (g, side, i, depth = 0) =>
+    side === 'n'
+      ? [i, depth]
+      : side === 's'
+        ? [i, g.rows - 1 - depth]
+        : side === 'w'
+          ? [depth, i]
+          : [g.cols - 1 - depth, i];
+  const seamWalkable = c => typeof c === 'string' && c.length === 1 && !'.#rtWplDL'.includes(c);
+  function edgeBand(g, terrain, side, depth = 4) {
+    return Array.from({ length: depth }, (_, d) =>
+      Array.from({ length: edgeLength(g, side) }, (_, i) => at(g, terrain, ...edgeCell(g, side, i, d))).join(''),
+    );
+  }
+  function exitSide(g, terrain) {
+    return ['s', 'n', 'e', 'w']
+      .map(side => ({
+        side,
+        score: [...edgeBand(g, terrain, side, 1)[0]].reduce(
+          (n, c) => n + ('amSO'.includes(c) ? 10 : seamWalkable(c) ? 1 : 0),
+          0,
+        ),
+      }))
+      .sort((a, b) => b.score - a.score)[0].side;
+  }
+  // Traslada la formación entera: la retaguardia queda en la primera casilla del vecino.
+  function edgeArrival(
+    source,
+    target,
+    terrain,
+    side,
+    offset,
+    party,
+    occupied = [],
+    walls = [],
+    props = [],
+    allowEmpty = false,
+  ) {
+    if (!party.length) return [];
+    const vertical = 'ns'.includes(side),
+      axis = vertical ? 'y' : 'x',
+      forward = side === 's' || side === 'e',
+      shift = forward
+        ? -Math.min(...party.map(t => t[axis]))
+        : (vertical ? target.rows : target.cols) - Math.max(...party.map(t => t[axis] + tokenSpan(t)));
+    const desired = party.map(t => {
+      const p = vertical ? { x: t.x + offset, y: t.y + shift } : { x: t.x + shift, y: t.y + offset };
+      return { ...t, ...p };
+    });
+    const valid = (t, placed) => {
+      if (!roomFor(target, terrain, t, placed)) return false;
+      const f = footprintRect(t);
+      for (let y = Math.floor(f.y); y < f.bottom; y++)
+        for (let x = Math.floor(f.x); x < f.right; x++) {
+          const code = at(target, terrain, x, y);
+          if (!seamWalkable(code) && !(allowEmpty && code === '.')) return false;
+        }
+      if (walls.some(w => blocksMove(w) && wallDistance(w, f.x + f.span / 2, f.y + f.span / 2) < f.span / 2))
+        return false;
+      const P = root.BoardProps;
+      return (
+        !P ||
+        !props.some(([x, y, id, rot]) => {
+          const [w, h] = P.footprint(id, rot);
+          return x < f.right && x + w > f.x && y < f.bottom && y + h > f.y;
+        })
+      );
+    };
+    const shifts = [],
+      locations = [],
+      step = party.some(t => tokenSpan(t) === 0.5) ? 0.5 : 1;
+    for (let y = 0; y < target.rows; y += step)
+      for (let x = 0; x < target.cols; x += step) {
+        locations.push({ x, y });
+        shifts.push({ x: x - desired[0].x, y: y - desired[0].y });
+      }
+    shifts.sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y);
+    for (const shift of shifts) {
+      const result = [],
+        placed = [...occupied];
+      for (const t of desired) {
+        const p = { ...t, x: t.x + shift.x, y: t.y + shift.y };
+        if (!valid(p, placed)) break;
+        placed.push(p);
+        result.push(p);
+      }
+      if (result.length === desired.length) return result;
+    }
+    const result = [],
+      placed = [...occupied];
+    for (const t of desired) {
+      let p = null,
+        distance = Infinity;
+      for (const spot of locations) {
+        const d = (spot.x - t.x) ** 2 + (spot.y - t.y) ** 2,
+          candidate = { ...t, ...spot };
+        if (d < distance && valid(candidate, placed)) {
+          p = candidate;
+          distance = d;
+        }
+      }
+      if (!p) throw Error('No hay lugar libre para los personajes junto a ese borde.');
+      result.push(p);
+      placed.push(p);
+    }
+    return result;
+  }
+
   const clampSide = n => Math.max(1, Math.min(MAX_SIDE, Math.round(Number(n) || 1)));
   // Cuadrícula normalizada: cols/rows (casillas), size (px por casilla en la imagen), ox/oy (desfase en px).
   const WEATHER = { clear: 'Despejado', rain: 'Lluvia', storm: 'Tormenta', mist: 'Bruma' };
@@ -1368,6 +1525,15 @@
     toggleDoor,
     links,
     arrival,
+    edges,
+    edgeChanges,
+    OPPOSITE,
+    edgeLength,
+    edgeCell,
+    edgeBand,
+    exitSide,
+    seamWalkable,
+    edgeArrival,
     visibleCells,
     distance3d,
   });

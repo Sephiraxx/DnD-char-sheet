@@ -1360,6 +1360,16 @@
           .eq('hidden', false)
           .then(check),
       ]);
+      // Sólo nombres para los marcadores; nunca descargamos el terreno vecino en la pantalla.
+      const neighbours = [
+        ...new Set(
+          Object.values(maps[0]?.terrain?.edges || {})
+            .map(edge => edge?.map)
+            .filter(id => typeof id === 'string' && id !== board.map_id),
+        ),
+      ];
+      if (neighbours.length)
+        maps.push(...check(await c.from('maps').select('id,name').eq('campaign_id', campaignId).in('id', neighbours)));
       return { board, maps, tokens };
     }
     const [b, maps] = await Promise.all([

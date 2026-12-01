@@ -86,6 +86,105 @@
   min-height: 0;
   overflow: hidden;
 }
+#board-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.board-edge {
+  position: absolute;
+  pointer-events: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffe2a5;
+  font: bold 13px/1.2 monospace;
+  cursor: pointer;
+}
+.board-edge-chevron,
+.board-edge-label {
+  position: absolute;
+  pointer-events: auto;
+}
+.board-edge-chevron {
+  width: 20px;
+  height: 12px;
+  background: #f4cf87;
+  clip-path: polygon(0 0, 30% 0, 50% 34%, 70% 0, 100% 0, 100% 34%, 70% 84%, 70% 100%, 30% 100%, 30% 84%, 0 34%);
+  filter: drop-shadow(0 2px #301f14);
+}
+.board-edge-label {
+  width: max-content;
+  max-width: var(--label-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border: 2px solid #b58b50;
+  background: #201b16;
+  box-shadow: 2px 2px #080c0e;
+  text-shadow: 1px 1px #080c0e;
+}
+.board-edge:hover .board-edge-label,
+.board-edge:focus-visible .board-edge-label {
+  background: #423121;
+  border-color: #ffe2a5;
+}
+.board-edge-n {
+  transform: translateY(-100%);
+}
+.board-edge-w {
+  transform: translateX(-100%);
+}
+.board-edge-n .board-edge-chevron,
+.board-edge-s .board-edge-chevron {
+  left: var(--along);
+  top: 4px;
+  transform: translateX(-50%);
+}
+.board-edge-n .board-edge-chevron {
+  top: auto;
+  bottom: 4px;
+  transform: translateX(-50%) rotate(180deg);
+}
+.board-edge-n .board-edge-label,
+.board-edge-s .board-edge-label {
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+}
+.board-edge-n .board-edge-label {
+  top: auto;
+  bottom: 20px;
+}
+.board-edge-w .board-edge-chevron,
+.board-edge-e .board-edge-chevron {
+  top: var(--along);
+  left: 0;
+  transform: translateY(-50%) rotate(-90deg);
+}
+.board-edge-w .board-edge-chevron {
+  left: auto;
+  right: 0;
+  transform: translateY(-50%) rotate(90deg);
+}
+.board-edge-w .board-edge-label,
+.board-edge-e .board-edge-label {
+  top: 50%;
+  left: 33px;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.board-edge-w .board-edge-label {
+  left: 15px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.board-edge[hidden],
+.board-edge > [hidden] {
+  display: none;
+}
 .board-table::after {
   content: '';
   position: absolute;

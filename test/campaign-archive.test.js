@@ -2,6 +2,30 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./load');
 
+test('campaign archive build preserves both edge ends and offsets', async () => {
+  const g = load(['campaign-archive.js']);
+  const maps = [
+    { id: 'a', name: 'A', sort: 0, grid: {}, fog: {}, terrain: { cells: 'g', edges: { s: { map: 'b', offset: 4 } } } },
+    { id: 'b', name: 'B', sort: 1, grid: {}, fog: {}, terrain: { cells: 'a', edges: { n: { map: 'a', offset: -4 } } } },
+  ];
+  g.Cloud = {
+    party: async () => ({
+      viewerIsDM: true,
+      campaign: { name: 'Castillo', dm_id: 'dm', settings: {} },
+      characters: [],
+      enemyNpcs: [],
+      homebrew: [],
+    }),
+    board: async () => ({ board: { map_id: 'a' }, maps, tokens: [] }),
+    preparedEncounters: async () => [],
+  };
+  const archive = await g.CampaignArchive.build('table');
+  assert.equal(archive.maps[0].terrain.edges.s.map, 'b');
+  assert.equal(archive.maps[0].terrain.edges.s.offset, 4);
+  assert.equal(archive.maps[1].terrain.edges.n.map, 'a');
+  assert.equal(archive.maps[1].terrain.edges.n.offset, -4);
+});
+
 test('campaign restore preserves map links, copies the image, and cleans up on failure', async () => {
   const g = load(['campaign-mini-models.js', 'creature-miniatures.js', 'campaign-archive.js']);
   Object.assign(g, { atob, Blob });
@@ -12,8 +36,17 @@ test('campaign restore preserves map links, copies the image, and cleans up on f
     name: 'La posada',
     settings: { quests: [{ title: 'Secreta', shared: false }] },
     maps: [
-      { ...map, id: 'upstairs', terrain: { links: { '0,0': 'cellar' } }, image: 'data:image/png;base64,AA==' },
-      { ...map, id: 'cellar', terrain: {} },
+      {
+        ...map,
+        id: 'upstairs',
+        terrain: {
+          links: { '0,0': 'cellar' },
+          edges: { s: { map: 'cellar', offset: 3 }, e: { map: 'missing', offset: 0 } },
+          ground: 'cellar',
+        },
+        image: 'data:image/png;base64,AA==',
+      },
+      { ...map, id: 'cellar', terrain: { edges: { n: { map: 'upstairs', offset: -3 } } } },
     ],
     active: 'upstairs',
     tokens: [
@@ -61,6 +94,12 @@ test('campaign restore preserves map links, copies the image, and cleans up on f
   assert.equal(restored.active, restored.maps[0].id);
   assert.equal(restored.maps[0].image_path, image);
   assert.equal(restored.maps[0].terrain.links['0,0'], restored.maps[1].id);
+  assert.equal(restored.maps[0].terrain.edges.s.map, restored.maps[1].id);
+  assert.equal(restored.maps[0].terrain.edges.s.offset, 3);
+  assert.equal(restored.maps[1].terrain.edges.n.map, restored.maps[0].id);
+  assert.equal(restored.maps[1].terrain.edges.n.offset, -3);
+  assert.equal(restored.maps[0].terrain.edges.e, undefined);
+  assert.equal(restored.maps[0].terrain.ground, restored.maps[1].id);
   assert.equal(restored.tokens[0].map_id, restored.maps[1].id);
   assert.equal(restored.tokens[0].creature_model, 'wolf');
   assert.equal(restored.settings.quests[0].shared, false);

@@ -203,7 +203,28 @@
             .filter(([, id]) => ids.has(id))
             .map(([cell, id]) => [cell, ids.get(id)]),
         );
-        maps.push({ id: ids.get(m.id), ...mapFields(m), terrain: { ...m.terrain, links }, image_path });
+        const edges = Object.fromEntries(
+          Object.entries(m.terrain.edges || {})
+            .filter(
+              ([side, edge]) =>
+                ['n', 's', 'e', 'w'].includes(side) &&
+                ids.has(edge?.map) &&
+                edge.map !== m.id &&
+                Number.isInteger(edge.offset),
+            )
+            .map(([side, edge]) => [side, { map: ids.get(edge.map), offset: edge.offset }]),
+        );
+        maps.push({
+          id: ids.get(m.id),
+          ...mapFields(m),
+          terrain: {
+            ...m.terrain,
+            links,
+            edges,
+            ...(m.terrain.ground ? { ground: ids.get(m.terrain.ground) || null } : {}),
+          },
+          image_path,
+        });
       }
       await cloud.restoreCampaignArchive(campaign.id, {
         settings: { ...cloud.cleanSettings(archive.settings), session: null },

@@ -44,6 +44,7 @@
     propGroup: 'inn',
     propHover: null,
     links: {}, // escaleras que llevan a otro mapa: { 'x,y': idDelMapa }
+    edges: {}, // bordes vecinos: { n|s|e|w: { map, offset } }
     fogOn: false,
     fog: null,
     img: null,
@@ -330,10 +331,18 @@
     S.fixedLights = BC.normLights(S.grid, m?.terrain?.lights);
     S.tokenLights = BC.normTokenLights(m?.terrain?.tokenLights);
     S.links = BC.links(S.grid, S.terrain, m?.terrain?.links);
+    S.edges = BC.edges(m?.terrain?.edges, S.maps, m?.id);
     S.props = BP ? BP.norm(S.grid, m?.terrain?.props) : [];
     if (typeof Sound !== 'undefined') Sound.ambient(shown || STANDALONE ? S.grid.ambient : '');
     S.fogOn = !!m?.fog?.on;
     S.fog = BC.fogBits(S.grid, m?.fog?.revealed || '');
+    if (!m) {
+      const layer = $('#board-edges');
+      if (layer) {
+        layer.replaceChildren();
+        delete layer.dataset.key;
+      }
+    }
     S.dirty = true;
   }
   async function loadImage(path) {
@@ -404,9 +413,11 @@
   const fogPatch = () => ({ fog: { on: S.fogOn, revealed: BC.fogEncode(S.fog) } });
   const terrainPatch = () => ({
     terrain: {
+      ...currentMap()?.terrain,
       cells: S.terrain,
       walls: S.walls,
       links: BC.links(S.grid, S.terrain, S.links),
+      edges: BC.edges(S.edges, S.maps, S.mapId),
       props: S.props,
       ambient: /[bdn]/.test(S.ambient) ? S.ambient : '',
       lights: S.fixedLights,
@@ -419,6 +430,8 @@
 
   // ---------- Fichas automáticas (DM): la party y las criaturas del combate ----------
   let ensuring = false,
+    ensureWork = null,
+    ensureMap = null,
     ensureTimer = 0;
   const firstSeen = new Map();
   const lastHidden = new Map();
@@ -444,7 +457,13 @@
       monsterLinks.add(t.id);
     }
   }
-  async function ensureTokens() {
+  function ensureTokens() {
+    const map = activeId();
+    if (ensureWork) return ensureMap === map ? ensureWork : ensureWork.then(() => ensureTokens());
+    ensureMap = map;
+    return (ensureWork = ensureTokensNow().finally(() => (ensureWork = null)));
+  }
+  async function ensureTokensNow() {
     const map = activeId();
     if (!S.isDM || TV || !map || ensuring) return;
     ensuring = true;
@@ -573,8 +592,16 @@
         if (S.mapId === p.old.id) openMap(activeId());
       } else {
         const row = p.new;
-        if (TV && row.id !== activeId()) return;
+        if (TV && row.id !== activeId()) {
+          if (Object.values(S.edges).some(edge => edge.map === row.id)) rememberMaps([{ id: row.id, name: row.name }]);
+          S.dirty = true;
+          return;
+        }
         rememberMaps([row]);
+        if (TV && Object.values(row.terrain?.edges || {}).some(edge => !S.maps.some(m => m.id === edge.map))) {
+          reload();
+          return;
+        }
         // Ecos de mis propios guardados: no pisan lo que sigo pintando.
         const mine = S.isDM && performance.now() - (S.editedAt || 0) < 2500;
         if (row.id === S.mapId && !S.pending[row.id] && !mine) {
@@ -809,25 +836,35 @@
         c = cellPx(),
         p = me && tokenCenter(me);
       coverView(p ? o.x + (p.x + 1.8) * c : w / 2, p ? o.y + p.y * c : h / 2);
-    } else fitRect(0, 0, w, h);
+    } else fitRect(0, 0, w, h, true);
   }
+  const edgeMargin = side => (S.edges[side] ? 52 : 0);
   function coverView(x, y, minScale = 0) {
     const r = canvas.getBoundingClientRect(),
       { w, h } = worldSize();
     if (!r.width || !r.height || !w || !h) return;
-    const s = Math.max(minScale, r.width / w, r.height / h);
+    const left = edgeMargin('w'),
+      top = edgeMargin('n'),
+      width = r.width - left - edgeMargin('e'),
+      height = r.height - top - edgeMargin('s'),
+      s = Math.max(minScale, width / w, height / h);
     S.view = {
       s,
-      x: Math.min(0, Math.max(r.width - w * s, r.width / 2 - x * s)),
-      y: Math.min(0, Math.max(r.height - h * s, r.height / 2 - y * s)),
+      x: Math.min(left, Math.max(left + width - w * s, left + width / 2 - x * s)),
+      y: Math.min(top, Math.max(top + height - h * s, top + height / 2 - y * s)),
     };
     S.dirty = true;
   }
-  function fitRect(x, y, w, h) {
+  function fitRect(x, y, w, h, edgeSpace = false) {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !w || !h) return;
-    const s = Math.min(r.width / w, r.height / h) * 0.96;
-    S.view = { s, x: (r.width - w * s) / 2 - x * s, y: (r.height - h * s) / 2 - y * s };
+    const margin = side => (edgeSpace ? edgeMargin(side) : 0),
+      left = margin('w'),
+      top = margin('n'),
+      width = r.width - left - margin('e'),
+      height = r.height - top - margin('s'),
+      s = Math.min(width / w, height / h) * 0.96;
+    S.view = { s, x: left + (width - w * s) / 2 - x * s, y: top + (height - h * s) / 2 - y * s };
     S.dirty = true;
   }
   const toWorld = (sx, sy) => ({ x: (sx - S.view.x) / S.view.s, y: (sy - S.view.y) / S.view.s });
@@ -4718,6 +4755,7 @@
         ctx.fillRect(o.x + g.cols * c, 0, w * 2, h);
       }
     }
+    drawEdgeMarkers();
     drawPlayerDoors();
     drawTarget();
     // Herramientas en curso
@@ -7215,10 +7253,178 @@
       },
     );
   }
+  const SIDE_NAMES = { n: 'norte', s: 'sur', e: 'este', w: 'oeste' };
+  async function saveEdges(id, side = null, to = null, offset = 0) {
+    await flushSave();
+    if (Object.keys(S.pending).length)
+      throw Error('Esperá a que se guarden los cambios del mapa antes de unir bordes.');
+    const changes = BC.edgeChanges(S.maps, id, side, to, offset),
+      saved = [];
+    try {
+      for (const change of changes) {
+        const before = S.maps.find(m => m.id === change.id);
+        const row = await Cloud.saveMap(S.id, { terrain: change.terrain }, change.id);
+        saved.push(before);
+        rememberMaps([row]);
+      }
+    } catch (err) {
+      for (const before of saved.reverse()) {
+        try {
+          rememberMaps([await Cloud.saveMap(S.id, { terrain: before.terrain }, before.id)]);
+        } catch {
+          await reload();
+          throw Error('La unión quedó incompleta. Volvé a unir los bordes para repararla.');
+        }
+      }
+      throw err;
+    }
+    if (S.mapId) loadMapFields(currentMap());
+    ui();
+  }
+  function joinEdgeDialog(m) {
+    if (!m) return;
+    const others = S.maps.filter(k => k.id !== m.id);
+    if (!others.length) return toast('Creá otro mapa para unir sus bordes.');
+    const g = BC.normGrid(m.grid),
+      initial = BC.exitSide(g, m.terrain?.cells || '');
+    modal(
+      'Unir borde',
+      `<p class="small">Uní «${esc(m.name)}» con el borde opuesto de otro mapa. El desfase cuenta casillas hacia la derecha o hacia abajo.</p><label class="field">Borde<select name="side">${Object.entries(
+        SIDE_NAMES,
+      )
+        .map(([s, n]) => `<option value="${s}" ${s === initial ? 'selected' : ''}>${n}</option>`)
+        .join(
+          '',
+        )}</select></label><label class="field">Mapa vecino<select name="to">${others.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label>${field('Desfase (casillas)', 'offset', 0, 'number', 'min="-200" max="200" step="1" required')}<p class="small muted">La unión se guarda en los dos mapas. Si ese borde ya estaba unido, se reemplaza la unión anterior.</p>`,
+      async fd => {
+        await saveEdges(m.id, String(fd.get('side')), String(fd.get('to')), Number(fd.get('offset')));
+      },
+      'Unir',
+    );
+    const form = $('#dialog-form');
+    const centre = () => {
+      const target = S.maps.find(k => k.id === form.elements.to.value);
+      form.elements.offset.value = Math.floor(
+        (BC.edgeLength(BC.normGrid(target.grid), form.elements.side.value) -
+          BC.edgeLength(g, form.elements.side.value)) /
+          2,
+      );
+    };
+    form.elements.side.addEventListener('change', centre);
+    form.elements.to.addEventListener('change', centre);
+    centre();
+  }
+  function edgeDialog(side) {
+    const link = S.edges[side],
+      target = link && S.maps.find(m => m.id === link.map);
+    if (!target) return;
+    if (!dmView()) return toast(`Salida a «${target.name}». El DM lleva la mesa.`);
+    modal(
+      `Borde ${SIDE_NAMES[side]} → «${target.name}»`,
+      `<div class="actions">${button('Llevar la mesa ahora', 'edge-travel', '', `data-side="${side}"`)}${button('Quitar unión', 'edge-unlink', 'secondary', `data-side="${side}"`)}</div>`,
+    );
+  }
+  function edgeExits() {
+    return Object.entries(S.edges).filter(
+      ([side, link]) =>
+        S.maps.some(m => m.id === link.map) &&
+        mapTokens().some(t => {
+          if (t.kind !== 'pc' || t.away) return false;
+          const f = BC.footprintRect(t);
+          return side === 'n'
+            ? f.y <= 0
+            : side === 's'
+              ? f.bottom >= S.grid.rows
+              : side === 'w'
+                ? f.x <= 0
+                : f.right >= S.grid.cols;
+        }),
+    );
+  }
+  function drawEdgeMarkers() {
+    if (!canvas) return;
+    let layer = $('#board-edges');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'board-edges';
+      canvas.parentElement.append(layer);
+    }
+    const entries = Object.entries(S.edges).filter(([, link]) => S.maps.some(m => m.id === link.map));
+    const key = JSON.stringify([
+      S.grid.cols,
+      S.grid.rows,
+      entries.map(([s, l]) => [s, l.map, S.maps.find(m => m.id === l.map)?.name]),
+    ]);
+    if (layer.dataset.key !== key) {
+      layer.dataset.key = key;
+      layer.innerHTML = entries
+        .map(([side, l]) => {
+          const name = S.maps.find(m => m.id === l.map).name,
+            length = BC.edgeLength(S.grid, side),
+            count = Math.max(1, Math.round(length / 3.5));
+          return `<button type="button" class="board-edge board-edge-${side}" data-action="bd-edge" data-side="${side}" title="Salida a «${esc(name)}»" aria-label="Borde ${SIDE_NAMES[side]}: salida a «${esc(name)}»">${Array.from({ length: count }, (_, i) => `<span class="board-edge-chevron" aria-hidden="true" data-cell="${Math.min(length - 1, Math.floor(((i + 0.5) * length) / count))}" style="--along:${((i + 0.5) * 100) / count}%"></span>`).join('')}<span class="board-edge-label" data-cell="${Math.floor(length / 2)}">${{ n: '↑', s: '↓', w: '←', e: '→' }[side]} ${esc(name)}</span></button>`;
+        })
+        .join('');
+    }
+    const o = origin(),
+      c = cellPx(),
+      s = S.view.s;
+    for (const button of layer.children) {
+      const side = button.dataset.side,
+        horizontal = 'ns'.includes(side);
+      const x = o.x + (side === 'e' ? S.grid.cols : 0) * c;
+      const y = o.y + (side === 's' ? S.grid.rows : 0) * c;
+      button.style.left = `${S.view.x + x * s}px`;
+      button.style.top = `${S.view.y + y * s}px`;
+      button.style.width = horizontal ? `${S.grid.cols * c * s}px` : '48px';
+      button.style.height = horizontal ? '48px' : `${S.grid.rows * c * s}px`;
+      button.style.setProperty(
+        '--label-width',
+        `${Math.max(48, Math.min(240, (horizontal ? S.grid.cols : S.grid.rows) * c * s - 8))}px`,
+      );
+      let visible = false;
+      for (const marker of button.children) {
+        const [cx, cy] = BC.edgeCell(S.grid, side, Number(marker.dataset.cell));
+        marker.hidden = playerView() && S.fogOn && !BC.isRevealed(S.grid, S.fog, cx, cy);
+        if (!marker.hidden) visible = true;
+      }
+      button.hidden = !visible;
+    }
+  }
   // Lleva la mesa a otro mapa y acomoda a los personajes junto a la escalera de llegada.
-  async function travel(to, from) {
+  async function travel(to, from, edge = null) {
     clearTimeout(S.saveTimer);
     await flushSave();
+    if (edge) {
+      const link = S.edges[edge],
+        target = S.maps.find(m => m.id === to);
+      if (!link || link.map !== to || !target) return;
+      const sourceGrid = { ...S.grid },
+        targetGrid = BC.normGrid(target.grid),
+        source = mapTokens().filter(t => t.kind === 'pc' && !t.away);
+      // Resolver antes de cambiar el mapa: si no caben, la mesa sigue donde estaba.
+      const poses = BC.edgeArrival(
+        sourceGrid,
+        targetGrid,
+        BC.cells(targetGrid, target.terrain?.cells),
+        edge,
+        link.offset,
+        source,
+        S.tokens.filter(t => t.map_id === to && t.kind !== 'pc'),
+        BC.normWalls(target.terrain?.walls),
+        BP ? BP.norm(targetGrid, target.terrain?.props) : [],
+        !!target.image_path || !target.terrain?.cells || /^\.+$/.test(target.terrain.cells),
+      );
+      await goLive(to);
+      await openMap(to);
+      for (const pose of poses) {
+        const t = mapTokens().find(t => t.kind === 'pc' && t.character_id === pose.character_id);
+        if (t) await patchToken(t, { x: pose.x, y: pose.y });
+      }
+      S.channel?.send({ t: 'refresh' });
+      ui();
+      return;
+    }
     await goLive(to);
     await openMap(to);
     const spot = BC.arrival(S.grid, S.terrain, currentMap()?.terrain?.links, from);
@@ -7551,7 +7757,7 @@
   let lastPick = '';
   function pick() {
     const c = combatContext(),
-      key = JSON.stringify(c);
+      key = JSON.stringify([c, dmView() ? edgeExits() : []]);
     if (key !== lastPick) {
       lastPick = key;
       H.pick?.(c);
@@ -7651,7 +7857,14 @@
     const el = $('#board-dock');
     if (!el) return;
     const c = combatContext(),
-      html = shown && H.dock ? H.dock(c) : '';
+      exits = dmView() ? edgeExits() : [],
+      passage = exits
+        .map(([side, l]) =>
+          button(esc(`Pasar a «${S.maps.find(m => m.id === l.map).name}»`), 'edge-travel', '', `data-side="${side}"`),
+        )
+        .join(''),
+      html = passage + (shown && H.dock ? H.dock(c) : '');
+    if (exits.length) S.dockMin = false;
     el.hidden = !html || casting?.active();
     if (!html) return;
     const scroll = el.querySelector('.board-dock-body')?.scrollTop || 0;
@@ -8382,7 +8595,17 @@
         return mapsDialog();
       } else if (a === 'tv') return tvDialog();
       else if (a === 'go-live') await goLive(S.mapId);
-      else if (a === 'spell' && !TV && Object.hasOwn(BoardSceneFX.spells, el.dataset.v)) S.spell = el.dataset.v;
+      else if (a === 'edge') return edgeDialog(el.dataset.side);
+      else if (a === 'edge-travel' && dmView()) {
+        $('#modal').close();
+        await travel(S.edges[el.dataset.side]?.map, S.mapId, el.dataset.side);
+      } else if (a === 'edge-unlink' && dmView()) {
+        $('#modal').close();
+        await saveEdges(S.mapId, el.dataset.side);
+      } else if (a === 'map-join' && dmView()) {
+        await flushSave();
+        return joinEdgeDialog(S.maps.find(m => m.id === el.dataset.id));
+      } else if (a === 'spell' && !TV && Object.hasOwn(BoardSceneFX.spells, el.dataset.v)) S.spell = el.dataset.v;
       else if (a === 'effect-use' && H.cast) {
         if (effectAim?.id === el.dataset.spell) {
           effectAim = null;
@@ -8510,6 +8733,7 @@
         await goLive(el.dataset.id);
       } else if (a === 'map-new') return newMapDialog();
       else if (a === 'map-gen') {
+        await flushSave();
         await refreshPrepared();
         return genDialog();
       } else if (a === 'map-edit') {
@@ -8519,6 +8743,7 @@
       } else if (a === 'map-delete') {
         const m = S.maps.find(x => x.id === el.dataset.id);
         if (!confirm(`¿Eliminar el mapa «${m.name}»? Se borran su imagen, su niebla y sus fichas.`)) return;
+        await saveEdges(m.id);
         await Cloud.deleteMap(m.id, m.image_path);
         delete S.pending[m.id];
         S.maps = S.maps.filter(x => x.id !== m.id);
@@ -8606,7 +8831,7 @@
         S.maps
           .map(
             m =>
-              `<div class="board-map-row ${m.id === S.mapId ? 'on' : ''}"><div><b>${esc(m.name)}</b><p class="small muted">${m.image_path ? 'Imagen' : 'Terreno'} · ${BC.normGrid(m.grid).cols}×${BC.normGrid(m.grid).rows} casillas${m.fog?.on ? ' · niebla' : ''}</p></div>${m.id === live ? '<span class="tag">En la mesa</span>' : ''}<div class="actions">${button('Abrir', 'map-open', 'secondary', `data-id="${m.id}"`)}${m.id === live ? '' : button('Mostrar a la mesa', 'map-live', '', `data-id="${m.id}"`)}${button('Ajustes', 'map-edit', 'secondary', `data-id="${m.id}"`)}${button('Eliminar', 'map-delete', 'text-btn danger-text', `data-id="${m.id}"`)}</div></div>`,
+              `<div class="board-map-row ${m.id === S.mapId ? 'on' : ''}"><div><b>${esc(m.name)}</b><p class="small muted">${m.image_path ? 'Imagen' : 'Terreno'} · ${BC.normGrid(m.grid).cols}×${BC.normGrid(m.grid).rows} casillas${m.fog?.on ? ' · niebla' : ''}</p></div>${m.id === live ? '<span class="tag">En la mesa</span>' : ''}<div class="actions">${button('Abrir', 'map-open', 'secondary', `data-id="${m.id}"`)}${m.id === live ? '' : button('Mostrar a la mesa', 'map-live', '', `data-id="${m.id}"`)}${button('Unir borde', 'map-join', 'secondary', `data-id="${m.id}"`)}${button('Ajustes', 'map-edit', 'secondary', `data-id="${m.id}"`)}${button('Eliminar', 'map-delete', 'text-btn danger-text', `data-id="${m.id}"`)}</div></div>`,
           )
           .join('') || '<p class="muted">Todavía no hay mapas.</p>'
       }</div><div class="actions">${button('+ Nuevo mapa', 'map-new', '')}${globalThis.BoardGen ? button('🎲 Generar mapa', 'map-gen', 'secondary') : ''}</div>`,
@@ -8839,6 +9064,19 @@
   // Generador de mapas: elegir un tipo, ver la vista previa, volver a tirar y crear.
   const genState = { type: 'trail', size: 'medium', map: null, floors: 2, cellar: false, view: 0 };
   function genDialog() {
+    let sourceId =
+      S.maps.find(m => m.id === currentMap()?.terrain?.ground)?.id ||
+      (currentMap()?.name.includes(' · ')
+        ? S.maps
+            .filter(m => m.name.split(' · ')[0] === currentMap().name.split(' · ')[0])
+            .sort((a, b) => a.sort - b.sort)[0]?.id
+        : S.mapId) ||
+      S.maps[0]?.id;
+    let sourceSide = BC.exitSide(
+        BC.normGrid(S.maps.find(m => m.id === sourceId)?.grid),
+        S.maps.find(m => m.id === sourceId)?.terrain?.cells || '',
+      ),
+      neighbour = false;
     const G = globalThis.BoardGen,
       encounters = prepared().filter(e => e.monsters?.length && e.monsters.every(x => x.uid)),
       roll = () =>
@@ -8846,6 +9084,22 @@
           size: genState.size,
           floors: genState.floors,
           cellar: genState.cellar,
+          ...(() => {
+            if (!neighbour) return {};
+            const src = S.maps.find(m => m.id === sourceId),
+              g = BC.normGrid(src.grid);
+            return {
+              ...('ns'.includes(sourceSide) ? { cols: g.cols } : { rows: g.rows }),
+              seam: {
+                side: BC.OPPOSITE[sourceSide],
+                band: BC.edgeBand(g, BC.cells(g, src.terrain?.cells), sourceSide).map(row =>
+                  src.image_path || !src.terrain?.cells || /^\.+$/.test(src.terrain.cells)
+                    ? row.replaceAll('.', 'g')
+                    : row,
+                ),
+              },
+            };
+          })(),
         })),
       chips = (name, list, cur) =>
         `<div class="chips gen-chips" role="radiogroup">${list
@@ -8857,7 +9111,17 @@
     roll();
     modal(
       'Generar mapa',
-      `<p class="small">Elegí un tipo de lugar y tirá hasta que te guste. El mapa queda como terreno pintado y amueblado: después lo podés retocar con «Terreno» y «Muebles».</p>${chips('type', G.TYPES, genState.type)}<p class="small muted" id="gen-about"></p>${chips(
+      `${
+        S.maps.length
+          ? `<label class="check"><input type="checkbox" id="gen-neighbour">Mapa vecino</label><div id="gen-neighbour-fields" hidden><label class="field">Junto al mapa<select id="gen-source">${S.maps.map(k => `<option value="${esc(k.id)}" ${k.id === sourceId ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label><label class="field">Borde del mapa original<select id="gen-side">${Object.entries(
+              SIDE_NAMES,
+            )
+              .map(([k, n]) => `<option value="${k}" ${k === sourceSide ? 'selected' : ''}>${n}</option>`)
+              .join(
+                '',
+              )}</select></label><p class="small muted">El borde compartido conserva su ancho. El tamaño elige cuánto se extiende el mapa nuevo.</p></div>`
+          : ''
+      }<p class="small">Elegí un tipo de lugar y tirá hasta que te guste. El mapa queda como terreno pintado y amueblado: después lo podés retocar con «Terreno» y «Muebles».</p>${chips('type', G.TYPES, genState.type)}<p class="small muted" id="gen-about"></p>${chips(
         'size',
         Object.entries(G.SIZES).map(([k, v]) => [k, `${v[0]} · ${v[1]}×${v[2]}`]),
         genState.size,
@@ -8889,9 +9153,14 @@
         if (m.floors.length > 1)
           for (const [i, f] of m.floors.entries()) {
             const links = Object.fromEntries(Object.entries(f.links).map(([k, to]) => [k, made[to].id]));
-            made[i] = await Cloud.saveMap(S.id, { terrain: { ...made[i].terrain, links } }, made[i].id);
+            made[i] = await Cloud.saveMap(
+              S.id,
+              { terrain: { ...made[i].terrain, links, ground: made[0].id } },
+              made[i].id,
+            );
           }
         rememberMaps(made);
+        if (neighbour) await saveEdges(sourceId, sourceSide, made[0].id, 0);
         await openMap(made[0].id);
         if (!activeId()) await goLive(made[0].id);
         const enc = String(fd.get('enc') || '');
@@ -8951,7 +9220,9 @@
       // El nombre sigue al tipo mientras el DM no lo haya cambiado.
       if (!name.value || name.value === autoName) {
         const n = S.maps.filter(x => x.name.startsWith(m.name)).length;
-        name.value = autoName = m.name + (n ? ' ' + (n + 1) : '');
+        name.value = autoName = neighbour
+          ? `Afueras de «${S.maps.find(k => k.id === sourceId).name.split(' · ')[0]}»`.slice(0, 100)
+          : m.name + (n ? ' ' + (n + 1) : '');
       }
       form.querySelectorAll('[data-gen-type]').forEach(b => {
         b.classList.toggle('selected', b.dataset.genType === genState.type);
@@ -8983,6 +9254,28 @@
       if (t.dataset.genType) genState.type = t.dataset.genType;
       if (t.dataset.genSize) genState.size = t.dataset.genSize;
       if (t.dataset.genFloors) genState.floors = Number(t.dataset.genFloors);
+      genState.view = 0;
+      roll();
+      show();
+    });
+    form.querySelector('#gen-neighbour')?.addEventListener('change', e => {
+      neighbour = e.target.checked;
+      $('#gen-neighbour-fields').hidden = !neighbour;
+      genState.view = 0;
+      roll();
+      show();
+    });
+    form.querySelector('#gen-source')?.addEventListener('change', e => {
+      sourceId = e.target.value;
+      const src = S.maps.find(m => m.id === sourceId);
+      sourceSide = BC.exitSide(BC.normGrid(src.grid), src.terrain?.cells || '');
+      $('#gen-side').value = sourceSide;
+      genState.view = 0;
+      roll();
+      show();
+    });
+    form.querySelector('#gen-side')?.addEventListener('change', e => {
+      sourceSide = e.target.value;
       genState.view = 0;
       roll();
       show();
@@ -9084,7 +9377,7 @@
     const g = BC.normGrid(m.grid);
     modal(
       'Ajustes del mapa',
-      `${field('Nombre', 'name', m.name, 'text', 'maxlength="100" required')}${
+      `<div class="actions">${button('Unir borde', 'map-join', 'secondary', `data-id="${m.id}"`)}</div>${field('Nombre', 'name', m.name, 'text', 'maxlength="100" required')}${
         m.image_path
           ? `<p class="small">Hacé coincidir la cuadrícula con la del dibujo: primero el tamaño de la casilla, después el desfase. Se ve en vivo detrás de esta ventana.</p><div class="form-grid">${field('Tamaño de casilla (px)', 'size', +g.size.toFixed(2), 'number', 'min="8" max="1000" step="0.1" data-live')}${field('Desfase X (px)', 'ox', +g.ox.toFixed(1), 'number', 'step="0.5" data-live')}${field('Desfase Y (px)', 'oy', +g.oy.toFixed(1), 'number', 'step="0.5" data-live')}</div><div class="form-grid">${field('Columnas', 'cols', g.cols, 'number', 'min="1" max="200" data-live')}${field('Filas', 'rows', g.rows, 'number', 'min="1" max="200" data-live')}</div><div class="actions">${button('Calcular columnas y filas', 'grid-auto')}</div>`
           : `<div class="form-grid">${field('Columnas', 'cols', g.cols, 'number', 'min="1" max="200"')}${field('Filas', 'rows', g.rows, 'number', 'min="1" max="200"')}</div>`
@@ -9093,11 +9386,13 @@
         const grid = readGrid(fd, g);
         // Cambiar columnas o filas reacomoda terreno y niebla.
         const terrain = {
+          ...m.terrain,
           cells: resizeCells(m, g, grid),
           walls: m.image_path
             ? BC.regridWalls(BC.normWalls(m.terrain?.walls), g, grid)
             : BC.normWalls(m.terrain?.walls),
           links: m.terrain?.links || {},
+          edges: BC.edges(m.terrain?.edges, S.maps, m.id),
           props: BP ? BP.norm(grid, m.terrain?.props) : [],
           ambient: resizeAmbient(m, g, grid),
           lights: regridLights(m, g, grid),
