@@ -6,6 +6,8 @@
   // Muebles: el generador necesita saber cuánto ocupa cada pieza.
   const P =
     typeof module !== 'undefined' && typeof require === 'function' ? require('./board-props.js') : root.BoardProps;
+  const BC =
+    typeof module !== 'undefined' && typeof require === 'function' ? require('./board-core.js') : root.BoardCore;
   const TYPES = [
     ['trail', 'Camino en el bosque', 'Un sendero que serpentea entre árboles: emboscadas y encuentros de viaje.'],
     ['woods', 'Bosque cerrado', 'Arboleda densa con uno o dos claros donde pelear.'],
@@ -1482,18 +1484,211 @@
   // y sus escaleras: links = { 'x,y': índice del piso al que lleva }.
   // Opciones: floors (1–3) y cellar para los edificios que los admiten (MULTI).
   const MULTI = { tavern: { floors: [1, 2, 3], cellar: true }, castle: { floors: [1, 2, 3], cellar: true } };
-  function generate(type, { size = 'medium', cols, rows, seed, floors, cellar } = {}) {
+  function blendSeam(m, seam, type) {
+    if (!seam || !BC.OPPOSITE[seam.side] || !Array.isArray(seam.band) || !seam.band.length) return;
+    const side = seam.side,
+      band = seam.band[0],
+      length = BC.edgeLength(m, side),
+      depth = 'ns'.includes(side) ? m.rows : m.cols;
+    if (typeof band !== 'string' || band.length !== length)
+      throw Error('El borde vecino debe tener la misma cantidad de casillas.');
+    const index = (i, d) => {
+      const [x, y] = BC.edgeCell(m, side, i, d);
+      return y * m.cols + x;
+    };
+    const inward = i =>
+      side === 'n'
+        ? Math.floor(i / m.cols)
+        : side === 's'
+          ? m.rows - 1 - Math.floor(i / m.cols)
+          : side === 'w'
+            ? i % m.cols
+            : m.cols - 1 - (i % m.cols);
+    const protectedCells = new Set(),
+      cleared = new Set(),
+      native = m.cells.slice(),
+      natural = ['cave', 'lava', 'woods', 'trail', 'swamp', 'ice', 'desert'].includes(type);
+    const floor = code =>
+      code === 'w'
+        ? code
+        : type === 'cave' || type === 'lava' || type === 'ice'
+          ? 'a'
+          : type === 'swamp'
+            ? code === 'g'
+              ? 'g'
+              : 'a'
+            : type === 'woods' || type === 'trail'
+              ? 'am'.includes(code)
+                ? 'a'
+                : 'g'
+              : type === 'desert'
+                ? 's'
+                : type === 'dungeon'
+                  ? 'f'
+                  : code;
+    // El perfil exterior sigue al origen; los pasos usan suelo del bioma de destino.
+    for (let i = 0; i < length; i++) {
+      for (let d = 0; d < Math.min(depth, 6); d++) {
+        const j = index(i, d),
+          code =
+            BC.seamWalkable(band[i]) || 'DL'.includes(band[i])
+              ? floor('DL'.includes(band[i]) ? 'O' : band[i])
+              : band[i];
+        if (d < 3 || m.noise(i, d, 3, 911) > (d - 2) / 4) m.cells[j] = code;
+        if (d === 0 || (d < 3 && (!natural || BC.seamWalkable(code)))) protectedCells.add(j);
+        cleared.add(j);
+      }
+    }
+    // Ensanchar con un pincel desigual evita recortes rectangulares en terreno natural.
+    const carve = (j, code) => {
+      m.cells[j] = code;
+      cleared.add(j);
+      if (!natural) return;
+      const x = j % m.cols,
+        y = Math.floor(j / m.cols),
+        radius = 1.2 + m.noise(x, y, 2, 913) * 1.5;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx,
+            yy = y + dy,
+            k = yy * m.cols + xx;
+          if (!m.inside(xx, yy) || protectedCells.has(k) || Math.hypot(dx, dy) > radius) continue;
+          if ('r#t'.includes(m.cells[k]) || (['woods', 'trail'].includes(type) && code === 'a' && m.cells[k] === 'g')) {
+            m.cells[k] = floor(code);
+            cleared.add(k);
+          }
+        }
+    };
+    if (natural)
+      for (let i = 0; i < length; i++)
+        if (BC.seamWalkable(band[i]) || 'DL'.includes(band[i]))
+          for (let d = 1; d < Math.min(depth, 6); d++)
+            if (BC.seamWalkable(m.cells[index(i, d)])) carve(index(i, d), floor(band[i]));
+    const neighbours = i => {
+      const x = i % m.cols,
+        y = Math.floor(i / m.cols);
+      return [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ]
+        .filter(([x, y]) => m.inside(x, y))
+        .map(([x, y]) => y * m.cols + x);
+    };
+    // Área propia más grande, fuera de la franja: cada entrada se conecta a ella.
+    const visited = new Set();
+    let largest = [];
+    for (let start = 0; start < m.cells.length; start++) {
+      if (visited.has(start) || inward(start) < 3 || !BC.seamWalkable(m.cells[start])) continue;
+      const component = [start];
+      visited.add(start);
+      for (let k = 0; k < component.length; k++)
+        for (const j of neighbours(component[k]))
+          if (!visited.has(j) && inward(j) >= 3 && BC.seamWalkable(m.cells[j])) {
+            visited.add(j);
+            component.push(j);
+          }
+      if (component.length > largest.length) largest = component;
+    }
+    if (!largest.length) {
+      const j = index(Math.floor(length / 2), Math.min(depth - 1, 6));
+      m.cells[j] = floor('a');
+      largest = [j];
+    }
+    const network = new Set(largest);
+    // Dijkstra desde la red: favorece caminos existentes y evita cortar agua o paredes.
+    const routes = goals => {
+      const dist = new Float64Array(m.cells.length).fill(Infinity),
+        prev = new Int32Array(m.cells.length).fill(-1),
+        heap = [];
+      const push = (i, cost) => {
+        let k = heap.length;
+        heap.push([i, cost]);
+        while (k) {
+          const p = (k - 1) >> 1;
+          if (heap[p][1] <= cost) break;
+          heap[k] = heap[p];
+          k = p;
+        }
+        heap[k] = [i, cost];
+      };
+      const pop = () => {
+        const first = heap[0],
+          last = heap.pop();
+        if (heap.length) {
+          let k = 0;
+          while (k * 2 + 1 < heap.length) {
+            let j = k * 2 + 1;
+            if (j + 1 < heap.length && heap[j + 1][1] < heap[j][1]) j++;
+            if (heap[j][1] >= last[1]) break;
+            heap[k] = heap[j];
+            k = j;
+          }
+          heap[k] = last;
+        }
+        return first;
+      };
+      for (const i of goals) {
+        dist[i] = 0;
+        push(i, 0);
+      }
+      while (heap.length) {
+        const [i, cost] = pop();
+        if (cost !== dist[i]) continue;
+        for (const j of neighbours(i)) {
+          if (protectedCells.has(j)) continue;
+          const n = cost + (BC.seamWalkable(m.cells[j]) ? 1 : 'wWpl'.includes(m.cells[j]) ? 15 : 8);
+          if (n < dist[j]) {
+            dist[j] = n;
+            prev[j] = i;
+            push(j, n);
+          }
+        }
+      }
+      return prev;
+    };
+    const prev = routes(network),
+      roads = new Set(
+        native.flatMap((code, i) => (inward(i) >= 6 && network.has(i) && 'am'.includes(code) ? [i] : [])),
+      ),
+      roadPrev = roads.size ? routes(roads) : prev;
+    for (let i = 0; i < length; i++)
+      if (BC.seamWalkable(band[i]) || 'DL'.includes(band[i])) {
+        let j = index(i, 3);
+        const code = floor('amfs'.includes(band[i]) ? band[i] : 'a'),
+          road = ['trail', 'river', 'village'].includes(type) && 'am'.includes(band[i]) && roads.size,
+          route = road ? roadPrev : prev,
+          ends = road ? roads : network;
+        while (j >= 0 && !ends.has(j)) {
+          if (road && !'am'.includes(m.cells[j])) carve(j, 'wW'.includes(m.cells[j]) ? 'm' : code);
+          else if (!BC.seamWalkable(m.cells[j])) carve(j, 'DL'.includes(m.cells[j]) ? 'O' : code);
+          cleared.add(j);
+          network.add(j);
+          j = route[j];
+        }
+      }
+    // Ninguna pieza invade entradas ni los pasillos recién abiertos.
+    m.props = m.props.filter(([x, y, id, rot]) => {
+      const [w, h] = P.footprint(id, rot);
+      for (let dy = 0; dy < h; dy++)
+        for (let dx = 0; dx < w; dx++) if (cleared.has((y + dy) * m.cols + x + dx)) return false;
+      return true;
+    });
+  }
+  function generate(type, { size = 'medium', cols, rows, seed, floors, cellar, seam } = {}) {
     const info = TYPES.find(t => t[0] === type);
     if (!info) throw Error('Ese tipo de mapa no existe.');
     const s = SIZES[size] || SIZES.medium,
-      c = Math.max(12, Math.min(80, Math.trunc(cols) || s[1])),
-      r = Math.max(10, Math.min(80, Math.trunc(rows) || s[2])),
+      c = Math.max(seam && 'ns'.includes(seam.side) ? 1 : 12, Math.min(200, Math.trunc(cols) || s[1])),
+      r = Math.max(seam && 'ew'.includes(seam.side) ? 1 : 10, Math.min(200, Math.trunc(rows) || s[2])),
       sd = (seed ?? Math.floor(Math.random() * 4294967296)) >>> 0,
       m = make(c, r, sd);
     // Solo los edificios con pisos reciben opciones: los demás usan su segundo parámetro para otra cosa.
     const built = MULTI[type] ? GEN[type](m, { floors, cellar, seed: sd }) : GEN[type](m);
     if (STAIRS[type]) stairs(m, STAIRS[type]);
     if (DECOR[type]) decor(m, DECOR[type]);
+    blendSeam(m, seam, type);
     // Lo que haya quedado sobre un muro, una puerta, una escalera o el vacío se descarta.
     const bad = ch => ch === '.' || ch === '#' || ch === 'r' || 'DOLSpWl'.includes(ch),
       clean = k =>
