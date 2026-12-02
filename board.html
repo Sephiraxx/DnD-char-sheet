@@ -149,7 +149,9 @@
   </head>
   <body class="board-page">
     <div class="board-shell">
-      <header class="board-top" id="board-top"></header>
+      <div class="board-heading">
+        <header class="board-top board-hud-surface" id="board-top"></header>
+      </div>
       <div class="board-main">
         <div class="board-stage board-table" id="stage">
           <canvas id="board" aria-label="Mapa del tablero"></canvas>
@@ -159,14 +161,25 @@
             <ol class="screen-initiative" aria-label="Iniciativa" hidden></ol>
             <ul class="screen-roster" aria-label="Party" hidden></ul>
           </div>
-          <div class="board-turn" id="board-turn" hidden></div>
-          <div class="board-hint" id="board-hint" role="status" aria-live="polite"></div>
           <div class="board-card" id="board-card" hidden></div>
-          <div class="board-panel" id="board-panel" hidden></div>
         </div>
-        <aside class="board-dock" id="board-dock" aria-label="Salidas del mapa" hidden></aside>
       </div>
-      <nav class="board-tools" id="board-tools" aria-label="Herramientas del tablero"></nav>
+      <button
+        type="button"
+        class="board-drawer-tab board-hud-surface"
+        id="board-drawer-tab"
+        data-action="bd-dock-min"
+        aria-controls="board-dock"
+        aria-expanded="false"
+        hidden
+      ></button>
+      <div class="board-drawer-scrim" data-action="bd-dock-min" aria-hidden="true"></div>
+      <aside class="board-dock board-hud-surface" id="board-dock" hidden></aside>
+      <div class="board-bottom">
+        <div class="board-panel board-hud-surface" id="board-panel" hidden></div>
+        <div class="board-hint board-hud-surface" id="board-hint" role="status" aria-live="polite"></div>
+        <nav class="board-tools" id="board-tools" aria-label="Herramientas del tablero"></nav>
+      </div>
     </div>
     <div class="board-message" id="board-message" hidden></div>
     <dialog id="modal" aria-labelledby="dialog-title"><div id="modal-content"></div></dialog>

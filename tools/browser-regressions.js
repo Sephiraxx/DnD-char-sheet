@@ -143,6 +143,7 @@ async function wallsAndDoors(browser, base, errors) {
       };
     }
   });
+  await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
   await dm.getByRole('button', { name: 'Ajustes del tablero', exact: true }).click();
   const pixelGround = dm.getByLabel('Terreno y muebles pixelados');
   check('Terreno pixelado: ajuste activado por defecto en el tablero completo', await pixelGround.isChecked());
@@ -193,6 +194,9 @@ async function wallsAndDoors(browser, base, errors) {
       [x, y],
     );
   await dm.locator('[data-action=bd-tool][data-tool=walls]').click();
+  // Dejá las puntas del muro a la vista entre el encabezado y las herramientas flotantes.
+  await dm.keyboard.press('-');
+  await dm.keyboard.press('-');
   await tap(dm, 6, 0);
   await tap(dm, 6, 8);
   await tap(dm, 6, 8);
@@ -242,7 +246,9 @@ async function wallsAndDoors(browser, base, errors) {
   // Luz del mapa: el DM pinta una zona oscura y pone una luz fija; queda guardado en el mapa.
   await dm.locator('[data-action=bd-tool][data-tool=light]').click();
   await dm.locator('[data-action=bd-light-mode][data-v=n]').click();
+  await dm.getByRole('button', { name: 'Plegar opciones' }).click();
   await tap(dm, 10.5, 6.5);
+  await dm.getByRole('button', { name: 'Mostrar opciones' }).click();
   await dm.locator('[data-action=bd-light-mode][data-v=place]').click();
   await tap(dm, 3, 6);
   await dm.waitForFunction(() => !Object.keys(Board._state().pending).length);
@@ -1248,32 +1254,37 @@ async function main() {
     });
     await page.waitForFunction(() => Board._state().mapId === 'mapa' && Board._state().channel);
     await page.locator('#board-casting .bc-aim').waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const formula = await page.locator('#board-casting .bc-notes').innerText();
     const aim = await page.evaluate(() => {
       const rect = document.querySelector('#board').getBoundingClientRect();
       const { x, y, s } = Board._state().view;
-      return { x: rect.left + x + 6 * Miniatures.boardCell * s, y: rect.top + y + 5 * Miniatures.boardCell * s };
+      const point = { x: rect.left + x + 6 * Miniatures.boardCell * s, y: rect.top + y + 5 * Miniatures.boardCell * s };
+      const hit = document.elementFromPoint(point.x, point.y);
+      if (rect.width !== innerWidth || hit?.id !== 'board') {
+        const details = { point, canvas: rect.toJSON(), view: { x, y, s }, hit: hit?.outerHTML.slice(0, 160) };
+        throw Error('La casilla de Hacer añicos no está visible en el mapa. ' + JSON.stringify(details));
+      }
+      return point;
     });
     await page.mouse.click(aim.x, aim.y);
     await page.locator('#board-casting [data-bc=confirm]').click();
     await page.locator('#board-casting .bc-result').waitFor();
+    await page.waitForFunction(() => castEvents.some(e => e.kind === 'creature-save'));
+    const shatter = await page.evaluate(() => ({ spent: state.slotsSpent[1], messages: castMessages }));
+    const cast = shatter.messages[0]?.cast;
     check(
       'Hacer añicos: un espacio, una onda de trueno y solo criaturas visibles dentro del radio',
       /3d8/.test(formula) &&
-        (await page.evaluate(() => {
-          const cast = castMessages[0]?.cast;
-          return (
-            state.slotsSpent[1] === 1 &&
-            castMessages.length === 1 &&
-            castMessages[0].t === 'spell-fx' &&
-            cast.id === 'shatter' &&
-            cast.element === 'trueno' &&
-            cast.area.feet === 10 &&
-            [...cast.targets].sort().join(',') === 'f-edge,f-inside'
-          );
-        })),
+        shatter.spent === 1 &&
+        shatter.messages.length === 1 &&
+        shatter.messages[0].t === 'spell-fx' &&
+        cast?.id === 'shatter' &&
+        cast.element === 'trueno' &&
+        cast.area.feet === 10 &&
+        [...cast.targets].sort().join(',') === 'f-edge,f-inside',
+      JSON.stringify({ formula, ...shatter }),
     );
-    await page.waitForFunction(() => castEvents.some(e => e.kind === 'creature-save'));
     check(
       'Hacer añicos: la mesa recibe una misma tirada para ambas salvaciones de Constitución',
       await page.evaluate(() => {
@@ -1751,6 +1762,7 @@ async function main() {
         return window.saveMap(...args);
       };
     });
+    await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
     await dm.locator('[data-action=bd-tool][data-tool=fog]').click();
     await dm.getByLabel('Niebla activa').check();
     await dm.getByText('Cambios del mapa pendientes:', { exact: false }).waitFor();
@@ -1898,7 +1910,7 @@ async function main() {
         return (
           Math.abs(map.width - document.documentElement.clientWidth) <= 1 &&
           clock.left - map.left < 32 &&
-          clock.top - map.top < 32 &&
+          clock.top >= rect('#board-top').bottom &&
           getComputedStyle(document.querySelector('.screen-clock')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
           map.bottom - party.bottom < 32 &&
           Math.abs((party.left + party.right - map.left - map.right) / 2) < 2 &&
@@ -2054,6 +2066,7 @@ async function main() {
     await require('./browser-checks')(browser, base, check, errors);
     await require('./browser-doors')(browser, base, check, errors);
     await require('./browser-neighbours')(browser, base, check, errors);
+    await require('./browser-hud')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();
@@ -2063,4 +2076,5 @@ async function main() {
   console.log(`\n${checks.length - failed} de ${checks.length} recorridos bien.`);
   process.exit(failed ? 1 : 0);
 }
-main();
+module.exports = { serve };
+if (require.main === module) main();
