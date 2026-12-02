@@ -109,7 +109,7 @@ async function openPage(context, base, file, errors = []) {
 
 async function ready(page, file) {
   if (file === SHEET) await page.getByRole('button', { name: 'Mi ficha', exact: true }).waitFor();
-  if (file === DM) await page.locator('.dm-menu summary').waitFor();
+  if (file === DM) await page.locator('#dm-table-menu-trigger, .dm-menu summary').waitFor();
   if (file === BOARD) await page.waitForFunction(() => window.Board?._state().mapId === 'map');
 }
 
@@ -156,7 +156,7 @@ async function regression(browser, base, check, errors) {
       (await variant('clean')) && (await noEmoji()),
     );
 
-    await dm.locator('.dm-menu summary').click();
+    await dm.getByRole('button', { name: 'Más', exact: true }).click();
     const dmStyle = dm.getByLabel(STYLE);
     await dmStyle.click();
     check('Interfaz: tocar el selector del DM conserva abierto el menú', await dmStyle.isVisible());
@@ -328,8 +328,8 @@ async function evidence(browser, base) {
         }
         if (width === 1440) {
           comparison[0].frames.push([label, await capture(sheet, sheet.locator('.top-actions'))]);
-          comparison[1].frames.push([label, await capture(dm, dm.locator('.party-actions').first())]);
-          comparison[2].frames.push([label, await capture(dm, dm.locator('.log-item').first())]);
+          comparison[1].frames.push([label, await capture(dm, dm.locator('.dm-roster-row .ui-action-tools').first())]);
+          comparison[2].frames.push([label, await capture(dm, dm.locator('.dm-feed-list li').first())]);
         }
       }
     } finally {

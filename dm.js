@@ -174,7 +174,7 @@ const notesKey = () => 'dnd-dm-notes-' + current;
 
 // ---------- Datos ----------
 const characterById = id => party?.characters.find(c => c.id === id) || party?.enemyNpcs?.find(c => c.id === id);
-const summaries = () => (party?.characters || []).map(c => ({ row: c, x: PV.summarize(c.data) }));
+const summaries = options => (party?.characters || []).map(c => ({ row: c, x: PV.summarize(c.data, options) }));
 async function send(kind, payload, target = null, visibility = 'all') {
   const ev = await Cloud.post(current, kind, payload, { target, visibility });
   feed = [ev, ...feed.filter(x => x.id !== ev.id)];
@@ -274,6 +274,7 @@ function onChange(table, payload) {
     draw();
   } else if (table === 'events' && payload.eventType === 'INSERT') {
     const ev = payload.new;
+    const inserted = !feed.some(x => x.id === ev.id);
     feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 200);
     globalThis.Board?.onRoll(
       ev,
@@ -292,13 +293,29 @@ function onChange(table, payload) {
       }
       DmInitiative.onFeed(feed);
       toast(`${ev.payload.character}: ${ev.payload.label} ${ev.payload.total}`);
+    } else if (inserted) {
+      if (ev.kind === 'creature-save' && pendingSaves().some(x => x.ev.id === ev.id))
+        toast('Salvaciones pendientes: ' + ev.payload.spell);
+      if (ev.kind === 'spell-zone-trigger' && pendingZoneTriggers().includes(ev))
+        toast('Zona pendiente: ' + ev.payload.spell);
+      if (ev.kind === 'roll-request' && waitingForRoll(ev).length) toast('Tirada pendiente: ' + ev.payload.label);
     }
     draw();
   } else refresh();
 }
 
 // ---------- Vistas ----------
+const dmTopbar = $('.dm-workspace > .topbar');
+const dmSaveStatus = $('#save-status');
 function draw() {
+  const main = $('#main');
+  const inTable = Boolean(Cloud.enabled && current && party);
+  main.classList.toggle('dm-table', inTable);
+  dmTopbar.hidden = inTable;
+  if (!inTable && !dmTopbar.contains(dmSaveStatus)) {
+    dmSaveStatus.textContent = '';
+    dmTopbar.querySelector('.top-actions').append(dmSaveStatus);
+  }
   $('#breadcrumb').textContent = party?.campaign.name || 'Tus mesas';
   document.title = (party ? party.campaign.name + ' · ' : '') + 'Pantalla del DM';
   if (!Cloud.enabled) {
@@ -310,56 +327,284 @@ function draw() {
   if (!party)
     return ($('#main').innerHTML =
       `<section class="card"><p>${error ? esc(error) : 'Cargando la mesa…'}</p>${error ? button('Volver a mis mesas', 'home') : ''}</section>`);
-  const roster = summaries();
+
+  if (main.firstElementChild?.dataset.dmTable !== current) {
+    main.innerHTML = `<div class="dm-wrap" data-dm-table="${esc(current)}" data-dm-slot="header"></div>
+      <div class="dm-tabs"><div class="dm-wrap ui-tabs" role="tablist" aria-label="Pantalla del DM">${dmTabs
+        .map(
+          ([id, label]) =>
+            `<button type="button" class="ui-tab" role="tab" id="dm-tab-${id}" aria-controls="dm-panel-${id}">${label}${id === 'session' ? '<span class="dm-count" role="img" hidden></span>' : ''}</button>`,
+        )
+        .join('')}</div></div>
+      <div class="dm-wrap" data-dm-slot="error"></div>
+      <section class="dm-wrap dm-panel" id="dm-panel-session" role="tabpanel" aria-labelledby="dm-tab-session" tabindex="0"><div class="dm-session-grid">
+        <div class="dm-party" data-dm-slot="party"></div><div class="dm-combat"><div data-dm-slot="saves"></div><div data-dm-slot="initiative"></div></div><div class="dm-feed" data-dm-slot="feed"></div>
+      </div></section>
+      <section class="dm-wrap dm-panel" id="dm-panel-prepare" role="tabpanel" aria-labelledby="dm-tab-prepare" tabindex="0"><div class="dm-work-grid">
+        <div><div data-dm-slot="encounters"></div><div data-dm-slot="generator"></div></div>
+        <div><div data-dm-slot="allies"></div><div data-dm-slot="enemies"></div><div data-dm-slot="tools"></div></div>
+      </div></section>
+      <section class="dm-wrap dm-panel" id="dm-panel-campaign" role="tabpanel" aria-labelledby="dm-tab-campaign" tabindex="0"><div class="dm-work-grid">
+        <div><div data-dm-slot="session"></div><div data-dm-slot="notes"></div><div data-dm-slot="chronicle"></div></div>
+        <div><div data-dm-slot="library"></div><div data-dm-slot="extras"></div></div>
+      </div></section>`;
+    notesOpen = false;
+    selectDmTab(localStorage.getItem(dmTabKey()));
+  }
+  const roster = summaries({ includeResources: true });
   const allies = roster.filter(({ row }) => FriendlyNPC.ownedByDM(row, party.campaign));
   const list = roster.filter(({ row }) => !FriendlyNPC.ownedByDM(row, party.campaign));
   const t = tracker();
+  const saves = pendingSaves(t.entries);
+  const zones = pendingZoneTriggers();
+  const requests = new Map(feed.filter(e => e.kind === 'roll-request').map(e => [e.id, waitingForRoll(e)]));
+  const count =
+    saves.reduce((sum, item) => sum + item.targets.length, zones.length) +
+    [...requests.values()].filter(rows => rows.length).length;
+  const badge = $('#dm-tab-session .dm-count');
+  if (badge.textContent !== String(count)) badge.textContent = count;
+  badge.setAttribute('aria-label', `${count} pendiente${count === 1 ? '' : 's'}`);
+  badge.hidden = !count;
+  dmSlot('header', dmHeader(list.length));
+  const statusLine = $('.dm-save-status');
+  if (!statusLine.contains(dmSaveStatus)) statusLine.append(dmSaveStatus);
+  const status = error ? 'Sin sincronizar' : 'Mesa sincronizada';
+  if (dmSaveStatus.textContent !== status) dmSaveStatus.textContent = status;
+  dmSlot('error', error ? `<div class="banner"><p>${esc(error)}</p>${button('Reintentar', 'refresh')}</div>` : '');
+  dmSlot('party', partyRows(list));
+  dmSlot('saves', savesCard({ list: saves, zones, entries: t.entries }));
+  dmSlot('initiative', initiativeCard(t));
+  dmSlot('feed', feedCard(requests));
+  dmSlot('encounters', typeof Encounters !== 'undefined' ? Encounters.card() : '');
+  dmSlot(
+    'generator',
+    typeof EncounterGeneratorUI !== 'undefined' ? EncounterGeneratorUI.card({ workspace: true }) : '',
+  );
+  dmSlot('allies', DmFriendlyUI.card(allies, t.entries));
+  dmSlot(
+    'enemies',
+    DmFriendlyUI.card(
+      (party.enemyNpcs || []).map(row => ({ row, x: PV.summarize(row.data) })),
+      t.entries,
+      true,
+    ),
+  );
+  dmSlot('tools', typeof DmTools !== 'undefined' ? DmTools.tools() : '');
+  dmSlot('session', typeof Sessions !== 'undefined' ? Sessions.card() : '');
+  dmSlot('notes', dmNotes());
+  dmSlot('chronicle', typeof DmTools !== 'undefined' ? DmTools.chronicle() : '');
+  dmSlot('library', typeof LibraryUI !== 'undefined' ? LibraryUI.card() : '');
+  dmSlot('extras', TableExtras.dmHtml(party));
+  if (typeof EncounterGeneratorUI !== 'undefined' && !$('#dm-panel-prepare').hidden) EncounterGeneratorUI.mount();
+  globalThis.Board?.refresh();
+}
+
+const dmTabs = [
+  ['session', 'En sesión'],
+  ['prepare', 'Preparar'],
+  ['campaign', 'Campaña'],
+];
+const dmTabKey = () => 'dnd-dm-tab-' + current;
+let notesOpen = false;
+const dmMarkup = new WeakMap();
+function dmSlot(name, markup) {
+  const el = $(`[data-dm-slot="${name}"]`);
+  if (dmMarkup.get(el) === markup) return;
+  if (name === 'notes' && $('#dm-notes')) return;
+  const active = document.activeElement;
+  const wasFocused = el.contains(active);
+  const data = Object.entries(active?.dataset || {}).filter(([key]) => key !== 'on');
+  const selector = active?.id
+    ? '#' + CSS.escape(active.id)
+    : data
+        .map(([key, value]) => `[data-${key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(value)}"]`)
+        .join('');
+  const popover = el.querySelector(':popover-open');
+  const triggerId = popover && dmPopoverTrigger(popover)?.id;
+  el.innerHTML = markup;
+  dmMarkup.set(el, markup);
+  if (wasFocused)
+    (
+      (triggerId && document.getElementById(triggerId)) ||
+      (selector && el.querySelector(selector)) ||
+      $('.dm-tabs [aria-selected="true"]')
+    )?.focus({ preventScroll: true });
+}
+
+function selectDmTab(id, focus = false) {
+  const selected = dmTabs.some(([key]) => key === id) ? id : 'session';
+  const strip = $('.dm-tabs');
+  const scrolled = focus && strip.getBoundingClientRect().top <= 0;
+  for (const [key] of dmTabs) {
+    const tab = document.getElementById('dm-tab-' + key);
+    const on = key === selected;
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById('dm-panel-' + key).hidden = !on;
+    if (on && focus) tab.focus({ preventScroll: true });
+  }
+  if (focus) localStorage.setItem(dmTabKey(), selected);
+  if (scrolled) scrollTo(0, scrollY + strip.previousElementSibling.getBoundingClientRect().bottom);
+  if (selected === 'prepare' && typeof EncounterGeneratorUI !== 'undefined') EncounterGeneratorUI.mount?.();
+}
+
+const dmButton = (label, action, kind = 'secondary', data = '', icon = '') =>
+  `<button type="button" class="ui-button ui-${kind}" data-action="${action}" ${data}>${icon ? UIIcons.html(icon) : ''}${label}</button>`;
+const dmActions = content => `<div class="dm-actions">${content}</div>`;
+const dmMeta = label => `<small class="dm-meta">${esc(label)}</small>`;
+function dmSection(title, body = '', { actions = '', meta = '', classes = '' } = {}) {
+  return `<section class="ui-section dm-section ${classes}${body ? '' : ' dm-slim'}"><div class="dm-section-head"><div class="dm-heading-meta"><h2 class="ui-heading">${esc(title)}</h2>${meta}</div>${actions ? dmActions(actions) : ''}</div>${body}</section>`;
+}
+function dmPopover(id, label, icon, body, { text = '', data = '' } = {}) {
+  return `<button type="button" id="${id}-trigger" class="ui-button ui-quiet${text ? '' : ' ui-icon-button'}" data-dm-popover aria-controls="${id}" aria-expanded="false" aria-label="${esc(label)}" ${data}>${text}${UIIcons.html(icon)}</button><div class="ui-card dm-popover" id="${id}" tabindex="-1" popover>${body}</div>`;
+}
+const dmHelp = (id, label, copy) =>
+  dmPopover('dm-help-' + id, label, 'help', `<p class="dm-help-copy">${esc(copy)}</p>`);
+const dmMenu = content => `<div class="dm-menu-grid">${content}</div>`;
+const dmDot = (on, label) =>
+  `<span class="dm-dot${on ? ' dm-dot-on' : ''}" aria-hidden="true"></span>${label ? `<span class="visually-hidden">${on ? 'En línea' : 'Sin conexión'}: </span>` : ''}`;
+
+function dmHeader(size) {
+  const { code, name, id } = party.campaign;
   const mobile =
     navigator.userAgentData?.mobile ||
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const playerScreen = mobile
     ? ''
-    : `<a class="button secondary player-screen-link" href="./board.html?players=1#${encodeURIComponent(current)}" target="_blank" rel="noopener">Pantalla para jugadores</a>`;
-  $('#main').innerHTML =
-    `<div class="dm-head"><div><p class="eyebrow">MESA EN VIVO · ${list.length} ficha${list.length === 1 ? '' : 's'}</p><h1>${esc(party.campaign.name)}</h1><p class="small muted">${settingsSummary(Cloud.cleanSettings(party.campaign.settings))}</p></div><div class="dm-code"><span>CÓDIGO</span><b>${esc(party.campaign.code)}</b>${button('Copiar', 'copy-code', 'secondary', `data-code="${esc(party.campaign.code)}"`)}</div><div class="dm-toolbar">${button('Pedir tirada a todos', 'request', '')}${button('Tablero', 'board-open', '')}${playerScreen}${button('Mensaje a todos', 'message')}${button('Descanso corto', 'rest-short')}${button('Descanso largo', 'rest-long')}<details class="dm-menu"><summary class="button secondary">Mesa ▾</summary><div class="dm-menu-list">${button('Ajustes de la mesa', 'settings')}${UIStyle.field()}${button('Exportar campaña', 'export-campaign')}${button('Mis mesas', 'home')}${button('Eliminar mesa', 'delete-table', 'danger', `data-id="${esc(party.campaign.id)}" data-name="${esc(party.campaign.name)}"`)}</div></details></div></div>
-  ${error ? `<div class="banner"><p>${esc(error)}</p>${button('Reintentar', 'refresh')}</div>` : ''}
-  <div class="dm-layout"><div class="stack dm-main">
-    <div class="party-grid">${
-      list.length
-        ? list
-            .map(({ row, x }) =>
-              PV.card(x, {
-                owner: party.members.find(m => m.user_id === row.owner_id)?.display_name,
-                showGold: true,
-                online: online.some(p => p.characterId === row.id),
-                actions: `<div class="party-actions">${button('PG', 'hp', 'secondary', `data-id="${row.id}"`)}${button('Estados', 'conditions', 'secondary', `data-id="${row.id}"`)}${button(`${UIIcons.html('favorite')} ${x.heroic ? 'Quitar' : 'Insp.'}`, 'inspire', 'secondary', `data-id="${row.id}" data-on="${x.heroic ? '' : '1'}"`)}${button('Tirada', 'request', 'secondary', `data-id="${row.id}"`)}${button('Más ▾', 'more', 'secondary', `data-id="${row.id}"`)}</div>`,
-              }),
-            )
-            .join('')
-        : `<section class="card"><h2>Esperando a la party</h2><p>Cada jugador abre su ficha, entra en <b>Mesa</b> y escribe el código <b class="table-code">${esc(party.campaign.code)}</b>.</p></section>`
-    }</div>
-    ${feedCard()}
-  </div><div class="stack dm-combat">
-    ${savesCard()}
-    ${DmFriendlyUI.card(allies, t.entries)}
-    ${DmFriendlyUI.card(
-      (party.enemyNpcs || []).map(row => ({ row, x: PV.summarize(row.data) })),
-      t.entries,
-      true,
-    )}
-    ${initiativeCard(t)}
-    ${typeof Encounters !== 'undefined' ? Encounters.card() : ''}
-    ${typeof DmTools !== 'undefined' ? DmTools.tools() : ''}
-  </div><div class="stack dm-side">
-    ${typeof Sessions !== 'undefined' ? Sessions.card() : ''}
-    ${typeof LibraryUI !== 'undefined' ? LibraryUI.card() : ''}
-    <section class="card"><div class="card-header"><h2>Notas del DM</h2></div><label class="field"><span class="visually-hidden">Notas privadas</span><textarea id="dm-notes" style="min-height:160px" placeholder="Solo se guardan en este dispositivo.">${esc(localStorage.getItem(notesKey()) || '')}</textarea></label></section>
-  </div><div class="stack dm-wide">
-    ${typeof DmTools !== 'undefined' ? DmTools.chronicle() : ''}
-    <div class="dm-pair">${TableExtras.dmHtml(party)}</div>
-  </div></div>`;
-  globalThis.Board?.refresh();
+    : `<a class="ui-button ui-quiet player-screen-link" href="./board.html?players=1#${encodeURIComponent(current)}" target="_blank" rel="noopener">${UIIcons.html('tv')}Pantalla para jugadores</a>`;
+  const menu = dmMenu(
+    dmButton('Mensaje a todos', 'message', 'quiet', '', 'mail') +
+      dmButton('Descanso corto', 'rest-short', 'quiet', '', 'moon') +
+      dmButton('Descanso largo', 'rest-long', 'quiet', '', 'moon') +
+      playerScreen +
+      '<hr class="ui-divider">' +
+      dmButton('Ajustes de la mesa', 'settings', 'quiet', '', 'gear') +
+      UIStyle.field() +
+      dmButton('Exportar campaña', 'export-campaign', 'quiet', '', 'props') +
+      dmButton('Mis mesas', 'home', 'quiet', '', 'back') +
+      `<a class="ui-button ui-quiet" href="./app.html">${UIIcons.html('journal')}Fichas</a>` +
+      `<a class="ui-button ui-quiet" href="./compendium.html">${UIIcons.html('library')}Catálogo</a>` +
+      '<hr class="ui-divider">' +
+      dmButton('Eliminar mesa', 'delete-table', 'danger', `data-id="${esc(id)}" data-name="${esc(name)}"`),
+  );
+  return `<header class="dm-masthead"><div><p class="eyebrow">${UIIcons.html('table')} Pantalla del DM</p><h1>${esc(name)}</h1><p class="dm-meta">${dmDot(true)}Mesa en vivo · ${size} ficha${size === 1 ? '' : 's'}</p><div class="dm-save-status"></div></div>
+    <div class="dm-actions dm-mast-actions"><div class="ui-surface dm-code-chip"><small>Código</small><b>${esc(code)}</b>${dmButton('Copiar', 'copy-code', 'quiet', `data-code="${esc(code)}" aria-label="Copiar código de la mesa"`)}</div>
+    ${dmButton('Tablero', 'board-open', 'secondary', '', 'walls')}${dmButton('Pedir tirada', 'request', 'primary', 'aria-label="Pedir tirada a todos"', 'dice')}
+    <div class="dm-mast-menu">${Sound.toggleHTML('ui-button ui-quiet ui-icon-button')}${dmPopover('dm-table-menu', 'Más', 'chevron', menu, { text: 'Más' })}</div></div></header>`;
+}
+
+function partyRows(list) {
+  if (!list.length) {
+    const code = esc(party.campaign.code);
+    return dmSection(
+      'Esperando a la party',
+      `<div class="dm-empty-party"><p>Cada jugador abre su ficha, entra en <b>Mesa</b> y escribe el código <b class="dm-invite-code">${code}</b>.</p>${dmButton('Copiar código', 'copy-code', 'secondary', `data-code="${code}"`)}</div>`,
+    );
+  }
+  const connected = new Set(online.map(p => p.characterId));
+  const rows = list.map(({ row, x }) => {
+    const owner = party.members.find(m => m.user_id === row.owner_id)?.display_name;
+    return partyRow(row, x, owner, connected.has(row.id));
+  });
+  return dmSection(
+    'La party',
+    `<div class="ui-action-head dm-roster" aria-hidden="true"><span>Personaje</span><span>PG</span><span>CA</span><span>Estados</span><span>Acciones</span></div><ul class="ui-action-list dm-roster">${rows.join('')}</ul>`,
+    {
+      meta: dmMeta(list.filter(({ row }) => connected.has(row.id)).length + ' en línea'),
+    },
+  );
+}
+
+function partyRow(row, x, owner, connected) {
+  const id = esc(row.id);
+  const data = `data-id="${id}"`;
+  const name = esc(x.name);
+  const chips = x.broken
+    ? []
+    : [
+        x.friendlyNpc ? 'PNJ aliado' : '',
+        x.onTurn ? 'En turno' : '',
+        x.exhaustion ? 'Agotamiento ' + x.exhaustion : '',
+        ...x.conditions,
+        x.concentration ? 'Concentración: ' + x.concentration : '',
+        ...(x.effects || []),
+        ...(x.bonusDice || []).map(b => '+' + b),
+      ].filter(Boolean);
+  const hp = x.broken
+    ? '—'
+    : `<div class="ui-hp dm-pg"><span><b${x.hp === 0 ? ' class="dm-bad"' : ''}>${x.hp ?? '—'}</b><small> / ${x.maxHP} PG</small></span>${x.hp == null ? '' : `<meter class="ui-hp-bar" min="0" max="${x.maxHP}" value="${x.hp}" aria-label="PG de ${name}"></meter>`}${x.temp ? dmMeta('+' + x.temp + ' temporales') : ''}</div>`;
+  const states = chips.length
+    ? chips.map(c => `<span class="ui-chip${c === 'Inconsciente' ? ' dm-bad' : ''}">${esc(c)}</span>`).join('')
+    : dmMeta('Sin estados');
+  const passives = x.broken
+    ? ''
+    : `<small class="dm-meta dm-passives">Pasivas: ${[
+        ['Percepción', 'Perc.', x.passive.perception],
+        ['Perspicacia', 'Persp.', x.passive.insight],
+        ['Investigación', 'Inv.', x.passive.investigation],
+      ]
+        .map(
+          ([label, short, value]) =>
+            `<span class="dm-passive-long">${label}</span><abbr class="dm-passive-short" title="${label}">${short}</abbr> ${value}`,
+        )
+        .join(' · ')}</small>`;
+  const star = dmButton(
+    '',
+    'inspire',
+    'quiet ui-icon-button dm-inspiration',
+    `${data} data-on="${x.heroic ? '' : '1'}" aria-pressed="${Boolean(x.heroic)}" aria-label="Inspiración de ${name}"`,
+    x.heroic ? 'favorite' : 'unfavorite',
+  );
+  return `<li class="ui-action-row dm-roster-row" data-character="${id}">
+    <div class="ui-action-name"><strong>${name}</strong><small>${x.broken ? 'No se pudo leer esta ficha.' : esc(x.line)}</small>${owner ? `<small>${dmDot(connected, true)}${esc(owner)}</small>` : ''}</div>
+    ${hp}<span class="dm-armor"><small>CA</small> <b>${x.ac ?? '—'}</b></span>${passives}
+    <div class="dm-states">${states}${x.hp === 0 && x.death ? `<small class="dm-meta dm-death" title="Salvaciones de muerte"><span class="visually-hidden">Salvaciones de muerte: </span>${x.death.success} éxito${x.death.success === 1 ? '' : 's'} · ${x.death.failure} fallo${x.death.failure === 1 ? '' : 's'}</small>` : ''}</div>
+    <div class="ui-action-tools">${dmButton('PG', 'hp', 'quiet', data)}${dmButton('Estados', 'conditions', 'quiet', data)}${dmButton('Tirada', 'request', 'quiet', data)}${star}
+      ${dmPopover('dm-actor-' + id, 'Más acciones de ' + x.name, 'more', partyRowMenu(row, x), { data: `data-action="more" ${data}` })}</div></li>`;
+}
+
+function partyRowMenu(row, x) {
+  const data = `data-id="${esc(row.id)}"`;
+  const updated = new Date(row.updated_at);
+  return dmMenu(`${x.gold ? `<p class="dm-meta">${UIIcons.html('coin')} Bolsa: ${esc(PV.goldText(x.gold))}</p>` : ''}
+    ${(x.resources || []).map(partyResource).join('')}
+    ${dmButton('Otra tirada', 'reroll', 'quiet', data + ' title="Le permite repetir un ataque o conjuro en combate"', 'rotate')}
+    ${dmButton('Dado del DM', 'bonus-die', 'quiet', data, 'dice')}
+    ${dmButton('Oro y objetos', 'give', 'quiet', data, 'props')}
+    ${dmButton('Mensaje privado', 'message', 'quiet', data, 'mail')}
+    ${dmButton('Descanso corto', 'rest-short', 'quiet', data)}
+    ${dmButton('Descanso largo', 'rest-long', 'quiet', data)}
+    ${dmButton('Habilitar subida de nivel', 'level', 'quiet', data)}
+    <hr class="ui-divider">
+    ${dmButton('Quitar de la mesa', 'kick', 'danger', data)}
+    <p class="dm-meta">Quitar la ficha de la mesa no la borra del dispositivo del jugador.</p>
+    ${Number.isNaN(updated.getTime()) ? '' : dmMeta('Última actualización: ' + updated.toLocaleString('es-AR'))}`);
+}
+
+function partyResource({ name, left, max }) {
+  const count = left === null ? '—' : max === 999 ? '∞' : `${left}/${max}`;
+  const pips =
+    left !== null && max <= 20
+      ? `<span class="ui-pips" aria-hidden="true">${Array.from({ length: max }, (_, i) => `<span class="ui-pip"${i < left ? ' data-available' : ''}></span>`).join('')}</span>`
+      : '';
+  return `<p class="dm-meta dm-resource"><span>${esc(name)}</span><span>${count}</span>${pips}</p>`;
+}
+
+function dmNotes() {
+  const notes = localStorage.getItem(notesKey()) || '';
+  if (!notes && !notesOpen)
+    return dmSection('Notas del DM', '', {
+      meta: dmMeta('Sin notas privadas.'),
+      actions: dmButton('Escribir', 'dm-notes-open', 'quiet'),
+    });
+  return dmSection(
+    'Notas del DM',
+    `<textarea class="ui-control" id="dm-notes" rows="4" aria-label="Notas privadas del DM" placeholder="Solo se guardan en este dispositivo.">${esc(notes)}</textarea>`,
+    {
+      meta: `<small class="dm-meta">${UIIcons.html('lock')} Privadas</small>`,
+    },
+  );
 }
 
 function drawHome() {
@@ -395,22 +640,23 @@ addEventListener('cloud-login', () => {
 });
 
 // Salvaciones que pidieron los jugadores y todavía no se resolvieron.
-function pendingSaves() {
+function pendingSaves(entries = tracker().entries) {
   const done = new Set(
     feed.filter(e => e.kind === 'creature-save-result').map(e => e.payload.requestId + ':' + e.payload.targetId),
   );
   return feed
     .filter(e => e.kind === 'creature-save')
     .map(e => ({ ev: e, targets: (e.payload.targets || []).filter(t => !done.has(e.id + ':' + t.id)) }))
-    .filter(x => x.targets.length && tracker().entries.some(c => x.targets.some(t => t.id === c.id)));
+    .filter(x => x.targets.length && entries.some(c => x.targets.some(t => t.id === c.id)));
 }
 function pendingZoneTriggers() {
   const done = new Set(feed.filter(e => e.kind === 'spell-zone-resolved').map(e => e.payload.key));
   return feed.filter(e => e.kind === 'spell-zone-trigger' && !done.has(e.payload.key));
 }
-function savesCard() {
-  const list = pendingSaves(),
-    zones = pendingZoneTriggers();
+function savesCard(workspace) {
+  const entries = workspace?.entries ?? tracker().entries;
+  const list = workspace?.list ?? pendingSaves(entries),
+    zones = workspace?.zones ?? pendingZoneTriggers();
   if (!list.length && !zones.length) return '';
   const ABIL = { str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
   const timing = {
@@ -419,27 +665,43 @@ function savesCard() {
     enter: 'entró en la zona',
     travel: 'se movió por la zona',
   };
-  return `<section class="card saves-card"><div class="card-header"><h2>${zones.length ? 'Salvaciones y zonas pendientes' : 'Salvaciones pendientes'}</h2></div>${zones
-    .map(ev => {
-      const p = ev.payload,
-        target = p.targets?.[0];
-      if (!target) return '';
-      const save = p.ability ? ` · ${ABIL[p.ability] || esc(p.ability)} CD ${esc(p.dc)}` : '';
-      return `<div class="feature"><div class="list-row"><span><b>${esc(p.spell)} · ${esc(target.name)}</b><br><small>${timing[p.phase] || 'zona'}${p.formula ? ' · ' + esc(p.formula + ' ' + p.types) : ''}${save}</small></span>${button('Resolver', 'zone-resolve', 'secondary', `data-req="${ev.id}"`)}</div></div>`;
-    })
-    .join('')}${list
-    .map(
-      ({ ev, targets }) =>
-        `<div class="feature"><p><b>${esc(ev.payload.caster)}</b> lanzó <b>${esc(ev.payload.spell)}</b>: ${ABIL[ev.payload.ability] || esc(ev.payload.ability)} CD ${esc(ev.payload.dc)} · ${esc(ev.payload.damage)} de daño${ev.payload.half ? ' (mitad si salva)' : ''}</p><div class="party-list">${targets
-          .map(t => {
-            const c = tracker().entries.find(x => x.id === t.id);
-            return `<div class="list-row"><span>${esc(t.name)} <small class="muted">${c ? sign(c.saves?.[ev.payload.ability] ?? 0) : ''}</small></span>${button('Resolver', 'save-resolve', 'secondary', `data-req="${ev.id}" data-target="${t.id}"`)}</div>`;
-          })
-          .join(
-            '',
-          )}</div>${targets.length > 1 ? `<div class="actions">${button('Tirar todas', 'save-all', '', `data-req="${ev.id}"`)}</div>` : ''}</div>`,
-    )
-    .join('')}</section>`;
+  const title = zones.length ? 'Salvaciones y zonas pendientes' : 'Salvaciones pendientes';
+  const resolve = workspace ? dmButton : button;
+  const body =
+    zones
+      .map(ev => {
+        const p = ev.payload,
+          target = p.targets?.[0];
+        if (!target) return '';
+        const save = p.ability ? ` · ${ABIL[p.ability] || esc(p.ability)} CD ${esc(p.dc)}` : '';
+        return `<div class="feature"><div class="list-row"><span><b>${esc(p.spell)} · ${esc(target.name)}</b><br><small>${timing[p.phase] || 'zona'}${p.formula ? ' · ' + esc(p.formula + ' ' + p.types) : ''}${save}</small></span>${resolve('Resolver', 'zone-resolve', 'secondary', `data-req="${ev.id}"`)}</div></div>`;
+      })
+      .join('') +
+    list
+      .map(
+        ({ ev, targets }) =>
+          `<div class="feature"><p><b>${esc(ev.payload.caster)}</b> lanzó <b>${esc(ev.payload.spell)}</b>: ${ABIL[ev.payload.ability] || esc(ev.payload.ability)} CD ${esc(ev.payload.dc)} · ${esc(ev.payload.damage)} de daño${ev.payload.half ? ' (mitad si salva)' : ''}</p><div class="party-list">${targets
+            .map(t => {
+              const c = entries.find(x => x.id === t.id);
+              return `<div class="list-row"><span><b>${esc(t.name)}</b> <small class="muted">${c ? sign(c.saves?.[ev.payload.ability] ?? 0) : ''}</small></span>${resolve('Resolver', 'save-resolve', 'secondary', `data-req="${ev.id}" data-target="${esc(t.id)}"`)}</div>`;
+            })
+            .join(
+              '',
+            )}</div>${targets.length > 1 ? `<div class="actions">${resolve('Tirar todas', 'save-all', workspace ? 'quiet' : '', `data-req="${ev.id}"`, 'dice')}</div>` : ''}</div>`,
+      )
+      .join('');
+  if (!workspace)
+    return `<section class="card saves-card"><div class="card-header"><h2>${title}</h2></div>${body}</section>`;
+  const count = list.reduce((sum, item) => sum + item.targets.length, zones.length);
+  return dmSection(title, body, {
+    classes: 'saves-card',
+    meta: `<span class="dm-count" aria-label="${count} pendientes">${count}</span>`,
+    actions: dmHelp(
+      'saves',
+      'Cómo resolver salvaciones',
+      'Resolvé cada salvación o tiralas todas juntas. Las zonas se resuelven de a una.',
+    ),
+  });
 }
 const resolvingZones = new Set();
 async function resolveZoneTrigger(ev, ownDamage, ownSave) {
@@ -580,26 +842,66 @@ function initiativeCard(t) {
       const pc = e.characterId ? characterById(e.characterId) : null,
         s = pc ? PV.summarize(pc.data) : null,
         x = s && !s.broken ? s : null; // Una ficha ilegible no rompe la iniciativa.
+      const current = e.id === t.entries[t.turn]?.id;
       const sub = x
         ? `${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}${x.conditions.length ? ' · ' + esc(x.conditions.join(', ')) : ''}`
-        : `CA ${e.ac ?? '—'} · ${STATUS_LABEL[e.status] || e.status}${e.hidden ? ' · oculta' : ''}${e.conditions.length ? ' · ' + esc(e.conditions.join(', ')) : ''}${e.max ? `<span class="monster-hpbar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Math.round(((e.hp ?? e.max) / e.max) * 100)))}%"></i></span>` : ''}`;
-      const down = x ? x.hp === 0 : e.hp === 0;
-      return `<li class="${e.id === t.entries[t.turn]?.id ? 'current' : ''} ${down ? 'down' : ''} ${e.kind === 'pc' ? 'pc' : ''} ${e.hidden ? 'hidden-combatant' : ''}"><span class="init">${t.mode === 'individual' ? (e.init ?? '-') : i + 1}</span><span class="who"><b>${e.monsterId ? `<button type="button" class="text-btn monster-name" data-action="monster-open" data-entry="${e.id}">${esc(e.name)}</button>` : esc(e.name)}</b><small>${sub}</small></span><span class="monster-hp">${
-        e.kind === 'pc'
-          ? `<span class="init-actions">${FriendlyNPC.ownedByDM(pc || {}, party.campaign) ? button('Controlar', 'npc-control', 'text-btn', `data-id="${e.characterId}"`) : ''}${button('Init', 'init-set', 'text-btn', `data-entry="${e.id}"`)}`
-          : e.characterId
-            ? `<span class="init-actions">${button('Controlar', 'npc-control', 'text-btn', `data-id="${e.characterId}"`)}${button('Init', 'init-set', 'text-btn', `data-entry="${e.id}"`)}${button(e.hidden ? 'Mostrar' : 'Ocultar', 'init-hide', 'text-btn', `data-entry="${e.id}"`)}`
-            : `<label class="hp-edit"><span>PG</span><input type="number" aria-label="PG de ${esc(e.name)}" data-monster-hp="${e.id}" value="${e.hp ?? ''}" min="0" max="99999"><span>/ ${e.max ?? '—'}</span></label><span class="init-actions">${button('Init', 'init-set', 'text-btn', `data-entry="${e.id}"`)}${button('Estados', 'init-conditions', 'text-btn', `data-entry="${e.id}"`)}${button(e.hidden ? 'Mostrar' : 'Ocultar', 'init-hide', 'text-btn', `data-entry="${e.id}"`)}`
-      }${button('×', 'init-remove', 'text-btn', `data-entry="${e.id}" aria-label="Quitar ${esc(e.name)}"`)}</span></span></li>`;
+        : `${e.max != null ? `${e.hp ?? '—'}/${e.max} PG · ` : ''}CA ${e.ac ?? '—'}${e.status ? ' · ' + esc(STATUS_LABEL[e.status] || e.status) : ''}${e.hidden ? ' · oculta' : ''}${e.conditions.length ? ' · ' + esc(e.conditions.join(', ')) : ''}`;
+      const data = `data-entry="${esc(e.id)}"`;
+      const name = esc(e.name);
+      const controls =
+        (e.characterId && (e.kind !== 'pc' || FriendlyNPC.ownedByDM(pc || {}, party.campaign))
+          ? dmButton('Controlar', 'npc-control', 'quiet', `data-id="${esc(e.characterId)}"`)
+          : '') +
+        dmButton('Cambiar iniciativa', 'init-set', 'quiet', data, 'edit') +
+        (e.kind !== 'pc' && !e.characterId
+          ? `<label class="ui-field">PG de ${name}<input class="ui-control" type="number" data-monster-hp="${esc(e.id)}" value="${e.hp ?? ''}" min="0" max="99999"></label>${dmButton('Estados', 'init-conditions', 'quiet', data)}`
+          : '') +
+        (e.kind !== 'pc' ? dmButton(e.hidden ? 'Mostrar' : 'Ocultar', 'init-hide', 'quiet', data) : '') +
+        '<hr class="ui-divider">' +
+        dmButton('Quitar de iniciativa', 'init-remove', 'danger', `${data} aria-label="Quitar ${name}"`);
+      return `<li class="ui-action-row${current ? ' dm-current-turn' : ''}"${current ? ' aria-current="step"' : ''}>
+        <span class="dm-init-score">${t.mode === 'individual' ? (e.init ?? '—') : i + 1}</span>
+        <span class="ui-action-name">${e.monsterId ? dmButton(name, 'monster-open', 'quiet monster-name', data) : name}<small>${sub}</small></span>
+        <div class="ui-action-tools">${current ? '<span class="ui-chip dm-turn-chip">En turno</span>' : ''}
+        ${dmPopover('dm-init-' + esc(e.id), 'Iniciativa de ' + e.name, 'more', dmMenu(controls))}</div></li>`;
     })
     .join('');
-  return `<section class="card"><div class="card-header"><h2>Iniciativa${t.round ? ' · ronda ' + t.round : ''}</h2><span class="small muted">${DmInitiative.labels[t.mode]}</span></div>
-  <div class="initiative-tools">${button('Agregar party', 'init-party')}${t.mode === 'individual' ? button('Pedir iniciativa', 'init-request') : ''}${party.encounter?.active ? '' : button('Modo de iniciativa', 'init-mode')}${button('Monstruo del SRD', 'init-monster-srd')}${button('Criatura propia', 'init-monster')}${participants.some(e => e.hidden) ? button('Revelar ocultas', 'init-reveal') : ''}</div>
-  ${typeof MonsterUI !== 'undefined' ? MonsterUI.difficultyLine({ ...t, entries: participants }) : ''}${items ? `<ol class="initiative-list section-space">${items}</ol>` : '<p class="muted section-space">Agregá a la party y a las criaturas. Las tiradas de iniciativa de los jugadores se completan solas.</p>'}
-  ${participants.length ? `<div class="actions section-space">${button(t.turn < 0 ? 'Empezar combate' : 'Siguiente turno', 'init-next', '')}${t.turn >= 0 ? button('Terminar combate', 'init-end') : ''}${button('Vaciar', 'init-clear')}</div><p class="small muted">Cuando un jugador toca «Terminar turno», la iniciativa avanza sola. Los turnos de criaturas los pasás vos.</p>` : ''}</section>`;
+  const controls = dmMenu(
+    dmButton('Agregar party', 'init-party', 'quiet') +
+      (t.mode === 'individual' ? dmButton('Pedir iniciativa', 'init-request', 'quiet') : '') +
+      (party.encounter?.active ? '' : dmButton('Modo de iniciativa', 'init-mode', 'quiet')) +
+      dmButton('Monstruo del SRD', 'init-monster-srd', 'quiet') +
+      dmButton('Criatura propia', 'init-monster', 'quiet') +
+      (participants.some(e => e.hidden) ? dmButton('Revelar ocultas', 'init-reveal', 'quiet') : '') +
+      (t.turn >= 0 ? dmButton('Terminar combate', 'init-end', 'quiet') : '') +
+      (items ? dmButton('Vaciar', 'init-clear', 'danger') : ''),
+  );
+  const stage = (t.round ? `Ronda ${t.round} · ` : '') + DmInitiative.labels[t.mode];
+  const difficulty =
+    typeof MonsterUI !== 'undefined' && items ? MonsterUI.difficultyLine({ ...t, entries: participants }) : '';
+  return dmSection(
+    'Iniciativa',
+    items
+      ? `<div class="dm-line">${dmMeta(stage)}${dmButton(t.turn < 0 ? 'Empezar combate' : 'Siguiente turno', 'init-next', 'primary')}</div>${difficulty}<ol class="ui-action-list dm-init-list">${items}</ol>`
+      : '',
+    {
+      meta: items ? '' : dmMeta('Sin combatientes.'),
+      actions:
+        dmHelp(
+          'initiative',
+          'Cómo funciona la iniciativa',
+          'Agregá a la party y a las criaturas. Las tiradas de iniciativa se completan solas. Cuando un jugador toca «Terminar turno», la iniciativa avanza. Los turnos de criaturas los pasás vos.',
+        ) + dmPopover('dm-init-menu', 'Opciones de iniciativa', 'more', controls),
+    },
+  );
 }
 
-function feedCard() {
+function waitingForRoll(event) {
+  if (Date.parse(event.created_at) <= Date.now() - 3 * 60 * 60 * 1000) return [];
+  return Checks.summary(event, feed, party.characters).rows.filter(row => !row.response);
+}
+
+function feedCard(requests) {
   const responses = new Map();
   for (const e of feed)
     if (e.kind === 'roll-response') {
@@ -617,23 +919,40 @@ function feedCard() {
         const dc = Number(e.payload.dc) || null;
         const rs = (responses.get(e.id) || []).map(
           r =>
-            `<span class="chip ${dc ? (r.payload.total >= dc ? 'selected' : 'warn') : ''}">${esc(r.payload.character)}: ${esc(r.payload.total)}${r.payload.physical ? ' · físico' : ''}</span>`,
+            `<span class="ui-chip ${dc ? (r.payload.total >= dc ? 'dm-good' : 'dm-bad') : ''}">${esc(r.payload.character)}: ${esc(r.payload.total)}${r.payload.physical ? ' · físico' : ''}${dc ? UIIcons.html(r.payload.total >= dc ? 'check' : 'close', { label: r.payload.total >= dc ? 'Éxito' : 'Fallo' }) : ''}</span>`,
         );
-        extra = rs.length
-          ? `<div class="chips">${rs.join('')}</div>`
-          : '<p class="small muted">Esperando respuestas…</p>';
+        const waiting = requests.get(e.id) || [];
+        const pending = waiting.length
+          ? rs.length
+            ? waiting.map(row => `<span class="ui-chip">${esc(row.name)} · pendiente</span>`).join('')
+            : '<span class="ui-chip">Esperando respuestas…</span>'
+          : '';
+        if (rs.length || pending)
+          extra = `<div class="ui-filters" aria-label="Respuestas">${rs.join('')}${pending}</div>`;
       }
       if (e.kind === 'area-save') {
         const r = (responses.get(e.id) || [])[0];
         extra = r
-          ? `<div class="chips"><span class="chip ${r.payload.saved ? 'selected' : 'warn'}">${esc(r.payload.character)}: ${esc(r.payload.total)}${r.payload.physical ? ' · físico' : ''} · ${r.payload.saved ? 'salva' : 'falla'} · ${esc(r.payload.damage ?? 0)} de daño</span></div>`
-          : '<p class="small muted">Esperando la salvación…</p>';
+          ? `<div class="ui-filters"><span class="ui-chip ${r.payload.saved ? 'dm-good' : 'dm-bad'}">${esc(r.payload.character)}: ${esc(r.payload.total)}${r.payload.physical ? ' · físico' : ''} · ${r.payload.saved ? 'salva' : 'falla'} · ${esc(r.payload.damage ?? 0)} de daño</span></div>`
+          : '<div class="ui-filters"><span class="ui-chip">Esperando la salvación…</span></div>';
       }
-      const time = new Date(e.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-      return `<div class="log-item"><time>${esc(time)}</time><div><p>${PV.eventText(e, party)}${e.visibility !== 'all' ? ' <span class="muted small">(privado)</span>' : ''}${e.kind !== 'roll' && e.kind !== 'roll-response' && e.target_character && e.applied_at === null && Cloud.COMMANDS.includes(e.kind) ? ' <span class="muted small">· pendiente</span>' : ''}</p>${extra}</div></div>`;
+      const time = new Date(e.created_at).toLocaleTimeString('es-AR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      });
+      return `<li><time class="dm-meta">${esc(time)}</time><div class="dm-feed-event"><p>${PV.eventText(e, party)}${e.visibility !== 'all' ? ' <span class="muted small">(privado)</span>' : ''}${e.kind !== 'roll' && e.kind !== 'roll-response' && e.target_character && e.applied_at === null && Cloud.COMMANDS.includes(e.kind) ? ' <span class="muted small">· pendiente</span>' : ''}</p>${extra}</div></li>`;
     })
     .join('');
-  return `<section class="card"><div class="card-header"><h2>En la mesa</h2>${button('Tirar dados', 'dice')}</div><div class="log table-feed">${items || '<p class="muted">Las tiradas de la party y tus órdenes aparecerán acá.</p>'}</div></section>`;
+  return dmSection(
+    'En la mesa',
+    items
+      ? `<ol class="dm-feed-list">${items}</ol>`
+      : '<p class="dm-meta">Las tiradas de la party y tus órdenes aparecerán acá.</p>',
+    {
+      actions: dmButton('Tirar dados', 'dice', 'quiet', '', 'dice'),
+    },
+  );
 }
 
 // ---------- Acciones ----------
@@ -641,6 +960,11 @@ function targetName(id) {
   return id ? characterById(id)?.name || 'Personaje' : 'toda la party';
 }
 const actions = {
+  'dm-notes-open': () => {
+    notesOpen = true;
+    dmSlot('notes', dmNotes());
+    $('#dm-notes').focus();
+  },
   home: () => {
     unsubscribe?.();
     current = null;
@@ -657,7 +981,8 @@ const actions = {
   settings: () =>
     modal(
       'Ajustes de la mesa',
-      settingsFields(Cloud.cleanSettings(party.campaign.settings)) +
+      `<p class="small muted">${settingsSummary(Cloud.cleanSettings(party.campaign.settings))}</p>` +
+        settingsFields(Cloud.cleanSettings(party.campaign.settings)) +
         '<p class="small">Los cambios valen para personajes nuevos y para las fichas que se unan desde ahora. Las fichas ya unidas conservan sus elecciones.</p>',
       async fd => {
         // Se combinan con lo que el formulario no muestra (sesión en curso y registro de sesiones).
@@ -874,16 +1199,7 @@ const actions = {
       fd => send('note', { text: String(fd.get('text')).trim() }, id, id ? 'target' : 'all'),
     );
   },
-  more: e => {
-    const id = e.dataset.id,
-      row = characterById(id);
-    modal(
-      targetName(id),
-      `<div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${id}" title="En combate, cada ataque o conjuro se tira una vez: esto le permite repetir una"`)}${button('Dado del DM', 'bonus-die', 'secondary', `data-id="${id}"`)}${button('Oro y objetos', 'give', 'secondary', `data-id="${id}"`)}${button('Mensaje privado', 'message', 'secondary', `data-id="${id}"`)}</div><div class="actions section-space">${button('Descanso corto', 'rest-short', 'secondary', `data-id="${id}"`)}${button('Descanso largo', 'rest-long', 'secondary', `data-id="${id}"`)}${button('Habilitar subida de nivel', 'level', 'secondary', `data-id="${id}"`)}</div><div class="divider"></div><p class="small">Quitar la ficha de la mesa no la borra del dispositivo del jugador.</p>${button('Quitar de la mesa', 'kick', 'secondary', `data-id="${id}"`)}<p class="small muted section-space">Última actualización: ${esc(new Date(row.updated_at).toLocaleString('es-AR'))}</p>`,
-      () => true,
-      'Cerrar',
-    );
-  },
+  more: e => toggleDmPopover(e),
   'copy-code': async e => {
     try {
       await navigator.clipboard.writeText(e.dataset.code);
@@ -1144,28 +1460,70 @@ async function rest(type, id) {
   toast(`Descanso ${type === 'long' ? 'largo' : 'corto'} anunciado.`);
 }
 
-// El menú de la mesa se abre hacia el lado con espacio (en celulares quedaba fuera de la pantalla).
+const dmPopoverTrigger = popover => document.getElementById(popover.id + '-trigger');
+function positionDmPopover(popover, trigger) {
+  const anchor = trigger.getBoundingClientRect();
+  const { width, height } = popover.getBoundingClientRect();
+  const below = innerHeight - anchor.bottom;
+  const top = height + 6 > below && anchor.top > below ? anchor.top - height - 6 : anchor.bottom + 6;
+  popover.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + 'px';
+  popover.style.left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8)) + 'px';
+}
+function closeDmPopover(popover, returnFocus = false) {
+  popover.hidePopover();
+  const trigger = dmPopoverTrigger(popover);
+  trigger?.setAttribute('aria-expanded', 'false');
+  if (returnFocus) trigger?.focus({ preventScroll: true });
+}
+function toggleDmPopover(trigger) {
+  const popover = document.getElementById(trigger.getAttribute('aria-controls'));
+  if (popover.matches(':popover-open')) return closeDmPopover(popover, true);
+  popover.showPopover({ source: trigger });
+  trigger.setAttribute('aria-expanded', 'true');
+  positionDmPopover(popover, trigger);
+  popover.querySelector('button:not(:disabled), select, a[href], input')?.focus({ preventScroll: true });
+  if (!popover.contains(document.activeElement)) popover.focus({ preventScroll: true });
+}
 document.addEventListener(
   'toggle',
   e => {
-    const menu = e.target;
-    if (!menu.classList?.contains('dm-menu') || !menu.open) return;
-    const list = menu.querySelector('.dm-menu-list');
-    list.style.left = '0';
-    list.style.right = 'auto';
-    if (list.getBoundingClientRect().right > innerWidth - 8) {
-      list.style.left = 'auto';
-      list.style.right = '0';
-    }
+    if (e.target.classList?.contains('dm-popover') && e.newState === 'closed')
+      dmPopoverTrigger(e.target)?.setAttribute('aria-expanded', 'false');
   },
   true,
 );
+function repositionDmPopover(e) {
+  const popover = $('.dm-popover:popover-open');
+  if (popover && !popover.contains(e.target instanceof Node ? e.target : null))
+    positionDmPopover(popover, dmPopoverTrigger(popover));
+}
+window.addEventListener('resize', repositionDmPopover);
+document.addEventListener('scroll', repositionDmPopover, true);
+document.addEventListener('keydown', e => {
+  const popover = $('.dm-popover:popover-open');
+  if (e.key === 'Escape' && popover && !e.defaultPrevented) {
+    e.preventDefault();
+    closeDmPopover(popover, true);
+    return;
+  }
+  const tab = e.target.closest('.dm-tabs [role="tab"]');
+  if (!tab || e.altKey || e.ctrlKey || e.metaKey) return;
+  const index = dmTabs.findIndex(([key]) => tab.id === 'dm-tab-' + key);
+  const last = dmTabs.length - 1;
+  const next = { ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last };
+  if (!Object.hasOwn(next, e.key)) return;
+  e.preventDefault();
+  selectDmTab(dmTabs[next[e.key]][0], true);
+});
 document.addEventListener('click', async e => {
-  document.querySelectorAll('.dm-menu[open]').forEach(m => {
-    if (!m.contains(e.target) || (e.target.closest('.dm-menu-list') && !e.target.closest('.ui-field'))) m.open = false;
-  });
+  const tab = e.target.closest('.dm-tabs [role="tab"]');
+  if (tab) return selectDmTab(tab.id.slice('dm-tab-'.length), true);
+  const trigger = e.target.closest('[data-dm-popover]');
+  if (trigger && !trigger.dataset.action) return toggleDmPopover(trigger);
   if (e.target.closest('[data-close]')) return $('#modal').close();
   const el = e.target.closest('[data-action]');
+  const popover = e.target.closest('.dm-popover:popover-open');
+  if (popover && (el || e.target.closest('a[href]'))) closeDmPopover(popover, true);
   if (!el || !actions[el.dataset.action]) return;
   try {
     await actions[el.dataset.action](el);

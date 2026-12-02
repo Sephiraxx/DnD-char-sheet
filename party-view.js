@@ -34,8 +34,22 @@
     }
     return auras;
   }
+  function tableResources(s, st, slots) {
+    const pact = st.pact;
+    const slotLabel = !pact && root.Classes.casting(s).caster === 'pact' ? 'Pacto' : 'Espacios';
+    return [
+      ...slots.map(({ level, max, left }) => ({ name: `${slotLabel} · nivel ${level}`, max, left })),
+      ...(pact
+        ? [{ name: `Pacto · nivel ${pact.level}`, max: pact.max, left: Math.max(0, pact.max - (s.pactSpent ?? 0)) }]
+        : []),
+      ...root.Classes.resources(s).map(r => {
+        const spent = root.Classes.spent(s, r);
+        return { name: r.name, max: r.max, left: spent === null ? null : Math.max(0, r.max - spent) };
+      }),
+    ];
+  }
   // Datos que la mesa necesita ver de un vistazo, calculados con las mismas reglas de la ficha.
-  function summarize(data) {
+  function summarize(data, { includeResources = false } = {}) {
     let s;
     try {
       s = root.Rules.validate(data);
@@ -71,6 +85,7 @@
       saves: Object.keys(root.Rules.attrs).map(a => [a, root.Rules.saveBonus(s, a)]),
       dc: st.dc,
       slots,
+      ...(includeResources ? { resources: tableResources(s, st, slots) } : {}),
       conditions: s.conditions || [],
       concentration: spellName(s, s.concentration),
       death: s.death,

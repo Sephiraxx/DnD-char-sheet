@@ -166,8 +166,9 @@ const Encounters = (() => {
         : snapshot.error
           ? `<p class="form-error">${esc(snapshot.error)}</p>${button('Reintentar', 'prep-sync')}`
           : '';
-    return `<section class="card prepared-card"><div class="card-header"><h2>Encuentros preparados</h2><div class="actions">${button('Preparar encuentro', 'prep-new', 'secondary', ready ? '' : 'disabled')}${typeof EncounterGeneratorUI !== 'undefined' ? button('Generar encuentro', 'encgen-open') : ''}</div></div><p class="small muted">Se guardan en la mesa y aparecen al entrar con tu acceso de DM en otro dispositivo.</p>${status}${
-      items.length
+    const body =
+      status +
+      (items.length
         ? items
             .map(enc => {
               const groups = new Map();
@@ -197,10 +198,17 @@ const Encounters = (() => {
               return `<details class="prepared" data-id="${esc(enc.id)}"${opened.has(enc.id) ? ' open' : ''}><summary class="prepared-head"><span class="prepared-title"><b>${esc(enc.name)}</b> <span class="tag">${esc(STYLES[enc.style]?.[1] || '')}</span>${enc.launched ? ' <span class="tag">Ya lanzado</span>' : ''}<span class="small muted prepared-sum${d ? ' difficulty ' + esc(d.label.toLowerCase()) : ''}">${esc(sum)}</span></span></summary><div class="prepared-body">${rows || '<p class="small muted">Sin criaturas todavía.</p>'}${enc.notes ? `<details class="section-space"><summary>Notas privadas del encuentro</summary><p class="encounter-notes">${esc(enc.notes)}</p></details>` : ''}${diff}<div class="actions">${button('Criatura del catálogo', 'prep-srd', 'secondary', `data-id="${esc(enc.id)}"`)}${typeof EncounterGeneratorUI !== 'undefined' ? button('Generar desde tablas', 'encgen-open', 'secondary', `data-id="${esc(enc.id)}"`) : ''}${button('PNJ guardados', 'prep-npc', 'secondary', `data-id="${esc(enc.id)}"`)}${button('Criatura propia', 'prep-custom', 'secondary', `data-id="${esc(enc.id)}"`)}${button('Ver animación', 'prep-preview', 'secondary', `data-id="${esc(enc.id)}"`)}${button('Editar', 'prep-edit', 'secondary', `data-id="${esc(enc.id)}"`)}${button('Eliminar', 'prep-delete', 'secondary', `data-id="${esc(enc.id)}"`)}${button(enc.launched ? 'Lanzar otra vez' : '¡Lanzar!', 'prep-launch', '', `data-id="${esc(enc.id)}" ${enc.monsters.length ? '' : 'disabled'}`)}${button('Lanzar y elegir iniciativa', 'prep-launch-mode', 'secondary', `data-id="${esc(enc.id)}" ${enc.monsters.length ? '' : 'disabled'}`)}</div></div></details>`;
             })
             .join('')
-        : ready
-          ? '<p class="muted">Todavía no preparaste encuentros.</p>'
-          : ''
-    }</section>`;
+        : '');
+    return dmSection('Encuentros preparados', body, {
+      classes: 'prepared-card',
+      meta: ready && !items.length ? dmMeta('Sin encuentros preparados.') : '',
+      actions:
+        dmHelp(
+          'encounters',
+          'Dónde se guardan los encuentros',
+          'Se guardan en la mesa y aparecen cuando entrás con tu acceso de DM en otro dispositivo.',
+        ) + dmButton('+ Preparar encuentro', 'prep-new', 'quiet', ready ? '' : 'disabled'),
+    });
   }
 
   function form(enc = {}) {

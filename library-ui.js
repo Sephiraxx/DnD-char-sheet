@@ -40,9 +40,7 @@ const LibraryUI = (() => {
     if (books === null && !loadError) loadBooks().then(() => typeof draw === 'function' && draw());
     const mine = (books || []).filter(b => !isShared(b));
     const shared = (books || []).filter(isShared);
-    return `<section class="card library-card"><div class="card-header"><h2>Biblioteca</h2>${button('Importar PDF', 'lib-import')}</div><p class="small muted">Tus libros en PDF: las criaturas aparecen en «Monstruo del SRD» y en el tablero; los rasgos de clase, opciones y dotes, en las fichas (compartí el libro con una mesa para que los vean sus jugadores). Los PDF no se suben; solo lo que se encuentra en ellos, en tu cuenta${current ? '' : ': podés importarlos antes de tener una mesa'}.</p>${
-      loadError ? `<p class="small">${esc(loadError)}</p>` : ''
-    }${
+    const body = `${loadError ? `<p class="small">${esc(loadError)}</p>` : ''}${
       books === null
         ? '<p class="muted small">Cargando…</p>'
         : mine.length
@@ -54,8 +52,18 @@ const LibraryUI = (() => {
               .join('')}</div>`
           : loadError
             ? ''
-            : '<p class="muted small">Todavía no importaste libros.</p>'
-    }${shared.length ? `<p class="small muted section-space">Compartidos con vos: ${shared.map(b => esc(b.title)).join(', ')}</p>` : ''}</section>`;
+            : ''
+    }${shared.length ? `<p class="small muted section-space">Compartidos con vos: ${shared.map(b => esc(b.title)).join(', ')}</p>` : ''}`;
+    return dmSection('Biblioteca', body, {
+      classes: 'library-card',
+      meta: body ? '' : dmMeta('Sin PDFs importados.'),
+      actions:
+        dmHelp(
+          'library',
+          'Cómo funciona la biblioteca',
+          'Las criaturas de tus libros aparecen en el catálogo y en el tablero. Compartí el libro con la mesa para que los jugadores vean sus conjuros, rasgos, dotes y objetos. Se guarda el contenido en tu cuenta; el PDF queda en tu dispositivo.',
+        ) + dmButton('Importar PDF', 'lib-import', 'quiet', '', 'library'),
+    });
   }
   const isShared = b => b.owner_id && myId && b.owner_id !== myId;
 

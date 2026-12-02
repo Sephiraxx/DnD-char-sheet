@@ -1486,6 +1486,7 @@ async function main() {
       draw();
       return id;
     }, fixture);
+    await dm.getByRole('tab', { name: 'Preparar' }).click();
     await dm.getByRole('button', { name: 'Nuevo aliado' }).click();
     await dm.locator('#dialog-form [name=name]').fill('Tizne');
     await dm.locator('#dialog-form [name=class]').selectOption('wizard');
@@ -1543,6 +1544,8 @@ async function main() {
       draw();
       return player.id;
     }, fixture);
+    await dm.getByRole('tab', { name: /^En sesión/ }).click();
+    await dm.getByRole('button', { name: 'Opciones de iniciativa' }).click();
     await dm.getByRole('button', { name: 'Modo de iniciativa' }).click();
     await dm.locator('#dialog-form [name=mode]').selectOption('alternating');
     await dm.locator('#dialog-form [name=roller]').selectOption(representative);
@@ -1598,6 +1601,7 @@ async function main() {
         party.combatants.push({ id, character_id: id, kind: 'monster', name: row.name, init, hidden, status: 'ileso' });
       };
     });
+    await dm.getByRole('tab', { name: 'Preparar' }).click();
     await dm.getByRole('button', { name: 'Nuevo enemigo' }).click();
     await dm.locator('#dialog-form [name=name]').fill('Varka');
     await dm.locator('#dialog-form [name=class]').selectOption('wizard');
@@ -1690,6 +1694,7 @@ async function main() {
       };
       draw();
     });
+    await dm.getByRole('tab', { name: 'Campaña' }).click();
     await dm.getByRole('button', { name: 'Terminar sesión' }).click();
     check(
       'Reparto de PX: marca a la party activa y deja fuera los aliados en reserva',
@@ -1722,6 +1727,7 @@ async function main() {
       Cloud.linkStaged = async (id, links) => (window.stagedNpcLinks = links);
       Cloud.board = async () => ({ maps: [{ id: 'map', name: 'Bosque' }], board: { map_id: 'map' } });
     });
+    await dm.getByRole('tab', { name: 'Preparar' }).click();
     await dm.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
     await dm.waitForFunction(() => Encounters.list()[0]?.launched);
     check(
@@ -1793,6 +1799,7 @@ async function main() {
       Cloud.board = window.readBoard;
       await open(snapshot.campaign.id);
     }, sharedParty);
+    await device.getByRole('tab', { name: 'Preparar' }).click();
     await device.locator('.prepared-head').filter({ hasText: 'La emboscada' }).waitFor();
     check(
       'Otro dispositivo: carga el encuentro preparado y sus dos PNJ desde la mesa',
@@ -1835,6 +1842,7 @@ async function main() {
       }),
     );
     const opened = device.waitForEvent('popup');
+    await device.getByRole('button', { name: 'Más', exact: true }).click();
     await screenLink.click();
     const display = await opened;
     display.on('pageerror', e => errors.push(e.message));
@@ -1925,6 +1933,8 @@ async function main() {
       Cloud.updateSettings = async (_, settings) => Cloud.cleanSettings(settings);
       draw();
     }, displayParty.campaign.settings.calendar);
+    await device.getByRole('tab', { name: 'Campaña' }).click();
+    await device.getByRole('button', { name: 'Opciones del calendario' }).click();
     await device.getByRole('button', { name: 'Cambiar hora' }).click();
     await device.getByLabel('Hora', { exact: true }).fill('06:00');
     // El servidor simulado devuelve la hora guardada cuando la otra pestaña recibe el aviso.
@@ -2068,6 +2078,7 @@ async function main() {
     await require('./browser-neighbours')(browser, base, check, errors);
     await require('./browser-hud')(browser, base, check, errors);
     await require('./browser-ui-foundation')(browser, base, check, errors);
+    await require('./browser-dm-screen')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();
