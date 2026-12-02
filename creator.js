@@ -385,7 +385,7 @@ const Creator = (() => {
     const rail = list
       .map(([sid, label], i) => {
         const state = i === step ? 'cur' : i <= seen ? 'done' : '';
-        return `<button type="button" class="creator-step ${state}" data-cr="go" data-i="${i}" ${i > seen ? 'disabled' : ''}>${i < step || (i <= seen && i !== step) ? '✓ ' : i + 1 + ' · '}${esc(stepLabel(sid, label))}</button>`;
+        return `<button type="button" class="creator-step ${state}" data-cr="go" data-i="${i}" ${i > seen ? 'disabled' : ''}>${i < step || (i <= seen && i !== step) ? `${UIIcons.html('check', { label: 'Completado' })} ` : i + 1 + ' · '}${esc(stepLabel(sid, label))}</button>`;
       })
       .join('');
     host.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">${editing ? 'CAMBIAR ORIGEN' : 'CREAR PERSONAJE'} · PASO ${step + 1} DE ${list.length}</p><h1>${esc(title(id))}</h1></div><div class="actions">${editing ? '' : btn('Empezar de nuevo', 'restart', 'secondary')}${btn('Salir', 'close', 'secondary')}</div></header><nav class="creator-rail" aria-label="Pasos">${rail}</nav><form class="creator-body" id="creator-form" novalidate>${ui.resumed ? '<div class="banner"><p>Retomaste tu borrador guardado en este dispositivo.</p></div>' : ''}${ui.imported ? importedBanner() : ''}${step === 0 && !editing ? tablePanel() : ''}<div id="creator-error" class="creator-error" role="alert"></div>${body(id)}</form><footer class="creator-foot"><p class="creator-summary">${summary()}</p><div class="actions">${step ? btn('Atrás', 'back', 'secondary') : ''}${btn(id === 'review' ? 'Crear personaje' : id === 'origins' ? 'Guardar cambios' : 'Siguiente', 'next')}</div></footer></div>`;

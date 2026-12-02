@@ -36,7 +36,7 @@ const TableExtras = (() => {
       c
         ? `<p class="chron-date"><b>${esc(Chronicle.dateText(c))}</b></p>${c.notes
             .filter(n => n.year === c.year && n.day === c.day)
-            .map(n => `<p class="small">📌 ${esc(n.text)}</p>`)
+            .map(n => `<p class="small">${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`)
             .join('')}`
         : ''
     }${

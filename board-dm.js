@@ -55,7 +55,7 @@
     return requests
       .map(r => {
         const summary = Checks.summary(r, feed, party.characters);
-        return `<section class="banner board-check-results"><p><b>${esc(r.payload.label)}</b>${r.payload.dc != null ? ' · CD ' + esc(r.payload.dc) : ''}${r.payload.secret ? ' · solo DM' : ''}</p><div class="chips">${summary.rows.map(x => `<span class="chip ${x.success === true ? 'check-success' : x.success === false ? 'check-failure' : ''}">${esc(x.name)}: ${esc(x.text)}</span>`).join('')}</div>${summary.group ? `<p class="small">Prueba grupal: ${summary.group}</p>` : ''}<div class="actions">${button('Cerrar', 'board-check-dismiss', 'text-btn', `data-id="${r.id}"`)}</div></section>`;
+        return `<section class="banner board-check-results"><p><b>${esc(r.payload.label)}</b>${r.payload.dc != null ? ' · CD ' + esc(r.payload.dc) : ''}${r.payload.secret ? ' · solo DM' : ''}</p><div class="chips">${summary.rows.map(x => `<span class="chip ${x.success === true ? 'check-success' : x.success === false ? 'check-failure' : ''}">${esc(x.name)}: ${esc(x.text)}${x.success === null ? '' : ' ' + (x.success ? UIIcons.html('check', { label: 'Superada' }) : UIIcons.html('close', { label: 'Fallada' }))}</span>`).join('')}</div>${summary.group ? `<p class="small">Prueba grupal: ${summary.group}</p>` : ''}<div class="actions">${button('Cerrar', 'board-check-dismiss', 'text-btn', `data-id="${r.id}"`)}</div></section>`;
       })
       .join('');
   }

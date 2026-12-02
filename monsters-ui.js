@@ -186,11 +186,11 @@ const MonsterUI = (() => {
     ['17-30', 'VD 17+'],
   ];
   const TAGS = [
-    ['fly', '🪽 Vuela'],
-    ['swim', '🌊 Nada'],
-    ['spells', '✦ Conjuros'],
-    ['legendary', '♛ Legendaria'],
-    ['ranged', '🏹 A distancia'],
+    ['fly', 'wing', 'Vuela'],
+    ['swim', 'waves', 'Nada'],
+    ['spells', 'cast', 'Conjuros'],
+    ['legendary', 'crown', 'Legendaria'],
+    ['ranged', 'bow', 'A distancia'],
   ];
   const baseType = m => m.type.split(' (')[0];
   const has = {
@@ -284,7 +284,7 @@ const MonsterUI = (() => {
         k === 'party' && !L ? '' : chip('bes-cr', k, k === 'party' ? `${l} (nivel ${L})` : l, pick.cr === k),
       ).join(
         '',
-      )}<span class="bestiary-sep"></span>${TAGS.map(([k, l]) => chip('bes-tag', k, l, pick.tags.has(k))).join('')}</div>${
+      )}<span class="bestiary-sep"></span>${TAGS.map(([k, icon, label]) => chip('bes-tag', k, `${UIIcons.html(icon)} ${label}`, pick.tags.has(k))).join('')}</div>${
         rec.length && !query.trim()
           ? `<div class="chips bestiary-recent"><span class="small muted">Usadas hace poco:</span>${rec
               .slice(0, 10)
@@ -310,9 +310,9 @@ const MonsterUI = (() => {
   }
   function card(m) {
     const n = pick.tray.get(m.id) || 0,
-      tags = TAGS.filter(([k]) => has[k](m)).map(([, l]) => l.split(' ')[0]);
+      tags = TAGS.filter(([k]) => has[k](m)).map(([, icon, label]) => UIIcons.html(icon, { label }));
     const open = pick.open === m.id;
-    return `<article class="bestiary-card ${n ? 'picked' : ''} ${open ? 'open' : ''}"><button type="button" class="bestiary-main" data-action="bes-add" data-id="${m.id}" title="Agregar uno"><span class="bestiary-cr">VD ${m.unrated ? '—' : crText(m.cr)}</span><span class="bestiary-name">${esc(m.name)}</span><span class="bestiary-meta">${esc(cap(m.type.split(' (')[0]))} · ${esc(m.size)}${m.english && m.english !== m.name ? ' · ' + esc(m.english) : ''}${m.book ? ' · ' + esc(m.book.length > 30 ? m.book.slice(0, 28) + '…' : m.book) : ''}${m.issues ? ' · ⚠' : ''}</span><span class="bestiary-stats"><span>CA <b>${m.acNote ? 'variable' : m.ac}</b></span><span>PG <b>${m.hpNote ? 'variables' : m.hp}</b></span><span>${m.xp} XP</span>${tags.length ? `<span class="bestiary-tags">${tags.join(' ')}</span>` : ''}</span></button>${n ? `<span class="bestiary-count">${n}</span>` : ''}<button type="button" class="bestiary-info" data-action="bes-info" data-id="${m.id}" aria-expanded="${open}" aria-label="Ver estadísticas de ${esc(m.name)}" title="Ver estadísticas">${open ? '×' : 'ⓘ'}</button>${open ? `<div class="bestiary-block">${statBlock(m)}</div>` : ''}</article>`;
+    return `<article class="bestiary-card ${n ? 'picked' : ''} ${open ? 'open' : ''}"><button type="button" class="bestiary-main" data-action="bes-add" data-id="${m.id}" title="Agregar uno"><span class="bestiary-cr">VD ${m.unrated ? '—' : crText(m.cr)}</span><span class="bestiary-name">${esc(m.name)}</span><span class="bestiary-meta">${esc(cap(m.type.split(' (')[0]))} · ${esc(m.size)}${m.english && m.english !== m.name ? ' · ' + esc(m.english) : ''}${m.book ? ' · ' + esc(m.book.length > 30 ? m.book.slice(0, 28) + '…' : m.book) : ''}${m.issues ? ` · ${UIIcons.html('warning', { label: 'Aviso' })}` : ''}</span><span class="bestiary-stats"><span>CA <b>${m.acNote ? 'variable' : m.ac}</b></span><span>PG <b>${m.hpNote ? 'variables' : m.hp}</b></span><span>${m.xp} XP</span>${tags.length ? `<span class="bestiary-tags">${tags.join(' ')}</span>` : ''}</span></button>${n ? `<span class="bestiary-count">${n}</span>` : ''}<button type="button" class="bestiary-info" data-action="bes-info" data-id="${m.id}" aria-expanded="${open}" aria-label="Ver estadísticas de ${esc(m.name)}" title="Ver estadísticas">${open ? '×' : 'ⓘ'}</button>${open ? `<div class="bestiary-block">${statBlock(m)}</div>` : ''}</article>`;
   }
   function drawResults() {
     const box = document.getElementById('monster-results');
@@ -633,7 +633,7 @@ const MonsterUI = (() => {
       RollFX.show({
         label: 'Daño · ' + panel.name,
         total,
-        face: '⚔',
+        faceIcon: 'enc',
         detail: text,
         crit: Boolean(crit),
         die: RollFX.dieOf(a.dmg?.[0]?.[0]) || 20,

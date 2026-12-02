@@ -167,7 +167,7 @@
   }
   function extraHtml(r) {
     if (!r) return '';
-    let html = `<p class="small item-ref-chosen">✓ ${esc(describe(r) || 'Del catálogo')}</p>`;
+    let html = `<p class="small item-ref-chosen">${UIIcons.html('check', { label: 'Seleccionado' })} ${esc(describe(r) || 'Del catálogo')}</p>`;
     if (r.kind !== 'magic') return html;
     const it = M().byId(r.id);
     const sel = (label, name, opts, v) =>

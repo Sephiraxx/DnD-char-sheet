@@ -145,7 +145,7 @@ const PartyUI = (() => {
           : `<p class="muted">Todavía no tenés personajes en este dispositivo. Clase, raza, trasfondo, conjuros y equipo, paso a paso${accountReady() ? '; con una cuenta se guardan también en la nube' : ''}.</p>`
       }</section>
       <div class="paths home-paths">
-        <section class="card path-card" id="home-dm"><span class="path-icon" aria-hidden="true">⚑</span><h2>Dirigí la partida</h2>${
+        <section class="card path-card" id="home-dm"><span class="path-icon" aria-hidden="true">${UIIcons.html('flag')}</span><h2>Dirigí la partida</h2>${
           tables.length
             ? `<div class="party-list home-tables">${tables
                 .map(

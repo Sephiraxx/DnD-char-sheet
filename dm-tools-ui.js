@@ -24,7 +24,7 @@ const DmTools = (() => {
         .filter(n => n.year > c.year || (n.year === c.year && n.day > c.day))
         .sort((a, b) => a.year - b.year || a.day - b.day)
         .slice(0, 3);
-    return `<p class="chron-date"><b>${esc(C.dateText(c))}</b>${c.time ? ` · ${esc(c.time)}` : ''}</p>${today.map(n => `<p class="small">📌 ${esc(n.text)}</p>`).join('')}${next.map(n => `<p class="small muted">${esc(C.dateText(c, n.day, n.year))}: ${esc(n.text)}</p>`).join('')}<div class="actions">${button('+1 día', 'cal-advance', 'secondary', 'data-days="1"')}${button('+1 semana', 'cal-advance', 'secondary', `data-days="${c.week}"`)}${button('Avanzar…', 'cal-jump', 'text-btn')}${button('Anotar fecha', 'cal-note', 'text-btn')}${button('Cambiar hora', 'cal-time', 'secondary')}${button('Configurar', 'cal-setup', 'text-btn')}</div>`;
+    return `<p class="chron-date"><b>${esc(C.dateText(c))}</b>${c.time ? ` · ${esc(c.time)}` : ''}</p>${today.map(n => `<p class="small">${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`).join('')}${next.map(n => `<p class="small muted">${esc(C.dateText(c, n.day, n.year))}: ${esc(n.text)}</p>`).join('')}<div class="actions">${button('+1 día', 'cal-advance', 'secondary', 'data-days="1"')}${button('+1 semana', 'cal-advance', 'secondary', `data-days="${c.week}"`)}${button('Avanzar…', 'cal-jump', 'text-btn')}${button('Anotar fecha', 'cal-note', 'text-btn')}${button('Cambiar hora', 'cal-time', 'secondary')}${button('Configurar', 'cal-setup', 'text-btn')}</div>`;
   }
   async function advance(days) {
     const st = settings();
@@ -95,7 +95,7 @@ const DmTools = (() => {
         ? `<div class="party-list">${list
             .map(
               q =>
-                `<div class="list-row quest ${q.status}"><div><b>${esc(q.title)}</b> <span class="chip ${q.status === 'active' ? 'selected' : ''}">${C.STATUS[q.status]}</span>${q.shared ? '' : ' <span class="chip warn">Solo DM</span>'}${q.giver ? `<p class="small muted">Encargo de ${esc(q.giver)}</p>` : ''}${q.text ? `<p class="small">${esc(q.text)}</p>` : ''}${q.reward ? `<p class="small"><b>Recompensa:</b> ${esc(q.reward)}</p>` : ''}</div><div class="actions">${q.status === 'active' ? button('✓', 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="done" title="Marcar cumplida" aria-label="Marcar cumplida"`) : button('↺', 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="active" title="Reabrir" aria-label="Reabrir"`)}${button('Editar', 'quest-edit', 'text-btn', `data-id="${esc(q.id)}"`)}</div></div>`,
+                `<div class="list-row quest ${q.status}"><div><b>${esc(q.title)}</b> <span class="chip ${q.status === 'active' ? 'selected' : ''}">${C.STATUS[q.status]}</span>${q.shared ? '' : ' <span class="chip warn">Solo DM</span>'}${q.giver ? `<p class="small muted">Encargo de ${esc(q.giver)}</p>` : ''}${q.text ? `<p class="small">${esc(q.text)}</p>` : ''}${q.reward ? `<p class="small"><b>Recompensa:</b> ${esc(q.reward)}</p>` : ''}</div><div class="actions">${q.status === 'active' ? button(UIIcons.html('check'), 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="done" title="Marcar cumplida" aria-label="Marcar cumplida"`) : button(UIIcons.html('rotate'), 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="active" title="Reabrir" aria-label="Reabrir"`)}${button('Editar', 'quest-edit', 'text-btn', `data-id="${esc(q.id)}"`)}</div></div>`,
             )
             .join('')}</div>`
         : '<p class="small muted">Sin misiones anotadas. Las que compartas aparecen en la Mesa de cada jugador.</p>'
@@ -141,7 +141,7 @@ const DmTools = (() => {
         ? `<div class="party-list">${st.downtime
             .map(
               d =>
-                `<div class="list-row"><div><b>${esc(d.who)}</b> · ${esc(C.ACTIVITIES[d.activity][0])}${d.goal ? ': ' + esc(d.goal) : ''}<p class="small ${d.done >= d.days ? '' : 'muted'}">${d.done >= d.days ? '✓ Terminado' : `${d.done} de ${d.days} días`}</p><progress max="${d.days}" value="${d.done}" aria-label="Avance"></progress>${d.notes ? `<p class="small">${esc(d.notes)}</p>` : ''}</div><div class="actions">${button('Editar', 'downtime-edit', 'text-btn', `data-id="${esc(d.id)}"`)}</div></div>`,
+                `<div class="list-row"><div><b>${esc(d.who)}</b> · ${esc(C.ACTIVITIES[d.activity][0])}${d.goal ? ': ' + esc(d.goal) : ''}<p class="small ${d.done >= d.days ? '' : 'muted'}">${d.done >= d.days ? `${UIIcons.html('check')} Terminado` : `${d.done} de ${d.days} días`}</p><progress max="${d.days}" value="${d.done}" aria-label="Avance"></progress>${d.notes ? `<p class="small">${esc(d.notes)}</p>` : ''}</div><div class="actions">${button('Editar', 'downtime-edit', 'text-btn', `data-id="${esc(d.id)}"`)}</div></div>`,
             )
             .join('')}</div>`
         : '<p class="small muted">Fabricar, entrenar, investigar o recuperarse: anotá la actividad y avanza sola con el calendario.</p>'
@@ -211,7 +211,7 @@ const DmTools = (() => {
   let lastTreasure = null;
   const coinsText = c => PV.goldText({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0, ...c });
   function treasureHtml(t) {
-    return `<div class="banner treasure-out"><p><b>Monedas:</b> ${esc(coinsText(t.coins))}</p>${t.valuables.map(v => `<p><b>${v.qty} × ${esc(v.name)}</b> (${v.type}) de ${v.value.toLocaleString('es-AR')} po c/u</p>`).join('')}${t.items.map(i => `<p>✦ <b>${esc(i.name)}</b> <span class="small muted">${esc(i.rarity)}${i.attune ? ' · requiere sintonización' : ''}</span></p>`).join('')}<p class="small muted">Valor sin objetos mágicos: ${Treasure.value(t).toLocaleString('es-AR')} po.</p></div>`;
+    return `<div class="banner treasure-out"><p><b>Monedas:</b> ${esc(coinsText(t.coins))}</p>${t.valuables.map(v => `<p><b>${v.qty} × ${esc(v.name)}</b> (${v.type}) de ${v.value.toLocaleString('es-AR')} po c/u</p>`).join('')}${t.items.map(i => `<p>${UIIcons.html('cast', { label: 'Objeto mágico' })} <b>${esc(i.name)}</b> <span class="small muted">${esc(i.rarity)}${i.attune ? ' · requiere sintonización' : ''}</span></p>`).join('')}<p class="small muted">Valor sin objetos mágicos: ${Treasure.value(t).toLocaleString('es-AR')} po.</p></div>`;
   }
   function treasure() {
     modal(

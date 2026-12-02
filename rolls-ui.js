@@ -724,7 +724,7 @@ const RollUI = (() => {
       if (left === 0 && !btn.parentElement.querySelector('.roll-locked'))
         btn.insertAdjacentHTML(
           'afterend',
-          '<span class="small roll-locked">🔒 Ya tirada este turno · el DM puede habilitar otra</span>',
+          `<span class="small roll-locked">${UIIcons.html('lock')} Ya tirada este turno · el DM puede habilitar otra</span>`,
         );
     }
   }
@@ -1006,7 +1006,7 @@ const RollUI = (() => {
     const landedDamage = RollFX.show({
       label: what + ' · ' + sp.name,
       total,
-      face: info.heal ? '✚' : '✦',
+      faceIcon: info.heal ? 'heal' : 'cast',
       detail: dice + (mod ? ' ' + sign(mod) : ''),
       crit: spellSession.crit,
       die: groups[0]?.[1] || 20,

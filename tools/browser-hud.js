@@ -135,7 +135,7 @@ const root = page => page.locator('.board-shell');
 
 async function setStyle(page, style, inspect = () => {}) {
   await page.getByRole('button', { name: 'Ajustes del tablero', exact: true }).click();
-  await page.getByLabel('Estilo de la interfaz').selectOption(style);
+  await page.locator('#modal').getByLabel('Estilo de la interfaz').selectOption(style);
   await inspect();
   await page.locator('#modal [data-close]').first().click();
 }
@@ -239,7 +239,7 @@ async function tapEditTools(page) {
   }
   await settings.scrollIntoViewIfNeeded();
   await settings.tap();
-  await page.getByLabel('Estilo de la interfaz').waitFor();
+  await page.locator('#modal').getByLabel('Estilo de la interfaz').waitFor();
   await page.locator('#modal [data-close]').first().tap();
   await tool(page, 'move').tap();
   return true;
@@ -548,7 +548,7 @@ async function hud(browser, base, check, errors, evidence = false) {
           (await tool(dm, 'move').getAttribute('aria-pressed')) === 'true',
         );
         await setStyle(dm, 'clean', async () => {
-          const icon = tool(dm, 'move').locator('.board-icon-line');
+          const icon = tool(dm, 'move').locator('.ui-icon-line');
           check(
             'HUD: Limpio se aplica en el momento con sus SVG y mantiene las medidas',
             (await icon.isVisible()) &&
@@ -566,7 +566,7 @@ async function hud(browser, base, check, errors, evidence = false) {
           const selected = tool(dm, 'move');
           check(
             'HUD: Pixelado se aplica en vivo con SVG pixelado y texto oscuro sobre oro',
-            (await selected.locator('.board-icon-pixel').isVisible()) &&
+            (await selected.locator('.ui-icon-pixel').isVisible()) &&
               (await selected.evaluate(el => {
                 const css = getComputedStyle(el);
                 return css.color === 'rgb(18, 28, 29)' && css.backgroundColor === 'rgb(224, 190, 128)';
@@ -577,7 +577,7 @@ async function hud(browser, base, check, errors, evidence = false) {
         check(
           'HUD: la preferencia Pixelado se restaura al recargar',
           (await root(dm).getAttribute('data-hud-style')) === 'pixel' &&
-            (await dm.evaluate(key => JSON.parse(localStorage.getItem(key)).hudStyle === 'pixel', PREFS)),
+            (await dm.evaluate(key => localStorage.getItem(key) === 'pixel', 'dnd-ui-style')),
         );
         await edit(dm).click();
         await tool(dm, 'paint').click();

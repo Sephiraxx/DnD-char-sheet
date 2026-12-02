@@ -38,7 +38,7 @@ const RollFX = (() => {
   // Devuelve una promesa que se cumple cuando el número queda fijo (para mostrar el resultado en otros lados).
   // dice: cada dado tirado, [{ die, v }]; con dos o más se muestran uno por uno debajo (2d8 + 4d6).
   const MAX_MINI = 12;
-  function show({ label, total, face = '', detail = '', crit = false, fumble = false, die = 20, dice = [] }) {
+  function show({ label, total, face = '', faceIcon, detail = '', crit = false, fumble = false, die = 20, dice = [] }) {
     const each = (Array.isArray(dice) ? dice : [])
       .map(x => ({ die: Number(x?.die), v: Number(x?.v) }))
       .filter(x => x.die > 1 && Number.isInteger(x.v));
@@ -73,7 +73,7 @@ const RollFX = (() => {
     const landed = new Promise(r => (done = r));
     settle = done;
     const tag = crit ? '¡Crítico!' : fumble ? 'Pifia' : '';
-    box.innerHTML = `<button type="button" class="roll-card" aria-label="${esc(label)}: ${esc(total)}. Tocá para cerrar."><span class="roll-icon" data-die="${shape}">${SHAPES[shape]}<b>${esc(face)}</b></span><span class="roll-label">${esc(label)}${tag ? `<span class="roll-tag">${tag}</span>` : ''}</span><span class="roll-total">${esc(total)}</span>${detail ? `<span class="roll-detail">${esc(detail)}</span>` : ''}${minis}</button>`;
+    box.innerHTML = `<button type="button" class="roll-card" aria-label="${esc(label)}: ${esc(total)}. Tocá para cerrar."><span class="roll-icon" data-die="${shape}">${SHAPES[shape]}<b>${faceIcon ? UIIcons.html(faceIcon) : esc(face)}</b></span><span class="roll-label">${esc(label)}${tag ? `<span class="roll-tag">${tag}</span>` : ''}</span><span class="roll-total">${esc(total)}</span>${detail ? `<span class="roll-detail">${esc(detail)}</span>` : ''}${minis}</button>`;
     const card = box.firstElementChild,
       out = card.querySelector('.roll-total'),
       dieOut = card.querySelector('.roll-icon b'),
@@ -100,7 +100,7 @@ const RollFX = (() => {
       const tick = () => {
         if (i >= steps.length) {
           out.textContent = total;
-          if (dieOut) dieOut.textContent = face;
+          if (dieOut && !faceIcon) dieOut.textContent = face;
           land();
           return;
         }

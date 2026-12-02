@@ -91,7 +91,7 @@ const AttackUI = (() => {
         ? session.log.map(x => `<p class="${x.cls || ''}">${x.html}</p>`).join('')
         : '<p class="small muted">Tirá el ataque y después el daño si impacta.</p>') +
       (left === 0
-        ? `<p class="small roll-locked">🔒 Ya tiraste ${cap() > 1 ? 'los ' + cap() + ' ataques' : 'el ataque'} de ${session.mode === 'action' ? 'tu acción' : session.mode === 'bonus' ? 'tu acción adicional' : 'tu reacción'} en este turno. Si hay que repetir, el DM puede habilitarte otra tirada.</p>`
+        ? `<p class="small roll-locked">${UIIcons.html('lock')} Ya tiraste ${cap() > 1 ? 'los ' + cap() + ' ataques' : 'el ataque'} de ${session.mode === 'action' ? 'tu acción' : session.mode === 'bonus' ? 'tu acción adicional' : 'tu reacción'} en este turno. Si hay que repetir, el DM puede habilitarte otra tirada.</p>`
         : '');
     const submit = document.querySelector('#dialog-form button[type=submit]');
     if (submit) submit.disabled = left === 0;
@@ -348,7 +348,7 @@ const AttackUI = (() => {
       RollFX.show({
         label: 'Daño · ' + item.name,
         total: dmg.total,
-        face: '⚔',
+        faceIcon: 'enc',
         detail: parts || 'fijo',
         crit,
         die: RollFX.dieOf(p.dice) || 20,

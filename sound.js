@@ -304,11 +304,12 @@ const Sound = (() => {
   const playing = () => scene?.id || '';
   // Interruptor: cualquier botón con data-sound-toggle prende o apaga el sonido de este dispositivo.
   const label = () => (off ? 'Sonido apagado: tocá para prenderlo' : 'Sonido prendido: tocá para apagarlo');
-  const toggleHTML = (icon = '', classes = 'icon-btn') =>
-    `<button type="button" class="${classes}" data-sound-toggle ${icon ? 'data-sound-svg' : ''} aria-pressed="${!off}" aria-label="${label()}" title="${label()}">${icon || (off ? '🔇' : '🔊')}</button>`;
+  // El HUD del tablero ya indica silencio con una barra sobre el parlante.
+  const toggleHTML = (classes = 'icon-btn', onBoard = false) =>
+    `<button type="button" class="${classes}" data-sound-toggle aria-pressed="${!off}" aria-label="${label()}" title="${label()}">${UIIcons.html(off && !onBoard ? 'mute' : 'sound', { className: onBoard ? 'board-hud-icon' : '' })}</button>`;
   function paint() {
     document.querySelectorAll('[data-sound-toggle]').forEach(b => {
-      if (!b.hasAttribute('data-sound-svg')) b.textContent = off ? '🔇' : '🔊';
+      if (!b.querySelector('.board-hud-icon')) b.replaceChildren(UIIcons.element(off ? 'mute' : 'sound'));
       b.setAttribute('aria-pressed', String(!off));
       b.setAttribute('aria-label', label());
       b.title = label();
