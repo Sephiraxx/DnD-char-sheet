@@ -737,6 +737,7 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
           label: p.spell,
           rolls: parts.flatMap(part => part.rolls),
           dice: RollDice.parts(parts),
+          damageType: p.types || '',
           bonus,
           total: damage,
         };

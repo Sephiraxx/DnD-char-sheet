@@ -380,6 +380,10 @@ const AttackUI = (() => {
       label: 'Daño con ' + item.name + (crit ? ' (crítico)' : ''),
       rolls: dmg.parts.flatMap(x => x.rolls),
       dice: rolledDice,
+      damageType: p.type,
+      diceTypes: RollDice.partTypes(
+        dmg.parts.map(part => ({ ...part, type: riders.find(r => r.label === part.label)?.type })),
+      ),
       bonus: p.dmgMod,
       total: dmg.total,
       physical: Boolean(dmg.physical),

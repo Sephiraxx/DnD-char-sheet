@@ -423,6 +423,7 @@ const RollUI = (() => {
     if (!r || (!r.rows.length && !r.heal)) return null;
     const D = sp.dice,
       notes = [];
+    const rows = r.heal ? [] : D.sum && !D.blade ? r.rows : r.rows.slice(0, 1);
     let dice = '',
       addMod = false,
       types = '';
@@ -438,7 +439,6 @@ const RollUI = (() => {
       types = r.rows[0].type;
       notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
     } else {
-      const rows = D.sum ? r.rows : r.rows.slice(0, 1);
       dice = rows.map(x => x.dice.replace(/ /g, '')).join('+');
       addMod = rows.some(x => x.mod);
       types = [...new Set(rows.map(x => x.type).filter(Boolean))].join(' y ');
@@ -466,6 +466,7 @@ const RollUI = (() => {
       fixed: r.heal?.n === 0,
       addMod,
       types: types || (sp.damageTypes || []).join(', '),
+      diceTypes: rows.flatMap(row => RollDice.groups(row.dice).map(() => row.type)),
       notes,
     };
   }
@@ -908,6 +909,20 @@ const RollUI = (() => {
         physical: r.physical,
       });
   }
+  function spellDiceTypes(info, expression, crit, dice) {
+    const groups = RollDice.groups(expression, crit ? 2 : 1);
+    const original = RollDice.groups(info.dice);
+    const diceTypes = info.diceTypes;
+    return {
+      damageType: info.types,
+      diceTypes:
+        groups.length === diceTypes?.length &&
+        groups.every(([, die], i) => die === original[i]?.[1]) &&
+        groups.reduce((n, [count]) => n + count, 0) <= dice.length
+          ? groups.flatMap(([count], i) => Array(count).fill(diceTypes[i]))
+          : [],
+    };
+  }
   function spellDamage() {
     const { sp, info } = spellSession,
       fd = new FormData(document.getElementById('dialog-form'));
@@ -1029,10 +1044,12 @@ const RollUI = (() => {
     });
     Promise.all([landedDamage, applied]).then(([, note]) => logLine(line + (note || ''), 'damage'));
     commit(`${sp.name}: ${what.toLowerCase()} ${total}${rolls.length ? '' : ' (dados físicos)'}`, () => {});
+    const sharedDice = [...physicalDice, ...each];
     TableUI.shareRoll({
       label: what + ' de ' + sp.name + (spellSession.crit ? ' (crítico)' : ''),
       rolls,
-      dice: [...physicalDice, ...each],
+      dice: sharedDice,
+      ...spellDiceTypes(info, m, spellSession.crit, sharedDice),
       bonus: mod + flat,
       total,
       physical: !rolls.length,
@@ -1370,9 +1387,8 @@ const RollUI = (() => {
       result.rows.push('El daño solo se aplica si queda a 5 pies o menos de vos.');
     const keys = spellKeys(session);
     const mode = options.mode || '';
+    const expression = (String(form.get('spellDice') || '').trim() || info.dice).replace(/\s+/g, '');
     const damage = crit => {
-      const override = String(form.get('spellDice') || '').trim();
-      const expression = (override || info.dice).replace(/\s+/g, '');
       const physical = String(form.get('myDamage') || '').trim();
       if (placement?.missiles && physical) {
         const dice = physical.split(/\s*[, +]\s*/).map(Number);
@@ -1444,11 +1460,13 @@ const RollUI = (() => {
         }
         consume('dmg');
         const rolled = damage(crit);
+        const sharedDice = rolled.physicalDice ?? rolled.dice;
         TableUI.shareRoll({
           label: 'Daño de ' + sp.name,
           total: rolled.total,
           rolls: rolled.dice.map(d => d.v),
-          dice: rolled.physicalDice ?? rolled.dice,
+          dice: sharedDice,
+          ...spellDiceTypes(info, expression, crit, sharedDice),
           boardOnly: true,
         });
         if (verdict?.hit) {
@@ -1462,6 +1480,7 @@ const RollUI = (() => {
     } else if (info.dice || info.save) {
       if (info.dice) consume('dmg');
       const rolled = info.dice ? damage(false) : { total: 0, dice: [] };
+      const sharedDice = rolled.physicalDice ?? rolled.dice;
       result.total = info.dice ? rolled.total : null;
       result.dice = rolled.dice;
       result.die = rolled.dice[0]?.die;
@@ -1481,7 +1500,8 @@ const RollUI = (() => {
           label: sp.name,
           total: rolled.total,
           rolls: rolled.dice.map(d => d.v),
-          dice: rolled.physicalDice ?? rolled.dice,
+          dice: sharedDice,
+          ...spellDiceTypes(info, expression, false, sharedDice),
           bonus: mod,
         });
     } else if (away && !away.save) {

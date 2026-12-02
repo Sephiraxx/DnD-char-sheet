@@ -4636,8 +4636,10 @@
       !(fastSpell && now - lastSceneFrame >= 15) &&
       !(traitsVisible && !reduceEffects() && now - lastSceneFrame >= 1000 / 15) &&
       !(spellAnimating && now - lastSceneFrame >= (fastSpell ? 15 : 1000 / 15))
-    )
+    ) {
+      if (diceOverlay.active()) diceOverlay.draw(now, S.view, canvas, reduceEffects(), dmView());
       return requestAnimationFrame(draw);
+    }
     lastSceneFrame = now;
     S.dirty = false;
     const dpr = window.devicePixelRatio || 1,
@@ -4832,7 +4834,15 @@
     }
     drawPings();
     const readable = pieces.filter(p => !p.t.away && (!playerView() || !tokenInSpellCloud(p.t)));
-    positionRollDice(readable);
+    if (diceOverlay.active())
+      diceOverlay.draw(
+        now,
+        { ...S.view, x: S.view.x + shake.x, y: S.view.y + shake.y },
+        canvas,
+        reduceEffects(),
+        dmView(),
+        readable,
+      );
     drawRollBubbles(readable, now);
     drawMiniLabel(readable);
     positionCard(readable);
@@ -5756,10 +5766,10 @@
   const rollBubbles = new Map(),
     bubbleEvents = new Set(),
     bubbleRequests = new Map();
-  let diceLayer;
+  let diceOverlay;
   function clearRollVisuals() {
     rollBubbles.clear();
-    diceLayer?.replaceChildren();
+    diceOverlay?.clear();
     S.dirty = true;
   }
   function onRoll(ev, request) {
@@ -5779,7 +5789,8 @@
     )
       return;
     request ||= bubbleRequests.get(ev.payload?.requestId);
-    if (((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret) && !dmView()) return;
+    const privateRoll = Boolean((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret);
+    if (privateRoll && !dmView()) return;
     if (bubbleEvents.has(ev.id)) return;
     const combatantId = p.combatantId || (ev.kind === 'creature-save-result' ? p.targetId : null);
     const token = mapTokens().find(
@@ -5803,6 +5814,7 @@
         map,
         total: p.total,
         success: dc != null ? p.total >= dc : null,
+        privateRoll,
       });
       S.dirty = true;
     };
@@ -5810,42 +5822,38 @@
       const center = token && tokenCenter(token),
         o = origin(),
         c = cellPx();
-      BoardDice.throwDice(diceLayer, ev, plan, {
+      const anchor = center
+        ? { x: o.x + center.x * c, y: o.y + center.y * c }
+        : toWorld(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      const heading = rollHeading(center);
+      if (token) {
+        const offset = (BC.tokenSpan(token) / 2 - 0.2) * c;
+        anchor.x += Math.cos(heading - 0.31) * offset;
+        anchor.y += Math.sin(heading - 0.31) * offset;
+      }
+      diceOverlay.throwDice(ev, plan, {
         reduced,
         token: token?.id,
-        anchor: center && { x: o.x + center.x * c, y: o.y + center.y * c },
-        position: positionRollThrow,
+        anchor,
+        heading,
+        cell: c,
+        privateRoll,
         onLand,
       });
       if (typeof Sound !== 'undefined') Sound.clatter?.(plan.dice.length);
-    }
-    if (!plan.dice.length || reduced) onLand();
+    } else onLand();
   }
-  function positionRollThrow(group, anchor) {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight,
-      half = group.offsetWidth / 2 + 8,
-      top = group.offsetHeight / 2 + 8;
-    const x = anchor ? S.view.x + anchor.x * S.view.s : w / 2,
-      y = anchor ? S.view.y + anchor.y * S.view.s + 62 : h / 2 + 12;
-    group.style.left = Math.max(half, Math.min(w - half, x)) + 'px';
-    group.style.top = Math.max(top, Math.min(h - top - 18, y)) + 'px';
-  }
-  function positionRollDice(pieces) {
-    for (const group of diceLayer.children) {
-      if (reduceEffects() && group.dataset.settled === 'false')
-        for (const animation of group.getAnimations({ subtree: true }))
-          if (animation.effect.target !== group) animation.finish();
-      const id = group.dataset.token,
-        piece = id && pieces.find(p => p.t.id === id && p.alpha >= 0.76);
-      group.style.visibility = id && !piece ? 'hidden' : '';
-      if (!id || piece) positionRollThrow(group, piece?.foot);
-    }
+  function rollHeading(center) {
+    if (!center) return 0;
+    const { cols, rows } = S.grid;
+    if (center.x >= 1 && center.x <= cols - 4 && center.y >= 2 && center.y <= rows - 1.5) return 0;
+    // Cerca del borde, orientá la tirada hacia el centro de la mesa.
+    return Math.atan2(rows / 2 - center.y, cols / 2 - center.x) + 0.31;
   }
   function drawRollBubbles(pieces, now) {
     const scale = S.view.s;
     const atCenter = rollBubbles.get(null);
-    if (atCenter?.map === S.mapId)
+    if (atCenter?.map === S.mapId && (!atCenter.privateRoll || dmView()))
       drawRollBubble(
         atCenter,
         now,
@@ -5854,7 +5862,7 @@
       );
     for (const piece of pieces) {
       const bubble = rollBubbles.get(piece.t.id);
-      if (!bubble || bubble.map !== S.mapId || piece.alpha < 0.76) continue;
+      if (!bubble || bubble.map !== S.mapId || piece.alpha < 0.76 || (bubble.privateRoll && !dmView())) continue;
       drawRollBubble(bubble, now, piece.foot.x, piece.bounds.y - 34 / scale);
     }
   }
@@ -10246,10 +10254,11 @@
     $('.board-shell').dataset.hudStyle = UIStyle.current();
     canvas = $('#board');
     ctx = canvas.getContext('2d');
-    diceLayer = document.createElement('div');
+    const diceLayer = document.createElement('div');
     diceLayer.className = 'board-dice-layer';
     diceLayer.setAttribute('aria-hidden', 'true');
     canvas.after(diceLayer);
+    diceOverlay = BoardDice.createLayer(diceLayer);
     mountRotationHandle();
     loadMiniPack();
     for (const a of canvasListeners) canvas.addEventListener(...a);
