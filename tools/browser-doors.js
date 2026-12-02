@@ -112,6 +112,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
   };
   const dir = path.join(ROOT, '.tmp-test/doors');
   fs.mkdirSync(dir, { recursive: true });
+  await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
   await dm.locator('[data-action=bd-tool][data-tool=walls]').click();
   await dm.locator('[data-action=bd-wall-mode][data-v=door]').click();
   await tap(dm, x, y);

@@ -1,20 +1,24 @@
-.board-shell:has(> .board-casting) {
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+.board-shell.bc-active {
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
-.board-shell:has(> .board-casting) > .board-top {
+.board-shell.bc-active > :is(.board-heading, .board-main, .board-casting) {
+  grid-column: 1;
+}
+.board-shell.bc-active > .board-heading {
+  position: relative;
+  inset: auto;
+  transform: none;
   grid-row: 1;
+  justify-self: center;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin-top: max(8px, env(safe-area-inset-top));
 }
-.board-shell:has(> .board-casting) > .bc-status {
-  grid-row: 2;
+.board-shell.bc-active > .board-main {
+  grid-row: 1 / 3;
 }
-.board-shell:has(> .board-casting) > .board-main {
+.board-shell.bc-active > .board-casting {
   grid-row: 3;
-}
-.board-shell:has(> .board-casting) > .board-casting {
-  grid-row: 4;
-}
-.board-shell:has(> .board-casting) > .board-tools {
-  grid-row: 5;
 }
 .board-tools [data-tool='cast'] {
   touch-action: none;
@@ -33,7 +37,9 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: #14242a;
+  max-width: 100%;
+  flex-wrap: wrap;
+  pointer-events: auto;
 }
 .bc-connection,
 .bc-warning {
@@ -48,25 +54,17 @@
   bottom: auto;
   position: fixed;
 }
-.board-shell.bc-active .board-top {
-  min-height: 0;
-  padding-block: 3px;
-}
-.board-shell.bc-active .board-title .eyebrow,
+.board-shell.bc-active .board-live,
+.board-shell.bc-active .board-top::after,
 .board-shell.bc-active .board-top-actions,
 .board-shell.bc-active #board-turn,
-.board-shell.bc-active #board-hint,
 .board-shell.bc-active #board-card,
 .board-shell.bc-active .board-rotate-handle,
-.board-shell.bc-active #board-panel,
+.board-shell.bc-active .board-drawer-tab,
+.board-shell.bc-active .board-drawer-scrim,
 .board-shell.bc-active #board-dock,
-.board-shell.bc-active #board-tools {
+.board-shell.bc-active .board-bottom {
   display: none;
-}
-.board-shell.bc-active .board-top .icon-btn {
-  min-height: 32px;
-  height: 32px;
-  width: 32px;
 }
 .board-casting {
   isolation: isolate;
@@ -390,32 +388,25 @@
   display: none;
 }
 @media (orientation: landscape) and (max-height: 640px) {
-  .board-shell.bc-active:has(> .board-casting) {
+  .board-shell.bc-active {
     grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .board-shell.bc-active:has(> .board-casting) > .board-top {
+  .board-shell.bc-active > .board-heading {
     grid-column: 2;
     grid-row: 1;
   }
-  .board-shell.bc-active:has(> .board-casting) > .bc-status {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .board-shell.bc-active:has(> .board-casting) > .board-main {
+  .board-shell.bc-active > .board-main {
     grid-column: 1;
     grid-row: 1 / -1;
   }
-  .board-shell.bc-active:has(> .board-casting) > .board-casting {
+  .board-shell.bc-active > .board-casting {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 2;
     overflow-y: auto;
     border-top: 0;
     border-left: 1px solid #4d6568;
     padding: 7px 9px;
-  }
-  .board-shell.bc-active .board-table::after {
-    border-width: 1px;
   }
   .board-shell.bc-active .bc-picker {
     height: calc(100% - 36px);

@@ -288,12 +288,45 @@ test('movimiento del turno: costo, terreno difícil, límite y volver atrás', (
   assert.equal(r.pts.length, 1);
 });
 
-test('áreas de efecto: esfera, cono, línea y cubo cubren las casillas esperadas', () => {
+test('esferas desde una intersección cubren filas simétricas a 10, 15 y 20 pies', () => {
   const g = B.normGrid({ cols: 20, rows: 20 });
-  // Radio de 20 pies desde una intersección: 4 casillas hacia cada lado.
-  const circle = B.templateCells(g, { kind: 'circle', x: 10, y: 10, feet: 20 });
-  assert.equal(circle.length, 52);
-  assert.ok(circle.every(([x, y]) => Math.hypot(x + 0.5 - 10, y + 0.5 - 10) <= 4));
+  for (const [feet, rows] of [
+    [10, [2, 4, 4, 2]],
+    [15, [4, 6, 6, 6, 6, 4]],
+    [20, [4, 6, 8, 8, 8, 8, 6, 4]],
+  ]) {
+    const cells = B.templateCells(g, { kind: 'circle', x: 10, y: 10, feet });
+    assert.deepEqual(
+      cells,
+      rows.flatMap((count, row) =>
+        Array.from({ length: count }, (_, col) => [10 - count / 2 + col, 10 - rows.length / 2 + row]),
+      ),
+    );
+  }
+});
+
+test('cubos centrados de 10, 15 y 20 pies usan paridad de la cuadrícula y conservan su contorno', () => {
+  const g = B.normGrid({ cols: 20, rows: 20 });
+  for (const [feet, center, first, side] of [
+    [10, 10, 9, 2],
+    [15, 10.5, 9, 3],
+    [20, 10, 8, 4],
+  ]) {
+    const cube = B.centeredCube(g, { kind: 'cube', feet, x: 10.2, y: 10.3 });
+    assert.deepEqual([cube.x, cube.y], [center, center]);
+    assert.deepEqual(B.templateCells(g, cube), B.rect(first, first, first + side - 1, first + side - 1));
+    const last = first + side;
+    assert.deepEqual(B.templateOutline(g, cube), [
+      [first, first],
+      [last, first],
+      [last, last],
+      [first, last],
+    ]);
+  }
+});
+
+test('cono, línea y cubo desde una cara conservan la colocación dirigida', () => {
+  const g = B.normGrid({ cols: 20, rows: 20 });
   // Cono de 15 pies hacia la derecha: se abre, no toca detrás del origen.
   const cone = B.templateCells(g, { kind: 'cone', x: 10, y: 10.5, dir: 0, feet: 15 });
   assert.ok(cone.every(([x]) => x >= 10 && x <= 12));
@@ -303,7 +336,14 @@ test('áreas de efecto: esfera, cono, línea y cubo cubren las casillas esperada
     B.templateCells(g, { kind: 'line', x: 10, y: 10.5, dir: 0, feet: 30, width: 5 }),
     [10, 11, 12, 13, 14, 15].map(x => [x, 10]),
   );
-  assert.equal(B.templateCells(g, { kind: 'cube', x: 10, y: 10, dir: 0, feet: 10 }).length, 4);
+  const cube = { kind: 'cube', x: 10, y: 10.5, dir: 0, feet: 15 };
+  assert.deepEqual(B.templateCells(g, cube), B.rect(10, 9, 12, 11));
+  assert.deepEqual(B.templateOutline(g, cube), [
+    [10, 9],
+    [13, 9],
+    [13, 12],
+    [10, 12],
+  ]);
   const hits = B.templateHits(g, { kind: 'circle', x: 10, y: 10, feet: 10 }, [
     { name: 'a', x: 9, y: 9, size: 1 },
     { name: 'b', x: 15, y: 15, size: 1 },

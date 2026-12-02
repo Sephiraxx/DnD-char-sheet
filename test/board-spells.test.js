@@ -220,6 +220,42 @@ test('spherical spell volumes snap to intersections and include half covered squ
   assert.equal(spells.areaFor({ id: 'fog-cloud', level: 1 }, 3).feet, 60);
 });
 
+test('point-placed spells and Área cover the same squares from the same intersection', () => {
+  const { templateCells, templateOutline } = require('../board-core.js');
+  for (const id of ['shatter', 'zone-of-truth', 'fireball', 'fog-cloud', 'ice-storm']) {
+    const shape = spells.areaFor({ id, level: 4 });
+    const area = spells.makeTemplate(grid, shape, null, { x: 9.8, y: 7.24 });
+    const circle = { ...area, kind: 'circle' };
+    assert.deepEqual(area.origin, { x: 10, y: 7 });
+    assert.deepEqual(spells.affectedCells(grid, area), templateCells(grid, circle));
+    assert.deepEqual(spells.outline(grid, area), templateOutline(grid, circle));
+  }
+});
+
+test('creature-centred spell and class auras keep the caster centre and their original coverage', () => {
+  const caster = { x: 9, y: 6, size: 1 };
+  const centre = { x: 9.5, y: 6.5 };
+  const guardians = spells.makeTemplate(grid, spells.areaFor({ id: 'spirit-guardians', level: 3 }), caster, {
+    x: 11.8,
+    y: 8.1,
+  });
+  assert.deepEqual(guardians.origin, centre);
+  const protection = { kind: 'circle', feet: 10, ...centre, origin: centre, self: true };
+  for (const [area, side] of [
+    [guardians, 5],
+    [protection, 3],
+  ]) {
+    const half = (side - 1) / 2;
+    assert.deepEqual(
+      spells.affectedCells(grid, area),
+      Array.from({ length: side * side }, (_, i) => [
+        caster.x - half + (i % side),
+        caster.y - half + Math.floor(i / side),
+      ]),
+    );
+  }
+});
+
 test('creatures are picked by occupied grid cells, including all Tiny corners', () => {
   const rats = [
     [0, 0],

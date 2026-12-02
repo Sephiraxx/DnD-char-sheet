@@ -304,11 +304,11 @@ const Sound = (() => {
   const playing = () => scene?.id || '';
   // Interruptor: cualquier botón con data-sound-toggle prende o apaga el sonido de este dispositivo.
   const label = () => (off ? 'Sonido apagado: tocá para prenderlo' : 'Sonido prendido: tocá para apagarlo');
-  const toggleHTML = () =>
-    `<button type="button" class="icon-btn" data-sound-toggle aria-pressed="${!off}" aria-label="${label()}" title="${label()}">${off ? '🔇' : '🔊'}</button>`;
+  const toggleHTML = (icon = '', classes = 'icon-btn') =>
+    `<button type="button" class="${classes}" data-sound-toggle ${icon ? 'data-sound-svg' : ''} aria-pressed="${!off}" aria-label="${label()}" title="${label()}">${icon || (off ? '🔇' : '🔊')}</button>`;
   function paint() {
     document.querySelectorAll('[data-sound-toggle]').forEach(b => {
-      b.textContent = off ? '🔇' : '🔊';
+      if (!b.hasAttribute('data-sound-svg')) b.textContent = off ? '🔇' : '🔊';
       b.setAttribute('aria-pressed', String(!off));
       b.setAttribute('aria-label', label());
       b.title = label();

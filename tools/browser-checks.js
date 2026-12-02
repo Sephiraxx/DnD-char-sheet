@@ -144,6 +144,8 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
     const dm = await open('dm'),
       player = await open('p1'),
       other = await open('p2');
+    await dm.getByRole('button', { name: 'Mesa', exact: true }).click();
+    await player.getByRole('button', { name: 'Acciones', exact: true }).click();
     await dm.evaluate(() => {
       Board._state().sel = 't1';
       Board.refresh();
@@ -178,7 +180,12 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
       feed.some(e => e.kind === 'roll' && e.payload.label === 'Sigilo' && e.payload.physical),
     );
     // Plegado: un nuevo pedido debe expandir ambos docks.
-    for (const page of [player, other]) await page.locator('[data-action=bd-dock-min]').click();
+    await player.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+    check(
+      'HUD: los cajones de ambos jugadores están cerrados antes del pedido',
+      (await player.locator('#board-drawer-tab').getAttribute('aria-expanded')) === 'false' &&
+        (await other.locator('#board-drawer-tab').getAttribute('aria-expanded')) === 'false',
+    );
     await dm.locator('#board-dock [data-action=request]').click();
     await dm.locator('[name=target][value=c3]').uncheck();
     await dm.locator('[name=what]').selectOption('skill:perception');

@@ -237,6 +237,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
       }),
     );
     await dm.setViewportSize({ width: 390, height: 844 });
+    await dm.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
     await dm.locator('[data-action=bd-fit]').click();
     await dm.waitForFunction(() => {
       const label = document.querySelector('.board-edge-s .board-edge-label').getBoundingClientRect(),
@@ -251,6 +252,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
     await dm.setViewportSize({ width: 1500, height: 1000 });
     await dm.locator('[data-action=bd-fit]').click();
     const before = pcs.map(t => ({ character_id: t.character_id, x: t.x, y: t.y }));
+    await dm.getByRole('button', { name: 'Mesa', exact: true }).click();
     await dm.locator('[data-action=bd-edge-travel][data-side=s]').click();
     await dm.waitForFunction(id => Board._state().mapId === id, neighbour.id);
     await dm.waitForFunction(
@@ -404,6 +406,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
     emit('maps', { eventType: 'UPDATE', new: castle });
     await dm.waitForFunction(() => Object.keys(Board._state().edges).length === 1);
     await dm.locator('[data-action=bd-fit]').click();
+    await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
     await dm.locator('[data-action=bd-tool][data-tool=paint]').click();
     const p = await at(dm, 2.5, castle.grid.rows - 1.5);
     await dm.mouse.click(p.x, p.y);
