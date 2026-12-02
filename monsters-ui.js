@@ -580,6 +580,21 @@ const MonsterUI = (() => {
     const total = kept + a.atk,
       crit = kept === 20,
       hit = crit || (kept !== 1 && t && total >= t.x.ac);
+    send(
+      'roll',
+      {
+        boardOnly: true,
+        combatantId: e.id,
+        label: a.n,
+        rolls,
+        dice: RollDice.d20(rolls, kept),
+        bonus: a.atk,
+        total,
+        physical,
+      },
+      null,
+      'dm',
+    ).catch(error => toast(error.message));
     panel.last = { crit, hit, target: t?.id, attack: { total, natural: kept, attackId: crypto.randomUUID() } };
     if (hit && t)
       send('attack', { ...panel.last.attack, hit: true, attacker: e.name, target: t.name, targetId: t.id }, t.id).catch(
@@ -600,7 +615,7 @@ const MonsterUI = (() => {
     );
   }
   function rollDamage() {
-    const { a } = findAction(panel.entryId, panel.kind, panel.name),
+    const { e, a } = findAction(panel.entryId, panel.kind, panel.name),
       fd = formData(),
       crit = panel.last?.crit;
     let total,
@@ -623,6 +638,26 @@ const MonsterUI = (() => {
     }
     panel.damage = total;
     panel.parts = parts && parts.map(p => ({ amount: p.total, type: p.type }));
+    const dice = parts
+      ? RollDice.parts(parts)
+      : RollDice.physical(
+          (a.dmg || []).flatMap(([expr]) => RollDice.groups(expr, crit ? 2 : 1)),
+          total,
+        );
+    send(
+      'roll',
+      {
+        boardOnly: true,
+        combatantId: e.id,
+        label: a.n,
+        rolls: parts?.flatMap(p => p.rolls) || [],
+        dice,
+        total,
+        physical: Boolean(own),
+      },
+      null,
+      'dm',
+    ).catch(error => toast(error.message));
     // Applying damage must not depend on an animation finishing successfully.
     const amountField = document.getElementById('monster-amount');
     if (amountField) amountField.value = total;
@@ -751,6 +786,20 @@ const MonsterUI = (() => {
               .filter(Boolean)
               .map(c => ({ id: c.id, name: c.name })),
           });
+        if (damage === rolled)
+          send(
+            'roll',
+            {
+              boardOnly: true,
+              combatantId: e.id,
+              label: a.n,
+              rolls: parts.flatMap(p => p.rolls),
+              dice: RollDice.parts(parts),
+              total: damage,
+            },
+            null,
+            'dm',
+          ).catch(error => toast(error.message));
         toast(
           `${a.n}: ${[who.length ? who.length + (who.length === 1 ? ' ficha tira' : ' fichas tiran') + ' su salvación' : '', foes.length ? foes.length + ' criatura(s) en «Salvaciones pendientes»' : ''].filter(Boolean).join(' · ')}.`,
         );

@@ -962,6 +962,7 @@
         .from('events')
         .select('*')
         .eq('campaign_id', campaignId)
+        .not('payload', 'cs', '{"boardOnly":true}')
         .order('id', { ascending: false })
         .limit(limit),
     );

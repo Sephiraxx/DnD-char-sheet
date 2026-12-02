@@ -70,14 +70,18 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
   const capture = async (page, title) => {
     if (evidence) shots.push({ title, data: (await page.screenshot()).toString('base64') });
   };
-  const open = async who => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  const open = async (who, options) => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      serviceWorkers: 'block',
+      ...options,
+    });
     contexts.push(context);
     context.setDefaultTimeout(15000);
     await context.exposeFunction('checksParty', () => snapshot(who));
     await context.exposeFunction('checksBoard', () => board);
     await context.exposeFunction('checksEvents', () =>
-      feed.filter(e => e.visibility === 'all' || who === 'dm' || e.author_id === who),
+      feed.filter(e => !e.payload.boardOnly && (e.visibility === 'all' || who === 'dm' || e.author_id === who)),
     );
     await context.exposeFunction('checksPost', (kind, payload, opts) => post(who, kind, payload, opts));
     await context.route('**/config.js', route =>
@@ -93,6 +97,10 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
         enabled: true, user: async () => ({id: '${who}'}), hasSession: () => false,
         party: checksParty, board: checksBoard, events: checksEvents,
         post: async (_, kind, payload, opts) => checksPost(kind, payload, opts),
+        resolveAttack: async (id, total, natural, label, attacker) => {
+          await checksPost('attack', { total, natural, label, attacker, hit: true, targetId: id });
+          return { hit: true, name: 'Trasgo' };
+        },
         subscribe: async (_, handler) => { window.checksChanged = handler; return () => {}; },
         subscribeBoard: async () => ({send() {}, close() {}}),
         preparedEncounters: async () => [], spellZones: async () => [],
@@ -301,6 +309,7 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
           Board._state().doorNotices.some(n => n.text.includes('total 9') && n.text.includes('golpe fuerte')),
       ),
     );
+    await require('./browser-dice')({ browser, check, dm, player, other, feed, post, open });
     if (evidence) {
       fs.mkdirSync(path.join(ROOT, '.tmp-test/checks'), { recursive: true });
       const montage = await browser.newPage({ viewport: { width: 1920, height: 1414 }, deviceScaleFactor: 1 });
