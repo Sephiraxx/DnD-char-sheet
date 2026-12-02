@@ -150,9 +150,9 @@ const PrintSheet = (() => {
       .map(([l, k]) => `${s.gold[k]} ${l}`)
       .join(' · ');
     const magic = MagicItems.rows(s);
-    return `${items.length ? `<ul class="ps-items">${items.map(x => `<li>${x.magic?.attuned ? '★ ' : ''}${e(x.name)}${x.qty > 1 ? ' ×' + x.qty : ''}${x.location ? ` <small>(${e(x.location)})</small>` : ''}</li>`).join('')}</ul>` : '<p class="ps-line">—</p>'}<p class="ps-line"><b>Monedas:</b> ${coins}</p>${
+    return `${items.length ? `<ul class="ps-items">${items.map(x => `<li>${x.magic?.attuned ? `${UIIcons.html('favorite', { label: 'Sintonizado' })} ` : ''}${e(x.name)}${x.qty > 1 ? ' ×' + x.qty : ''}${x.location ? ` <small>(${e(x.location)})</small>` : ''}</li>`).join('')}</ul>` : '<p class="ps-line">—</p>'}<p class="ps-line"><b>Monedas:</b> ${coins}</p>${
       magic.length
-        ? `<h3>Objetos mágicos (★ sintonizado ${MagicItems.attunedCount(s)}/3)</h3><p class="ps-line">${magic
+        ? `<h3>Objetos mágicos (${UIIcons.html('favorite')} sintonizado ${MagicItems.attunedCount(s)}/3)</h3><p class="ps-line">${magic
             .map(
               x =>
                 `<b>${e(x.name)}</b>: ${e(MagicItems.effects(x.magic).join(' · ') || x.magic.note || '')}${x.magic.charges ? ` · cargas ${'○'.repeat(Math.min(20, x.magic.charges.max))}` : ''}`,

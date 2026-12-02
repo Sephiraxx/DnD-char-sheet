@@ -38,14 +38,14 @@ try {
   storageIssue = 'El navegador no permite guardar aquí. Exportá una copia antes de cerrar.';
 }
 const navs = [
-  ['combat', '◈', 'Combate'],
-  ['spells', '✦', 'Conjuros'],
-  ['gear', '▣', 'Equipo'],
-  ['character', '◇', 'Personaje'],
-  ['traits', '❖', 'Rasgos'],
-  ['class', '✧', 'Clase'],
-  ['journal', '≡', 'Diario'],
-  ['table', '⚑', 'Mesa'],
+  ['combat', 'enc', 'Combate'],
+  ['spells', 'cast', 'Conjuros'],
+  ['gear', 'props', 'Equipo'],
+  ['character', 'tokens', 'Personaje'],
+  ['traits', 'traits', 'Rasgos'],
+  ['class', 'class', 'Clase'],
+  ['journal', 'journal', 'Diario'],
+  ['table', 'flag', 'Mesa'],
 ];
 if (new URLSearchParams(location.search).has('aliado')) document.body.classList.add('dm-ally-sheet');
 // Este navegador ya usa la app: la portada (index.html) lo manda directo al inicio.
@@ -67,7 +67,7 @@ function toast(msg) {
   close.dataset.action = 'toast-dismiss';
   close.setAttribute('aria-label', 'Cerrar aviso');
   close.textContent = '×';
-  el.replaceChildren(document.createTextNode(msg), close);
+  el.replaceChildren(...(Array.isArray(msg) ? msg : [msg]), close);
   el.hidden = false;
   el.classList.add('visible');
   toastTimer = setTimeout(hideToast, 4200);
@@ -244,7 +244,7 @@ function setPool(s, type, index, value) {
 function pool(title, type, index = '', help = '') {
   const max = poolMax(state, type, index),
     used = poolValue(state, type, index);
-  return `<div class="pool-row"><div class="pool-head"><span>${title}</span><button class="text-btn" data-action="pool-edit" data-type="${type}" data-index="${esc(index)}"><strong>${used === null ? '—' : max - used} / ${max}</strong></button></div><div class="pips">${Array.from({ length: max }, (_, i) => `<button class="pip ${used === null ? 'unknown' : i < used ? 'spent' : ''}" data-action="pip" data-type="${type}" data-index="${esc(index)}" data-pip="${i}" aria-label="${esc(title)}: ${used === null ? 'ajustar cantidad' : i < used ? 'recuperar un uso' : 'gastar un uso'}">${used === null ? '?' : i < used ? '−' : '✦'}</button>`).join('')}</div>${help ? `<div class="pool-help">${help}</div>` : ''}</div>`;
+  return `<div class="pool-row"><div class="pool-head"><span>${title}</span><button class="text-btn" data-action="pool-edit" data-type="${type}" data-index="${esc(index)}"><strong>${used === null ? '—' : max - used} / ${max}</strong></button></div><div class="pips">${Array.from({ length: max }, (_, i) => `<button class="pip ${used === null ? 'unknown' : i < used ? 'spent' : ''}" data-action="pip" data-type="${type}" data-index="${esc(index)}" data-pip="${i}" aria-label="${esc(title)}: ${used === null ? 'ajustar cantidad' : i < used ? 'recuperar un uso' : 'gastar un uso'}">${used === null ? '?' : i < used ? '−' : UIIcons.html('cast')}</button>`).join('')}</div>${help ? `<div class="pool-help">${help}</div>` : ''}</div>`;
 }
 function spellById(id) {
   const spell = R.allSpells(state).find(s => s.id === id);
@@ -462,7 +462,7 @@ function render() {
   $('#nav').innerHTML = navs
     .map(
       ([id, icon, label]) =>
-        `<a class="nav-link ${view === id ? 'active' : ''}" href="#${id}" ${view === id ? 'aria-current="page"' : ''}><span class="nav-symbol" aria-hidden="true">${icon}</span><span>${label}</span></a>`,
+        `<a class="nav-link ${view === id ? 'active' : ''}" href="#${id}" ${view === id ? 'aria-current="page"' : ''}>${UIIcons.html(icon, { className: 'nav-symbol' })}<span>${label}</span></a>`,
     )
     .join('');
   $('#breadcrumb').textContent = navs.find(x => x[0] === view)?.[2] || 'Combate';
@@ -1093,7 +1093,7 @@ function spellPage() {
 function settings() {
   modal(
     'Mi ficha',
-    `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Características', 'stats')}${button('Foto del personaje', 'portrait-edit')}${button('Recurso personalizado', 'resource-new')}</div><div class="divider"></div><h3>Copias y dispositivos</h3><p class="settings-copy">${typeof AccountUI !== 'undefined' ? AccountUI.copyTag(KEY) : ''}</p><p class="small">${esc(PartyUI.storageHelp())}</p><div class="actions">${PartyUI.accountReady() ? button('Tu cuenta', 'account', '') : ''}${button('Imprimir / PDF', 'print-sheet', '')}${button('Exportar JSON', 'backup', '')}${button('Importar JSON', 'import')}${button('Recuperar copia anterior', 'recover')}${rawBroken ? button('Descargar datos no legibles', 'raw-backup') : ''}</div><div class="divider"></div><p class="small">El nivel actual es ${state.level}. Los PG máximos ${state.hpConfirmed ? 'fueron confirmados' : 'están sugeridos con aumento fijo'}. Para impresiones, usá la versión PDF de tu ficha o la función del navegador.</p>${button('Eliminar personaje', 'reset', 'danger')}`,
+    `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Características', 'stats')}${button('Foto del personaje', 'portrait-edit')}${button('Recurso personalizado', 'resource-new')}</div><div class="divider"></div><h3>Copias y dispositivos</h3><p class="settings-copy">${typeof AccountUI !== 'undefined' ? AccountUI.copyTag(KEY) : ''}</p><p class="small">${esc(PartyUI.storageHelp())}</p><div class="actions">${PartyUI.accountReady() ? button('Tu cuenta', 'account', '') : ''}${button('Imprimir / PDF', 'print-sheet', '')}${button('Exportar JSON', 'backup', '')}${button('Importar JSON', 'import')}${button('Recuperar copia anterior', 'recover')}${rawBroken ? button('Descargar datos no legibles', 'raw-backup') : ''}</div><div class="divider"></div><p class="small">El nivel actual es ${state.level}. Los PG máximos ${state.hpConfirmed ? 'fueron confirmados' : 'están sugeridos con aumento fijo'}. Para impresiones, usá la versión PDF de tu ficha o la función del navegador.</p>${button('Eliminar personaje', 'reset', 'danger')}`,
     fd => commit('Nombre actualizado', s => (s.name = String(fd.get('nombre')).trim())),
   );
 }

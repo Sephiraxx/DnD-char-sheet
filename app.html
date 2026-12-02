@@ -2,6 +2,8 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
+    <script src="./ui-style.js"></script>
+    <script src="./icons.js" defer></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#10252a" />
     <meta
@@ -127,8 +129,14 @@
           <div id="breadcrumb">Empezá tu ficha</div>
         </div>
         <div class="top-actions">
-          <a class="icon-btn" href="./compendium.html" aria-label="Libros y catálogo" title="Libros y catálogo">📚</a
-          ><button class="icon-btn" type="button" data-sound-toggle aria-label="Sonido" title="Sonido">🔊</button>
+          <a
+            class="icon-btn"
+            href="./compendium.html"
+            aria-label="Libros y catálogo"
+            title="Libros y catálogo"
+            data-ui-icon="library"
+          ></a
+          ><button class="icon-btn" type="button" data-sound-toggle aria-label="Sonido" title="Sonido"></button>
           <button class="button secondary" data-action="party">Personajes</button
           ><span id="save-status" role="status">Sin personaje abierto</span
           ><button

@@ -26,7 +26,7 @@ const Checks = (() => {
           response,
           success,
           text: response
-            ? `${response.total}${success === null ? '' : success ? ' ✓' : ' ✗'}${natural === 20 || natural === 1 ? ' · nat ' + natural : ''}${response.physical ? ' · físico' : ''}`
+            ? `${response.total}${natural === 20 || natural === 1 ? ' · nat ' + natural : ''}${response.physical ? ' · físico' : ''}`
             : 'esperando…',
         };
       });

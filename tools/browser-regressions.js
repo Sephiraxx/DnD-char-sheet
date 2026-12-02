@@ -2067,6 +2067,7 @@ async function main() {
     await require('./browser-doors')(browser, base, check, errors);
     await require('./browser-neighbours')(browser, base, check, errors);
     await require('./browser-hud')(browser, base, check, errors);
+    await require('./browser-ui-foundation')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

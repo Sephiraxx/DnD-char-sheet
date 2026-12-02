@@ -225,7 +225,14 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
     await card.filter({ hasText: 'Prueba grupal: superada' }).waitFor();
     check(
       'Pruebas: el DM ve ambos resultados, naturales, físicos y la prueba grupal',
-      /Lyra:.*✓.*nat 20.*físico/.test(await card.innerText()) && /Bram:.*✗.*nat 1.*físico/.test(await card.innerText()),
+      (await card
+        .getByText(/Lyra:.*nat 20.*físico/)
+        .getByRole('img', { name: 'Superada' })
+        .count()) === 1 &&
+        (await card
+          .getByText(/Bram:.*nat 1/)
+          .getByRole('img', { name: 'Fallada' })
+          .count()) === 1,
     );
     await capture(dm, 'DM · Resultados y prueba grupal');
     await player.waitForFunction(() => checksBubbleTexts.some(x => x.text.includes('✗')));

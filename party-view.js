@@ -197,10 +197,12 @@
       x.exhaustion ? `<span class="chip warn">Agotamiento ${x.exhaustion}</span>` : '',
       ...x.conditions.map(c => `<span class="chip warn">${esc(c)}</span>`),
       x.concentration ? `<span class="chip">Concentración: ${esc(x.concentration)}</span>` : '',
-      x.heroic ? '<span class="chip selected">★ Inspiración</span>' : '',
+      x.heroic ? `<span class="chip selected">${UIIcons.html('favorite')} Inspiración</span>` : '',
       ...(x.effects || []).map(e => `<span class="chip">${esc(e)}</span>`),
       ...(x.bonusDice || []).map(b => `<span class="chip selected">+${esc(b)}</span>`),
-      x.hp === 0 ? `<span class="chip warn">Salvaciones: ${x.death.success}✓ ${x.death.failure}✗</span>` : '',
+      x.hp === 0
+        ? `<span class="chip warn">Salvaciones: ${x.death.success}${UIIcons.html('check', { label: 'Éxitos' })} ${x.death.failure}${UIIcons.html('close', { label: 'Fallos' })}</span>`
+        : '',
     ].join('');
     return `<article class="card party-card ${hpClass(x)} ${x.onTurn ? 'on-turn' : ''} ${mine ? 'mine' : ''}"${/^[a-z]+$/.test(x.cls || '') ? ` data-cls="${x.cls}"` : ''}${x.color ? ` style="--accent:${x.color}"` : ''}>
       <div class="party-card-head"><div class="party-who"><span class="party-avatar" aria-hidden="true">${avatar(x)}</span><div><h3>${online ? '<span class="online-dot" title="Con la aplicación abierta"></span>' : ''}${esc(x.name)}${x.onTurn ? ' <span class="chip turn">En turno</span>' : ''}</h3><p class="small muted">${esc(x.line)}${x.race ? ' · ' + esc(x.race) : ''}${owner ? ' · ' + esc(owner) : ''}</p></div></div>
@@ -227,38 +229,38 @@
     derrotado: 'Derrotado',
   };
   const ICONS = {
-    roll: ['◆', ''],
-    'roll-request': ['?', 'k-dm'],
-    'roll-response': ['↩', ''],
-    note: ['✉', 'k-dm'],
-    damage: ['⚔', 'k-damage'],
-    heal: ['✚', 'k-heal'],
-    temp: ['◈', 'k-heal'],
-    condition: ['!', 'k-damage'],
-    rest: ['☾', 'k-heal'],
-    gold: ['¤', 'k-dm'],
-    'gold-remove': ['¤', 'k-dm'],
-    item: ['▣', 'k-dm'],
-    level: ['▲', 'k-dm'],
-    turn: ['▶', ''],
-    'combat-end': ['■', ''],
-    inspiration: ['★', 'k-dm'],
-    reroll: ['↻', 'k-dm'],
-    'bonus-die': ['◆', 'k-dm'],
-    effect: ['⧗', 'k-dm'],
-    attack: ['⚔', ''],
-    'creature-damage': ['✸', 'k-damage'],
-    'creature-save': ['⛨', 'k-dm'],
-    'creature-save-result': ['⛨', ''],
-    'encounter-start': ['⚔', 'k-damage'],
-    'session-start': ['▶', ''],
-    'session-end': ['■', ''],
-    xp: ['✦', 'k-dm'],
-    'area-save': ['✺', 'k-damage'],
+    roll: ['dice', ''],
+    'roll-request': ['help', 'k-dm'],
+    'roll-response': ['return', ''],
+    note: ['mail', 'k-dm'],
+    damage: ['enc', 'k-damage'],
+    heal: ['heal', 'k-heal'],
+    temp: ['diamond', 'k-heal'],
+    condition: ['warning', 'k-damage'],
+    rest: ['moon', 'k-heal'],
+    gold: ['coin', 'k-dm'],
+    'gold-remove': ['coin', 'k-dm'],
+    item: ['props', 'k-dm'],
+    level: ['up', 'k-dm'],
+    turn: ['play', ''],
+    'combat-end': ['stop', ''],
+    inspiration: ['favorite', 'k-dm'],
+    reroll: ['rotate', 'k-dm'],
+    'bonus-die': ['dice', 'k-dm'],
+    effect: ['hourglass', 'k-dm'],
+    attack: ['enc', ''],
+    'creature-damage': ['burst', 'k-damage'],
+    'creature-save': ['shield', 'k-dm'],
+    'creature-save-result': ['shield', ''],
+    'encounter-start': ['enc', 'k-damage'],
+    'session-start': ['play', ''],
+    'session-end': ['stop', ''],
+    xp: ['cast', 'k-dm'],
+    'area-save': ['sunburst', 'k-damage'],
   };
   function eventText(ev, party) {
-    const [icon, cls] = ICONS[ev.kind] || ['·', ''];
-    return `<span class="feed-icon ${cls}" aria-hidden="true">${icon}</span>` + eventBody(ev, party);
+    const [icon, cls] = ICONS[ev.kind] || ['dot', ''];
+    return `<span class="feed-icon ${cls}" aria-hidden="true">${UIIcons.html(icon)}</span>` + eventBody(ev, party);
   }
   function eventBody(ev, party) {
     const memberName = id => party?.members.find(m => m.user_id === id)?.display_name || '';

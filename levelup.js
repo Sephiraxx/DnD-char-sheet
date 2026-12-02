@@ -221,7 +221,7 @@ const LevelUp = (() => {
     host.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">${editMode ? `OPCIONES DE CLASE · ${esc(c.name).toUpperCase()} ${base.level}` : spellsOnly ? `CONJUROS · ${esc(c.name).toUpperCase()} ${base.level}` : `${target && !base.level ? 'SUMAR CLASE' : 'SUBIR DE NIVEL'} · ${esc(c.name).toUpperCase()} ${target && !base.level ? at() : base.level + ' → ' + at()}`}${target ? ' · MULTICLASE' : ''} · PASO ${step + 1} DE ${list.length}</p><h1>${esc(list[step][1])}</h1></div><div class="actions">${btn('Salir', 'close', 'secondary')}</div></header><nav class="creator-rail" aria-label="Pasos">${list
       .map(
         ([, label], i) =>
-          `<button type="button" class="creator-step ${i === step ? 'cur' : i < step ? 'done' : ''}" data-lv="go" data-i="${i}" ${i > step ? 'disabled' : ''}>${i < step ? '✓ ' : i + 1 + ' · '}${esc(label)}</button>`,
+          `<button type="button" class="creator-step ${i === step ? 'cur' : i < step ? 'done' : ''}" data-lv="go" data-i="${i}" ${i > step ? 'disabled' : ''}>${i < step ? `${UIIcons.html('check', { label: 'Completado' })} ` : i + 1 + ' · '}${esc(label)}</button>`,
       )
       .join(
         '',

@@ -377,7 +377,7 @@ const LibraryUI = (() => {
       ? rows
           .map(({ data: x }) => {
             if (browsing.kind === 'monster')
-              return `<div class="list-row"><span><b>${esc(x.name)}</b> <span class="small muted">VD ${MonsterUI.crText(x.cr)} · ${esc(x.type)} · pág. ${x.page}${x.issues ? ' · ⚠ ' + esc(x.issues.join(', ')) : ''}</span></span>${button('Ver', 'monster-view', 'text-btn', `data-id="${esc(x.id)}"`)}</div>`;
+              return `<div class="list-row"><span><b>${esc(x.name)}</b> <span class="small muted">VD ${MonsterUI.crText(x.cr)} · ${esc(x.type)} · pág. ${x.page}${x.issues ? ` · ${UIIcons.html('warning')} ${esc(x.issues.join(', '))}` : ''}</span></span>${button('Ver', 'monster-view', 'text-btn', `data-id="${esc(x.id)}"`)}</div>`;
             if (browsing.kind === 'spell')
               return `<details class="library-entry"><summary><b>${esc(x.name)}</b> <span class="small muted">${x.level ? 'Nivel ' + x.level : 'Truco'} · ${esc(x.school)} · pág. ${x.page}</span></summary><p class="small">${esc(x.time)} · ${esc(x.range)} · ${esc(x.components)} · ${esc(x.duration)}</p><p class="small">${esc(x.text)}</p>${x.higher ? `<p class="small"><b>A niveles superiores.</b> ${esc(x.higher)}</p>` : ''}</details>`;
             if (browsing.kind === 'feature' || browsing.kind === 'feat')

@@ -66,12 +66,12 @@ test('resultados: total, éxito por CD (sin éxito automático), naturales, dado
   });
   let summary = Checks.summary(request, [response('a', 21, 20, true)], characters);
   assert.equal(summary.rows.length, 2);
-  assert.equal(summary.rows[0].text, '21 ✓ · nat 20 · físico');
+  assert.equal(summary.rows[0].text, '21 · nat 20 · físico');
   assert.equal(summary.rows[1].text, 'esperando…');
   assert.equal(summary.group, 'superada');
   summary = Checks.summary(request, [response('a', 14, 20), response('b', 2, 1)], characters);
-  assert.equal(summary.rows[0].text, '14 ✗ · nat 20');
-  assert.equal(summary.rows[1].text, '2 ✗ · nat 1');
+  assert.equal(summary.rows[0].text, '14 · nat 20');
+  assert.equal(summary.rows[1].text, '2 · nat 1');
   assert.equal(summary.group, 'fallida');
   assert.equal(Checks.summary(request, [], characters).group, 'esperando…');
   assert.equal(Checks.summary({ id: 1, payload: {} }, [], characters).group, null);

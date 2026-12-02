@@ -5,6 +5,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const LOGIC = [
+  'icons.js',
   'catalog.js',
   'class-data.js',
   'names-es.js',

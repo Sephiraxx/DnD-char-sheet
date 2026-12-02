@@ -1298,7 +1298,7 @@
   let dustAim = null;
   let effectAim = null;
   let traversalAim = null;
-  const fxPrefs = { reduced: false, shake: true, pixelMinis: true, pixelTerrain: true, hudStyle: 'pixel' };
+  const fxPrefs = { reduced: false, shake: true, pixelMinis: true, pixelTerrain: true };
   // Pixel-art figures: art pixels per square for the sprite set in assets/minis-pixel.
   const PIXEL_MINIS = 32;
   try {
@@ -1307,7 +1307,6 @@
     fxPrefs.shake = prefs.shake !== false;
     fxPrefs.pixelMinis = prefs.pixelMinis !== false;
     fxPrefs.pixelTerrain = prefs.pixelTerrain !== false;
-    if (prefs.hudStyle === 'clean') fxPrefs.hudStyle = 'clean';
     fxPrefs.reactionSeconds = prefs.reactionSeconds;
   } catch {}
   const reduceEffects = () => fxPrefs.reduced || reducedMotion.matches;
@@ -8433,69 +8432,7 @@
     const active = order.querySelector('[aria-current]');
     if (active && active.textContent !== previous) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  const hudLineIcons = {
-    back: '<path d="M15 10H5M9.5 5.5 5 10l4.5 4.5"/>',
-    chevron: '<path d="M5.5 7.5 10 12l4.5-4.5"/>',
-    eye: '<path d="M2.5 10s2.8-4.8 7.5-4.8 7.5 4.8 7.5 4.8-2.8 4.8-7.5 4.8S2.5 10 2.5 10z"/><circle cx="10" cy="10" r="2.2"/>',
-    tv: '<rect x="2.8" y="4.2" width="14.4" height="9.6" rx="1.6"/><path d="M7 16.5h6M10 13.8v2.7"/>',
-    sound: '<path d="M3.5 8h3l4-3.2v10.4l-4-3.2h-3zM13.5 7.6a3.5 3.5 0 0 1 0 4.8M15.8 5.4a6.4 6.4 0 0 1 0 9.2"/>',
-    fs: '<path d="M4 7.5V4h3.5M12.5 4H16v3.5M16 12.5V16h-3.5M7.5 16H4v-3.5"/>',
-    move: '<path d="M10 3.2v13.6M3.2 10h13.6M7.6 5.6 10 3.2l2.4 2.4M7.6 14.4 10 16.8l2.4-2.4M5.6 7.6 3.2 10l2.4 2.4M14.4 7.6 16.8 10l-2.4 2.4"/>',
-    measure: '<path d="M3 7h14v6H3zM6.5 7v2.4M10 7v3.2M13.5 7v2.4"/>',
-    ping: '<circle cx="10" cy="10" r="6.2"/><circle cx="10" cy="10" r="2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2"/>',
-    area: '<circle cx="10" cy="10" r="6.5" stroke-dasharray="3.2 2.4"/><path d="M10 10l4.2-4.2"/><circle cx="10" cy="10" r="1.4"/>',
-    cast: '<path d="M9.5 3l1.5 4.5 4.5 1.5-4.5 1.5-1.5 4.5L8 10.5 3.5 9 8 7.5zM15.5 13.2v3M14 14.7h3"/>',
-    edit: '<path d="M13.2 3.8l3 3-9.2 9.2H4v-3zM11.2 5.8l3 3"/>',
-    fog: '<path d="M5.2 12h9.2a2.6 2.6 0 0 0 .3-5.2 3.8 3.8 0 0 0-7.2-1A2.5 2.5 0 0 0 5.2 12zM4 14.8h7.5M8.5 17.2h6.5"/>',
-    terrain: '<path d="M2.8 15.2 7.6 6.8l3.4 5.4 2.2-3.2 4 6.2z"/>',
-    walls:
-      '<rect x="3" y="4.5" width="14" height="11" rx="1"/><path d="M3 8.2h14M3 11.8h14M8.5 4.5v3.7M12.5 8.2v3.6M8.5 11.8v3.7"/>',
-    light:
-      '<circle cx="10" cy="10" r="3"/><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M15 5l-1.4 1.4M6.4 13.6 5 15"/>',
-    props:
-      '<path d="M4 7.5h12v7.5H4zM4 10.5h12M9 10.5v2h2v-2M5.5 7.5V6.2A1.7 1.7 0 0 1 7.2 4.5h5.6a1.7 1.7 0 0 1 1.7 1.7v1.3"/>',
-    tokens:
-      '<circle cx="10" cy="6.2" r="2.4"/><path d="M6.4 14.5c.6-2.9 1.8-4.5 3.6-4.5s3 1.6 3.6 4.5M4.8 16.5h10.4"/>',
-    enc: '<path d="M4.5 4.5 14 14M15.5 4.5 6 14M12 15.5l3.5-3.5M4.5 12 8 15.5"/>',
-    gear: '<circle cx="10" cy="10" r="2.6"/><circle cx="10" cy="10" r="5.2"/><path d="M10 3.2v2M10 14.8v2M3.2 10h2M14.8 10h2M5.2 5.2l1.4 1.4M13.4 13.4l1.4 1.4M14.8 5.2l-1.4 1.4M6.6 13.4l-1.4 1.4"/>',
-    table: '<path d="M7 5.5h8.5M7 10h8.5M7 14.5h8.5M4 5.5h.5M4 10h.5M4 14.5h.5"/>',
-    rotate: '<path d="M16 8a6 6 0 1 1-2-3M16 3v5h-5"/>',
-    'next-map': '<path d="M10 16V4M5 9l5-5 5 5M4 16h12"/>',
-    moon: '<path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/>',
-    close: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',
-  };
-  const hudPixelIcons = {
-    back: 'M7 3h2v2H7zM5 5h2v2H5zM3 7h10v2H3zM5 9h2v2H5zM7 11h2v2H7z',
-    chevron: 'M3 5h2v2H3zM11 5h2v2h-2zM5 7h2v2H5zM9 7h2v2H9zM7 9h2v2H7z',
-    eye: 'M5 4h6v1H5zM3 5h2v1H3zM11 5h2v1h-2zM1 6h2v4H1zM13 6h2v4h-2zM3 10h2v1H3zM11 10h2v1h-2zM5 11h6v1H5zM6 6h4v4H6zm1 1v1h1V7z',
-    tv: 'M1 3h14v9H1zm2 2v5h10V5zM7 12h2v1H7zM4 13h8v2H4z',
-    sound: 'M2 6h3v4H2zM5 5h2v6H5zM7 3h2v10H7zM11 6h1v4h-1zM13 4h1v8h-1z',
-    fs: 'M2 2h4v2H4v2H2zM10 2h4v4h-2V4h-2zM2 10h2v2h2v2H2zM12 10h2v4h-4v-2h2z',
-    move: 'M7 1h2v14H7zM1 7h14v2H1zM5 3h6v1H5zM6 2h4v1H6zM5 12h6v1H5zM6 13h4v1H6zM3 5h1v6H3zM2 6h1v4H2zM12 5h1v6h-1zM13 6h1v4h-1z',
-    measure: 'M1 5h14v6H1zm2 2v2h1V7zm3 0v3h1V7zm3 0v2h1V7zm3 0v3h1V7z',
-    ping: 'M7 1h2v3H7zM7 12h2v3H7zM1 7h3v2H1zM12 7h3v2h-3zM5 3h6v2H5zM5 11h6v2H5zM3 5h2v6H3zM11 5h2v6h-2zM7 7h2v2H7z',
-    area: 'M5 2h2v2H5zM9 2h2v2H9zM2 5h2v2H2zM12 5h2v2h-2zM2 9h2v2H2zM12 9h2v2h-2zM5 12h2v2H5zM9 12h2v2H9zM7 6h2v4H7zM6 7h4v2H6z',
-    cast: 'M7 1h2v14H7zM1 7h14v2H1zM5 5h6v6H5zM3 3h2v2H3zM12 11h2v2h-2z',
-    edit: 'M11 2h2v2h-2zM9 4h3v2H9zM7 6h3v2H7zM5 8h3v2H5zM3 10h3v2H3zM2 12h2v2H2z',
-    fog: 'M5 3h5v2H5zM3 5h9v4H3zM2 6h12v3H2zM2 11h7v1H2zM6 13h8v1H6z',
-    terrain: 'M5 4h2v2H5zM4 6h4v2H4zM3 8h6v2H3zM2 10h12v3H2zM10 6h2v2h-2zM9 8h4v2H9z',
-    walls: 'M1 3h6v3H1zM8 3h7v3H8zM1 7h3v3H1zM5 7h6v3H5zM12 7h3v3h-3zM1 11h6v3H1zM8 11h7v3H8z',
-    light:
-      'M7 1h2v2H7zM7 13h2v2H7zM1 7h2v2H1zM13 7h2v2h-2zM3 3h2v2H3zM11 3h2v2h-2zM3 11h2v2H3zM11 11h2v2h-2zM5 5h6v6H5z',
-    props: 'M3 4h10v2H3zM2 6h12v2H2zM2 9h12v5H2zm5 0v3h2V9z',
-    tokens: 'M6 2h4v4H6zM5 7h6v4H5zM4 11h8v2H4zM3 13h10v2H3z',
-    enc: 'M2 2h2v2H2zM4 4h2v2H4zM6 6h4v4H6zM12 2h2v2h-2zM10 4h2v2h-2zM4 10h2v2H4zM10 10h2v2h-2zM2 12h3v2H2zM11 12h3v2h-3z',
-    gear: 'M6 1h4v2H6zM6 13h4v2H6zM1 6h2v4H1zM13 6h2v4h-2zM3 3h2v2H3zM11 3h2v2h-2zM3 11h2v2H3zM11 11h2v2h-2zM4 4h8v8H4zm2 2v4h4V6z',
-    table: 'M2 3h2v2H2zM6 3h8v2H6zM2 7h2v2H2zM6 7h8v2H6zM2 11h2v2H2zM6 11h8v2H6z',
-    rotate:
-      'M11 2h2v2h-2zM13 2h2v6h-2zM9 6h4v2H9zM5 2h6v2H5zM3 4h2v2H3zM2 6h2v5H2zM4 11h2v2H4zM6 13h5v2H6zM11 11h2v2h-2z',
-    'next-map': 'M7 2h2v10H7zM5 4h2v2H5zM9 4h2v2H9zM3 6h2v2H3zM11 6h2v2h-2zM3 13h10v2H3z',
-    moon: 'M6 2h3v2H6zM4 4h3v2H4zM3 6h4v3H3zM4 9h4v2H4zM6 11h7v2H6zM7 13h4v1H7zM8 10h6v1H8z',
-    close: 'M3 3h2v2H3zM11 3h2v2h-2zM5 5h2v2H5zM9 5h2v2H9zM7 7h2v2H7zM5 9h2v2H5zM9 9h2v2H9zM3 11h2v2H3zM11 11h2v2h-2z',
-  };
-  function hudIcon(id) {
-    return `<span class="board-hud-icon" aria-hidden="true"><svg class="board-icon-line" viewBox="0 0 20 20">${hudLineIcons[id]}</svg><svg class="board-icon-pixel" viewBox="0 0 16 16"><path d="${hudPixelIcons[id]}" fill-rule="evenodd"/></svg></span>`;
-  }
+  const hudIcon = id => UIIcons.html(id, { className: 'board-hud-icon' });
   function hudButton(icon, action, label, extra = '', text = '') {
     return `<button type="button" class="board-hud-button ${text ? '' : 'board-hud-square'}" data-action="bd-${action}" aria-label="${esc(label)}" title="${esc(label)}" ${extra}>${hudIcon(icon)}${text}</button>`;
   }
@@ -8534,7 +8471,7 @@
       S.isDM &&
         hudButton('eye', 'as-player', compact ? 'Vista DM' : 'Ver como jugador', `aria-pressed="${S.asPlayer}"`),
       !compact && hudButton('tv', 'tv', 'Tele'),
-      typeof Sound !== 'undefined' && Sound.toggleHTML(hudIcon('sound'), 'board-hud-button board-hud-square'),
+      typeof Sound !== 'undefined' && Sound.toggleHTML('board-hud-button board-hud-square', true),
       hudButton('fs', 'fit', compact ? 'Centrar el mapa' : 'Ver todo el mapa'),
     ]
       .filter(Boolean)
@@ -8984,7 +8921,7 @@
       if (a === 'cast-settings')
         return modal(
           'Ajustes del tablero',
-          `<label class="field">Estilo de la interfaz<select data-action="bd-hud-style"><option value="clean" ${fxPrefs.hudStyle === 'clean' ? 'selected' : ''}>Limpio</option><option value="pixel" ${fxPrefs.hudStyle === 'pixel' ? 'selected' : ''}>Pixelado</option></select></label><label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label><label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label>`,
+          `${UIStyle.field({ action: 'bd-hud-style', styled: false })}<label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label><label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label>`,
           null,
         );
       if (a === 'edit-toggle' && dmView()) {
@@ -9215,12 +9152,6 @@
       S.sheetSpell = e.target.value;
       globalThis.BoardInk?.prepare(S.sheetSpell, Spells.kindFor(S.sheetSpell));
       if (S.spellAim) setSpellAim(S.spellAim.world);
-    } else if (a === 'bd-hud-style') {
-      fxPrefs.hudStyle = e.target.value === 'clean' ? 'clean' : 'pixel';
-      $('.board-shell').dataset.hudStyle = fxPrefs.hudStyle;
-      try {
-        localStorage.setItem('dnd-board-spell-effects', JSON.stringify(fxPrefs));
-      } catch {}
     } else if (a === 'bd-reaction-seconds') {
       fxPrefs.reactionSeconds = Number(e.target.value);
       localStorage.setItem('dnd-board-spell-effects', JSON.stringify(fxPrefs));
@@ -10239,7 +10170,7 @@
   function mount() {
     if (mounted) return;
     mounted = true;
-    $('.board-shell').dataset.hudStyle = fxPrefs.hudStyle;
+    $('.board-shell').dataset.hudStyle = UIStyle.current();
     canvas = $('#board');
     ctx = canvas.getContext('2d');
     mountRotationHandle();

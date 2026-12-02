@@ -230,8 +230,8 @@ const TableUI = (() => {
   function welcomeCard() {
     const t = Cloud.pendingTable();
     if (t)
-      return `<section class="card path-card path-ready"><span class="path-icon" aria-hidden="true">⚔</span><h2>Mesa «${PV.esc(t.name)}»</h2><p>Ya estás en la mesa. Creá tu personaje: el creador usa los libros que eligió el DM (${PV.esc(t.settings.sources.join(', '))}) y empieza en nivel ${t.settings.startLevel}. Al terminar, la ficha se comparte con la mesa.</p>${t.settings.rules ? `<p class="small"><b>Reglas de la casa:</b> ${PV.esc(t.settings.rules)}</p>` : ''}<div class="actions">${button('Crear personaje para esta mesa', 'party-create', '')}${button('Cancelar', 'table-pending-cancel')}</div></section>`;
-    return `<section class="card path-card"><span class="path-icon" aria-hidden="true">⚔</span><h2>Unite a una mesa</h2><p>¿Tu DM ya creó la mesa? Escribí su código y creá tu personaje con sus reglas.</p><form id="table-prejoin-form" class="stack">${field('Código de la mesa', 'code', '', 'text', 'required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"')}${field('Tu nombre (jugador)', 'display', '', 'text', 'maxlength="100" placeholder="Opcional"')}<div class="actions"><button class="button" type="submit">Unirme a la mesa</button></div><p class="form-error" id="table-prejoin-error" role="alert"></p></form></section>`;
+      return `<section class="card path-card path-ready"><span class="path-icon" aria-hidden="true">${UIIcons.html('enc')}</span><h2>Mesa «${PV.esc(t.name)}»</h2><p>Ya estás en la mesa. Creá tu personaje: el creador usa los libros que eligió el DM (${PV.esc(t.settings.sources.join(', '))}) y empieza en nivel ${t.settings.startLevel}. Al terminar, la ficha se comparte con la mesa.</p>${t.settings.rules ? `<p class="small"><b>Reglas de la casa:</b> ${PV.esc(t.settings.rules)}</p>` : ''}<div class="actions">${button('Crear personaje para esta mesa', 'party-create', '')}${button('Cancelar', 'table-pending-cancel')}</div></section>`;
+    return `<section class="card path-card"><span class="path-icon" aria-hidden="true">${UIIcons.html('enc')}</span><h2>Unite a una mesa</h2><p>¿Tu DM ya creó la mesa? Escribí su código y creá tu personaje con sus reglas.</p><form id="table-prejoin-form" class="stack">${field('Código de la mesa', 'code', '', 'text', 'required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"')}${field('Tu nombre (jugador)', 'display', '', 'text', 'maxlength="100" placeholder="Opcional"')}<div class="actions"><button class="button" type="submit">Unirme a la mesa</button></div><p class="form-error" id="table-prejoin-error" role="alert"></p></form></section>`;
   }
   // Libros y reglas de la mesa aplicados a una ficha que se une.
   function applySettings(settings) {
@@ -512,12 +512,12 @@ const TableUI = (() => {
           const c = Combat.data(s);
           c.extraRolls = Math.min(99, (c.extraRolls || 0) + 1);
         });
-        return '↻ El DM te habilitó otra tirada.';
+        return 'El DM te habilitó otra tirada.';
       case 'inspiration':
         apply(p.on === false ? 'DM: Inspiración retirada' : 'DM: Inspiración recibida', s => {
           s.heroicInspiration = p.on !== false;
         });
-        return p.on === false ? 'El DM retiró tu Inspiración.' : '★ El DM te dio Inspiración: ventaja en una tirada.';
+        return p.on === false ? 'El DM retiró tu Inspiración.' : 'El DM te dio Inspiración: ventaja en una tirada.';
     }
     return '';
   }
@@ -543,13 +543,24 @@ const TableUI = (() => {
             commit('Orden del DM recibida', s => recordCommand(s, ev.id), saveCommandError);
           ids.push(ev.id);
         }
-        if (msg) messages.push(msg);
+        if (msg) {
+          const icon =
+            ev.kind === 'reroll' ? 'rotate' : ev.kind === 'inspiration' && ev.payload?.on !== false ? 'favorite' : '';
+          messages.push({ text: msg, icon });
+        }
       } catch (e) {
-        messages.push('No se pudo aplicar una orden del DM: ' + e.message);
+        messages.push({ text: 'No se pudo aplicar una orden del DM: ' + e.message });
       }
     }
     rememberApplied(ids);
-    if (messages.length) toast(messages.join(' '));
+    if (messages.length)
+      toast(
+        messages.flatMap(({ text, icon }, i) => [
+          ...(i ? [' '] : []),
+          ...(icon ? [UIIcons.element(icon), ' '] : []),
+          text,
+        ]),
+      );
     if (ids.length) {
       // Publish the changed HP before acknowledging delivery to the DM.
       try {
