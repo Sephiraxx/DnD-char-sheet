@@ -41,7 +41,15 @@ const Surge = (() => {
       row = pick(list, n);
     if (!row) throw Error('La tabla del libro no tiene esa fila.');
     const label = `${t.name} (d${t.sides})`;
-    if (globalThis.TableUI) TableUI.shareRoll({ label, rolls: [n], bonus: 0, total: n, note: row.text.slice(0, 600) });
+    if (globalThis.TableUI)
+      TableUI.shareRoll({
+        label,
+        rolls: [n],
+        dice: RollDice.faces(100, [n]),
+        bonus: 0,
+        total: n,
+        note: row.text.slice(0, 600),
+      });
     modal(
       t.name,
       `<p class="eyebrow">d${t.sides} → ${n}</p><p class="library-text" lang="en">${esc(row.text)}</p><p class="small muted">Texto del libro en inglés. Aplicá el efecto con tu DM.</p>`,

@@ -246,6 +246,31 @@
   min-height: 0;
   overflow: hidden;
 }
+.board-dice-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.board-dice-throw {
+  position: absolute;
+  inset: 0;
+}
+.board-dice-canvas {
+  position: absolute;
+  display: block;
+}
+.board-dice-extra {
+  position: absolute;
+  translate: -50%;
+  border: 1px solid #d7bc83;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #18272c;
+  color: #fff0cc;
+  font: bold 13px/1 monospace;
+}
 #board-edges {
   position: absolute;
   inset: 0;

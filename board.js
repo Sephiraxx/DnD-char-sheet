@@ -273,6 +273,7 @@
   }
 
   async function openMap(id) {
+    clearRollVisuals();
     if (id !== S.mapId) Object.assign(S, { wallChain: null, wallDraw: null, wallHover: -1, wallUndo: [] });
     S.mapId = id;
     S.templates = [];
@@ -762,6 +763,7 @@
     if (table === 'events' && payload?.eventType === 'INSERT') {
       const ev = payload.new;
       onRoll(ev, bubbleRequests.get(ev.payload?.requestId));
+      if (ev.kind === 'roll' && ev.payload?.boardOnly === true) return;
     }
     if (table === 'presence') return;
     const version = ++partyVersion,
@@ -1230,6 +1232,7 @@
         characterId: token.character_id,
         label: 'Intermitencia · fin del turno',
         rolls: [face],
+        dice: RollDice.faces(20, [face]),
         bonus: 0,
         total: face,
       });
@@ -3062,7 +3065,7 @@
       Combat.data(s).checks.shift();
       if (!success) Combat.endConcentration(s);
     });
-    TableUI.shareRoll({ label: 'Concentración (CD ' + dc + ')', rolls: roll.rolls, bonus, total });
+    TableUI.shareRoll({ label: 'Concentración (CD ' + dc + ')', rolls: roll.rolls, dice: roll.dice, bonus, total });
     casting.showResult({
       name: 'Salvación de concentración',
       face: roll.kept,
@@ -4003,6 +4006,7 @@
     TableUI.shareRoll?.({
       label: cast.name + ' · prueba ' + (cast.id === 'bigbys-hand' ? 'FUE de la mano' : 'de lanzamiento'),
       rolls: dice,
+      dice: RollDice.d20(dice, total - bonus),
       bonus,
       total,
     });
@@ -4632,8 +4636,10 @@
       !(fastSpell && now - lastSceneFrame >= 15) &&
       !(traitsVisible && !reduceEffects() && now - lastSceneFrame >= 1000 / 15) &&
       !(spellAnimating && now - lastSceneFrame >= (fastSpell ? 15 : 1000 / 15))
-    )
+    ) {
+      if (diceOverlay.active()) diceOverlay.draw(now, S.view, canvas, reduceEffects(), dmView());
       return requestAnimationFrame(draw);
+    }
     lastSceneFrame = now;
     S.dirty = false;
     const dpr = window.devicePixelRatio || 1,
@@ -4828,6 +4834,15 @@
     }
     drawPings();
     const readable = pieces.filter(p => !p.t.away && (!playerView() || !tokenInSpellCloud(p.t)));
+    if (diceOverlay.active())
+      diceOverlay.draw(
+        now,
+        { ...S.view, x: S.view.x + shake.x, y: S.view.y + shake.y },
+        canvas,
+        reduceEffects(),
+        dmView(),
+        readable,
+      );
     drawRollBubbles(readable, now);
     drawMiniLabel(readable);
     positionCard(readable);
@@ -5751,59 +5766,125 @@
   const rollBubbles = new Map(),
     bubbleEvents = new Set(),
     bubbleRequests = new Map();
+  let diceOverlay;
+  function clearRollVisuals() {
+    rollBubbles.clear();
+    diceOverlay?.clear();
+    S.dirty = true;
+  }
   function onRoll(ev, request) {
-    if (!shown || !S.mapId) return;
-    if (['roll-request', 'area-save'].includes(ev?.kind)) {
+    if (ev?.campaign_id && ev.campaign_id !== S.id) return;
+    if (['roll-request', 'area-save', 'creature-save'].includes(ev?.kind)) {
       bubbleRequests.set(ev.id, ev);
       if (bubbleRequests.size > 200) bubbleRequests.delete(bubbleRequests.keys().next().value);
       return;
     }
-    if (!['roll', 'roll-response'].includes(ev?.kind)) return;
+    if (!shown || !S.mapId) return;
+    const p = ev?.payload;
+    if (!Number.isFinite(p?.total) || (p.boardMap && p.boardMap !== S.mapId)) return;
+    // Los ataques del RPC conservan su evento de impacto; el cliente manda las caras por separado.
+    if (
+      !['roll', 'roll-response', 'initiative', 'creature-save-result'].includes(ev.kind) &&
+      !(ev.kind === 'attack' && (Array.isArray(p.dice) || Array.isArray(p.rolls)))
+    )
+      return;
     request ||= bubbleRequests.get(ev.payload?.requestId);
-    if (((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret) && !dmView()) return;
+    const privateRoll = Boolean((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret);
+    if (privateRoll && !dmView()) return;
     if (bubbleEvents.has(ev.id)) return;
-    const p = ev.payload;
-    if (!Number.isFinite(p?.total)) return;
+    const combatantId = p.combatantId || (ev.kind === 'creature-save-result' ? p.targetId : null);
     const token = mapTokens().find(
-      t => (p.characterId && t.character_id === p.characterId) || (p.combatantId && t.combatant_id === p.combatantId),
+      t =>
+        (p.tokenId && t.id === p.tokenId) ||
+        (p.characterId && t.character_id === p.characterId) ||
+        (combatantId && t.combatant_id === combatantId),
     );
-    if (!token) return;
+    if (!dmView() && combatantId && S.party?.combatants?.some(c => c.id === combatantId && c.hidden)) return;
+    if (token && (!visibleTokens().includes(token) || (playerView() && tokenInSpellCloud(token)))) return;
+    if (!token && !p.boardMap && S.mapId !== activeId()) return;
     bubbleEvents.add(ev.id);
     if (bubbleEvents.size > 200) bubbleEvents.delete(bubbleEvents.values().next().value);
-    const dc = request?.kind === 'area-save' || request?.payload?.showDc ? request.payload.dc : null;
-    rollBubbles.set(token.id, {
-      at: performance.now(),
-      map: S.mapId,
-      total: p.total,
-      success: dc != null ? p.total >= dc : null,
-    });
-    S.dirty = true;
+    const dc = request?.kind === 'area-save' || request?.payload?.showDc ? request.payload.dc : null,
+      plan = RollDice.plan(ev, request),
+      map = S.mapId,
+      reduced = reduceEffects();
+    const onLand = () => {
+      rollBubbles.set(token?.id ?? null, {
+        at: performance.now(),
+        map,
+        total: p.total,
+        success: dc != null ? p.total >= dc : null,
+        privateRoll,
+      });
+      S.dirty = true;
+    };
+    if (plan.dice.length) {
+      const center = token && tokenCenter(token),
+        o = origin(),
+        c = cellPx();
+      const anchor = center
+        ? { x: o.x + center.x * c, y: o.y + center.y * c }
+        : toWorld(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      const heading = rollHeading(center);
+      if (token) {
+        const offset = (BC.tokenSpan(token) / 2 - 0.2) * c;
+        anchor.x += Math.cos(heading - 0.31) * offset;
+        anchor.y += Math.sin(heading - 0.31) * offset;
+      }
+      diceOverlay.throwDice(ev, plan, {
+        reduced,
+        token: token?.id,
+        anchor,
+        heading,
+        cell: c,
+        privateRoll,
+        onLand,
+      });
+      if (typeof Sound !== 'undefined') Sound.clatter?.(plan.dice.length);
+    } else onLand();
+  }
+  function rollHeading(center) {
+    if (!center) return 0;
+    const { cols, rows } = S.grid;
+    if (center.x >= 1 && center.x <= cols - 4 && center.y >= 2 && center.y <= rows - 1.5) return 0;
+    // Cerca del borde, orientá la tirada hacia el centro de la mesa.
+    return Math.atan2(rows / 2 - center.y, cols / 2 - center.x) + 0.31;
   }
   function drawRollBubbles(pieces, now) {
+    const scale = S.view.s;
+    const atCenter = rollBubbles.get(null);
+    if (atCenter?.map === S.mapId && (!atCenter.privateRoll || dmView()))
+      drawRollBubble(
+        atCenter,
+        now,
+        (canvas.clientWidth / 2 - S.view.x) / scale,
+        (canvas.clientHeight / 2 - S.view.y - 84) / scale,
+      );
     for (const piece of pieces) {
       const bubble = rollBubbles.get(piece.t.id);
-      if (!bubble || bubble.map !== S.mapId || piece.alpha < 0.76) continue;
-      const text = String(bubble.total) + (bubble.success === null ? '' : bubble.success ? ' ✓' : ' ✗');
-      const scale = S.view.s,
-        h = 28 / scale,
-        x = piece.foot.x,
-        y = piece.bounds.y - 34 / scale;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (4000 - (now - bubble.at)) / 700);
-      ctx.font = `bold ${18 / scale}px monospace`;
-      const w = ctx.measureText(text).width + 18 / scale;
-      ctx.fillStyle = '#111b22';
-      ctx.fillRect(x - w / 2, y, w, h);
-      ctx.fillRect(x - 3 / scale, y + h, 6 / scale, 5 / scale);
-      ctx.strokeStyle = '#d7be83';
-      ctx.lineWidth = 2 / scale;
-      ctx.strokeRect(x - w / 2, y, w, h);
-      ctx.fillStyle = bubble.success === true ? '#a4e5a0' : bubble.success === false ? '#ffa7a0' : '#fff1cc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, x, y + h / 2);
-      ctx.restore();
+      if (!bubble || bubble.map !== S.mapId || piece.alpha < 0.76 || (bubble.privateRoll && !dmView())) continue;
+      drawRollBubble(bubble, now, piece.foot.x, piece.bounds.y - 34 / scale);
     }
+  }
+  function drawRollBubble(bubble, now, x, y) {
+    const text = String(bubble.total) + (bubble.success === null ? '' : bubble.success ? ' ✓' : ' ✗');
+    const scale = S.view.s,
+      h = 28 / scale;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (4000 - (now - bubble.at)) / 700);
+    ctx.font = `bold ${18 / scale}px monospace`;
+    const w = ctx.measureText(text).width + 18 / scale;
+    ctx.fillStyle = '#111b22';
+    ctx.fillRect(x - w / 2, y, w, h);
+    ctx.fillRect(x - 3 / scale, y + h, 6 / scale, 5 / scale);
+    ctx.strokeStyle = '#d7be83';
+    ctx.lineWidth = 2 / scale;
+    ctx.strokeRect(x - w / 2, y, w, h);
+    ctx.fillStyle = bubble.success === true ? '#a4e5a0' : bubble.success === false ? '#ffa7a0' : '#fff1cc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + h / 2);
+    ctx.restore();
   }
   function drawMiniLabel(tokens) {
     const fallback = $('#board-hover-name');
@@ -10173,6 +10254,11 @@
     $('.board-shell').dataset.hudStyle = UIStyle.current();
     canvas = $('#board');
     ctx = canvas.getContext('2d');
+    const diceLayer = document.createElement('div');
+    diceLayer.className = 'board-dice-layer';
+    diceLayer.setAttribute('aria-hidden', 'true');
+    canvas.after(diceLayer);
+    diceOverlay = BoardDice.createLayer(diceLayer);
     mountRotationHandle();
     loadMiniPack();
     for (const a of canvasListeners) canvas.addEventListener(...a);
@@ -10316,6 +10402,9 @@
       for (const name of ['online', 'offline']) window.addEventListener(name, () => casting.connectionChanged());
     }
     if (S.id !== campaignId) {
+      clearRollVisuals();
+      bubbleEvents.clear();
+      bubbleRequests.clear();
       S.channel?.close();
       Object.assign(S, {
         id: campaignId,
@@ -10337,6 +10426,7 @@
     }
   }
   function close() {
+    clearRollVisuals();
     casting?.close();
     flushSave();
     const host = $('#board-embed');

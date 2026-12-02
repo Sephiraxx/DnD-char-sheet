@@ -174,10 +174,12 @@ const TableUI = (() => {
       selfId: l?.characterId || null,
     };
   }
-  async function resolveTarget(id, total, natural, label, crit = false) {
+  async function resolveTarget(id, total, natural, label, crit = false, roll) {
     const player = targets().monsters.find(e => e.id === id && e.player);
+    const privateRoll = state.enemyNpc === true && party?.viewerIsDM;
     if (!player) {
       const result = await Cloud.resolveAttack(id, total, natural, label, state.name);
+      if (roll) shareRoll({ ...roll, label, total, natural, boardOnly: true });
       if (!result || showEnemyAC()) return result;
       const { ac, ...privateResult } = result;
       return privateResult;
@@ -191,7 +193,9 @@ const TableUI = (() => {
       total,
       natural,
       hit,
+      ...(roll && !privateRoll ? { ...roll, characterId: link().characterId } : {}),
     });
+    if (roll && privateRoll) shareRoll({ ...roll, label, total, natural, boardOnly: true });
     return { hit, name: player.name };
   }
   const showEnemyAC = () => party?.campaign?.settings?.showEnemyAC === true;
@@ -667,6 +671,10 @@ const TableUI = (() => {
     }
     if (table === 'events' && payload.eventType === 'INSERT') {
       const ev = payload.new;
+      if (ev.kind === 'roll' && ev.payload?.boardOnly === true) {
+        globalThis.Board?.onRoll(ev);
+        return;
+      }
       feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 100);
       globalThis.Board?.onRoll(
         ev,
@@ -877,13 +885,13 @@ const TableUI = (() => {
     Cloud.post(
       l.campaignId,
       'roll',
-      { character: state.name, characterId: l.characterId, ...payload },
+      { character: state.name, characterId: l.characterId, dice: [], ...payload },
       {
         visibility: state.enemyNpc === true && party?.viewerIsDM ? 'dm' : visibility,
       },
     )
       .then(ev => {
-        feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+        if (!payload.boardOnly) feed = [ev, ...feed.filter(x => x.id !== ev.id)];
         globalThis.Board?.onRoll(ev);
       })
       .catch(() => toast('La tirada no se compartió con la mesa (sin conexión).'));
@@ -913,6 +921,7 @@ const TableUI = (() => {
             requestId: req.id,
             label: p.label,
             rolls: r.rolls,
+            dice: r.dice,
             natural: r.natural,
             bonus: r.bonus,
             total: r.total,
@@ -1012,14 +1021,16 @@ const TableUI = (() => {
               damage: amount,
               label: `Salvación contra ${p.spell} (${success ? 'salva' : 'falla'} · ${amount} de daño)`,
               rolls: r.rolls,
+              dice: r.dice,
               bonus,
               total: r.total,
               physical: r.physical,
             },
-            { visibility: 'all' },
+            { visibility: p.secret ? 'dm' : 'all' },
           )
             .then(ev => {
               feed = [ev, ...feed];
+              globalThis.Board?.onRoll(ev, req);
               redraw();
             })
             .catch(e => toast(e.message));

@@ -232,7 +232,7 @@ test(
       let n=0;
       BoardPixelProps.register('table2', {draw(s,k){k.px(8 + (n++ % 2),8,'#ffffff');}});
       BoardPixelProps.register('chair', {draw(){}});
-      BoardPixelProps.register('bench', {draw(s,k){let v=0; for(let i=0;i<300000000;i++) v=(v+i)|0; k.px(10,10,v ? '#ffffff' : '#000000');}});
+      BoardPixelProps.register('bench', {draw(s,k){let v=0; for(let i=0;i<10000000;i++) v+=Math.sin(i); k.px(10,10,v > -1e9 ? '#ffffff' : '#000000');}});
     `,
       );
       const cli = spawnSync(process.execPath, ['tools/check-pixel-props.js', file], {

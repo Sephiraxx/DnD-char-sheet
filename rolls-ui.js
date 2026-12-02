@@ -168,15 +168,18 @@ const RollUI = (() => {
       const n = Number(own);
       if (!Number.isInteger(n) || n < 1 || n > 20) throw Error('Tu d20 va de 1 a 20.');
       const kept = die(n);
-      return { rolls: [kept], kept, physical: true, heroic };
+      return { rolls: [kept], dice: RollDice.faces(20, [n]), kept, physical: true, heroic };
     }
     let mode = fd.get('adv') || '';
     if (heroic) mode = mode === 'dis' ? '' : 'adv';
     const a = die(),
-      b = mode ? die() : null;
+      b = mode ? die() : null,
+      rolls = b === null ? [a] : [a, b],
+      kept = mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a;
     return {
-      rolls: b === null ? [a] : [a, b],
-      kept: mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a,
+      rolls,
+      dice: RollDice.d20(rolls, kept),
+      kept,
       physical: false,
       heroic,
     };
@@ -337,6 +340,7 @@ const RollUI = (() => {
           TableUI.shareRoll({
             label: label + extra.text,
             rolls: r.rolls,
+            dice: r.dice,
             natural: r.natural,
             bonus: bonus + extra.total,
             total,
@@ -419,6 +423,7 @@ const RollUI = (() => {
     if (!r || (!r.rows.length && !r.heal)) return null;
     const D = sp.dice,
       notes = [];
+    const rows = r.heal ? [] : D.sum && !D.blade ? r.rows : r.rows.slice(0, 1);
     let dice = '',
       addMod = false,
       types = '';
@@ -434,7 +439,6 @@ const RollUI = (() => {
       types = r.rows[0].type;
       notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
     } else {
-      const rows = D.sum ? r.rows : r.rows.slice(0, 1);
       dice = rows.map(x => x.dice.replace(/ /g, '')).join('+');
       addMod = rows.some(x => x.mod);
       types = [...new Set(rows.map(x => x.type).filter(Boolean))].join(' y ');
@@ -462,6 +466,7 @@ const RollUI = (() => {
       fixed: r.heal?.n === 0,
       addMod,
       types: types || (sp.damageTypes || []).join(', '),
+      diceTypes: rows.flatMap(row => RollDice.groups(row.dice).map(() => row.type)),
       notes,
     };
   }
@@ -844,7 +849,10 @@ const RollUI = (() => {
     }
     spellSession.hitTarget = null;
     const verdict = target
-      ? TableUI.resolveTarget(target, total, r.kept, 'Ataque con ' + sp.name, crit).catch(err => {
+      ? TableUI.resolveTarget(target, total, r.kept, 'Ataque con ' + sp.name, crit, {
+          rolls: r.rolls,
+          dice: r.dice,
+        }).catch(err => {
           toast(err.message);
           return null;
         })
@@ -895,10 +903,25 @@ const RollUI = (() => {
       TableUI.shareRoll({
         label: 'Ataque con ' + sp.name + (crit ? ' (crítico)' : ''),
         rolls: r.rolls,
+        dice: r.dice,
         bonus: st.attack,
         total,
         physical: r.physical,
       });
+  }
+  function spellDiceTypes(info, expression, crit, dice) {
+    const groups = RollDice.groups(expression, crit ? 2 : 1);
+    const original = RollDice.groups(info.dice);
+    const diceTypes = info.diceTypes;
+    return {
+      damageType: info.types,
+      diceTypes:
+        groups.length === diceTypes?.length &&
+        groups.every(([, die], i) => die === original[i]?.[1]) &&
+        groups.reduce((n, [count]) => n + count, 0) <= dice.length
+          ? groups.flatMap(([count], i) => Array(count).fill(diceTypes[i]))
+          : [],
+    };
   }
   function spellDamage() {
     const { sp, info } = spellSession,
@@ -925,9 +948,11 @@ const RollUI = (() => {
       sum;
     const empowered = [];
     let each = [];
+    let physicalDice = [];
     if (own !== null && own !== '') {
       sum = Number(own);
       if (!Number.isInteger(sum) || sum < 0 || sum > 999) throw Error('Revisá la suma de tus dados.');
+      physicalDice = RollDice.physical(RollDice.groups(expr, spellSession.crit ? 2 : 1), sum);
       document.querySelector('#dialog-form [name=myDamage]').value = '';
     } else if (info.fixed && /^\d{1,3}$/.test(expr)) {
       sum = Number(expr);
@@ -1019,9 +1044,12 @@ const RollUI = (() => {
     });
     Promise.all([landedDamage, applied]).then(([, note]) => logLine(line + (note || ''), 'damage'));
     commit(`${sp.name}: ${what.toLowerCase()} ${total}${rolls.length ? '' : ' (dados físicos)'}`, () => {});
+    const sharedDice = [...physicalDice, ...each];
     TableUI.shareRoll({
       label: what + ' de ' + sp.name + (spellSession.crit ? ' (crítico)' : ''),
       rolls,
+      dice: sharedDice,
+      ...spellDiceTypes(info, m, spellSession.crit, sharedDice),
       bonus: mod + flat,
       total,
       physical: !rolls.length,
@@ -1359,9 +1387,8 @@ const RollUI = (() => {
       result.rows.push('El daño solo se aplica si queda a 5 pies o menos de vos.');
     const keys = spellKeys(session);
     const mode = options.mode || '';
+    const expression = (String(form.get('spellDice') || '').trim() || info.dice).replace(/\s+/g, '');
     const damage = crit => {
-      const override = String(form.get('spellDice') || '').trim();
-      const expression = (override || info.dice).replace(/\s+/g, '');
       const physical = String(form.get('myDamage') || '').trim();
       if (placement?.missiles && physical) {
         const dice = physical.split(/\s*[, +]\s*/).map(Number);
@@ -1390,7 +1417,19 @@ const RollUI = (() => {
         result.total = total;
         result.formula = 'Ataque · d20 ' + r.kept;
         let verdict = null;
-        if (id) verdict = await TableUI.resolveTarget(id, total, r.kept, 'Ataque con ' + sp.name, crit);
+        if (id)
+          verdict = await TableUI.resolveTarget(id, total, r.kept, 'Ataque con ' + sp.name, crit, {
+            rolls: r.rolls,
+            dice: r.dice,
+          });
+        else
+          TableUI.shareRoll({
+            label: 'Ataque con ' + sp.name,
+            total,
+            rolls: r.rolls,
+            dice: r.dice,
+            boardOnly: true,
+          });
         const hit = r.kept !== 1 && verdict?.hit !== false;
         if (verdict?.hit && (BoardSpells.forcedMove(sp.id)?.on === 'hit' || (away?.attack && hit)) && boardCast) {
           const movement = globalThis.BoardPlayer?.spellHit(
@@ -1421,6 +1460,15 @@ const RollUI = (() => {
         }
         consume('dmg');
         const rolled = damage(crit);
+        const sharedDice = rolled.physicalDice ?? rolled.dice;
+        TableUI.shareRoll({
+          label: 'Daño de ' + sp.name,
+          total: rolled.total,
+          rolls: rolled.dice.map(d => d.v),
+          dice: sharedDice,
+          ...spellDiceTypes(info, expression, crit, sharedDice),
+          boardOnly: true,
+        });
         if (verdict?.hit) {
           session.crit = crit;
           session.hitTarget = id;
@@ -1432,6 +1480,7 @@ const RollUI = (() => {
     } else if (info.dice || info.save) {
       if (info.dice) consume('dmg');
       const rolled = info.dice ? damage(false) : { total: 0, dice: [] };
+      const sharedDice = rolled.physicalDice ?? rolled.dice;
       result.total = info.dice ? rolled.total : null;
       result.dice = rolled.dice;
       result.die = rolled.dice[0]?.die;
@@ -1447,7 +1496,14 @@ const RollUI = (() => {
       await applySpellResult(formTargets, rolled.total, rolled.dice, session);
       if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
       if (info.dice)
-        TableUI.shareRoll({ label: sp.name, total: rolled.total, rolls: rolled.dice.map(d => d.v), bonus: mod });
+        TableUI.shareRoll({
+          label: sp.name,
+          total: rolled.total,
+          rolls: rolled.dice.map(d => d.v),
+          dice: sharedDice,
+          ...spellDiceTypes(info, expression, false, sharedDice),
+          bonus: mod,
+        });
     } else if (away && !away.save) {
       result.rows.push(
         away.blink
@@ -1475,6 +1531,13 @@ const RollUI = (() => {
           dc = 10 + enemy;
         result.face = r.kept;
         result.total = r.kept + bonus;
+        TableUI.shareRoll({
+          label: sp.name,
+          total: result.total,
+          rolls: r.rolls,
+          dice: r.dice,
+          boardOnly: true,
+        });
         result.formula = 'Prueba · CD ' + dc;
         result.rows.push(
           'd20 ' +
@@ -1534,7 +1597,11 @@ const RollUI = (() => {
     if (physical !== '') {
       const n = Number(physical);
       if (!Number.isInteger(n) || n < 0 || n > 999) throw Error('Revisá la suma de tus dados.');
-      return { total: Math.max(0, n + mod + Number(/\+(\d+)$/.exec(expression)?.[1] || 0)), dice: [] };
+      return {
+        total: Math.max(0, n + mod + Number(/\+(\d+)$/.exec(expression)?.[1] || 0)),
+        dice: [],
+        physicalDice: RollDice.physical(RollDice.groups(expression, crit ? 2 : 1), n),
+      };
     }
     if (fixed && /^\d{1,3}$/.test(expression)) return { total: Number(expression) + mod, dice: [] };
     if (!/^\d+d\d+(?:\+\d+d\d+)*(?:\+\d+)?$/.test(expression)) throw Error('Escribí los dados como 2d8 o 3d4+3.');

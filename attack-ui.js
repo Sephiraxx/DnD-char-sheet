@@ -191,6 +191,7 @@ const AttackUI = (() => {
             },
       n = session.mode === 'action' ? A.attacksPerAction(state) : 1;
     r.total += extra.total;
+    const rolledDice = r.physical ? RollDice.faces(20, [input]) : RollDice.d20(r.rolls, r.kept);
     session.attacks++;
     session.last = r.fumble ? null : { crit: r.crit, profile: p };
     const label = `Ataque ${session.attacks}${n > 1 ? ' de ' + n : ''}`;
@@ -212,7 +213,10 @@ const AttackUI = (() => {
     });
     // Con objetivo, el impacto lo decide el servidor (CA oculta); sin objetivo, la mesa.
     const verdict = foe
-      ? TableUI.resolveTarget(target, r.total, r.kept, 'Ataque con ' + item.name, r.crit).catch(err => {
+      ? TableUI.resolveTarget(target, r.total, r.kept, 'Ataque con ' + item.name, r.crit, {
+          rolls: r.rolls,
+          dice: rolledDice,
+        }).catch(err => {
           toast(err.message);
           return null;
         })
@@ -260,6 +264,7 @@ const AttackUI = (() => {
       TableUI.shareRoll({
         label: 'Ataque con ' + item.name + (r.crit ? ' (crítico)' : ''),
         rolls: r.rolls,
+        dice: rolledDice,
         bonus: p.toHit,
         total: r.total,
         physical: Boolean(r.physical),
@@ -332,6 +337,14 @@ const AttackUI = (() => {
       cls: 'damage',
     };
     const target = session.target;
+    const rolledDice = dmg.physical
+      ? RollDice.physical(
+          [p.dice, p.extra, p.bonus?.dice, ...riders.map(r => r.dice)].flatMap(expr =>
+            RollDice.groups(expr, crit ? 2 : 1),
+          ),
+          mine,
+        )
+      : RollDice.parts(dmg.parts);
     const applied = target
       ? TableUI.damageTarget(target, dmg.total, 'Daño con ' + item.name, {
           crit,
@@ -363,14 +376,19 @@ const AttackUI = (() => {
     session.last = null;
     session.target = null;
     commit(`${item.name}: daño ${dmg.total}${crit ? ' (crítico)' : ''}`, () => {});
-    if (!target)
-      TableUI.shareRoll({
-        label: 'Daño con ' + item.name + (crit ? ' (crítico)' : ''),
-        rolls: dmg.parts.flatMap(x => x.rolls),
-        bonus: p.dmgMod,
-        total: dmg.total,
-        physical: Boolean(dmg.physical),
-      });
+    TableUI.shareRoll({
+      label: 'Daño con ' + item.name + (crit ? ' (crítico)' : ''),
+      rolls: dmg.parts.flatMap(x => x.rolls),
+      dice: rolledDice,
+      damageType: p.type,
+      diceTypes: RollDice.partTypes(
+        dmg.parts.map(part => ({ ...part, type: riders.find(r => r.label === part.label)?.type })),
+      ),
+      bonus: p.dmgMod,
+      total: dmg.total,
+      physical: Boolean(dmg.physical),
+      ...(target ? { boardOnly: true } : {}),
+    });
     const btn = document.querySelector('[data-action=attack-damage]');
     if (btn) btn.disabled = true;
   }

@@ -1334,7 +1334,14 @@ const actions = {
           () => {},
         );
         TableUI.shareRoll(
-          { label: n + 'd' + die, rolls: a, bonus: b, total: sum, physical },
+          {
+            label: n + 'd' + die,
+            rolls: a,
+            dice: physical ? RollDice.physical([[n, die]], own) : RollDice.faces(die, a),
+            bonus: b,
+            total: sum,
+            physical,
+          },
           fd.has('secreta') ? 'dm' : 'all',
         );
         setTimeout(() =>

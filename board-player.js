@@ -135,6 +135,7 @@
     './board-gen.js',
     './sigils.js',
     './board-casting.js',
+    './board-dice.js',
     './board.js',
   ];
   let loading;

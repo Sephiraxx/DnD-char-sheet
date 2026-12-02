@@ -174,7 +174,23 @@
         } else if (tool.dataset.initTool === 'roll') {
           const monster = sides.dm.find(x => x.id === selected('monster-roller'));
           if (!monster) throw Error('Agregá un enemigo a la iniciativa.');
-          form.elements.namedItem('dm-total').value = d20() + monster.dex;
+          const face = d20(),
+            total = face + monster.dex;
+          form.elements.namedItem('dm-total').value = total;
+          await send(
+            'roll',
+            {
+              boardOnly: true,
+              combatantId: monster.id,
+              label: 'Iniciativa',
+              rolls: [face],
+              dice: RollDice.faces(20, [face]),
+              bonus: monster.dex,
+              total,
+            },
+            null,
+            'dm',
+          );
         } else {
           const rep = reps.find(x => x.id === selected('roller'));
           if (!rep) throw Error('Elegí quién tira por la party.');

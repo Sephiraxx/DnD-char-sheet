@@ -176,13 +176,14 @@ const notesKey = () => 'dnd-dm-notes-' + current;
 const characterById = id => party?.characters.find(c => c.id === id) || party?.enemyNpcs?.find(c => c.id === id);
 const summaries = options => (party?.characters || []).map(c => ({ row: c, x: PV.summarize(c.data, options) }));
 async function send(kind, payload, target = null, visibility = 'all') {
+  const boardOnly = kind === 'roll' && payload.boardOnly === true;
   const ev = await Cloud.post(current, kind, payload, { target, visibility });
-  feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+  if (!boardOnly) feed = [ev, ...feed.filter(x => x.id !== ev.id)];
   globalThis.Board?.onRoll(
     ev,
     feed.find(r => r.id === ev.payload?.requestId),
   );
-  draw();
+  if (!boardOnly) draw();
   return ev;
 }
 
@@ -274,6 +275,10 @@ function onChange(table, payload) {
     draw();
   } else if (table === 'events' && payload.eventType === 'INSERT') {
     const ev = payload.new;
+    if (ev.kind === 'roll' && ev.payload?.boardOnly === true) {
+      globalThis.Board?.onRoll(ev);
+      return;
+    }
     const inserted = !feed.some(x => x.id === ev.id);
     feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 200);
     globalThis.Board?.onRoll(
@@ -711,6 +716,7 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
   resolvingZones.add(ev.id);
   try {
     let damage = ownDamage;
+    let damageRoll;
     if (damage == null) {
       const expression = String(p.formula || '');
       const dice = expression.match(/\d+d\d+/g) || [];
@@ -720,7 +726,21 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
       if (counts.reduce((n, [count]) => n + count, 0) > 500 || counts.some(([, sides]) => sides < 2 || sides > 1000))
         throw Error('La fórmula requiere un resultado manual.');
       const bonus = Number(expression.split('+').at(-1)) || 0;
-      damage = dice.reduce((sum, term) => sum + MonsterUI.rollDice(term).total, bonus);
+      const parts = dice.map(term => MonsterUI.rollDice(term));
+      damage = parts.reduce((sum, part) => sum + part.total, bonus);
+      if (parts.length)
+        damageRoll = {
+          boardOnly: true,
+          character: p.caster,
+          tokenId: p.board?.caster,
+          boardMap: p.board?.map,
+          label: p.spell,
+          rolls: parts.flatMap(part => part.rolls),
+          dice: RollDice.parts(parts),
+          damageType: p.types || '',
+          bonus,
+          total: damage,
+        };
     }
     let result;
     const request = { ...p, damage, source: p.spell, characterId: target.character, zoneTrigger: p.key };
@@ -741,6 +761,7 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
       throw Error('La ficha necesita un bloque de estadísticas.');
     }
     await send('spell-zone-resolved', { key: p.key }, null, 'dm');
+    if (damageRoll) send('roll', damageRoll, null, 'dm').catch(err => toast(err.message));
     await refresh();
     RollFX.show({
       label: target.name + ' · ' + p.spell,
@@ -804,17 +825,24 @@ async function resolveSave(req, targetId, own = null) {
             : hp < max
               ? 'herido'
               : 'ileso';
-  await send('creature-save-result', {
-    requestId: req.id,
-    targetId,
-    name: t.name,
-    spell: p.spell,
-    roll: natural,
-    total,
-    success,
-    damage,
-    status,
-  });
+  await send(
+    'creature-save-result',
+    {
+      requestId: req.id,
+      targetId,
+      combatantId: targetId,
+      name: t.name,
+      spell: p.spell,
+      roll: natural,
+      dice: RollDice.faces(20, [natural]),
+      total,
+      success,
+      damage,
+      status,
+    },
+    null,
+    c.hidden || p.secret ? 'dm' : 'all',
+  );
   if (p.board && !lure)
     globalThis.Board?.resolveSpellSave(
       current,
@@ -1257,7 +1285,14 @@ const actions = {
         );
         return send(
           'roll',
-          { character: 'DM', label: String(fd.get('label')).trim() || n + 'd' + die, rolls, bonus: mod, total },
+          {
+            character: 'DM',
+            label: String(fd.get('label')).trim() || n + 'd' + die,
+            rolls,
+            dice: RollDice.faces(die, rolls),
+            bonus: mod,
+            total,
+          },
           null,
           fd.has('public') ? 'all' : 'dm',
         );

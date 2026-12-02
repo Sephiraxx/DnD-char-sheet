@@ -121,6 +121,15 @@ const Sound = (() => {
     burst({ dur: 0.035, freq: rnd(1800, 3600), q: 2.5, vol: 0.16 });
     burst({ dur: 0.05, type: 'lowpass', freq: rnd(300, 500), vol: 0.1 });
   }
+  function clatter(count) {
+    if (off) return;
+    const taps = Math.min(8, count + 3);
+    for (let i = 0; i < taps; i++) {
+      const at = 0.025 + (i / (taps - 1)) ** 1.5 * 0.44;
+      burst({ at, dur: 0.035, freq: rnd(1700, 3100), q: 2.1, vol: 0.085 - i * 0.005 });
+      burst({ at, dur: 0.045, type: 'lowpass', freq: 470, vol: 0.05 });
+    }
+  }
   // El dado se queda quieto: golpe seco; campanas si es crítico, un tono que cae si es pifia.
   function land(kind = '') {
     burst({ dur: 0.09, type: 'lowpass', freq: 420, vol: 0.5 });
@@ -335,6 +344,7 @@ const Sound = (() => {
     setMuted,
     onChange,
     tick: safe(tick),
+    clatter: safe(clatter),
     land: safe(land),
     ambient,
     playing,

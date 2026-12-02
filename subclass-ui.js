@@ -122,6 +122,7 @@ const SubclassUI = (() => {
       body,
       fd => {
         let result = '',
+          dice = [],
           started = false;
         commit('Usado: ' + r.name, s => {
           const k = fd.get('action'),
@@ -168,6 +169,7 @@ const SubclassUI = (() => {
           }
           if (u.portent) {
             s.portent = Array.from({ length: u.portent(again.x) }, () => characterD20());
+            dice = RollDice.faces(20, s.portent);
             result = 'tus d20 de Presagio: ' + s.portent.join(', ');
           }
           if (u.slots) result = `recuperás espacios que sumen hasta ${u.slots(r.x)} niveles (ajustalos en Recursos)`;
@@ -178,6 +180,7 @@ const SubclassUI = (() => {
             total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + e.flat),
             mode = fd.get('mode') || u.roll.kind,
             self = fd.get('target') !== 'other';
+          if (m) dice = RollDice.faces(Number(m[2]), rolls);
           const detail =
             (rolls.length ? `${e.dice} [${rolls.join(', ')}]` : '') +
             (e.flat ? (rolls.length ? ' ' + sign(e.flat) : String(e.flat)) : '');
@@ -204,6 +207,7 @@ const SubclassUI = (() => {
           TableUI.shareRoll?.({
             label: r.name,
             rolls: [],
+            dice,
             bonus: 0,
             total: Number(/\d+/.exec(result)?.[0]) || 0,
             physical: false,
