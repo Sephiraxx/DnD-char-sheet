@@ -2361,8 +2361,9 @@
     ctx.restore();
   }
   const pingDuration = 2200;
+  const castCellRevealed = (x, y) => !S.fogOn || BC.isRevealed(S.grid, S.fog, x, y);
   function canSeeCast(x, y, ignoreClouds = false) {
-    return !playerView() || ((!S.fogOn || BC.isRevealed(S.grid, S.fog, x, y)) && isSeen(seen(ignoreClouds), x, y));
+    return !playerView() || (castCellRevealed(x, y) && isSeen(seen(ignoreClouds), x, y));
   }
   function addCast({ kind, x, y, area }) {
     if (
@@ -3461,6 +3462,9 @@
     S.dirty = true;
     return placement;
   }
+  function cancelSceneAim() {
+    weaponAim = vineAim = dustAim = effectAim = traversalAim = S.spellAim = null;
+  }
   function castAt(cell, world) {
     if (effectAim) {
       effectTap(cell, hitToken(world)).catch(err => toast(err.message));
@@ -4363,6 +4367,12 @@
     S.channel?.send(m);
   }
 
+  function fillSpellAimCells(cells) {
+    const player = playerView();
+    const bits = player ? seen() : null;
+    for (const [x, y] of cells) if (!player || (castCellRevealed(x, y) && isSeen(bits, x, y))) ctx.fillRect(x, y, 1, 1);
+  }
+
   function drawSpellAim(ground, pieces) {
     const compact = casting?.plan();
     if (compact) return drawCompactAim(compact, ground, pieces);
@@ -4392,12 +4402,13 @@
       const a = placement.area;
       if (a) {
         ctx.fillStyle = wallWarning ? '#ff612b6b' : hexA(ctx.strokeStyle, 0.26);
-        for (const [x, y] of placement.cells) if (canSeeCast(x, y)) ctx.fillRect(x, y, 1, 1);
+        fillSpellAimCells(placement.cells);
         const points = Spells.outline(S.grid, a);
         ctx.beginPath();
         points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
         ctx.closePath();
         ctx.stroke();
+        if (pointRadius(a)) drawAreaLabel(a, a.x, a.y, 1 / (c * S.view.s));
       } else if (placement.point) {
         ctx.beginPath();
         ctx.arc(placement.point.x, placement.point.y, 0.24, 0, 2 * Math.PI);
@@ -4477,15 +4488,19 @@
         ctx.strokeRect(t.x, t.y, BC.tokenSpan(t), BC.tokenSpan(t));
       }
       if (p?.area) {
-        const points = Spells.outline(S.grid, p.area);
+        const a = p.area,
+          radius = pointRadius(a),
+          points = Spells.outline(S.grid, a);
+        ctx.fillStyle = a.kind === 'wall' ? '#f171356f' : '#f7c36846';
+        if (radius) fillSpellAimCells(p.cells);
         ctx.beginPath();
         points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
         ctx.closePath();
         ctx.strokeStyle = gold;
-        ctx.lineWidth = p.area.ring ? p.area.width / S.grid.feet : 0.04;
-        ctx.fillStyle = p.area.kind === 'wall' ? '#f171356f' : '#f7c36846';
-        if (!p.area.ring) ctx.fill();
+        ctx.lineWidth = a.ring ? a.width / S.grid.feet : 0.04;
+        if (!a.ring && !radius) ctx.fill();
         ctx.stroke();
+        if (radius) drawAreaLabel(a, a.x, a.y, 1 / (c * S.view.s));
       }
     } else {
       const affected = new Set(p?.tokens || []);
@@ -6344,10 +6359,8 @@
     } else if (tool === 'ruler') S.drag = { ruler: { a: cell, b: cell } };
     else if (tool === 'ping') ping(w);
     else if (tool === 'area') {
-      const f = toCellF(w);
-      // El origen se apoya en una intersección de la cuadrícula (o en el centro de una casilla, lo más cercano).
-      const snap = v => Math.round(v * 2) / 2;
-      S.drag = { area: { ...S.area, x: snap(f.x), y: snap(f.y), dir: 0 } };
+      const areaStart = toCellF(w);
+      S.drag = { areaStart, area: areaGesture(areaStart) };
     } else if (tool === 'fog' && S.isDM) {
       if (S.fogMode === 'room') revealRoom(cell);
       else if (S.fogMode === 'rect' || S.fogMode === 'rect-hide') S.drag = { rect: { a: cell, b: cell }, fog: true };
@@ -6449,8 +6462,7 @@
       sendDrag(d.token);
     } else if (d.ruler) d.ruler.b = cell;
     else if (d.area) {
-      const f = toCellF(w);
-      if (Math.hypot(f.x - d.area.x, f.y - d.area.y) > 0.3) d.area.dir = Math.atan2(f.y - d.area.y, f.x - d.area.x);
+      if (d.area.kind !== 'cube' || press?.moved) d.area = areaGesture(d.areaStart, toCellF(w), d.area.dir);
     } else if (d.rect) d.rect.b = cell;
     else if (d.prop) propDrag(d.prop, cell);
     else if (d.propErase) propErase(cell);
@@ -6521,7 +6533,7 @@
         panel();
       } else if (!press?.moved) wallTap(d.wall.down);
       else panel();
-    } else if (d?.area) placeTemplate(d.area);
+    } else if (d?.area && e.type === 'pointerup') placeTemplate(d.area);
     else if (d?.rect && d.fog) {
       const cells = BC.rect(d.rect.a.x, d.rect.a.y, d.rect.b.x, d.rect.b.y);
       S.fog = BC.setFog(S.grid, S.fog, cells, S.fogMode === 'rect');
@@ -6688,6 +6700,16 @@
     pick();
   }
   // ---------- Áreas de efecto ----------
+  const pointRadius = a => !a.self && (a.kind === 'circle' || a.kind === 'cylinder');
+  function areaGesture(start, end, dir = 0) {
+    const area = { ...S.area, ...start, dir };
+    if (area.kind === 'circle') return { ...area, ...Spells.snapIntersection(start, S.grid) };
+    if (area.kind === 'cube' && !end) return BC.centeredCube(S.grid, area);
+    const x = Math.round(start.x * 2) / 2,
+      y = Math.round(start.y * 2) / 2;
+    if (end && Math.hypot(end.x - x, end.y - y) > 0.3) dir = Math.atan2(end.y - y, end.x - x);
+    return { ...area, x, y, dir };
+  }
   const whoAmI = () => {
     const me = (S.party?.characters || []).find(c => c.owner_id === S.me?.id);
     return S.isDM && !TV
@@ -6700,6 +6722,7 @@
     return {
       id: String(t.id || '').slice(0, 40) || Math.random().toString(36).slice(2),
       kind: t.kind,
+      ...(t.kind === 'cube' && t.centered === true ? { centered: true } : {}),
       x: n(t.x, -50, 1000, 0),
       y: n(t.y, -50, 1000, 0),
       dir: n(t.dir, -7, 7, 0),
@@ -6744,8 +6767,16 @@
     ctx.save();
     ctx.fillStyle = hexA(t.color || '#e0be80', preview ? 0.22 : 0.3);
     ctx.beginPath();
-    for (const [x, y] of BC.templateCells(S.grid, t)) ctx.rect(o.x + x * c, o.y + y * c, c, c);
+    const cells = BC.templateCells(S.grid, t);
+    for (const [x, y] of cells) ctx.rect(o.x + x * c, o.y + y * c, c, c);
     ctx.fill();
+    // Each affected square also gets a thin inner outline, so they read on any terrain (gold on dirt, too).
+    ctx.strokeStyle = hexA(t.color || '#e0be80', preview ? 0.5 : 0.65);
+    ctx.lineWidth = 1.5 / S.view.s;
+    const inset = 1.5 / S.view.s;
+    ctx.beginPath();
+    for (const [x, y] of cells) ctx.rect(o.x + x * c + inset, o.y + y * c + inset, c - 2 * inset, c - 2 * inset);
+    ctx.stroke();
     const pts = BC.templateOutline(S.grid, t);
     ctx.strokeStyle = t.color || '#e0be80';
     ctx.lineWidth = 2.5 / S.view.s;
@@ -6760,17 +6791,21 @@
     ctx.beginPath();
     ctx.arc(o.x + t.x * c, o.y + t.y * c, 4 / S.view.s, 0, Math.PI * 2);
     ctx.fill();
-    const label = `${BC.SHAPES[t.kind].split(' ')[0]} ${t.feet} pies${t.name ? ' · ' + t.name : ''}`;
-    ctx.font = `600 ${13 / S.view.s}px Inter, system-ui, sans-serif`;
+    drawAreaLabel(t, o.x + t.x * c, o.y + t.y * c, 1 / S.view.s);
+    ctx.restore();
+  }
+  function drawAreaLabel(t, x, y, scale) {
+    const shape = t.kind === 'cylinder' ? 'Cilindro' : BC.SHAPES[t.kind].split(' ')[0];
+    const label = `${shape} ${t.feet} pies${t.name ? ' · ' + t.name : ''}`;
+    ctx.font = `600 ${13 * scale}px Inter, system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     const wTxt = ctx.measureText(label).width,
-      pad = 4 / S.view.s;
+      pad = 4 * scale;
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(o.x + t.x * c - wTxt / 2 - pad, o.y + t.y * c - 24 / S.view.s, wTxt + pad * 2, 17 / S.view.s);
+    ctx.fillRect(x - wTxt / 2 - pad, y - 24 * scale, wTxt + pad * 2, 17 * scale);
     ctx.fillStyle = '#f1f1e8';
-    ctx.fillText(label, o.x + t.x * c, o.y + t.y * c - 9 / S.view.s);
-    ctx.restore();
+    ctx.fillText(label, x, y - 9 * scale);
   }
 
   // ---------- Visión: lo que los personajes tienen a la vista ----------
@@ -8521,9 +8556,7 @@
       t('move', 'move', 'Mover') +
       t('ruler', 'measure', 'Medir') +
       t('ping', 'ping', 'Señalar') +
-      (S.mapId
-        ? t('area', 'area', 'Área') + (H.compactCast ? t('cast', 'cast', 'Lanzar') : t('scene', 'cast', 'Efectos'))
-        : '');
+      (S.mapId ? t('area', 'area', 'Área') + (H.compactCast ? t('cast', 'cast', 'Lanzar') : '') : '');
     const settings = hudButton('gear', 'cast-settings', 'Ajustes del tablero');
     const edit = S.mapId
       ? t('fog', 'fog', 'Niebla') +
@@ -8569,7 +8602,7 @@
         scene: 'Elegí un conjuro y tocá una casilla para lanzarlo. Arrastrá para mover la cámara.',
         ruler: 'Arrastrá para medir en pies.',
         ping: 'Tocá el mapa para señalar un lugar a todos.',
-        area: 'Elegí forma y tamaño. Tocá para una esfera; arrastrá desde el origen para apuntar un cono, línea o cubo.',
+        area: 'Tocá para una esfera o un cubo centrado. Arrastrá desde el origen para apuntar un cono, una línea o un cubo.',
         fog: 'Pintá para revelar u ocultar. «Sala» revela un cuarto entero hasta sus muros.',
         paint: 'Elegí un terreno y pintá. «Sala» traza muros alrededor y rellena el piso.',
         walls: wallHint(),
@@ -8587,6 +8620,7 @@
   }
   function panel() {
     const el = $('#board-panel');
+    const scroll = el.dataset.tool === S.tool ? el.querySelector('.board-panel-body')?.scrollTop : 0;
     const chip = (action, value, label, on, extra = '') =>
       `<button type="button" class="chip ${on ? 'selected' : ''}" data-action="bd-${action}" data-v="${esc(value)}" aria-pressed="${on}" ${extra}>${label}</button>`;
     const sizes = [0, 1, 2, 3].map(r => chip('radius', r, ['1', '3', '5', '7'][r], S.radius === r)).join('');
@@ -8730,6 +8764,7 @@
       }`;
     }
     if (S.tool === 'enc' && dmView()) html = encounterPanel();
+    if (S.tool === 'ruler' && S.mapId) html = `<p class="small muted">Cada casilla mide ${S.grid.feet} pies.</p>`;
     const away = mapTokens().filter(t => t.away && (dmView() || (canMove(t) && t.away.mobile)));
     if (away.length)
       html += `<div class="board-token-list"><b>Fuera del tablero</b>${away
@@ -8750,12 +8785,15 @@
         tokens: 'Fichas',
         enc: 'Encuentros preparados',
         area: 'Área de efecto',
+        ruler: 'Medir',
         scene: 'Efectos del mapa',
       }[S.tool] || 'Tablero';
+    el.dataset.tool = S.tool;
     el.classList.toggle('min', S.panelMin);
     el.innerHTML = html
-      ? `<div class="board-panel-head"><b>${title}</b>${hudButton('chevron', 'panel-min', S.panelMin ? 'Mostrar opciones' : 'Plegar opciones', `aria-expanded="${!S.panelMin}"`)}</div>${S.panelMin ? '' : html}`
+      ? `<div class="board-panel-head"><b>${title}</b>${hudButton('chevron', 'panel-min', S.panelMin ? 'Mostrar opciones' : 'Plegar opciones', `aria-controls="board-panel-body" aria-expanded="${!S.panelMin}"`)}</div><div class="board-panel-body" id="board-panel-body"${S.panelMin ? ' hidden' : ''}>${S.panelMin ? '' : html}</div>`
       : '';
+    if (scroll && !S.panelMin && html) el.querySelector('.board-panel-body').scrollTop = scroll;
     if (BP)
       el.querySelectorAll('canvas[data-prop]').forEach(cv => BP.thumb(cv, cv.dataset.prop, 44, fxPrefs.pixelTerrain));
   }
@@ -8971,6 +9009,7 @@
           if (!dmView()) return;
           S.editOpen = true;
         }
+        if (S.tool === 'scene') cancelSceneAim();
         S.tool = el.dataset.tool;
         Object.assign(S, { wallChain: null, wallDraw: null, wallHover: -1, wallAim: null });
         if (canvas) canvas.style.cursor = 'default';
@@ -10160,8 +10199,8 @@
   <div class="board-drawer-scrim" data-action="bd-dock-min" aria-hidden="true"></div>
   <aside class="board-dock board-hud-surface" id="board-dock" hidden></aside>
   <aside id="board-casting" class="board-casting" hidden aria-label="Lanzamiento"></aside>
+  <div class="board-panel board-hud-surface" id="board-panel" hidden></div>
   <div class="board-bottom">
-    <div class="board-panel board-hud-surface" id="board-panel" hidden></div>
     <div class="board-hint board-hud-surface" id="board-hint" role="status" aria-live="polite"></div>
     <nav class="board-tools" id="board-tools" aria-label="Herramientas del tablero"></nav>
   </div>
@@ -10207,11 +10246,27 @@
     loadMiniPack();
     for (const a of canvasListeners) canvas.addEventListener(...a);
     new ResizeObserver(resize).observe($('#stage'));
+    const shell = $('.board-shell'),
+      top = $('#board-top'),
+      bottom = $('.board-bottom');
+    const hudBounds = new ResizeObserver(() => {
+      shell.style.setProperty('--hud-top-height', `${top.offsetHeight}px`);
+      shell.style.setProperty('--hud-bottom-height', `${bottom.offsetHeight}px`);
+    });
+    hudBounds.observe(top);
+    hudBounds.observe(bottom);
     resize();
     requestAnimationFrame(draw);
   }
   document.addEventListener('keydown', e => {
-    if (!mounted || !shown || e.target.closest('input, textarea, select') || $('#modal').open) return;
+    if (!mounted || !shown || $('#modal').open) return;
+    if (e.key === 'Escape' && S.tool === 'scene' && !casting?.active()) {
+      cancelSceneAim();
+      S.tool = 'move';
+      ui();
+      return;
+    }
+    if (e.target.closest('input, textarea, select')) return;
     const key = e.key.toLowerCase();
     if (['shift', 'control', 'meta'].includes(key)) $('#stage').classList.add('board-selection-modifier');
     if (key === 'r' && !TV) rotationKey = true;
@@ -10406,7 +10461,7 @@
     aimSpell: id => {
       S.sheetSpell = id;
       globalThis.BoardInk?.prepare(id, Spells.kindFor(id));
-      S.spellAim = null;
+      cancelSceneAim();
       S.tool = 'scene';
       S.panelMin = false;
       if (S.mapId) ui();

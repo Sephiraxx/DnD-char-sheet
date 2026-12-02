@@ -255,17 +255,239 @@ async function noEmoji(page) {
   );
 }
 
-async function takeEvidence(browser, shots) {
-  const page = await browser.newPage({ viewport: { width: 2280, height: 900 } });
+async function toolPanels(page, phone, check, capture) {
+  const panel = page.locator('#board-panel');
+  const editRow = page.locator('#board-edit-row');
+  if (!(await editRow.isVisible())) await edit(page).click();
+  const boxes = [];
+  for (const [id, label] of [
+    ['paint', 'Terreno'],
+    ['walls', 'Paredes'],
+    ['light', 'Luz'],
+    ['props', ''],
+    ['tokens', ''],
+    ['enc', ''],
+    ['fog', ''],
+    ['area', ''],
+    ['ruler', ''],
+  ]) {
+    await tool(page, id)[phone ? 'tap' : 'click']();
+    await panel.locator('.board-panel-body').waitFor();
+    const measure = () =>
+      panel.evaluate(el => {
+        const { x, y, width, height, right, bottom } = el.getBoundingClientRect();
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const overlaps = selector => {
+          const r = rect(selector);
+          return x < r.right && right > r.left && y < r.bottom && bottom > r.top;
+        };
+        return {
+          box: [x, y, width, height],
+          clear: !['#board-drawer-tab', '#board-edit-row', '.board-play-dock', '#board-hint'].some(overlaps),
+          anchored:
+            innerWidth < 721
+              ? x === 8 && rect('.board-bottom').top - bottom === 8
+              : x === 14 && y - rect('#board-top').bottom === 8,
+        };
+      });
+    // Esperar al ResizeObserver después de cambiar el contenido del HUD.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    boxes.push(await measure());
+    if (label) await capture(page, label);
+    if (id === 'props') {
+      check(
+        `HUD: Muebles tiene desplazamiento propio a ${page.viewportSize().width}px`,
+        await panel.locator('.board-panel-body').evaluate(el => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop > 0;
+        }),
+      );
+    }
+  }
+  check(
+    `HUD: todos los paneles comparten la misma posición y medidas sin tapar controles a ${page.viewportSize().width}px`,
+    boxes.every(({ box, clear, anchored }) => clear && anchored && box.every((v, i) => v === boxes[0].box[i])),
+    JSON.stringify(boxes),
+  );
+  await panel.getByRole('button', { name: 'Plegar opciones' }).click();
+  const collapsed = await panel.boundingBox();
+  await panel.getByRole('button', { name: 'Mostrar opciones' }).click();
+  const expanded = await panel.boundingBox();
+  check(
+    `HUD: el botón pliega y vuelve a abrir el panel a ${page.viewportSize().width}px`,
+    collapsed.height < expanded.height,
+  );
+  await tool(page, 'move').click();
+  await edit(page).click();
+}
+
+async function areaGestures(page, check, capture) {
+  await page.evaluate(() => {
+    const ctx = document.querySelector('#board').getContext('2d');
+    const watched = [];
+    let path, rects, outline;
+    const watch = (method, observe) => {
+      const draw = ctx[method];
+      watched.push(method);
+      ctx[method] = function (...args) {
+        observe(...args);
+        return draw.apply(this, args);
+      };
+    };
+    watch('beginPath', () => {
+      path = { rects: [], points: [] };
+    });
+    watch('rect', (...args) => path?.rects.push(args));
+    for (const method of ['moveTo', 'lineTo']) watch(method, (...args) => path?.points.push(args));
+    watch('fill', () => {
+      if (ctx.fillStyle === 'rgba(224, 190, 128, 0.3)' && path?.rects.length) rects = path.rects;
+    });
+    watch('stroke', () => {
+      if (ctx.strokeStyle === '#e0be80' && path?.points.length) outline = path.points;
+    });
+    watch('fillText', (label, x, y) => {
+      if (/^(Esfera|Cubo) \d+ pies/.test(label)) window.areaFrame = { label, x, y, rects, outline };
+    });
+    window.stopAreaRecording = () => watched.forEach(method => delete ctx[method]);
+  });
+  const select = (action, val) => page.locator(`[data-action="bd-area-${action}"][data-v="${val}"]`).click();
+  await tool(page, 'area').click();
+  for (const [kind, feet, label] of [
+    ['circle', 15, 'Esfera 15 pies'],
+    ['circle', 20, 'Esfera 20 pies'],
+    ['cube', 15, 'Cubo 15 pies'],
+  ]) {
+    await select('kind', kind);
+    await select('feet', feet);
+    const p = await canvasPoint(page, 15.82, 9.83);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForFunction(label => window.areaFrame?.label === label + ' · DM', label);
+    if (feet === 15) {
+      const circle = kind === 'circle';
+      check(
+        circle
+          ? 'Área: Esfera de 15 pies dibuja 32 casillas simétricas, el contorno y la etiqueta en la intersección'
+          : 'Área: un toque coloca un Cubo de 15 pies de 3 × 3 centrado en la casilla',
+        await page.evaluate(circle => {
+          const S = Board._state(),
+            t = S.templates.at(-1),
+            c = Miniatures.boardCell;
+          const { x, y, rects, outline } = window.areaFrame;
+          const centre = circle ? [16, 10] : [15.5, 9.5];
+          const rows = circle ? [4, 6, 6, 6, 6, 4] : [3, 3, 3];
+          const expected = rows.flatMap((n, row) =>
+            Array.from({ length: n }, (_, col) => [
+              (centre[0] - n / 2 + col) * c,
+              (centre[1] - rows.length / 2 + row) * c,
+              c,
+              c,
+            ]),
+          );
+          const close = (a, b) => Math.abs(a - b) < 1e-6;
+          return (
+            t.x === centre[0] &&
+            t.y === centre[1] &&
+            (circle || t.centered) &&
+            JSON.stringify(rects) === JSON.stringify(expected) &&
+            close(x, t.x * c) &&
+            close(y + 9 / S.view.s, t.y * c) &&
+            (circle
+              ? outline.length === 48 &&
+                outline.every(([px, py]) => close(Math.hypot(px - t.x * c, py - t.y * c), 3 * c))
+              : JSON.stringify(outline) ===
+                JSON.stringify(
+                  [
+                    [14, 8],
+                    [17, 8],
+                    [17, 11],
+                    [14, 11],
+                  ].map(p => p.map(v => v * c)),
+                ))
+          );
+        }, circle),
+      );
+    }
+    await capture(page, label);
+    await page.getByRole('button', { name: 'Borrar todas' }).click();
+  }
+  const origin = await canvasPoint(page, 15, 9.5),
+    end = await canvasPoint(page, 17.5, 9.5);
+  await page.mouse.move(origin.x, origin.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y);
+  await page.mouse.up();
+  check(
+    'Área: arrastrar el cubo sigue apuntando desde la cara',
+    await page.evaluate(() => {
+      const S = Board._state(),
+        t = S.templates.at(-1);
+      return t.x === 15 && t.y === 9.5 && !t.centered && BoardCore.templateCells(S.grid, t).length === 9;
+    }),
+  );
+  await page.getByRole('button', { name: 'Borrar todas' }).click();
+  await tool(page, 'move').click();
+  await page.evaluate(() => window.stopAreaRecording());
+}
+
+async function sceneAiming(page, check) {
+  check(
+    'HUD: el DM no tiene el botón Efectos',
+    (await tool(page, 'scene').count()) === 0 &&
+      (await page.getByRole('button', { name: 'Efectos', exact: true }).count()) === 0,
+  );
+  await page.evaluate(() => {
+    Board.open('hud', {
+      actorId: () => 'c1',
+      spells: () => [{ id: 'fireball', name: 'Bola de fuego', level: 3, range: '150 pies' }],
+      cast: (id, _, placement) => {
+        window.aimedCast = { id, placement };
+      },
+    });
+    Board.aimSpell('fireball');
+  });
+  const p = await canvasPoint(page, 15.82, 9.83);
+  await page.mouse.click(p.x, p.y);
+  check(
+    'HUD: Bola de fuego apunta desde la intersección y alcanza las criaturas en sus 52 casillas',
+    await page.evaluate(() => {
+      const cast = window.aimedCast;
+      if (!cast) return false;
+      const { point, area, cells, tokens } = cast.placement;
+      return (
+        cast.id === 'fireball' &&
+        point.x === 16 &&
+        point.y === 10 &&
+        area.x === point.x &&
+        area.y === point.y &&
+        cells.length === 52 &&
+        tokens.includes('foe') &&
+        tokens.includes('hero')
+      );
+    }),
+  );
+  await page.keyboard.press('Escape');
+  const escaped = await tool(page, 'move').getAttribute('aria-pressed');
+  await page.evaluate(() => Board.aimSpell('fireball'));
+  await tool(page, 'move').click();
+  check(
+    'HUD: Esc y Mover permiten salir al apuntar un conjuro',
+    escaped === 'true' &&
+      (await tool(page, 'move').getAttribute('aria-pressed')) === 'true' &&
+      (await page.evaluate(() => !Board._state().spellAim)),
+  );
+}
+
+async function takeEvidence(browser, shots, { file, title, columns = 5, width = 2280, height = 900 }) {
+  const page = await browser.newPage({ viewport: { width, height } });
   await page.setContent(`<!doctype html><html lang="es-AR"><meta charset="utf-8"><title>HUD del tablero</title>
     <style>
       *{box-sizing:border-box}body{margin:0;padding:24px;background:#0a1418;color:#efeadb;font:20px system-ui}
       h1{margin:0 0 18px;font-size:30px}h2{font-size:22px;margin:20px 0 8px}
-      section{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+      section{display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:12px}
       figure{margin:0;text-align:center}figcaption{padding:6px 0;color:#c2d2d5}
       img{width:100%;border:1px solid #39555e;display:block;margin:auto}
       .phone img{width:260px}
-    </style><h1>Cuaderno de aventura · HUD del tablero</h1>`);
+    </style><h1>Cuaderno de aventura · ${title}</h1>`);
   for (const group of shots) {
     await page.evaluate(({ title, phone, frames }) => {
       const heading = document.createElement('h2');
@@ -285,12 +507,17 @@ async function takeEvidence(browser, shots) {
     }, group);
   }
   await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
-  await page.screenshot({ path: path.join(OUT, 'hud.png'), fullPage: true });
+  await page.screenshot({ path: path.join(OUT, file), fullPage: true });
   await page.close();
 }
 
 async function hud(browser, base, check, errors, evidence = false) {
   const groups = [];
+  const panels = [];
+  const areas = { title: 'Área de efecto · 1440 × 900', frames: [] };
+  const saveFrame = (group, clip) => async (page, label) => {
+    if (evidence) group.frames.push({ label, data: (await page.screenshot({ clip })).toString('base64') });
+  };
   for (const [width, height] of [
     [1440, 900],
     [1024, 768],
@@ -355,6 +582,7 @@ async function hud(browser, base, check, errors, evidence = false) {
         await edit(dm).click();
         await tool(dm, 'paint').click();
         await dm.locator('[data-action=bd-paint-code][data-v=s]').click();
+        await dm.getByRole('button', { name: 'Plegar opciones' }).click();
         const cell = await canvasPoint(dm, 3.5, 5.5);
         await dm.mouse.click(cell.x, cell.y);
         await dm.waitForFunction(() => Board._state().terrain[5 * 32 + 3] === 's');
@@ -381,6 +609,7 @@ async function hud(browser, base, check, errors, evidence = false) {
           'HUD: al cerrar la fila el DM conserva la herramienta y las opciones',
           !(await tool(dm, 'walls').isVisible()) && (await dm.locator('#board-panel').isVisible()),
         );
+        await dm.getByRole('button', { name: 'Mostrar opciones' }).click();
         await edit(dm).click();
         await dm.getByRole('button', { name: 'Ver como jugador', exact: true }).click();
         check(
@@ -399,6 +628,18 @@ async function hud(browser, base, check, errors, evidence = false) {
       const close = phone ? drawer(dm).getByRole('button', { name: 'Cerrar panel' }) : edge(dm);
       await close.click();
       check(`HUD: el cajón se puede cerrar a ${width}px`, !(await drawer(dm).isVisible()));
+
+      if (width === 1440 || phone) {
+        const group = { title: `${width} × ${height}`, phone, frames: [] };
+        if (evidence && phone) for (let step = 0; step < 6; step++) await dm.keyboard.press('=');
+        await toolPanels(dm, phone, check, saveFrame(group));
+        panels.push(group);
+      }
+      if (width === 1440) {
+        const point = await canvasPoint(dm, 16, 10);
+        const clip = { x: Math.round(point.x) - 265, y: Math.round(point.y) - 210, width: 530, height: 420 };
+        await areaGestures(dm, check, saveFrame(areas, clip));
+      }
 
       for (const style of ['clean', 'pixel']) {
         const group = {
@@ -498,11 +739,21 @@ async function hud(browser, base, check, errors, evidence = false) {
         await tv.close();
         groups.push(group);
       }
+      if (width === 1440) await sceneAiming(dm, check);
     } finally {
       await context.close();
     }
   }
-  if (evidence) await takeEvidence(browser, groups);
+  if (evidence) {
+    await takeEvidence(browser, groups, { file: 'hud.png', title: 'HUD del tablero' });
+    await takeEvidence(browser, [areas], { file: 'areas.png', title: 'Áreas', columns: 3, width: 1662, height: 600 });
+    await takeEvidence(browser, panels, {
+      file: 'panels.png',
+      title: 'Paneles de herramientas',
+      columns: 3,
+      width: 2520,
+    });
+  }
 }
 
 module.exports = hud;
@@ -525,7 +776,7 @@ if (require.main === module) {
         true,
       );
       assert.deepEqual(errors, []);
-      console.log('.tmp-test/hud/hud.png');
+      console.log('.tmp-test/hud/{hud,areas,panels}.png');
     } finally {
       await browser.close();
       server.close();

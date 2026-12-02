@@ -1174,6 +1174,11 @@
   // Devuelve las casillas cuyo centro queda dentro. El cono mide tan ancho como largo (53° de apertura).
   const SHAPES = { circle: 'Esfera o radio', cone: 'Cono', line: 'Línea', cube: 'Cubo' };
   const CONE_HALF = Math.atan(0.5);
+  function centeredCube(g, t) {
+    const offset = Math.round(t.feet / g.feet) % 2 ? 0.5 : 0;
+    const snap = (v, limit) => Math.max(offset, Math.min(limit - offset, Math.round(v - offset) + offset));
+    return { ...t, x: snap(t.x, g.cols), y: snap(t.y, g.rows), dir: 0, centered: true };
+  }
   function templateCells(g, t) {
     const len = Math.max(0, t.feet / g.feet),
       out = [];
@@ -1185,6 +1190,7 @@
       x1 = Math.min(g.cols - 1, Math.ceil(t.x + len + 1)),
       y0 = Math.max(0, Math.floor(t.y - len - 1)),
       y1 = Math.min(g.rows - 1, Math.ceil(t.y + len + 1)),
+      cubeStart = t.centered ? -len / 2 : 0,
       eps = 1e-6;
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
@@ -1197,7 +1203,8 @@
         if (t.kind === 'circle') hit = dist <= len + eps;
         else if (t.kind === 'cone') hit = along > eps && dist <= len + eps && side <= along * Math.tan(CONE_HALF) + eps;
         else if (t.kind === 'line') hit = along > -eps && along <= len + eps && side <= half + eps;
-        else if (t.kind === 'cube') hit = along > -eps && along <= len + eps && side <= len / 2 + eps;
+        else if (t.kind === 'cube')
+          hit = along > cubeStart - eps && along <= cubeStart + len + eps && side <= len / 2 + eps;
         if (hit) out.push([x, y]);
       }
     return out;
@@ -1222,7 +1229,8 @@
       return pts;
     }
     const half = t.kind === 'cube' ? len / 2 : Math.max(g.feet, t.width || g.feet) / g.feet / 2;
-    return [at(0, -half), at(len, -half), at(len, half), at(0, half)];
+    const start = t.kind === 'cube' && t.centered ? -half : 0;
+    return [at(start, -half), at(start + len, -half), at(start + len, half), at(start, half)];
   }
   // Fichas tocadas por la plantilla (alguna de sus casillas cae dentro).
   function templateHits(g, t, tokens) {
@@ -1751,6 +1759,7 @@
     visibilityPolygon,
     inPolygon,
     SHAPES,
+    centeredCube,
     templateCells,
     templateOutline,
     templateHits,

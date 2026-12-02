@@ -1853,7 +1853,7 @@ async function main() {
     await dm.evaluate(() => {
       Board._state().channel.send = window.sendSceneMessage;
     });
-    await dm.locator('[data-tool=scene]').tap();
+    await dm.evaluate(() => Board.aimSpell('lightning'));
     await dm.getByRole('button', { name: 'Tormenta', exact: true }).tap();
     await dm.waitForFunction(
       () =>
