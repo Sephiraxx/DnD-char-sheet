@@ -44,28 +44,93 @@ const EncounterGeneratorUI = (() => {
     const level = ls.length ? Math.round(ls.reduce((a, b) => a + b, 0) / ls.length) : 1;
     return (choices.find(t => t.minLevel <= level && t.maxLevel >= level) || choices[0]).id;
   }
-  function card() {
+  const helpCopy =
+    'Elegí un entorno, una tabla y tirá los dados o ingresá un resultado. Hay tablas publicadas y tablas propias con criaturas de 2014. Revisá la dificultad y el contexto antes de preparar el encuentro.';
+  function card({ workspace = false } = {}) {
+    if (workspace)
+      return dmSection(
+        'Generador de encuentros',
+        `<form id="dm-encgen-quick" class="dm-encgen-grid">
+        <label class="ui-field">Entorno<select class="ui-control" name="group" disabled><option>Cargando…</option></select></label>
+        <label class="ui-field">Tabla / niveles<select class="ui-control" name="table" disabled></select></label>
+        <label class="ui-field">Tirada manual (opcional)<input class="ui-control" name="roll" type="number" step="1" inputmode="numeric" placeholder="d100"></label>
+        <div class="dm-actions">${dmButton('Generar', 'encgen-open', 'primary', 'data-quick disabled aria-label="Generar encuentro"', 'dice')}</div>
+        <p class="dm-meta" role="status" hidden></p></form>`,
+        {
+          actions: dmHelp('generator', 'Cómo usar el generador', helpCopy),
+        },
+      );
     return `<section class="card section-space"><div class="card-header"><h2>Generador de encuentros</h2>${button('Generar encuentro', 'encgen-open')}</div><p>Elegí un entorno y tirá en las tablas publicadas o en las tablas propias con criaturas oficiales de 2014. Podés consultar y copiar los resultados sin abrir una mesa.</p></section>`;
   }
-  async function open(target = null) {
+  function defaultGroup() {
+    try {
+      const previous = D.tables.find(t => t.id === localStorage.getItem('dnd-encounter-table'));
+      if (previous) return previous.group;
+    } catch {}
+    return 'XGE-forest';
+  }
+  const groupOptions = () =>
+    D.groups
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+      .map(g => [g.id, `${g.name} · ${g.curated ? 'tabla propia' : g.source}`]);
+  function fillOptions(element, options, value) {
+    element.replaceChildren(...options.map(([id, label]) => new Option(label, id)));
+    element.value = value;
+  }
+  function quickBounds(form) {
+    const t = D.tables.find(t => t.id === form.elements.table.value);
+    const b = G.bounds(t.dice);
+    form.elements.roll.min = t.dice === 'd100' ? 0 : b.min;
+    form.elements.roll.max = b.max;
+    form.elements.roll.placeholder = t.dice;
+  }
+  function quickTables(form) {
+    const id = form.elements.group.value;
+    fillOptions(
+      form.elements.table,
+      D.tables.filter(t => t.group === id).map(t => [t.id, t.name]),
+      defaultTable(id),
+    );
+    quickBounds(form);
+  }
+  async function mount() {
+    const form = el('dm-encgen-quick');
+    if (!form || form.dataset.mounted) return;
+    form.dataset.mounted = '1';
+    const status = form.querySelector('[role="status"]');
+    const generate = form.querySelector('[data-quick]');
+    status.hidden = true;
+    generate.disabled = true;
+    try {
+      await loadTables();
+      if (!form.isConnected) return;
+      fillOptions(form.elements.group, groupOptions(), defaultGroup());
+      quickTables(form);
+      form.elements.group.disabled = false;
+      form.elements.table.disabled = false;
+      generate.innerHTML = UIIcons.html('dice') + 'Generar';
+      generate.disabled = false;
+    } catch (err) {
+      status.textContent = err.message;
+      status.hidden = false;
+      generate.textContent = 'Reintentar';
+      generate.disabled = false;
+      delete form.dataset.mounted;
+    }
+  }
+  async function open(target = null, quick = null) {
     await loadTables();
     await MonsterUI.load({ sharedOnly: true });
     if (target && !Encounters.get(target)) throw Error('Ese encuentro ya no está.');
-    let groupId = 'XGE-forest';
-    try {
-      const previous = localStorage.getItem('dnd-encounter-table');
-      if (D.tables.some(t => t.id === previous)) groupId = D.tables.find(t => t.id === previous).group;
-    } catch {}
-    session = { target, campaignId: current, tableId: defaultTable(groupId), result: null };
+    const groupId = quick?.group || defaultGroup();
+    session = { target, campaignId: current, tableId: quick?.table || defaultTable(groupId), result: null };
     modal(
       'Generador de encuentros',
       `<div class="encgen"><p class="small">Encuentros aleatorios para las reglas de 2014. Las tablas creadas para la herramienta se identifican como «tabla propia». Pueden incluir combate, aliados o sucesos de exploración. Revisá la dificultad y el contexto antes de usarlos.</p><div class="form-grid">${select(
         'Entorno / contexto',
         'encgen-group',
-        D.groups
-          .slice()
-          .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-          .map(g => [g.id, `${g.name} · ${g.curated ? 'tabla propia' : g.source}`]),
+        groupOptions(),
         groupId,
       )}<div id="encgen-table-select"></div></div><p class="small muted" id="encgen-source"></p><div class="encgen-roll actions">${button('Tirar encuentro', 'encgen-roll', '')}<label class="field">Tirada manual<input name="encgen-manual" type="number" step="1" inputmode="numeric" placeholder="Número de tu dado"></label>${button('Usar tirada', 'encgen-manual', 'secondary')}</div><p class="small" id="encgen-dice-help"></p><div id="encgen-table-view"></div><p id="encgen-error" class="form-error" role="alert"></p><section id="encgen-result" aria-live="polite"></section></div>`,
       null,
@@ -81,6 +146,11 @@ const EncounterGeneratorUI = (() => {
       { once: true },
     );
     drawTable();
+    if (quick) {
+      const input = el('dialog-form').elements.namedItem('encgen-manual');
+      input.value = quick.roll;
+      generate(quick.roll === '' ? {} : { roll: quick.roll });
+    }
   }
   function drawTable() {
     const t = table();
@@ -180,7 +250,14 @@ const EncounterGeneratorUI = (() => {
     }
   };
   Object.assign(actions, {
-    'encgen-open': e => open(e?.dataset.id || null),
+    'encgen-open': e => {
+      if (!e?.hasAttribute('data-quick')) return open(e?.dataset.id || null);
+      const form = e.form;
+      if (!form.elements.table.value) return mount();
+      if (!form.reportValidity()) return;
+      const { group, table, roll } = form.elements;
+      return open(null, { group: group.value, table: table.value, roll: roll.value });
+    },
     'encgen-roll': safe(() => generate()),
     'encgen-manual': safe(() => generate({ roll: fieldValue('encgen-manual') })),
     'encgen-pick': safe(e => generate({ index: Number(e.dataset.index) })),
@@ -191,6 +268,12 @@ const EncounterGeneratorUI = (() => {
     }),
   });
   document.addEventListener('change', e => {
+    const quick = e.target.form;
+    if (quick?.id === 'dm-encgen-quick' && D) {
+      if (e.target.name === 'group') quickTables(quick);
+      if (e.target.name === 'table') quickBounds(quick);
+      return;
+    }
     if (!session || !el('encgen-result')) return;
     if (e.target.name === 'encgen-group') {
       session.tableId = defaultTable(e.target.value);
@@ -205,5 +288,10 @@ const EncounterGeneratorUI = (() => {
   document.addEventListener('input', e => {
     if (session && /^encgen-count-/.test(e.target.name)) drawDifficulty();
   });
-  return { card, open };
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'dm-encgen-quick') return;
+    e.preventDefault();
+    e.target.querySelector('[data-quick]').click();
+  });
+  return { card, open, mount };
 })();

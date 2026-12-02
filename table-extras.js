@@ -147,26 +147,44 @@ const TableExtras = (() => {
     const loot = party.loot || [],
       hb = party.homebrew || [];
     const kindName = { item: 'Objeto', spell: 'Conjuro', rule: 'Regla' };
-    return `<section class="card"><div class="card-header"><h2>Botín</h2><div class="actions">${button('Agregar', 'loot-add', 'text-btn')}${button('Repartir monedas', 'coins-split', 'text-btn')}</div></div>${
-      loot.length
-        ? `<div class="party-list">${loot
-            .map(
-              x =>
-                `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}<p class="small muted">${x.claimed_character ? 'Lo tomó ' + esc(x.claimed_name || 'alguien') : x.data?.for ? 'Reservado para ' + esc(charName(x.data.for)) : 'Sin reclamar'}</p></div>${button('×', 'loot-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div>`,
-            )
-            .join('')}</div>`
-        : '<p class="small muted">Los objetos que agregues aparecen en la Mesa de cada jugador para que los tomen.</p>'
-    }</section>
-    <section class="card"><div class="card-header"><h2>Homebrew</h2>${button('Agregar', 'homebrew-new', 'text-btn')}</div>${
-      hb.length
-        ? `<div class="party-list">${hb
-            .map(
-              x =>
-                `<div class="list-row"><div><b>${esc(x.name)}</b><p class="small muted">${kindName[x.kind]}</p></div><div class="actions">${button('Editar', 'homebrew-edit', 'text-btn', `data-id="${esc(x.id)}"`)}${button('×', 'homebrew-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div></div>`,
-            )
-            .join('')}</div>`
-        : '<p class="small muted">Objetos, conjuros y reglas propias de tu mesa. Los jugadores los agregan a su ficha desde Mesa.</p>'
-    }</section>`;
+    const lootRows = loot.length
+      ? `<div class="party-list">${loot
+          .map(
+            x =>
+              `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}<p class="small muted">${x.claimed_character ? 'Lo tomó ' + esc(x.claimed_name || 'alguien') : x.data?.for ? 'Reservado para ' + esc(charName(x.data.for)) : 'Sin reclamar'}</p></div>${button('×', 'loot-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div>`,
+          )
+          .join('')}</div>`
+      : '';
+    const hbRows = hb.length
+      ? `<div class="party-list">${hb
+          .map(
+            x =>
+              `<div class="list-row"><div><b>${esc(x.name)}</b><p class="small muted">${kindName[x.kind]}</p></div><div class="actions">${button('Editar', 'homebrew-edit', 'text-btn', `data-id="${esc(x.id)}"`)}${button('×', 'homebrew-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div></div>`,
+          )
+          .join('')}</div>`
+      : '';
+    return (
+      dmSection('Botín de la party', lootRows, {
+        meta: lootRows ? '' : dmMeta('Sin botín para repartir.'),
+        actions:
+          dmHelp(
+            'loot',
+            'Cómo se comparte el botín',
+            'Los objetos que agregues aparecen en Mesa para que los jugadores los tomen.',
+          ) +
+          dmButton('+ Agregar botín', 'loot-add', 'quiet') +
+          dmButton('Repartir monedas', 'coins-split', 'quiet'),
+      }) +
+      dmSection('Homebrew', hbRows, {
+        meta: hbRows ? '' : dmMeta('Sin contenido propio.'),
+        actions:
+          dmHelp(
+            'homebrew',
+            'Qué podés agregar a Homebrew',
+            'Agregá objetos, conjuros y reglas propias. Los jugadores los pueden sumar a su ficha desde Mesa.',
+          ) + dmButton('+ Agregar', 'homebrew-new', 'quiet'),
+      })
+    );
   }
   const n = (fd, k, min, max, def = 0) => {
     const raw = fd.get(k);

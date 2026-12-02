@@ -12,9 +12,12 @@ const Sessions = (() => {
     const st = settings(),
       cur = st.session,
       last = st.log.slice(-5).reverse();
-    const head = cur
-      ? `<p><b>Sesión ${cur.n} en curso</b> · desde ${esc(when(cur.start))} (${duration(minutesSince(cur.start))})</p><div class="actions">${button('Terminar sesión', 'session-end', '')}</div>`
-      : `<p class="small muted">Al terminar, repartís experiencia o habilitás la subida de nivel, y cada jugador ve un resumen.</p><div class="actions">${button('Empezar sesión ' + ((st.log.at(-1)?.n || 0) + 1), 'session-start', '')}</div>`;
+    const action = cur
+      ? dmButton('Terminar sesión', 'session-end', 'secondary', '', 'stop')
+      : dmButton('Empezar sesión ' + ((st.log.at(-1)?.n || 0) + 1), 'session-start', 'primary', '', 'play');
+    const status = cur
+      ? `<span><b>Sesión ${cur.n} en curso</b><br>${dmMeta(`Desde ${when(cur.start)} (${duration(minutesSince(cur.start))})`)}</span>`
+      : dmMeta(last.length ? 'Sin sesión en curso.' : 'Sin sesiones.');
     const log = last.length
       ? `<details class="battle-rule"><summary>Sesiones anteriores (${st.log.length})</summary>${last
           .map(
@@ -23,7 +26,17 @@ const Sessions = (() => {
           )
           .join('')}</details>`
       : '';
-    return `<section class="card session-card"><div class="card-header"><h2>Sesión</h2></div>${head}${log}</section>`;
+    const empty = !cur && !last.length;
+    return dmSection('Sesión', empty ? '' : `<div class="dm-line">${status}${action}</div>${log}`, {
+      classes: 'session-card',
+      meta: empty ? status : '',
+      actions:
+        dmHelp(
+          'session',
+          'Qué se comparte al terminar la sesión',
+          'Al terminar, repartís experiencia o habilitás la subida de nivel, y cada jugador ve un resumen.',
+        ) + (empty ? action : ''),
+    });
   }
 
   async function saveSettings(patch) {

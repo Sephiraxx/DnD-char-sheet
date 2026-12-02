@@ -3,20 +3,25 @@ const DmFriendlyUI = (() => {
   'use strict';
 
   function card(list, entries, enemy = false) {
-    return `<section class="card"><div class="card-header"><h2>${enemy ? 'PNJ enemigos' : 'PNJ aliados'}</h2>${button(enemy ? 'Nuevo enemigo' : 'Nuevo aliado', enemy ? 'enemy-npc-new' : 'npc-new', '')}</div>${
-      list
-        .map(({ row, x }) => {
-          const data = `data-id="${esc(row.id)}"`;
-          const pending =
-            enemy && feed.some(e => e.kind === 'damage' && e.target_character === row.id && e.applied_at === null);
-          return `<div class="dm-ally-row"><div><strong>${esc(row.name)}</strong><p class="small muted">${esc(x.line)} · ${esc(x.race)} · ${x.hp ?? '—'}/${x.maxHP ?? '—'} PG${pending ? ' · Daño pendiente' : ''}</p></div><div class="actions">${button('Controlar', 'npc-control', '', data)}${
-            entries.some(e => e.characterId === row.id)
+    const rows = list
+      .map(({ row, x }) => {
+        const data = `data-id="${esc(row.id)}"`;
+        const pending =
+          enemy && feed.some(e => e.kind === 'damage' && e.target_character === row.id && e.applied_at === null);
+        return `<div class="dm-ally-row dm-line"><div><strong>${esc(row.name)}</strong><p class="small muted">${esc(x.line)} · ${esc(x.race)} · ${x.hp ?? '—'}/${x.maxHP ?? '—'} PG${pending ? ' · Daño pendiente' : ''}</p></div>${dmActions(
+          dmButton('Controlar', 'npc-control', 'secondary', data) +
+            (entries.some(e => e.characterId === row.id)
               ? '<span class="small muted">En iniciativa</span>'
-              : button('Sumar a iniciativa', 'npc-init', 'secondary', data)
-          }${button('Quitar', 'kick', 'text-btn', data)}</div></div>`;
-        })
-        .join('') || '<p class="small muted">Creá PNJ con su ficha de combate, conjuros y recursos de clase.</p>'
-    }</section>`;
+              : dmButton('Sumar a iniciativa', 'npc-init', 'quiet', data)) +
+            dmButton('Quitar', 'kick', 'quiet', data),
+        )}</div>`;
+      })
+      .join('');
+    const kind = enemy ? 'enemigos' : 'aliados';
+    return dmSection('PNJ ' + kind, rows, {
+      meta: rows ? '' : dmMeta('Sin ' + kind + '.'),
+      actions: dmButton(enemy ? '+ Nuevo enemigo' : '+ Nuevo aliado', enemy ? 'enemy-npc-new' : 'npc-new', 'quiet'),
+    });
   }
 
   async function create(enemy = false) {

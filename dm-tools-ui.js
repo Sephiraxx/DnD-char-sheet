@@ -18,13 +18,23 @@ const DmTools = (() => {
   function calendarHtml(st) {
     const c = st.calendar;
     if (!c)
-      return `<p class="small muted">Llevá la fecha del mundo: avanza con los descansos y los viajes, y la party la ve en su Mesa.</p><div class="actions">${button('Empezar calendario', 'cal-setup', '')}</div>`;
+      return `<div class="dm-line">${dmMeta('Sin fecha del mundo.')}${dmButton('Empezar calendario', 'cal-setup', 'quiet')}</div>`;
     const today = c.notes.filter(n => n.year === c.year && n.day === c.day),
       next = c.notes
         .filter(n => n.year > c.year || (n.year === c.year && n.day > c.day))
         .sort((a, b) => a.year - b.year || a.day - b.day)
         .slice(0, 3);
-    return `<p class="chron-date"><b>${esc(C.dateText(c))}</b>${c.time ? ` · ${esc(c.time)}` : ''}</p>${today.map(n => `<p class="small">${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`).join('')}${next.map(n => `<p class="small muted">${esc(C.dateText(c, n.day, n.year))}: ${esc(n.text)}</p>`).join('')}<div class="actions">${button('+1 día', 'cal-advance', 'secondary', 'data-days="1"')}${button('+1 semana', 'cal-advance', 'secondary', `data-days="${c.week}"`)}${button('Avanzar…', 'cal-jump', 'text-btn')}${button('Anotar fecha', 'cal-note', 'text-btn')}${button('Cambiar hora', 'cal-time', 'secondary')}${button('Configurar', 'cal-setup', 'text-btn')}</div>`;
+    const options = dmMenu(
+      dmButton('+1 semana', 'cal-advance', 'quiet', `data-days="${c.week}"`) +
+        dmButton('Avanzar…', 'cal-jump', 'quiet') +
+        dmButton('Anotar fecha', 'cal-note', 'quiet') +
+        dmButton('Cambiar hora', 'cal-time', 'quiet') +
+        dmButton('Configurar', 'cal-setup', 'quiet'),
+    );
+    return `<div class="dm-line"><span><b>${esc(C.dateText(c))}</b><br>${dmMeta(c.time ? 'Fecha del mundo · ' + c.time : 'Fecha del mundo')}</span>
+      ${dmActions(dmButton('+1 día', 'cal-advance', 'quiet', 'data-days="1"') + dmPopover('dm-calendar-menu', 'Opciones del calendario', 'more', options))}</div>
+      ${today.map(n => `<p class="dm-meta">${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`).join('')}
+      ${next.map(n => dmMeta(C.dateText(c, n.day, n.year) + ': ' + n.text)).join('')}`;
   }
   async function advance(days) {
     const st = settings();
@@ -90,7 +100,7 @@ const DmTools = (() => {
   function questsHtml(st) {
     const order = { active: 0, done: 1, failed: 2 },
       list = st.quests.slice().sort((a, b) => order[a.status] - order[b.status]);
-    return `<div class="card-header chron-sub"><h3>Misiones</h3>${button('Agregar', 'quest-edit', 'text-btn')}</div>${
+    return `<div class="dm-line">${list.length ? '<h3>Misiones</h3>' : dmMeta('Sin misiones.')}${dmButton('+ Misión', 'quest-edit', 'quiet')}</div>${
       list.length
         ? `<div class="party-list">${list
             .map(
@@ -98,7 +108,7 @@ const DmTools = (() => {
                 `<div class="list-row quest ${q.status}"><div><b>${esc(q.title)}</b> <span class="chip ${q.status === 'active' ? 'selected' : ''}">${C.STATUS[q.status]}</span>${q.shared ? '' : ' <span class="chip warn">Solo DM</span>'}${q.giver ? `<p class="small muted">Encargo de ${esc(q.giver)}</p>` : ''}${q.text ? `<p class="small">${esc(q.text)}</p>` : ''}${q.reward ? `<p class="small"><b>Recompensa:</b> ${esc(q.reward)}</p>` : ''}</div><div class="actions">${q.status === 'active' ? button(UIIcons.html('check'), 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="done" title="Marcar cumplida" aria-label="Marcar cumplida"`) : button(UIIcons.html('rotate'), 'quest-status', 'text-btn', `data-id="${esc(q.id)}" data-status="active" title="Reabrir" aria-label="Reabrir"`)}${button('Editar', 'quest-edit', 'text-btn', `data-id="${esc(q.id)}"`)}</div></div>`,
             )
             .join('')}</div>`
-        : '<p class="small muted">Sin misiones anotadas. Las que compartas aparecen en la Mesa de cada jugador.</p>'
+        : ''
     }`;
   }
   function questEdit(id) {
@@ -136,7 +146,7 @@ const DmTools = (() => {
 
   // ---------- Tiempo entre aventuras ----------
   function downtimeHtml(st) {
-    return `<div class="card-header chron-sub"><h3>Entre aventuras</h3><div class="actions">${button('Calcular fabricación', 'craft-calc', 'text-btn')}${button('Agregar', 'downtime-edit', 'text-btn')}</div></div>${
+    return `<div class="dm-line">${st.downtime.length ? '<h3>Entre aventuras</h3>' : dmMeta('Sin actividades.')}${dmActions(dmButton('Calcular fabricación', 'craft-calc', 'quiet') + dmButton('+ Actividad', 'downtime-edit', 'quiet'))}</div>${
       st.downtime.length
         ? `<div class="party-list">${st.downtime
             .map(
@@ -144,7 +154,7 @@ const DmTools = (() => {
                 `<div class="list-row"><div><b>${esc(d.who)}</b> · ${esc(C.ACTIVITIES[d.activity][0])}${d.goal ? ': ' + esc(d.goal) : ''}<p class="small ${d.done >= d.days ? '' : 'muted'}">${d.done >= d.days ? `${UIIcons.html('check')} Terminado` : `${d.done} de ${d.days} días`}</p><progress max="${d.days}" value="${d.done}" aria-label="Avance"></progress>${d.notes ? `<p class="small">${esc(d.notes)}</p>` : ''}</div><div class="actions">${button('Editar', 'downtime-edit', 'text-btn', `data-id="${esc(d.id)}"`)}</div></div>`,
             )
             .join('')}</div>`
-        : '<p class="small muted">Fabricar, entrenar, investigar o recuperarse: anotá la actividad y avanza sola con el calendario.</p>'
+        : ''
     }`;
   }
   function downtimeEdit(id) {
@@ -378,18 +388,50 @@ const DmTools = (() => {
       `<b>${esc(m.effects[a[0] % m.effects.length])}</b> <span class="muted">(${m.length})</span>`;
   }
 
-  // Crónica: tarjeta ancha de la columna principal (fecha, misiones y actividades lado a lado).
   function chronicle() {
     const st = settings();
-    return `<section class="card chronicle-card"><div class="card-header"><h2>Crónica</h2></div><div class="chronicle-grid"><div><div class="card-header chron-sub"><h3>Fecha del mundo</h3></div>${calendarHtml(st)}</div><div>${questsHtml(st)}</div><div>${downtimeHtml(st)}</div></div></section>`;
+    const help = dmHelp(
+      'chronicle',
+      'Cómo funciona la crónica',
+      'Llevá la fecha del mundo: avanza con los descansos y los viajes. La party la puede ver desde Mesa. También podés anotar misiones y actividades entre aventuras.',
+    );
+    if (!st.calendar && !st.quests.length && !st.downtime.length) {
+      return dmSection('Crónica', '', {
+        meta: dmMeta('Sin entradas.'),
+        actions:
+          help +
+          dmPopover(
+            'dm-chronicle-menu',
+            'Opciones de crónica',
+            'more',
+            dmMenu(
+              dmButton('+ Misión', 'quest-edit', 'quiet') +
+                dmButton('+ Actividad', 'downtime-edit', 'quiet') +
+                dmButton('Calcular fabricación', 'craft-calc', 'quiet'),
+            ),
+          ) +
+          dmButton('Empezar calendario', 'cal-setup', 'quiet'),
+      });
+    }
+    return dmSection(
+      'Crónica',
+      `<div class="dm-chronicle"><div>${calendarHtml(st)}</div><div>${questsHtml(st)}</div><div>${downtimeHtml(st)}</div></div>`,
+      {
+        classes: 'chronicle-card',
+        actions: help,
+      },
+    );
   }
-  // Tesoro, tienda y referencia: una sola tarjeta compacta junto al combate.
   function tools() {
-    return `<section class="card dm-toolbox"><div class="card-header"><h2>Herramientas</h2></div><div class="actions">${button('Generar tesoro', 'treasure', '')}${button('Tienda y precios', 'shop')}</div><p class="eyebrow">REFERENCIA RÁPIDA</p><div class="actions">${Object.entries(
-      REF_TITLES,
-    )
-      .map(([k, t]) => button(t, 'dm-ref', 'secondary', `data-ref="${k}"`))
-      .join('')}</div></section>`;
+    return dmSection(
+      'Herramientas',
+      `${dmActions(dmButton('Tirar dados', 'dice', 'secondary', '', 'dice') + dmButton('Generar tesoro', 'treasure', 'secondary', '', 'coin') + dmButton('Tienda y precios', 'shop'))}<p class="eyebrow">Referencia rápida</p><div class="dm-actions">${Object.entries(
+        REF_TITLES,
+      )
+        .map(([k, t]) => dmButton(t, 'dm-ref', 'quiet', `data-ref="${k}"`))
+        .join('')}</div>`,
+      { classes: 'dm-toolbox' },
+    );
   }
   Object.assign(actions, {
     'cal-setup': setup,
