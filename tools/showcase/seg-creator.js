@@ -10,10 +10,9 @@ module.exports = async (browser, base, out) => {
     t0 = Date.now();
   await page.addInitScript(() => localStorage.setItem('dnd-entered-v1', '1'));
   await page.goto(base + 'app.html');
-  await page.locator('#home-characters [data-action=party-create]').click();
+  await page.locator('#home-create [data-action=party-create]').click();
   await page.locator('[data-cr=class][data-id=wizard]').waitFor();
   await L.ready(page);
-  await page.evaluate(() => (document.querySelector('.creator-body').scrollTop = 260));
   await page.waitForTimeout(250);
   const start = Date.now();
   await page.waitForTimeout(1000);

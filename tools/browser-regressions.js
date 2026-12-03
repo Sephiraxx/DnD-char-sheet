@@ -317,19 +317,19 @@ async function entryPages(browser, base, errors) {
   // «Probar gratis»: el inicio de la app, sin personajes, con crear, mesas de DM y unirse con código.
   await page.goto(base + '?portada');
   await page.getByRole('link', { name: 'Probar gratis' }).first().click();
-  await page.locator('#home-characters').waitFor();
+  await page.locator('#home-create').waitFor();
   check(
-    'Inicio: «Probar gratis» abre el inicio con personajes, mesas de DM y unirse con código',
+    'Inicio: «Probar gratis» muestra crear personaje, unirse con código y dirigir sin lista vacía',
     new URL(page.url()).pathname === '/app.html' &&
-      (await page.locator('#home-characters [data-action=party-create]').count()) === 1 &&
+      (await page.locator('#home-create [data-action=party-create]').count()) === 1 &&
       (await page.locator('#home-dm a[href="./dm.html#nueva"]').count()) === 1 &&
       (await page.locator('#table-prejoin-form [name=code]').count()) === 1 &&
-      (await page.locator('#table-prejoin-form [name=display]').count()) === 1,
+      (await page.locator('#home-characters, .home-continue').count()) === 0,
   );
   // Quien ya usa la app vuelve al inicio desde la portada; «?portada» la muestra igual.
   await page.goto(base);
   await page.waitForURL(/app\.html$/);
-  await page.locator('#home-characters').waitFor();
+  await page.locator('#home-create').waitFor();
   await page.goto(base + '?portada');
   await page.locator('#hero-title').waitFor();
   check('Portada: quien ya usa la app va directo al inicio (y «?portada» muestra la portada)', true);
@@ -346,12 +346,12 @@ async function entryPages(browser, base, errors) {
   await page.locator('[data-home-continue]').click();
   await page.waitForFunction(() => location.hash === '#combat' && !document.body.classList.contains('no-character'));
   check(
-    'Inicio: «Continuar» abre la ficha del último personaje',
+    'Inicio: «Seguir con» abre la ficha del último personaje',
     continueName === fixture.name && (await page.locator('#active-character-name').innerText()) === fixture.name,
   );
   await page.locator('#active-character-name').click();
   await page.locator('#home-characters').waitFor();
-  await page.locator('#home-characters [data-action=party-open]').click();
+  await page.getByRole('button', { name: 'Abrir ficha de Bram Piedrafría' }).click();
   await page.waitForFunction(() => location.hash === '#combat' && document.title.startsWith('Bram'));
   check('Inicio: abrir otro personaje lo deja abierto en su ficha', true);
   await context.close();
@@ -2082,6 +2082,7 @@ async function main() {
     await require('./browser-ui-foundation')(browser, base, check, errors);
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);
+    await require('./browser-creator').regressions(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

@@ -232,10 +232,13 @@ const TableUI = (() => {
 
   // Pantalla inicial: unirse a una mesa antes de tener personaje.
   function welcomeCard() {
+    const heading = `<h2>${UIIcons.html('table')}Unirme a una mesa</h2>`;
+    if (!Cloud.enabled)
+      return `<section class="ui-section home-stack">${heading}<p class="sheet-meta">La mesa compartida todavía no está configurada.</p></section>`;
     const t = Cloud.pendingTable();
     if (t)
-      return `<section class="card path-card path-ready"><span class="path-icon" aria-hidden="true">${UIIcons.html('enc')}</span><h2>Mesa «${PV.esc(t.name)}»</h2><p>Ya estás en la mesa. Creá tu personaje: el creador usa los libros que eligió el DM (${PV.esc(t.settings.sources.join(', '))}) y empieza en nivel ${t.settings.startLevel}. Al terminar, la ficha se comparte con la mesa.</p>${t.settings.rules ? `<p class="small"><b>Reglas de la casa:</b> ${PV.esc(t.settings.rules)}</p>` : ''}<div class="actions">${button('Crear personaje para esta mesa', 'party-create', '')}${button('Cancelar', 'table-pending-cancel')}</div></section>`;
-    return `<section class="card path-card"><span class="path-icon" aria-hidden="true">${UIIcons.html('enc')}</span><h2>Unite a una mesa</h2><p>¿Tu DM ya creó la mesa? Escribí su código y creá tu personaje con sus reglas.</p><form id="table-prejoin-form" class="stack">${field('Código de la mesa', 'code', '', 'text', 'required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"')}${field('Tu nombre (jugador)', 'display', '', 'text', 'maxlength="100" placeholder="Opcional"')}<div class="actions"><button class="button" type="submit">Unirme a la mesa</button></div><p class="form-error" id="table-prejoin-error" role="alert"></p></form></section>`;
+      return `<section class="ui-section home-stack">${heading}<p><b>${PV.esc(t.name)}</b>${t.code ? ` · <code>${PV.esc(t.code)}</code>` : ''}</p><p class="sheet-meta">Tu ficha se comparte con la mesa cuando la crees.</p><details><summary>Libros y reglas de la mesa</summary><p class="sheet-meta">Nivel inicial ${t.settings.startLevel} · ${PV.esc(t.settings.sources.join(', '))}</p>${t.settings.rules ? `<p class="sheet-meta">${PV.esc(t.settings.rules)}</p>` : ''}</details><div class="sheet-cluster"><button type="button" class="ui-button ui-secondary" data-action="party-create">Crear personaje para esta mesa</button><button type="button" class="ui-button ui-quiet" data-action="table-pending-cancel">Cancelar</button></div></section>`;
+    return `<section class="ui-section home-stack">${heading}<form id="table-prejoin-form" class="home-join"><label class="ui-field">Código de la mesa<input class="ui-control" name="code" required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Ej. BRUMA7"></label><button class="ui-button ui-secondary" type="submit">Unirme</button><p class="form-error" id="table-prejoin-error" role="alert"></p></form></section>`;
   }
   // Libros y reglas de la mesa aplicados a una ficha que se une.
   function applySettings(settings) {
@@ -1113,10 +1116,26 @@ const TableUI = (() => {
         out.textContent = 'El código tiene 6 letras o números.';
         return;
       }
-      out.textContent = 'Conectando…';
-      Cloud.joinOnly(code, String(fd.get('display')).trim())
-        .then(() => render())
-        .catch(err => (out.textContent = err.message));
+      modal(
+        'Unirme a una mesa',
+        `<p>Código <code>${PV.esc(code)}</code></p><label class="ui-field">Tu nombre (jugador)<input class="ui-control" name="display" maxlength="100" placeholder="Opcional"></label>`,
+        values => {
+          const dialog = document.getElementById('modal');
+          const submit = dialog.querySelector('button[type=submit]');
+          const feedback = dialog.querySelector('#form-error');
+          submit.disabled = true;
+          feedback.textContent = 'Conectando…';
+          Cloud.joinOnly(code, String(values.get('display')).trim())
+            .then(() => {
+              if (dialog.contains(feedback)) dialog.close();
+              render();
+            })
+            .catch(err => (feedback.textContent = err.message))
+            .finally(() => (submit.disabled = false));
+          return false;
+        },
+        'Unirme',
+      );
     });
     document.addEventListener('submit', e => {
       if (e.target.id !== 'table-join-form') return;

@@ -46,7 +46,8 @@ test('la cuenta se ofrece fuera de Mesa y sin hablar de «ficha en una mesa»', 
   assert.doesNotMatch(account, /¿Ya tenés una ficha en una mesa\?/);
   assert.match(account, /¿Ya tenés una cuenta\?/);
   const party = fs.readFileSync(path.join(ROOT, 'party-ui.js'), 'utf8');
-  assert.match(party, /data-action="account"/);
+  assert.match(party, /<details class="home-account"[^>]*><summary>Tu cuenta<\/summary>/);
+  assert.match(party, /AccountUI\.card\('restore'\)/);
   assert.doesNotMatch(party, /Las demás quedan en este navegador/);
   const html = fs.readFileSync(path.join(ROOT, 'app.html'), 'utf8');
   assert.match(html, /id="copy-footer"/);

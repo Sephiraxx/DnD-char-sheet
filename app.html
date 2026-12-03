@@ -103,10 +103,10 @@
     <script src="./companions-ui.js" defer></script>
     <script src="./print-sheet.js" defer></script>
     <script src="./sheet-status.js" defer></script>
+    <script src="./creator.js" defer></script>
     <script src="./app.js" defer></script>
     <script src="./board-player.js" defer></script>
     <script src="./overlay-focus.js" defer></script>
-    <script src="./creator.js" defer></script>
     <script src="./levelup.js" defer></script>
     <script src="./updates.js" defer></script>
   </head>
@@ -169,6 +169,12 @@
     <div id="sheet-menu" class="ui-drawer sheet-popover" popover aria-label="Opciones de la ficha">
       <button type="button" class="ui-button ui-quiet" data-action="party">
         <span data-ui-icon="tokens"></span>Personajes
+      </button>
+      <button type="button" class="ui-button ui-quiet home-menu-item" data-action="party-import">
+        <span data-ui-icon="journal"></span>Importar ficha
+      </button>
+      <button type="button" class="ui-button ui-quiet home-menu-item" data-action="interop-import">
+        <span data-ui-icon="journal"></span>Importar de D&amp;D Beyond
       </button>
       <a class="ui-button ui-quiet" href="./compendium.html"><span data-ui-icon="library"></span>Biblioteca</a>
       <button type="button" class="ui-button ui-quiet" data-sound-toggle></button>

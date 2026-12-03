@@ -198,6 +198,7 @@
 }
 [data-ui-style] .ui-button.ui-primary:hover:not(:disabled) {
   background: var(--ui-gold-border);
+  color: var(--ui-ink);
 }
 [data-ui-style] .ui-button.ui-danger {
   color: var(--ui-danger);
