@@ -847,7 +847,11 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'aboleth','alyxian-aboleth','alyxian-tormented','elder-brain','elder-brain-dragon',
     'dyrrn','belashyrra','ygorl',
     'star-spawn-emissary-greater','star-spawn-emissary-lesser','star-spawn-larva-mage',
-    'cosmic-horror','refraction-of-ilvaash','balhannoth'
+    'cosmic-horror','refraction-of-ilvaash','balhannoth',
+    'tarrasque','kraken','kraken-juvenile','thessalkraken','thessalhydra',
+    'astral-dreadnought','isperia','androsphinx','gynosphinx',
+    'lazav','hertilod','nightmare-beast','borthak','muiral',
+    'loup-garou','peryton-monstrous','maw-of-sekolah','thousand-teeth'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.
