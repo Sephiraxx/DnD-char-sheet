@@ -14,6 +14,8 @@ const TYPES = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
 };
@@ -26,7 +28,27 @@ function serve(root = ROOT) {
       res.writeHead(404);
       return res.end();
     }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    const headers = { 'content-type': type };
+    if (type.startsWith('video/')) {
+      const size = fs.statSync(file).size;
+      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+      headers['accept-ranges'] = 'bytes';
+      if (range) {
+        const start = Number(range[1]);
+        const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+        if (start > end) {
+          res.writeHead(416, { 'content-range': `bytes */${size}` });
+          return res.end();
+        }
+        headers['content-range'] = `bytes ${start}-${end}/${size}`;
+        headers['content-length'] = end - start + 1;
+        res.writeHead(206, headers);
+        return fs.createReadStream(file, { start, end }).pipe(res);
+      }
+      headers['content-length'] = size;
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(file).pipe(res);
   });
   return new Promise(ok => server.listen(0, '127.0.0.1', () => ok(server)));
@@ -273,7 +295,11 @@ async function wallsAndDoors(browser, base, errors) {
 // Portada, inicio de la app y enlaces directos (index.html → app.html).
 async function entryPages(browser, base, errors) {
   const fresh = async (opts = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      serviceWorkers: 'block',
+      reducedMotion: opts.reducedMotion,
+    });
     const page = await context.newPage();
     page.on('pageerror', e => errors.push('Portada: ' + e.message));
     if (opts.noCloud)
@@ -364,7 +390,8 @@ async function entryPages(browser, base, errors) {
   await context.close();
   // «Crear cuenta» desde la portada abre el formulario de la cuenta en el inicio.
   ({ context, page } = await fresh({ cloud: true }));
-  await page.goto(base + '?cuenta=crear');
+  await page.goto(base);
+  await page.getByRole('link', { name: 'Crear cuenta', exact: true }).first().click();
   await page.waitForURL(/app\.html/);
   await page.waitForFunction(() => document.activeElement?.closest('form[data-account="create"]'));
   check(
@@ -378,6 +405,96 @@ async function entryPages(browser, base, errors) {
   check(
     'Pantalla del DM: «#nueva» muestra el formulario para crear una mesa',
     await page.evaluate(() => !location.hash && !!document.getElementById('create-form')),
+  );
+  await context.close();
+
+  ({ context, page } = await fresh({ reducedMotion: 'reduce' }));
+  await page.goto(base);
+  await page.evaluate(() => localStorage.setItem('dnd-ui-style', 'pixel'));
+  await page.goto(base + '?portada');
+  const video = page.locator('#showcase');
+  await page.waitForFunction(() => document.getElementById('showcase').readyState >= 1);
+  check(
+    'Portada: siempre usa Limpio y conserva el estilo Pixelado guardado para la app',
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      const cta = getComputedStyle(document.querySelector('.ui-primary'));
+      return (
+        root.dataset.uiStyle === 'clean' &&
+        cta.borderRadius === '999px' &&
+        !document.querySelector('[data-ui-style-select]') &&
+        localStorage.getItem('dnd-ui-style') === 'pixel'
+      );
+    }),
+  );
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    check(
+      `Portada: ${width}×${height} sin desborde${width === 390 ? ' y con áreas táctiles de 40 px' : ''}`,
+      await page.evaluate(phone => {
+        const controls = [...document.querySelectorAll('a, button')].filter(el => el.getClientRects().length);
+        return (
+          document.documentElement.scrollWidth === innerWidth &&
+          (!phone ||
+            controls.every(el => {
+              const { width, height } = el.getBoundingClientRect();
+              return width >= 40 && height >= 40;
+            }))
+        );
+      }, width === 390),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  check(
+    'Portada: movimiento reducido mantiene el video pausado y el desplazamiento instantáneo',
+    await video.evaluate(
+      el => el.paused && el.currentTime === 0 && getComputedStyle(document.documentElement).scrollBehavior === 'auto',
+    ),
+  );
+  const chapters = page.locator('[data-chapter]');
+  const starts = [0, 4.1, 15, 21.5, 29.3];
+  const chapterNames = ['Creador de personajes', 'Miniaturas', 'Mesa en vivo', 'Conjuros', 'Luz dinámica'];
+  check(
+    'Portada: el video mantiene sus cinco capítulos y la duración del recorrido',
+    JSON.stringify(await chapters.allTextContents()) === JSON.stringify(chapterNames) &&
+      (await video.getAttribute('data-chapters')) === starts.join(',') &&
+      (await video.evaluate(el => Math.abs(el.duration - 37.733) < 0.05)),
+  );
+  for (const [index, start] of starts.entries()) {
+    await chapters.nth(index).click();
+    await page.waitForFunction(
+      ([index, start]) => {
+        const video = document.getElementById('showcase');
+        const chip = document.querySelector(`[data-chapter="${index}"]`);
+        return (
+          !video.paused &&
+          !video.seeking &&
+          Math.abs(video.currentTime - start) < 1 &&
+          chip.matches('.ui-selected[aria-current="true"]')
+        );
+      },
+      [index, start],
+      { timeout: 5000 },
+    );
+  }
+  await page.getByRole('button', { name: 'Pausar el video' }).click();
+  await page.locator('.site-footer').scrollIntoViewIfNeeded();
+  await video.scrollIntoViewIfNeeded();
+  check(
+    'Portada: los capítulos se pueden reproducir y la pausa manual se conserva al volver al video',
+    (await video.evaluate(el => el.paused)) &&
+      (await page.getByRole('button', { name: 'Reproducir el video' }).isVisible()),
+  );
+  await page.getByRole('link', { name: 'Funciones', exact: true }).click();
+  check(
+    'Portada: el menú lleva a Funciones y el pie conserva los destinos de la app',
+    new URL(page.url()).hash === '#funciones' &&
+      (await page.locator('.site-footer a').evaluateAll(links => links.map(a => a.getAttribute('href')).join(','))) ===
+        './compendium.html,./app.html,./dm.html',
   );
   await context.close();
 }

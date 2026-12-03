@@ -59,7 +59,14 @@ test('la interfaz arranca en Pixelado antes de que se cargue el resto de la pág
     assert.ok(html.indexOf('./ui-style.js') < html.indexOf('rel="stylesheet"'), page);
     assert.match(html, /<script src="\.\/icons\.js" defer><\/script>/, page);
   }
-  assert.doesNotMatch(source('index.html'), /\/(?:ui-style|icons)\.js/);
+});
+
+test('la portada usa el kit Limpio sin cargar la preferencia de la app', () => {
+  const html = source('index.html');
+  assert.match(html, /<html\b[^>]*\bdata-ui-style="clean"/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/theme\.css"/);
+  assert.match(html, /<script src="\.\/icons\.js" defer><\/script>/);
+  assert.doesNotMatch(html, /\/ui-style\.js|\bdata-ui-style-select\b/);
 });
 
 test('cambiar el selector escribe una sola preferencia y la aplica al html y a las otras pestañas', () => {

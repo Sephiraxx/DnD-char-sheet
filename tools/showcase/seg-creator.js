@@ -1,9 +1,8 @@
 // Short class-card beat, recorded entirely from the character creator.
 const L = require('./lib.js');
 module.exports = async (browser, base, out) => {
-  const ctx = await browser.newContext({
+  const ctx = await L.recordingContext(browser, base, {
     viewport: { width: 1280, height: 720 },
-    serviceWorkers: 'block',
     recordVideo: { dir: out, size: { width: 1280, height: 720 } },
   });
   const page = await ctx.newPage(),

@@ -3,10 +3,9 @@ const L = require('./lib.js');
 const fs = require('fs');
 const path = require('path');
 module.exports = async (browser, base, out) => {
-  const ctx = await browser.newContext({
+  const ctx = await L.recordingContext(browser, base, {
     viewport: { width: 560, height: 450 },
     deviceScaleFactor: 3,
-    serviceWorkers: 'block',
   });
   const page = await ctx.newPage();
   await page.addInitScript(() => localStorage.setItem('dnd-entered-v1', '1'));
@@ -20,7 +19,7 @@ module.exports = async (browser, base, out) => {
     L.sheet('Lyra', 'wizard', 'Elfo · alto', 11),
   );
   await page.goto(base + 'app.html?abrir#character');
-  await page.getByRole('button', { name: 'Editar miniatura', exact: true }).click();
+  await page.locator('.sheet-character [data-action=persona-mini]').click();
   await page.locator('[data-mini-view=front][aria-pressed=true]').waitFor();
   await page.locator('#dialog-form select[name=hair]').selectOption('braid');
   await page.locator('#dialog-form select[name=headwear]').selectOption('none');
@@ -28,7 +27,7 @@ module.exports = async (browser, base, out) => {
   await page.getByRole('button', { name: 'Pintar', exact: true }).click();
   await page.evaluate(async () => {
     await Miniatures.loadTerrainArt();
-    document.querySelector('#modal').scrollTop = 165;
+    document.querySelector('#modal .ui-dialog-body').scrollTop = 76;
   });
   await L.ready(page);
   const points = await page.evaluate(() => {
@@ -131,8 +130,8 @@ module.exports = async (browser, base, out) => {
     await page.getByRole('button', { name: 'Pintar', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Vista de tablero', exact: true }).dispatchEvent('click');
     await page.locator('.mini-board-compare').waitFor({ state: 'visible' });
-    await page.evaluate(() => (document.querySelector('#modal').scrollTop = 80));
-    await page.waitForTimeout(1400);
+    await page.evaluate(() => (document.querySelector('#modal .ui-dialog-body').scrollTop = 0));
+    await page.waitForTimeout(3600);
   } finally {
     running = false;
     await capture;
