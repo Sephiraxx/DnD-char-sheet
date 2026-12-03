@@ -64,3 +64,70 @@ test('una referencia de la nube se valida contra el catálogo', () => {
   assert.ok(R.search('espada larga').some(x => x.ref === 'gear:longsword'));
   assert.match(R.describe({ kind: 'magic', id: 'ring-of-protection' }), /sintonía.*\+1 a la CA/);
 });
+
+test('el buscador ofrece la resistencia elegida en español o en inglés', () => {
+  const potion = official('Poción de resistencia');
+  for (const query of [
+    'fire resistance',
+    'potion of resistance',
+    'resistencia al fuego',
+    'resistencia fuego',
+    'poción de resistencia fuego',
+    'potion of fire resistance',
+  ]) {
+    const hit = R.search(query).find(x => x.ref === 'magic:' + potion.id);
+    assert.equal(hit?.resist, 'fire', query);
+  }
+  assert.equal(R.search('pocion de resistencia')[0].name, potion.name);
+  assert.equal(R.search('potion of cold resistance')[0].resist, 'cold');
+  assert.equal(R.search('armor of cold resistance')[0].resist, 'cold');
+  assert.equal(R.search('anillo de resistencia al frío')[0].resist, 'cold');
+  assert.equal(R.search('dragon scale mail fire resistance')[0].resist, 'fire');
+  assert.equal(R.search('potion of slashing resistance').length, 0, 'la poción tiene los diez tipos del DMG');
+  const plain = R.search('resistencia', 100);
+  assert.ok(plain.length <= 6);
+  assert.equal(plain.length, new Set(plain.map(x => x.ref)).size);
+  assert.ok(plain.every(x => !x.name.includes(' (')));
+});
+
+test('el buscador conserva los primeros resultados de las búsquedas habituales', () => {
+  const queries = {
+    curacion: 'Bastón de curación',
+    'anillo protec': 'Anillo de protección',
+    'espada larga': 'Espada larga lengua de fuego',
+    armadura: 'Armadura +1',
+    'baston de poder': 'Bastón de poder',
+  };
+  for (const [query, name] of Object.entries(queries)) assert.equal(R.search(query)[0].name, name, query);
+  const english = {
+    'oil of etherealness': 'Aceite de etereidad',
+    'the shield of the hidden lord': 'Escudo del Señor Oculto',
+    "hook of fisher's delight": 'Anzuelo de la delicia del pescador',
+  };
+  for (const [query, name] of Object.entries(english)) assert.equal(R.search(query)[0].name, name, query);
+});
+
+test('la poción entregada conserva el tipo y la duración sin dar resistencia pasiva', () => {
+  const s = wizard();
+  const ref = { kind: 'magic', id: official('Poción de resistencia').id, resist: 'fire' };
+  const [potion] = R.rows(ref);
+  assert.equal(R.name(ref), 'Poción de resistencia (fuego)');
+  assert.equal(R.name({ kind: 'magic', id: 'ring-of-resistance', resist: 'cold' }), 'Anillo de resistencia (frío)');
+  assert.equal(potion.name, 'Poción de resistencia (fuego)');
+  assert.equal(potion.category, 'Consumibles');
+  assert.equal(potion.magic.consumable, true);
+  assert.match(potion.magic.note, /resistencia al daño de fuego durante 1 hora/);
+  assert.match(R.describe(ref), /resistencia al daño de fuego durante 1 hora/);
+  s.inventory.push(potion);
+  assert.equal(g.Defenses.of(g.Rules.validate(s)).resist.has('fire'), false);
+});
+
+test('los objetos oficiales tienen un nombre en inglés en el catálogo', () => {
+  const items = g.OfficialContentData.items;
+  for (const row of items) {
+    const item = M.byId(row.catalogId);
+    if (row.language !== 'es' && row.book !== 'Guía del Dungeon Master') continue;
+    assert.ok(row.english || row.language === 'en', row.name);
+    assert.ok(item?.english, row.name);
+  }
+});

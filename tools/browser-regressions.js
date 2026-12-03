@@ -561,6 +561,20 @@ async function hiddenLoot(browser, base, errors) {
     const altar = loot.getByRole('button', { name: 'Bajo el altar', exact: true });
     await altar.waitFor();
     check('Botín: el cofre del tesoro generado queda abierto', (await altar.getAttribute('aria-expanded')) === 'true');
+
+    await loot.getByRole('button', { name: '+ Agregar botín' }).click();
+    const itemSearch = dialog.getByLabel('Objeto', { exact: true });
+    const resistance = dialog.locator('select[name="refResist"]');
+    await itemSearch.fill('potion of cold resistance');
+    await dialog.getByRole('option', { name: /Poción de resistencia \(frío\)/ }).click();
+    check('Botín: la búsqueda en inglés preselecciona frío', (await resistance.inputValue()) === 'cold');
+
+    await itemSearch.fill('resistencia al fuego');
+    await dialog.getByRole('option', { name: /Poción de resistencia \(fuego\)/ }).click();
+    check('Botín: la búsqueda en castellano preselecciona fuego', (await resistance.inputValue()) === 'fire');
+    await dialog.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await loot.getByText('Poción de resistencia (fuego)', { exact: true }).waitFor();
+    check('Botín: se guarda el tipo de resistencia', snapshot.loot.at(-1).data.ref?.resist === 'fire');
   } finally {
     await context.close();
   }

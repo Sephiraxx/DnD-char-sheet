@@ -18,6 +18,7 @@
     );
   const M = () => root.MagicItems;
   const gear = id => root.EquipmentData?.items[id];
+  const filler = new Set('de del la el los las al a y of the'.split(' '));
 
   let index = null;
   function all() {
@@ -25,9 +26,10 @@
     const magic = (M()?.ITEMS || []).map(it => ({
       ref: 'magic:' + it.id,
       name: it.name,
-      q: fold(it.name + ' ' + (it.english || '')),
+      q: fold([it.name, it.english, ...(it.englishAliases || [])].join(' ')),
       sub: [it.rarity, it.attune ? 'sintonía' : '', it.source || ''].filter(Boolean).join(' · '),
       magic: true,
+      ...(it.resist === 'choose' ? { resist: 'fire' } : {}),
     }));
     const mundane = Object.values(root.EquipmentData?.items || {})
       .filter(x => !x.id.startsWith('origin-'))
@@ -42,10 +44,39 @@
   function search(text, limit = 12) {
     const q = fold(text);
     if (q.length < 2) return [];
-    const words = q.split(' ');
-    const hits = all().filter(x => words.every(w => x.q.includes(w)));
-    const score = x => (x.q.startsWith(q) ? 0 : x.q.includes(' ' + q) ? 1 : 2) + (x.magic ? 0 : 0.5);
-    return hits.sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name, 'es')).slice(0, limit);
+    const tokens = q.split(' ');
+    const words = tokens.length > 1 ? tokens.filter(w => !filler.has(w)) : tokens;
+    if (!words.length) return [];
+    const typedResistance = words.includes('resistencia') || words.includes('resistance');
+    const matches = haystack => words.every(w => haystack.includes(w));
+    const hits = [];
+    for (const entry of all()) {
+      if (entry.resist && typedResistance) {
+        const it = M().byId(entry.ref.slice('magic:'.length));
+        const variants = M()
+          .resistanceTypes(it)
+          .filter(([type, label]) => {
+            const es = fold(label);
+            return (
+              (words.includes(type) || words.includes(es)) && matches(`${entry.q} resistencia resistance ${type} ${es}`)
+            );
+          });
+        if (variants.length) {
+          // Después de las coincidencias de frase y antes de las de palabras sueltas.
+          for (const [type, label] of variants)
+            hits.push({ entry: { ...entry, name: `${entry.name} (${label})`, resist: type }, score: 1.25 });
+          continue;
+        }
+      }
+      if (matches(entry.q)) {
+        const score = entry.q.startsWith(q) ? 0 : entry.q.includes(' ' + q) ? 1 : 2;
+        hits.push({ entry, score: score + (entry.magic ? 0 : 0.5) });
+      }
+    }
+    return hits
+      .sort((a, b) => a.score - b.score || a.entry.name.localeCompare(b.entry.name, 'es'))
+      .slice(0, limit)
+      .map(hit => hit.entry);
   }
 
   // Referencia segura: lo que llega de la nube se valida contra el catálogo de esta copia.
@@ -64,7 +95,12 @@
           .some(b => b.id === ref.base)
       )
         out.base = ref.base;
-      if (it.resist === 'choose' && typeof ref.resist === 'string' && /^[a-z]{3,20}$/.test(ref.resist))
+      if (
+        it.resist === 'choose' &&
+        M()
+          .resistanceTypes(it)
+          .some(([type]) => type === ref.resist)
+      )
         out.resist = ref.resist;
       if (it.scroll) {
         if (typeof ref.spell !== 'string' || !M().scrollSpell(ref.spell)) return ref.loose ? out : null;
@@ -76,9 +112,9 @@
     return null;
   }
   // Del buscador: el pergamino todavía no tiene conjuro elegido.
-  function parse(value) {
+  function parse(value, resist) {
     const [kind, ...rest] = String(value || '').split(':');
-    return clean({ kind, id: rest.join(':'), loose: true });
+    return clean({ kind, id: rest.join(':'), resist, loose: true });
   }
   // Lista de conjuros para un pergamino, por nivel.
   function scrollSelect(name = 'refSpell', value = '') {
@@ -105,7 +141,7 @@
     }
     const it = M().byId(r.id);
     const m = M().fromCatalog(it.id, { resist: r.resist || 'fire', spell: r.spell });
-    const fx = M().effects(m);
+    const fx = it.resistDuration ? [m.note] : M().effects(m);
     const base = it.base ? gear(r.base || M().baseFor(it))?.name : '';
     return [m.rarity, it.attune ? 'requiere sintonía' : '', base, ...fx.slice(0, 3)].filter(Boolean).join(' · ');
   }
@@ -183,17 +219,12 @@
       );
     if (it.scroll) html += scrollSelect('refSpell');
     if (it.resist === 'choose' && root.Defenses)
-      html += sel(
-        'Resistencia a',
-        'refResist',
-        root.Defenses.TYPES.map(([k, l]) => [k, l]),
-        'fire',
-      );
+      html += sel('Resistencia a', 'refResist', M().resistanceTypes(it), r.resist || 'fire');
     return html;
   }
   function choose(el) {
     const box = el.closest('.item-ref');
-    const r = parse(el.dataset.ref);
+    const r = parse(el.dataset.ref, el.dataset.resist);
     if (!box || !r) return;
     box.querySelector('.item-ref-q').value = name(r, el.dataset.name || '');
     box.querySelector('[name=ref]').value = el.dataset.ref;
@@ -228,7 +259,7 @@
       box.querySelector('.item-ref-results').innerHTML = search(e.target.value)
         .map(
           x =>
-            `<button type="button" class="item-ref-pick" role="option" data-action="item-ref-pick" data-ref="${esc(x.ref)}" data-name="${esc(x.name)}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.sub)}</span></button>`,
+            `<button type="button" class="item-ref-pick" role="option" data-action="item-ref-pick" data-ref="${esc(x.ref)}" data-name="${esc(x.name)}" data-resist="${esc(x.resist)}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.sub)}</span></button>`,
         )
         .join('');
     });

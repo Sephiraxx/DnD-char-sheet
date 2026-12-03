@@ -289,6 +289,10 @@
   overflow-wrap: anywhere;
 }
 
+.rest-entry > .ui-dialog-head .ui-icon-button {
+  flex-shrink: 0;
+}
+
 .rest-detail-pane .rest-entry > .ui-dialog-head {
   margin-block-end: 16px;
   padding-block-end: 12px;
