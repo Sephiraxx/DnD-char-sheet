@@ -121,8 +121,10 @@
     ),
     ...exoticDragonNames,
   };
+  const dragonColors = new Map();
   for (const [en, es] of Object.entries(dragonNames)) {
     const key = 'dragon-' + en;
+    dragonColors.set(key, en);
     options[key] = 'Dragón ' + es;
     const spanish = normalize(options[key]);
     for (const age of ['', ' joven', ' adulto', ' anciano']) known.set(spanish + age, key);
@@ -153,8 +155,8 @@
   }
   const campaign = new Map();
   const groups = {
-    'Goblins y esqueletos': Object.keys(options).filter(key => key !== 'sigil' && !key.startsWith('dragon-')),
-    Dragones: Object.keys(options).filter(key => key.startsWith('dragon-')),
+    'Goblins y esqueletos': Object.keys(options).filter(key => key !== 'sigil' && !dragonColors.has(key)),
+    Dragones: [...dragonColors.keys()],
   };
   for (const model of root.CampaignMiniModels) {
     campaign.set(model.id, model);
@@ -179,13 +181,11 @@
     return resolve(name)?.id || null;
   }
   function forms(id) {
-    if (id.startsWith('dragon-'))
-      return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
+    if (dragonColors.has(id)) return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
     return Object.entries(variants[id] || {}).map(([variant, [label, size]]) => ({ variant, label, size }));
   }
   function metadata(id, { age, variant, footprint, base = false } = {}) {
-    const dragon = id.startsWith('dragon-');
-    if (dragon) {
+    if (dragonColors.has(id)) {
       age = Object.hasOwn(dragonAges, age)
         ? age
         : forms(id).find(form => footprints[form.size] === footprint)?.age || 'young';
@@ -881,7 +881,7 @@
   }
   function draw(ctx, key, size, descriptor) {
     const record = metadata(key, descriptor);
-    const color = key.startsWith('dragon-') ? key.slice('dragon-'.length) : '';
+    const color = dragonColors.get(key) || '';
     const model = campaign.get(key);
     ctx.miniFigureScale = color
       ? dragonAges[record.age].figureScale

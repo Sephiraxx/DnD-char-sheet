@@ -163,7 +163,7 @@ test('modelos públicos del catálogo y nombres numerados, sin confundir otras c
     ['Esqueleto de caballo de guerra', 'horse-skeleton'],
     ['Cría de dragón de latón', 'dragon-brass'],
     ['Ancient Red Dragon', 'dragon-red'],
-    ['Tortuga dragón', null],
+    ['Tortuga dragón', 'dragon-turtle'],
     ['Veterano semidragón rojo', null],
     ['Hobgoblin', 'hobgoblin'],
     ['Goblin Hunter', null],

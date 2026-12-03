@@ -25,7 +25,10 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'dragon-amethyst', 'dragon-sapphire', 'dragon-emerald', 'dragon-topaz', 'dragon-crystal',
     'dragon-moonstone', 'dragon-deep', 'dragon-lunar', 'dragon-solar',
     'chromatic-greatwyrm', 'metallic-greatwyrm', 'gem-greatwyrm',
-    'aspect-of-bahamut', 'aspect-of-tiamat', 'adult-blue-dracolich', 'hollow-dragon', 'greater-death-dragon'
+    'aspect-of-bahamut', 'aspect-of-tiamat', 'adult-blue-dracolich', 'hollow-dragon', 'greater-death-dragon',
+    'niv-mizzet', 'velomachus-lorehold', 'beledros-witherbloom',
+    'tanazir-quandrix', 'galazeth-prismari', 'shadrix-silverquill',
+    'ember', 'orinix', 'jabberwock', 'bakunawa', 'dragon-turtle', 'sea-serpent'
   )));
 notify pgrst, 'reload schema';
 commit;

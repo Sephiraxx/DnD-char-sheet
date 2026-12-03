@@ -14500,5 +14500,845 @@
         }
       }
     }
+  },
+  {
+    "id": "niv-mizzet",
+    "name": "Niv-Mizzet",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "niv-mizzet_px_r000.png",
+    "anchor": {
+      "x": 229,
+      "y": 264
+    },
+    "rotations": {
+      "135": {
+        "image": "niv-mizzet_px_r135.png",
+        "anchor": {
+          "x": 174,
+          "y": 250
+        }
+      },
+      "180": {
+        "image": "niv-mizzet_px_r180.png",
+        "anchor": {
+          "x": 133,
+          "y": 249
+        }
+      },
+      "225": {
+        "image": "niv-mizzet_px_r225.png",
+        "anchor": {
+          "x": 133,
+          "y": 265
+        }
+      },
+      "270": {
+        "image": "niv-mizzet_px_r270.png",
+        "anchor": {
+          "x": 132,
+          "y": 298
+        }
+      },
+      "315": {
+        "image": "niv-mizzet_px_r315.png",
+        "anchor": {
+          "x": 137,
+          "y": 264
+        }
+      },
+      "000": {
+        "image": "niv-mizzet_px_r000.png",
+        "anchor": {
+          "x": 229,
+          "y": 264
+        }
+      },
+      "045": {
+        "image": "niv-mizzet_px_r045.png",
+        "anchor": {
+          "x": 199,
+          "y": 304
+        }
+      },
+      "090": {
+        "image": "niv-mizzet_px_r090.png",
+        "anchor": {
+          "x": 198,
+          "y": 270
+        }
+      }
+    }
+  },
+  {
+    "id": "velomachus-lorehold",
+    "name": "Velomachus Sapiéntium",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "velomachus-lorehold_px_r000.png",
+    "anchor": {
+      "x": 187,
+      "y": 297
+    },
+    "rotations": {
+      "135": {
+        "image": "velomachus-lorehold_px_r135.png",
+        "anchor": {
+          "x": 194,
+          "y": 266
+        }
+      },
+      "180": {
+        "image": "velomachus-lorehold_px_r180.png",
+        "anchor": {
+          "x": 146,
+          "y": 271
+        }
+      },
+      "225": {
+        "image": "velomachus-lorehold_px_r225.png",
+        "anchor": {
+          "x": 136,
+          "y": 312
+        }
+      },
+      "270": {
+        "image": "velomachus-lorehold_px_r270.png",
+        "anchor": {
+          "x": 141,
+          "y": 329
+        }
+      },
+      "315": {
+        "image": "velomachus-lorehold_px_r315.png",
+        "anchor": {
+          "x": 137,
+          "y": 306
+        }
+      },
+      "000": {
+        "image": "velomachus-lorehold_px_r000.png",
+        "anchor": {
+          "x": 187,
+          "y": 297
+        }
+      },
+      "045": {
+        "image": "velomachus-lorehold_px_r045.png",
+        "anchor": {
+          "x": 209,
+          "y": 332
+        }
+      },
+      "090": {
+        "image": "velomachus-lorehold_px_r090.png",
+        "anchor": {
+          "x": 205,
+          "y": 327
+        }
+      }
+    }
+  },
+  {
+    "id": "beledros-witherbloom",
+    "name": "Beledros Flosmarcitus",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "beledros-witherbloom_px_r000.png",
+    "anchor": {
+      "x": 197,
+      "y": 318
+    },
+    "rotations": {
+      "135": {
+        "image": "beledros-witherbloom_px_r135.png",
+        "anchor": {
+          "x": 182,
+          "y": 271
+        }
+      },
+      "180": {
+        "image": "beledros-witherbloom_px_r180.png",
+        "anchor": {
+          "x": 147,
+          "y": 267
+        }
+      },
+      "225": {
+        "image": "beledros-witherbloom_px_r225.png",
+        "anchor": {
+          "x": 142,
+          "y": 285
+        }
+      },
+      "270": {
+        "image": "beledros-witherbloom_px_r270.png",
+        "anchor": {
+          "x": 136,
+          "y": 306
+        }
+      },
+      "315": {
+        "image": "beledros-witherbloom_px_r315.png",
+        "anchor": {
+          "x": 157,
+          "y": 314
+        }
+      },
+      "000": {
+        "image": "beledros-witherbloom_px_r000.png",
+        "anchor": {
+          "x": 197,
+          "y": 318
+        }
+      },
+      "045": {
+        "image": "beledros-witherbloom_px_r045.png",
+        "anchor": {
+          "x": 221,
+          "y": 305
+        }
+      },
+      "090": {
+        "image": "beledros-witherbloom_px_r090.png",
+        "anchor": {
+          "x": 226,
+          "y": 284
+        }
+      }
+    }
+  },
+  {
+    "id": "tanazir-quandrix",
+    "name": "Tánazir Quándrix",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "tanazir-quandrix_px_r000.png",
+    "anchor": {
+      "x": 226,
+      "y": 304
+    },
+    "rotations": {
+      "135": {
+        "image": "tanazir-quandrix_px_r135.png",
+        "anchor": {
+          "x": 265,
+          "y": 305
+        }
+      },
+      "180": {
+        "image": "tanazir-quandrix_px_r180.png",
+        "anchor": {
+          "x": 196,
+          "y": 292
+        }
+      },
+      "225": {
+        "image": "tanazir-quandrix_px_r225.png",
+        "anchor": {
+          "x": 118,
+          "y": 340
+        }
+      },
+      "270": {
+        "image": "tanazir-quandrix_px_r270.png",
+        "anchor": {
+          "x": 140,
+          "y": 384
+        }
+      },
+      "315": {
+        "image": "tanazir-quandrix_px_r315.png",
+        "anchor": {
+          "x": 149,
+          "y": 343
+        }
+      },
+      "000": {
+        "image": "tanazir-quandrix_px_r000.png",
+        "anchor": {
+          "x": 226,
+          "y": 304
+        }
+      },
+      "045": {
+        "image": "tanazir-quandrix_px_r045.png",
+        "anchor": {
+          "x": 261,
+          "y": 370
+        }
+      },
+      "090": {
+        "image": "tanazir-quandrix_px_r090.png",
+        "anchor": {
+          "x": 212,
+          "y": 382
+        }
+      }
+    }
+  },
+  {
+    "id": "galazeth-prismari",
+    "name": "Gálazeth Prismari",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "galazeth-prismari_px_r000.png",
+    "anchor": {
+      "x": 264,
+      "y": 328
+    },
+    "rotations": {
+      "135": {
+        "image": "galazeth-prismari_px_r135.png",
+        "anchor": {
+          "x": 266,
+          "y": 262
+        }
+      },
+      "180": {
+        "image": "galazeth-prismari_px_r180.png",
+        "anchor": {
+          "x": 196,
+          "y": 270
+        }
+      },
+      "225": {
+        "image": "galazeth-prismari_px_r225.png",
+        "anchor": {
+          "x": 136,
+          "y": 313
+        }
+      },
+      "270": {
+        "image": "galazeth-prismari_px_r270.png",
+        "anchor": {
+          "x": 145,
+          "y": 394
+        }
+      },
+      "315": {
+        "image": "galazeth-prismari_px_r315.png",
+        "anchor": {
+          "x": 165,
+          "y": 351
+        }
+      },
+      "000": {
+        "image": "galazeth-prismari_px_r000.png",
+        "anchor": {
+          "x": 264,
+          "y": 328
+        }
+      },
+      "045": {
+        "image": "galazeth-prismari_px_r045.png",
+        "anchor": {
+          "x": 235,
+          "y": 396
+        }
+      },
+      "090": {
+        "image": "galazeth-prismari_px_r090.png",
+        "anchor": {
+          "x": 223,
+          "y": 338
+        }
+      }
+    }
+  },
+  {
+    "id": "shadrix-silverquill",
+    "name": "Shádrix Plumargéntum",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "shadrix-silverquill_px_r000.png",
+    "anchor": {
+      "x": 235,
+      "y": 300
+    },
+    "rotations": {
+      "135": {
+        "image": "shadrix-silverquill_px_r135.png",
+        "anchor": {
+          "x": 230,
+          "y": 269
+        }
+      },
+      "180": {
+        "image": "shadrix-silverquill_px_r180.png",
+        "anchor": {
+          "x": 176,
+          "y": 263
+        }
+      },
+      "225": {
+        "image": "shadrix-silverquill_px_r225.png",
+        "anchor": {
+          "x": 142,
+          "y": 338
+        }
+      },
+      "270": {
+        "image": "shadrix-silverquill_px_r270.png",
+        "anchor": {
+          "x": 133,
+          "y": 347
+        }
+      },
+      "315": {
+        "image": "shadrix-silverquill_px_r315.png",
+        "anchor": {
+          "x": 198,
+          "y": 282
+        }
+      },
+      "000": {
+        "image": "shadrix-silverquill_px_r000.png",
+        "anchor": {
+          "x": 235,
+          "y": 300
+        }
+      },
+      "045": {
+        "image": "shadrix-silverquill_px_r045.png",
+        "anchor": {
+          "x": 219,
+          "y": 354
+        }
+      },
+      "090": {
+        "image": "shadrix-silverquill_px_r090.png",
+        "anchor": {
+          "x": 233,
+          "y": 320
+        }
+      }
+    }
+  },
+  {
+    "id": "ember",
+    "name": "Ember",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ember_px_r000.png",
+    "anchor": {
+      "x": 120,
+      "y": 183
+    },
+    "rotations": {
+      "135": {
+        "image": "ember_px_r135.png",
+        "anchor": {
+          "x": 128,
+          "y": 183
+        }
+      },
+      "180": {
+        "image": "ember_px_r180.png",
+        "anchor": {
+          "x": 98,
+          "y": 188
+        }
+      },
+      "225": {
+        "image": "ember_px_r225.png",
+        "anchor": {
+          "x": 92,
+          "y": 204
+        }
+      },
+      "270": {
+        "image": "ember_px_r270.png",
+        "anchor": {
+          "x": 100,
+          "y": 224
+        }
+      },
+      "315": {
+        "image": "ember_px_r315.png",
+        "anchor": {
+          "x": 85,
+          "y": 194
+        }
+      },
+      "000": {
+        "image": "ember_px_r000.png",
+        "anchor": {
+          "x": 120,
+          "y": 183
+        }
+      },
+      "045": {
+        "image": "ember_px_r045.png",
+        "anchor": {
+          "x": 140,
+          "y": 225
+        }
+      },
+      "090": {
+        "image": "ember_px_r090.png",
+        "anchor": {
+          "x": 140,
+          "y": 220
+        }
+      }
+    }
+  },
+  {
+    "id": "orinix",
+    "name": "Orinix",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "orinix_px_r000.png",
+    "anchor": {
+      "x": 140,
+      "y": 214
+    },
+    "rotations": {
+      "135": {
+        "image": "orinix_px_r135.png",
+        "anchor": {
+          "x": 139,
+          "y": 186
+        }
+      },
+      "180": {
+        "image": "orinix_px_r180.png",
+        "anchor": {
+          "x": 102,
+          "y": 186
+        }
+      },
+      "225": {
+        "image": "orinix_px_r225.png",
+        "anchor": {
+          "x": 97,
+          "y": 210
+        }
+      },
+      "270": {
+        "image": "orinix_px_r270.png",
+        "anchor": {
+          "x": 96,
+          "y": 224
+        }
+      },
+      "315": {
+        "image": "orinix_px_r315.png",
+        "anchor": {
+          "x": 103,
+          "y": 213
+        }
+      },
+      "000": {
+        "image": "orinix_px_r000.png",
+        "anchor": {
+          "x": 140,
+          "y": 214
+        }
+      },
+      "045": {
+        "image": "orinix_px_r045.png",
+        "anchor": {
+          "x": 149,
+          "y": 224
+        }
+      },
+      "090": {
+        "image": "orinix_px_r090.png",
+        "anchor": {
+          "x": 148,
+          "y": 214
+        }
+      }
+    }
+  },
+  {
+    "id": "jabberwock",
+    "name": "Jabberwock",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "jabberwock_px_r000.png",
+    "anchor": {
+      "x": 140,
+      "y": 182
+    },
+    "rotations": {
+      "135": {
+        "image": "jabberwock_px_r135.png",
+        "anchor": {
+          "x": 145,
+          "y": 203
+        }
+      },
+      "180": {
+        "image": "jabberwock_px_r180.png",
+        "anchor": {
+          "x": 111,
+          "y": 203
+        }
+      },
+      "225": {
+        "image": "jabberwock_px_r225.png",
+        "anchor": {
+          "x": 95,
+          "y": 191
+        }
+      },
+      "270": {
+        "image": "jabberwock_px_r270.png",
+        "anchor": {
+          "x": 92,
+          "y": 223
+        }
+      },
+      "315": {
+        "image": "jabberwock_px_r315.png",
+        "anchor": {
+          "x": 102,
+          "y": 197
+        }
+      },
+      "000": {
+        "image": "jabberwock_px_r000.png",
+        "anchor": {
+          "x": 140,
+          "y": 182
+        }
+      },
+      "045": {
+        "image": "jabberwock_px_r045.png",
+        "anchor": {
+          "x": 132,
+          "y": 223
+        }
+      },
+      "090": {
+        "image": "jabberwock_px_r090.png",
+        "anchor": {
+          "x": 126,
+          "y": 200
+        }
+      }
+    }
+  },
+  {
+    "id": "bakunawa",
+    "name": "Bakunawa",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "bakunawa_px_r000.png",
+    "anchor": {
+      "x": 215,
+      "y": 154
+    },
+    "rotations": {
+      "135": {
+        "image": "bakunawa_px_r135.png",
+        "anchor": {
+          "x": 104,
+          "y": 216
+        }
+      },
+      "180": {
+        "image": "bakunawa_px_r180.png",
+        "anchor": {
+          "x": 112,
+          "y": 224
+        }
+      },
+      "225": {
+        "image": "bakunawa_px_r225.png",
+        "anchor": {
+          "x": 139,
+          "y": 192
+        }
+      },
+      "270": {
+        "image": "bakunawa_px_r270.png",
+        "anchor": {
+          "x": 152,
+          "y": 235
+        }
+      },
+      "315": {
+        "image": "bakunawa_px_r315.png",
+        "anchor": {
+          "x": 152,
+          "y": 188
+        }
+      },
+      "000": {
+        "image": "bakunawa_px_r000.png",
+        "anchor": {
+          "x": 215,
+          "y": 154
+        }
+      },
+      "045": {
+        "image": "bakunawa_px_r045.png",
+        "anchor": {
+          "x": 166,
+          "y": 177
+        }
+      },
+      "090": {
+        "image": "bakunawa_px_r090.png",
+        "anchor": {
+          "x": 113,
+          "y": 186
+        }
+      }
+    }
+  },
+  {
+    "id": "sea-serpent",
+    "name": "Serpiente marina anciana",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "sea-serpent_px_r000.png",
+    "anchor": {
+      "x": 110,
+      "y": 194
+    },
+    "rotations": {
+      "135": {
+        "image": "sea-serpent_px_r135.png",
+        "anchor": {
+          "x": 140,
+          "y": 218
+        }
+      },
+      "180": {
+        "image": "sea-serpent_px_r180.png",
+        "anchor": {
+          "x": 127,
+          "y": 220
+        }
+      },
+      "225": {
+        "image": "sea-serpent_px_r225.png",
+        "anchor": {
+          "x": 112,
+          "y": 229
+        }
+      },
+      "270": {
+        "image": "sea-serpent_px_r270.png",
+        "anchor": {
+          "x": 110,
+          "y": 227
+        }
+      },
+      "315": {
+        "image": "sea-serpent_px_r315.png",
+        "anchor": {
+          "x": 116,
+          "y": 207
+        }
+      },
+      "000": {
+        "image": "sea-serpent_px_r000.png",
+        "anchor": {
+          "x": 110,
+          "y": 194
+        }
+      },
+      "045": {
+        "image": "sea-serpent_px_r045.png",
+        "anchor": {
+          "x": 140,
+          "y": 201
+        }
+      },
+      "090": {
+        "image": "sea-serpent_px_r090.png",
+        "anchor": {
+          "x": 143,
+          "y": 192
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-turtle",
+    "name": "Tortuga dragón anciana",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dragon-turtle_px_r000.png",
+    "anchor": {
+      "x": 137,
+      "y": 178
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-turtle_px_r135.png",
+        "anchor": {
+          "x": 135,
+          "y": 202
+        }
+      },
+      "180": {
+        "image": "dragon-turtle_px_r180.png",
+        "anchor": {
+          "x": 147,
+          "y": 200
+        }
+      },
+      "225": {
+        "image": "dragon-turtle_px_r225.png",
+        "anchor": {
+          "x": 171,
+          "y": 156
+        }
+      },
+      "270": {
+        "image": "dragon-turtle_px_r270.png",
+        "anchor": {
+          "x": 168,
+          "y": 173
+        }
+      },
+      "315": {
+        "image": "dragon-turtle_px_r315.png",
+        "anchor": {
+          "x": 144,
+          "y": 177
+        }
+      },
+      "000": {
+        "image": "dragon-turtle_px_r000.png",
+        "anchor": {
+          "x": 137,
+          "y": 178
+        }
+      },
+      "045": {
+        "image": "dragon-turtle_px_r045.png",
+        "anchor": {
+          "x": 140,
+          "y": 173
+        }
+      },
+      "090": {
+        "image": "dragon-turtle_px_r090.png",
+        "anchor": {
+          "x": 171,
+          "y": 159
+        }
+      }
+    }
   }
 ]
