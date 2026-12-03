@@ -138,7 +138,7 @@ const maps = page => click(page, '[data-action=bd-maps]');
 const generator = async page => {
   await maps(page);
   await click(page, '[data-action=bd-map-gen]');
-  await modal(page).locator('#gen-canvas').waitFor();
+  await page.locator('#board-panel #gen-canvas').waitFor();
 };
 const creator = async page => {
   await page.evaluate(() => Creator.start());
@@ -164,9 +164,10 @@ async function geometry(page, locator, viewport, tall = false) {
   const small = viewport.width < 600;
   return locator.evaluate(
     (dialog, { small, tall }) => {
-      const head = dialog.querySelector('.ui-dialog-head');
-      const body = dialog.querySelector('.ui-dialog-body');
-      const footer = dialog.querySelector('.ui-dialog-actions');
+      const panel = dialog.hasAttribute('data-workspace');
+      const head = dialog.querySelector('.ui-dialog-head, .board-panel-head');
+      const body = dialog.querySelector('.ui-dialog-body, .board-panel-body');
+      const footer = dialog.querySelector('.ui-dialog-actions, .board-panel-foot');
       const r = dialog.getBoundingClientRect();
       const controls = [...footer.querySelectorAll('button'), head.querySelector('button')];
       const targets = [...body.querySelectorAll('button, summary, .dialog-segment label')].every(el => {
@@ -182,9 +183,13 @@ async function geometry(page, locator, viewport, tall = false) {
         document.documentElement.scrollWidth <= innerWidth &&
         dialog.scrollWidth <= dialog.clientWidth + 1 &&
         body.scrollWidth <= body.clientWidth + 1;
-      const position = small
-        ? r.left === 0 && Math.abs(r.bottom - innerHeight) < 1 && r.width === innerWidth && r.top >= 0
-        : Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2;
+      const position = panel
+        ? small
+          ? Math.abs(document.querySelector('.board-bottom').getBoundingClientRect().top - r.bottom - 8) < 1
+          : Math.abs(r.top - document.querySelector('#board-top').getBoundingClientRect().bottom - 8) < 1
+        : small
+          ? r.left === 0 && Math.abs(r.bottom - innerHeight) < 1 && r.width === innerWidth && r.top >= 0
+          : Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2;
       const footerBefore = footer.getBoundingClientRect().bottom;
       body.scrollTop = body.scrollHeight;
       const scrolls = !tall || !small || body.scrollTop > 0;
@@ -490,14 +495,15 @@ async function boardResults(page, check) {
   );
   await close(page);
   await maps(page);
-  await click(page, '#modal [data-action=bd-map-delete]');
+  await page.locator('#board-panel summary').click();
+  await click(page, '#board-panel [data-action=bd-map-delete]');
   const danger = (await dialog.getAttribute('data-danger')) !== null;
   await submit(page);
   await dialog.locator('#form-error').getByText('El mapa no se pudo eliminar.').waitFor();
   check('Diálogos: el tablero muestra el error dentro de la confirmación de peligro', danger);
   await page.keyboard.press('Escape');
-  await heading(page).filter({ hasText: 'Mapas de la mesa' }).waitFor();
-  await close(page);
+  await page.locator('#board-panel-title').getByText('Mapas', { exact: true }).waitFor();
+  await click(page, '[data-action=bd-workspace-close]');
 }
 
 async function regressions(browser, base, check, errors) {
@@ -532,13 +538,19 @@ async function regressions(browser, base, check, errors) {
           await page.setViewportSize(viewport);
           await page.evaluate(style => UIStyle.set(style), style);
           await open(page);
-          const result = await geometry(page, modal(page), viewport, tall);
+          const result = await geometry(
+            page,
+            name === 'Tablero' ? page.locator('#board-panel') : modal(page),
+            viewport,
+            tall,
+          );
           check(
             `Diálogos: ${name} ${style} a ${viewport.width} × ${viewport.height}`,
             result.ok,
             JSON.stringify(result),
           );
-          await close(page);
+          if (name === 'Tablero') await click(page, '[data-action=bd-workspace-close]');
+          else await close(page);
         }
         if (viewport.width < 600) {
           await s.evaluate(() => {
@@ -629,8 +641,9 @@ async function evidence(browser, base, errors) {
         ]) {
           for (const [key, , open] of dialogs) {
             await open(page);
-            await saveFrame(`${key}-${suffix}`, page, '#modal[open]');
-            await close(page);
+            await saveFrame(`${key}-${suffix}`, page, key === 'generator' ? '#board-panel' : '#modal[open]');
+            if (key === 'generator') await click(page, '[data-action=bd-workspace-close]');
+            else await close(page);
           }
         }
         if (viewport === phone) {

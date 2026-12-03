@@ -42,6 +42,7 @@
     doorNotices: [],
     props: [], // muebles y objetos de escena: [x, y, id, giro]
     propId: 'table', // pieza elegida para colocar, o 'move' / 'erase'
+    propPlace: 'table',
     propRot: 0,
     propGroup: 'inn',
     propHover: null,
@@ -94,6 +95,10 @@
     pending: {},
     saveTimer: 0,
     panelMin: false,
+    tokenTab: 'list',
+    encounterPick: null,
+    lightPreset: 'torch',
+    lightZone: 'b',
     group: null, // encuentro preparado que se mueve como grupo
     dirty: true,
     target: null, // ficha elegida como objetivo (combate)
@@ -131,6 +136,76 @@
   function modal(title, html, submit, saveLabel = 'Guardar', options) {
     return UIDialog.show(title, html, submit, saveLabel, options);
   }
+  const uiButton = (label, action, kind = 'secondary', attrs = '', icon = '') =>
+    `<button type="button" class="ui-button ui-${kind}" data-action="bd-${action}" ${attrs}>${icon ? UIIcons.html(icon) : ''}${label}</button>`;
+  const boardSection = (title, html) => UIDialog.section(`${title ? `<h3>${title}</h3>` : ''}${html}`);
+  const boardGroup = (label, html, type = 'ui-filters') =>
+    `<div class="${type}" role="group" aria-label="${label}">${html}</div>`;
+  const boardCheck = (label, attrs, checked) =>
+    `<label class="board-check"><input class="ui-check" type="checkbox" ${attrs} ${checked ? 'checked' : ''}>${label}</label>`;
+  const boardSelect = (label, attrs, options, value) =>
+    `<label class="ui-field">${label}<select class="ui-control" aria-label="${esc(label)}" ${attrs}>${options
+      .map(([id, name]) => `<option value="${esc(id)}" ${id === value ? 'selected' : ''}>${esc(name)}</option>`)
+      .join('')}</select></label>`;
+  const boardInput = (label, name, value, type = 'text', extra = '') =>
+    `<label class="ui-field">${label}<input class="ui-control" name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  const boardFields = html => `<div class="dialog-fields">${html}</div>`;
+  const boardPreview = (id, label, caption = '') =>
+    `<figure class="board-preview"><canvas id="${id}" role="img" aria-label="${label}"></canvas>${caption}</figure>`;
+
+  let workspace;
+  let workspaceOpener;
+  const workspacePanel = () => $('#board-panel');
+  function panelHeading(title, buttons, subtitle = '') {
+    return `<header class="board-panel-head"><div><h2 id="board-panel-title" tabindex="-1">${title}</h2>${subtitle ? UIDialog.note(esc(subtitle)) : ''}</div><div class="board-panel-actions">${buttons}</div></header>`;
+  }
+  function showWorkspace(view, title, html, footer, { help, subtitle, submit } = {}) {
+    if (!workspace) workspaceOpener = document.activeElement;
+    const el = workspacePanel();
+    const status = (workspace = { view, pending: false });
+    el.hidden = false;
+    el.classList.remove('min');
+    el.classList.add('board-edit-panel');
+    el.dataset.workspace = view;
+    el.dataset.tool = '';
+    el.innerHTML = `${panelHeading(
+      title,
+      (help ? UIDialog.help(title, help) : '') +
+        uiButton('', 'workspace-close', 'quiet ui-icon-button', `aria-label="Cerrar ${title}"`, 'close'),
+      subtitle,
+    )}<form id="board-panel-form"><div class="board-panel-body" id="board-panel-body">${html}<p class="board-panel-error" role="alert"></p></div><footer class="board-panel-foot">${footer}</footer></form>`;
+    const form = el.querySelector('form');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!submit || status.pending) return;
+      const button = form.querySelector('[type=submit]');
+      const error = form.querySelector('[role=alert]');
+      error.textContent = '';
+      status.pending = button.disabled = true;
+      const close = el.querySelector('[data-action=bd-workspace-close]');
+      close.disabled = true;
+      try {
+        await submit(new FormData(form));
+        if (workspace === status) closeWorkspace(true, true);
+      } catch (err) {
+        UIDialog.setError(error, err.message);
+      } finally {
+        status.pending = button.disabled = close.disabled = false;
+      }
+    });
+    el.querySelector('h2').focus({ preventScroll: true });
+    return form;
+  }
+  function closeWorkspace(restoreFocus = true, force = false) {
+    if (!workspace || (workspace.pending && !force)) return;
+    const opener = workspaceOpener;
+    workspace = workspaceOpener = null;
+    delete workspacePanel().dataset.workspace;
+    panel();
+    S.dirty = true;
+    if (restoreFocus) (opener?.isConnected ? opener : $('[data-action=bd-maps]'))?.focus({ preventScroll: true });
+  }
+  const panelSubmit = label => `<button class="ui-button ui-primary" type="submit">${label}</button>`;
   function hint(text) {
     $('#board-hint').textContent = text || '';
   }
@@ -4666,18 +4741,32 @@
           const code = S.terrain[y * g.cols + x];
           if (code && code !== '.') drawCell(code, o.x + x * c, o.y + y * c, c, x, y);
         }
-    // Cuadrícula
-    if (g.show) {
-      ctx.strokeStyle = S.img ? hexA(g.color, g.opacity) : art ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.12)';
+    // La cuadrícula que se está ajustando se dibuja sobre la imagen, sin cambiar las casillas de juego.
+    const nextGrid = workspace?.gridMap === S.mapId ? workspace.grid : null;
+    if ((nextGrid || g).show) {
+      const visual = nextGrid || g;
+      const tile = S.img && nextGrid ? visual.size * imageScale() : c;
+      const ox = S.img && nextGrid ? visual.ox * imageScale() : o.x;
+      const oy = S.img && nextGrid ? visual.oy * imageScale() : o.y;
+      const left = nextGrid ? Math.max(0, Math.floor((toWorld(0, 0).x - ox) / tile)) : x0;
+      const top = nextGrid ? Math.max(0, Math.floor((toWorld(0, 0).y - oy) / tile)) : y0;
+      const right = nextGrid
+        ? Math.min(visual.cols, Math.ceil((toWorld(canvas.width / dpr, 0).x - ox) / tile))
+        : x1 + 1;
+      const bottom = nextGrid
+        ? Math.min(visual.rows, Math.ceil((toWorld(0, canvas.height / dpr).y - oy) / tile))
+        : y1 + 1;
+      ctx.strokeStyle =
+        S.img || nextGrid ? hexA(visual.color, visual.opacity) : art ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1 / S.view.s;
       ctx.beginPath();
-      for (let x = x0; x <= x1 + 1; x++) {
-        ctx.moveTo(o.x + x * c, o.y + y0 * c);
-        ctx.lineTo(o.x + x * c, o.y + (y1 + 1) * c);
+      for (let x = left; x <= right; x++) {
+        ctx.moveTo(ox + x * tile, oy + top * tile);
+        ctx.lineTo(ox + x * tile, oy + bottom * tile);
       }
-      for (let y = y0; y <= y1 + 1; y++) {
-        ctx.moveTo(o.x + x0 * c, o.y + y * c);
-        ctx.lineTo(o.x + (x1 + 1) * c, o.y + y * c);
+      for (let y = top; y <= bottom; y++) {
+        ctx.moveTo(ox + left * tile, oy + y * tile);
+        ctx.lineTo(ox + right * tile, oy + y * tile);
       }
       ctx.stroke();
     }
@@ -7384,29 +7473,33 @@
     if (!group.key) return;
     const lock = BC.normLock(S.locks[group.key]),
       state = BC.doorState(S.grid, S.terrain, S.walls, group);
-    modal(
+    const form = modal(
       'Puerta',
-      '<label class="field">Estado<select name="state">' +
-        [
-          ['D', 'Cerrada'],
-          ['O', 'Abierta'],
-          ['L', 'Trabada'],
-        ]
-          .map(([v, l]) => '<option value="' + v + '" ' + (state === v ? 'selected' : '') + '>' + l + '</option>')
-          .join('') +
-        '</select></label>' +
-        '<fieldset data-door-lock><legend>Cerradura</legend><label class="field">CD para forzar la cerradura<input name="pickDC" type="number" min="1" max="100" required value="' +
-        lock.pickDC +
-        '"></label><p class="small">Destreza con herramientas de ladrón.</p><label class="field">CD para derribarla<input name="breakDC" type="number" min="1" max="100" value="' +
-        (lock.breakDC ?? 20) +
-        '"></label><p class="small">Fuerza (Atletismo).</p><label class="check"><input name="unbreakable" type="checkbox" ' +
-        (lock.breakDC === null ? 'checked' : '') +
-        '>No se puede derribar</label><label class="field">Se abre con<input name="key" maxlength="120" placeholder="Llave de hierro" value="' +
-        esc(lock.key) +
-        '"></label><label class="check"><input name="notify" type="checkbox" ' +
-        (lock.notify ? 'checked' : '') +
-        '>Avisarme de los intentos fallidos</label></fieldset>' +
-        (lock.broken ? '<p>La puerta está rota y queda abierta.</p>' : ''),
+      boardSection(
+        '',
+        `<div class="dialog-spread"><h3>Estado</h3>${UIDialog.help('Puerta', 'Para forzar la cerradura se usa Destreza con herramientas de ladrón. Para derribarla se usa Fuerza (Atletismo). La llave tiene que coincidir con la que lleva el personaje.')}</div>` +
+          UIDialog.segment(
+            'state',
+            'Estado',
+            [
+              ['D', 'Cerrada'],
+              ['O', 'Abierta'],
+              ['L', 'Trabada'],
+            ],
+            state,
+          ) +
+          (lock.broken ? UIDialog.note('La puerta está rota y queda abierta.') : ''),
+      ) +
+        `<div data-door-lock>${boardSection(
+          'Cerradura',
+          boardFields(
+            boardInput('CD para forzar la cerradura', 'pickDC', lock.pickDC, 'number', 'min="1" max="100" required') +
+              boardInput('CD para derribarla', 'breakDC', lock.breakDC ?? 20, 'number', 'min="1" max="100"'),
+          ) +
+            boardCheck('No se puede derribar', 'name="unbreakable"', lock.breakDC === null) +
+            boardInput('Se abre con', 'key', lock.key, 'text', 'maxlength="120" placeholder="Llave de hierro"') +
+            boardCheck('Avisarme de los intentos fallidos', 'name="notify"', lock.notify),
+        )}</div>`,
       async fd => {
         S.locks[group.key] = BC.normLock({
           pickDC: Number(fd.get('pickDC')),
@@ -7417,11 +7510,13 @@
         });
         applyDoor(group.key, String(fd.get('state')));
       },
+      'Guardar puerta',
     );
     const update = () => {
-      $('[data-door-lock]').hidden = $('#dialog-form [name=state]').value !== 'L';
+      form.querySelector('[data-door-lock]').hidden = form.elements.state.value !== 'L';
+      form.elements.breakDC.disabled = form.elements.unbreakable.checked;
     };
-    $('#dialog-form [name=state]').addEventListener('change', update);
+    form.addEventListener('change', update);
     update();
   }
   function nearDoor(token, group) {
@@ -7599,11 +7694,12 @@
     if (!others.length) return toast('Creá otro mapa para unirlo con esta escalera.');
     modal(
       'Escalera',
-      `<label class="field">Lleva a<select name="to"><option value="">Ningún mapa</option>${others
-        .map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.name)}</option>`)
-        .join(
-          '',
-        )}</select></label><label class="check"><input type="checkbox" name="go" ${cur ? 'checked' : ''}>Llevar la mesa a ese mapa ahora</label><p class="small">Al llegar, los personajes aparecen junto a la escalera de ese mapa que vuelve a este (o junto a la primera que tenga).</p>`,
+      boardSection(
+        '',
+        `<div class="dialog-spread"><h3>Destino</h3>${UIDialog.help('Escalera', 'Al llegar, los personajes aparecen junto a la escalera que vuelve a este mapa o, si no hay una, junto a la primera que tenga el destino.')}</div>` +
+          boardSelect('Lleva a', 'name="to"', [['', 'Ningún mapa'], ...others.map(m => [m.id, m.name])], cur) +
+          boardCheck('Llevar la mesa a ese mapa ahora', 'name="go"', cur),
+      ),
       async fd => {
         const to = String(fd.get('to') || '');
         S.links = { ...S.links };
@@ -7614,6 +7710,7 @@
         if (to && fd.has('go')) await travel(to, from);
         else ui();
       },
+      'Guardar escalera',
     );
   }
   const SIDE_NAMES = { n: 'norte', s: 'sur', e: 'este', w: 'oeste' };
@@ -7650,31 +7747,80 @@
     if (!others.length) return toast('Creá otro mapa para unir sus bordes.');
     const g = BC.normGrid(m.grid),
       initial = BC.exitSide(g, m.terrain?.cells || '');
-    modal(
+    const form = modal(
       'Unir borde',
-      `<p class="small">Uní «${esc(m.name)}» con el borde opuesto de otro mapa. El desfase cuenta casillas hacia la derecha o hacia abajo.</p><label class="field">Borde<select name="side">${Object.entries(
-        SIDE_NAMES,
-      )
-        .map(([s, n]) => `<option value="${s}" ${s === initial ? 'selected' : ''}>${n}</option>`)
-        .join(
-          '',
-        )}</select></label><label class="field">Mapa vecino<select name="to">${others.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label>${field('Desfase (casillas)', 'offset', 0, 'number', 'min="-200" max="200" step="1" required')}<p class="small muted">La unión se guarda en los dos mapas. Si ese borde ya estaba unido, se reemplaza la unión anterior.</p>`,
+      boardSection(
+        '',
+        `<div class="dialog-spread"><h3>Borde del mapa original</h3>${UIDialog.help('Unir borde', 'La unión se guarda en ambos mapas y reemplaza las uniones anteriores de esos bordes. El desfase cuenta casillas hacia la derecha o hacia abajo.')}</div>` +
+          UIDialog.note(esc(m.name)) +
+          UIDialog.segment(
+            'side',
+            'Borde',
+            Object.entries(SIDE_NAMES).map(([id, name]) => [id, name[0].toUpperCase() + name.slice(1)]),
+            initial,
+          ),
+      ) +
+        boardSection(
+          'Destino',
+          boardSelect(
+            'Mapa vecino',
+            'name="to"',
+            others.map(k => [k.id, k.name]),
+            others[0].id,
+          ) +
+            boardInput('Desfase (casillas)', 'offset', 0, 'number', 'min="-200" max="200" step="1" required') +
+            boardPreview(
+              'edge-preview',
+              'Vista previa de los bordes unidos',
+              '<figcaption id="edge-caption"></figcaption>',
+            ),
+        ),
       async fd => {
         await saveEdges(m.id, String(fd.get('side')), String(fd.get('to')), Number(fd.get('offset')));
       },
       'Unir',
     );
-    const form = $('#dialog-form');
-    const centre = () => {
-      const target = S.maps.find(k => k.id === form.elements.to.value);
-      form.elements.offset.value = Math.floor(
-        (BC.edgeLength(BC.normGrid(target.grid), form.elements.side.value) -
-          BC.edgeLength(g, form.elements.side.value)) /
-          2,
-      );
+    function edges() {
+      const side = form.elements.side.value;
+      const target = others.find(k => k.id === form.elements.to.value);
+      return { side, a: BC.edgeLength(g, side), b: BC.edgeLength(BC.normGrid(target.grid), side) };
+    }
+    const preview = () => {
+      const { side, a, b } = edges();
+      const offset = Number(form.elements.offset.value) || 0;
+      const cv = form.querySelector('canvas');
+      cv.width = 420;
+      cv.height = 120;
+      const c = cv.getContext('2d');
+      const vertical = 'ew'.includes(side);
+      const reverse = 'nw'.includes(side);
+      const start = Math.min(0, offset),
+        end = Math.max(b, offset + a);
+      const scale = Math.min(22, ((vertical ? cv.height : cv.width) - 24) / (end - start));
+      c.translate(cv.width / 2, cv.height / 2);
+      if (vertical) c.transform(0, 1, 1, 0, 0, 0);
+      const strip = (pos, count, next) => {
+        const x = (pos - (start + end) / 2) * scale;
+        const y = next === reverse ? -26 : 0;
+        c.fillStyle = next ? '#356679' : '#958058';
+        c.fillRect(x, y, count * scale, 26);
+        c.strokeStyle = '#0c1921';
+        for (let i = 0; i < count; i++) c.strokeRect(x + i * scale, y, scale, 26);
+      };
+      strip(offset, a, false);
+      strip(0, b, true);
+      form.querySelector('#edge-caption').textContent =
+        `${SIDE_NAMES[side]} · ${a} casillas / ${SIDE_NAMES[BC.OPPOSITE[side]]} · ${b} casillas`;
     };
-    form.elements.side.addEventListener('change', centre);
-    form.elements.to.addEventListener('change', centre);
+    const centre = () => {
+      const { a, b } = edges();
+      form.elements.offset.value = Math.floor((b - a) / 2);
+      preview();
+    };
+    form.addEventListener('change', event => {
+      if (['side', 'to'].includes(event.target.name)) centre();
+    });
+    form.elements.offset.addEventListener('input', preview);
     centre();
   }
   function edgeDialog(side) {
@@ -8616,13 +8762,151 @@
       hint('Tocá las fichas que querés girar juntas.');
     }
   }
+  const panelSwitch = (label, action, value, on, attrs = '') =>
+    `<button type="button" class="ui-tab" data-action="bd-${action}" data-v="${value}" aria-current="${on ? 'page' : 'false'}" ${attrs}>${label}</button>`;
+  function paletteTabs() {
+    return BP
+      ? boardSection(
+          '',
+          boardGroup(
+            'Paletas del mapa',
+            panelSwitch('Terreno', 'tool', 'paint', S.tool === 'paint', 'data-tool="paint"') +
+              panelSwitch('Muebles', 'tool', 'props', S.tool === 'props', 'data-tool="props"'),
+            'ui-tabs',
+          ),
+        )
+      : '';
+  }
+  function tokensPanel() {
+    const tabs = [
+      ['list', 'En el mapa'],
+      ['party', 'Party'],
+      ['bestiary', 'Bestiario'],
+      ['custom', 'Personalizada'],
+    ];
+    const list = mapTokens().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    let html = boardSection(
+      '',
+      boardGroup(
+        'Fichas',
+        tabs.map(([key, label]) => panelSwitch(label, 'token-tab', key, S.tokenTab === key)).join(''),
+        'ui-tabs',
+      ),
+    );
+    let footer;
+    if (S.tokenTab === 'party') {
+      const members = (S.party?.characters || []).filter(
+        c => c.data?.friendlyNpc !== true || S.party.combatants?.some(x => x.character_id === c.id),
+      );
+      html += boardSection(
+        'Personajes',
+        members
+          .map(c => {
+            const token = list.find(t => t.character_id === c.id);
+            return token
+              ? `<button type="button" class="ui-button board-list-row" data-action="bd-select" data-id="${esc(token.id)}">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>En el mapa</small></button>`
+              : `<div class="board-list-row">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>Sin ficha</small></div>`;
+          })
+          .join('') || UIDialog.note('Todavía no hay personajes en esta mesa.'),
+      );
+      if (S.mapId === activeId()) footer = uiButton('Traer a la party', 'ensure', 'primary');
+      else html += UIDialog.note('Podés traer a la party al mapa que está en la mesa.');
+    } else if (S.tokenTab === 'bestiary') {
+      html += boardSection(
+        'Criatura del bestiario',
+        UIDialog.note('Elegí su bloque, su miniatura y qué ven los jugadores.'),
+      );
+      footer = uiButton('Elegir criatura', 'token-new', 'primary', 'data-kind="monster"');
+    } else if (S.tokenTab === 'custom') {
+      html += boardSection(
+        'Tipo de ficha',
+        boardGroup(
+          'Tipo de ficha',
+          uiButton('PNJ', 'token-kind', 'quiet', `data-v="npc" aria-pressed="${S.customToken !== 'object'}"`) +
+            uiButton('Objeto', 'token-kind', 'quiet', `data-v="object" aria-pressed="${S.customToken === 'object'}"`),
+          'ui-segment',
+        ),
+      );
+      footer = uiButton('Crear ficha', 'token-new', 'primary', `data-kind="${S.customToken || 'npc'}"`);
+    } else {
+      html +=
+        boardSection(
+          'Fichas en este mapa',
+          list
+            .map(
+              t =>
+                `<button type="button" class="ui-button board-list-row board-token-row" aria-current="${S.sel === t.id}" data-action="bd-select" data-id="${esc(t.id)}"><i style="background:${esc(t.color || '#888')}">${esc(t.label)}</i><b>${esc(t.name)}</b><small>${t.hidden ? 'Oculta' : 'Visible'}</small></button>`,
+            )
+            .join('') || UIDialog.note('Todavía no hay fichas en este mapa.'),
+        ) +
+        boardSection(
+          'Objetos con luz',
+          `<div class="board-panel-actions">${['torch', 'lantern', 'campfire']
+            .map(id =>
+              uiButton(
+                esc(BC.LIGHTS.find(([key]) => key === id)[1]),
+                'light-new',
+                'secondary',
+                `data-light="${id}"`,
+                'light',
+              ),
+            )
+            .join('')}</div>`,
+        );
+      footer = uiButton('Agregar ficha', 'token-tab', 'primary', 'data-v="party"');
+    }
+    return { html, footer };
+  }
+  function drawLightPreview() {
+    const cv = $('#light-preview');
+    if (!cv) return;
+    cv.width = 420;
+    cv.height = 155;
+    const context = cv.getContext('2d');
+    const x = cv.width / 2,
+      y = cv.height / 2;
+    const scale = Math.min(1.5, 65 / S.lightFeet);
+    const radius = S.lightFeet * scale;
+    const step = Math.max(5, S.grid.feet * scale);
+    context.fillStyle = '#121e25';
+    context.fillRect(0, 0, cv.width, cv.height);
+    context.strokeStyle = '#26363b';
+    context.beginPath();
+    for (let i = x % step; i < cv.width; i += step) {
+      context.moveTo(i, 0);
+      context.lineTo(i, cv.height);
+    }
+    for (let i = y % step; i < cv.height; i += step) {
+      context.moveTo(0, i);
+      context.lineTo(cv.width, i);
+    }
+    context.stroke();
+    for (const [r, color] of [
+      [radius, '#ffaf5350'],
+      [radius / 2, '#ffd48da8'],
+      [3, '#fff3ce'],
+    ]) {
+      context.beginPath();
+      context.arc(x, y, r, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+    }
+    for (const field of workspacePanel().querySelectorAll('[data-action=bd-light-radius]'))
+      field.value = S.lightFeet / 2;
+  }
   function panel() {
     const el = $('#board-panel');
+    if (workspace) return;
+    const active = document.activeElement;
+    const action = el.contains(active) && active.dataset.action;
+    const value = action && active.dataset.v;
+    const id = action && active.dataset.id;
     const scroll = el.dataset.tool === S.tool ? el.querySelector('.board-panel-body')?.scrollTop : 0;
     const chip = (action, value, label, on, extra = '') =>
-      `<button type="button" class="chip ${on ? 'selected' : ''}" data-action="bd-${action}" data-v="${esc(value)}" aria-pressed="${on}" ${extra}>${label}</button>`;
+      `<button type="button" class="ui-chip" data-action="bd-${action}" data-v="${esc(value)}" aria-pressed="${on}" ${extra}>${label}</button>`;
     const sizes = [0, 1, 2, 3].map(r => chip('radius', r, ['1', '3', '5', '7'][r], S.radius === r)).join('');
-    let html = '';
+    let html = '',
+      footer = '';
     if (S.tool === 'scene' && S.mapId && !TV && !H.compactCast) {
       if (H.cast) {
         const spells = H.spells();
@@ -8663,40 +8947,109 @@
           '',
         )}</div><div class="chips"><span class="small muted">Pincel</span>${sizes}</div><div class="actions">${button('Revelar todo', 'fog-all')}${button('Cubrir todo', 'fog-none')}</div>`;
     } else if (S.tool === 'paint' && dmView()) {
-      html = `<div class="chips terrain-chips">${BC.TERRAIN.map(
-        t =>
-          `<button type="button" class="chip ${S.paintCode === t.code ? 'selected' : ''}" data-action="bd-paint-code" data-v="${esc(t.code)}"><i style="background:${t.color || 'transparent'}"></i>${esc(t.name)}</button>`,
-      ).join('')}</div><div class="chips">${[
-        ['brush', 'Pincel'],
-        ['rect', 'Rectángulo'],
-        ['room', 'Sala con muros'],
-      ]
-        .map(([v, l]) => chip('paint-mode', v, l, S.paintMode === v))
-        .join(
-          '',
-        )}</div>${S.paintMode === 'brush' ? `<div class="chips"><span class="small muted">Pincel</span>${sizes}</div>` : ''}`;
+      html =
+        paletteTabs() +
+        boardSection(
+          'Material',
+          boardGroup(
+            'Material',
+            BC.TERRAIN.map(t =>
+              chip(
+                'paint-code',
+                t.code,
+                `<i style="background:${t.color || 'transparent'}"></i>${esc(t.name)}`,
+                S.paintCode === t.code,
+              ),
+            ).join(''),
+            'ui-filters terrain-chips',
+          ),
+        ) +
+        boardSection(
+          'Trazo',
+          boardGroup(
+            'Modo de pintura',
+            [
+              ['brush', 'Pincel'],
+              ['rect', 'Rectángulo'],
+              ['room', 'Sala con muros'],
+            ]
+              .map(([v, l]) => chip('paint-mode', v, l, S.paintMode === v))
+              .join(''),
+            'ui-segment',
+          ) + (S.paintMode === 'brush' ? boardGroup('Ancho del pincel', sizes) : ''),
+        );
+      footer = uiButton('Pintar en el mapa', 'panel-aim', 'primary');
     } else if (S.tool === 'light' && dmView()) {
-      const v = S.grid.vision || {},
-        zones = (S.ambient.match(/[bdn]/g) || []).length,
-        feet = [...new Set(BC.LIGHTS.map(l => l[2]))];
-      html = `<div class="chips">${[
-        ['b', 'Iluminada'],
-        ['d', 'Penumbra'],
-        ['n', 'Oscura'],
-        ['.', 'Como el mapa'],
-        ['place', 'Luz fija'],
-        ['remove', 'Quitar luz'],
-      ]
-        .map(([m, l]) => chip('light-mode', m, l, S.lightMode === m))
-        .join('')}</div>${
-        S.lightMode === 'place'
-          ? `<div class="chips"><span class="small muted">Radio</span>${feet
-              .map(f => chip('light-feet', f, f + ' pies', S.lightFeet === f))
-              .join('')}</div>`
-          : ['place', 'remove'].includes(S.lightMode)
-            ? ''
-            : `<div class="chips"><span class="small muted">Pincel</span>${sizes}</div>`
-      }<div class="actions">${zones ? button('Quitar todas las zonas', 'light-zones-clear', 'text-btn danger-text') : ''}${S.fixedLights.length ? button('Quitar las luces fijas', 'light-fixed-clear', 'text-btn danger-text') : ''}</div><p class="small muted">${zones} ${zones === 1 ? 'casilla pintada' : 'casillas pintadas'} · ${S.fixedLights.length} ${S.fixedLights.length === 1 ? 'luz fija' : 'luces fijas'}. ${v.dark ? 'El mapa está a oscuras: lo que no pintes queda oscuro.' : 'El mapa está iluminado: pintá en penumbra u oscuro lo que no tenga luz (una cueva, un sótano).'} Las luces fijas son invisibles (lámparas del dibujo); las importadas de Dungeondraft aparecen acá.${v.los ? '' : ' <b>Para que cuente, activá la línea de visión en Mapas → Ajustes.</b>'}</p>`;
+      const zones = (S.ambient.match(/[bdn]/g) || []).length;
+      const placing = S.lightMode === 'place',
+        removing = S.lightMode === 'remove';
+      html =
+        boardSection(
+          '',
+          boardGroup(
+            'Herramienta de iluminación',
+            chip('light-mode', 'place', 'Luz fija', placing) +
+              chip('light-mode', 'zones', 'Pintar zonas', !placing && !removing) +
+              chip('light-mode', 'remove', 'Quitar luz', removing),
+            'ui-segment',
+          ),
+        ) +
+        (placing
+          ? boardSection(
+              '',
+              boardPreview('light-preview', 'Vista previa de la luz brillante y la penumbra') +
+                '<h3>Fuente</h3>' +
+                boardGroup(
+                  'Preajuste de luz',
+                  BC.LIGHTS.map(([id, label, feet]) =>
+                    chip('light-feet', feet, label, S.lightPreset === id, `data-preset="${id}"`),
+                  ).join(''),
+                ) +
+                boardFields(
+                  [
+                    ['bright', 'Radio brillante (pies)'],
+                    ['dim', 'Penumbra adicional (pies)'],
+                  ]
+                    .map(([name, label]) =>
+                      boardInput(
+                        label,
+                        name,
+                        S.lightFeet / 2,
+                        'number',
+                        'min="2.5" max="150" step="2.5" data-action="bd-light-radius" aria-describedby="board-light-split"',
+                      ),
+                    )
+                    .join(''),
+                ) +
+                '<p class="dialog-note" id="board-light-split">Los radios se ajustan juntos.</p>' +
+                UIDialog.note('<span class="board-light-color">Color de la luz · ámbar</span>'),
+            )
+          : removing
+            ? boardSection('', UIDialog.note('Tocá una luz fija en el mapa para quitarla.'))
+            : boardSection(
+                'Zona',
+                boardGroup(
+                  'Luz de la zona',
+                  [
+                    ['b', 'Iluminada'],
+                    ['d', 'Penumbra'],
+                    ['n', 'Oscura'],
+                    ['.', 'Como el mapa'],
+                  ]
+                    .map(([v, l]) => chip('light-mode', v, l, S.lightMode === v))
+                    .join(''),
+                ) + boardGroup('Ancho del pincel', sizes),
+              )) +
+        boardSection(
+          'En este mapa',
+          UIDialog.note(`${S.fixedLights.length} luces fijas · ${zones} casillas pintadas`) +
+            `<div class="board-panel-actions">${zones ? uiButton('Quitar todas las zonas', 'light-zones-clear', 'quiet') : ''}${S.fixedLights.length ? uiButton('Quitar las luces fijas', 'light-fixed-clear', 'quiet') : ''}</div>`,
+        );
+      footer = uiButton(
+        placing ? 'Colocar luz' : removing ? 'Elegir luz en el mapa' : 'Pintar zona',
+        'panel-aim',
+        'primary',
+      );
     } else if (S.tool === 'walls' && dmView()) {
       const doors = S.walls.filter(BC.isWallDoor).length;
       html = `<div class="chips">${[
@@ -8711,28 +9064,40 @@
           '',
         )}</div><div class="board-row"><label class="check"><input type="checkbox" data-action="bd-wall-snap" ${S.wallSnap ? 'checked' : ''}>Apoyar en las esquinas de la cuadrícula</label><label class="check"><input type="checkbox" data-action="bd-walls" ${S.showWalls ? 'checked' : ''}>Verlas también con las otras herramientas</label></div><div class="actions">${S.wallChain ? button('Terminar trazo', 'wall-end') : ''}${S.wallUndo.some(u => u.map === S.mapId) ? button('Deshacer', 'wall-undo', 'secondary') : ''}${S.walls.length ? button('Borrar todas', 'wall-clear', 'text-btn danger-text') : ''}</div><p class="small muted">${S.walls.length} ${S.walls.length === 1 ? 'tramo' : 'tramos'}${doors ? ` · ${doors} ${doors === 1 ? 'puerta' : 'puertas'}` : ''}. Las paredes y las puertas cerradas tapan la vista y el paso; las ventanas dejan ver pero no pasar. Una puerta o ventana dibujada encima de una pared la corta. Los jugadores solo ven las puertas, y las abren tocándolas desde al lado.</p>`;
     } else if (S.tool === 'props' && dmView() && BP) {
-      const pick = (v, label, extra = '') =>
-        `<button type="button" class="chip ${S.propId === v ? 'selected' : ''}" data-action="bd-prop" data-v="${esc(v)}" aria-pressed="${S.propId === v}" ${extra}>${label}</button>`;
-      html = `<div class="chips">${pick('move', 'Mover y girar')}${pick('erase', 'Borrar')}<button type="button" class="chip" data-action="bd-prop-rot" title="Girar la pieza elegida">Girar${S.propRot ? ' · ' + S.propRot * 90 + '°' : ''}</button></div><div class="chips">${BP.GROUPS.map(([id, name]) => chip('prop-group', id, esc(name), S.propGroup === id)).join('')}</div><div class="prop-grid">${BP.CATALOG.filter(
-        p => p.group === S.propGroup,
-      )
-        .map(
-          p =>
-            `<button type="button" class="prop-pick ${S.propId === p.id ? 'selected' : ''}" data-action="bd-prop" data-v="${esc(p.id)}" aria-pressed="${S.propId === p.id}" title="${esc(p.name)}${p.light ? ' · da luz' : ''}"><canvas data-prop="${esc(p.id)}"></canvas><span>${esc(p.name)}${p.light ? ' ✦' : ''}</span></button>`,
-        )
-        .join(
-          '',
-        )}</div><p class="small muted">${S.props.length} ${S.props.length === 1 ? 'pieza' : 'piezas'} en este mapa. Las marcadas con ✦ dan luz.${S.props.length ? ` <button type="button" class="chip" data-action="bd-prop-clear">Quitar todas</button>` : ''}</p>`;
+      html =
+        paletteTabs() +
+        boardSection(
+          'Piezas',
+          boardGroup(
+            'Categoría de muebles',
+            BP.GROUPS.map(([id, name]) => chip('prop-group', id, esc(name), S.propGroup === id)).join(''),
+          ) +
+            `<div class="prop-grid">${BP.CATALOG.filter(p => p.group === S.propGroup)
+              .map(
+                p =>
+                  `<button type="button" class="ui-chip prop-pick" data-action="bd-prop" data-v="${esc(p.id)}" aria-pressed="${S.propId === p.id}" title="${esc(p.name)}${p.light ? ' · da luz' : ''}"><canvas data-prop="${esc(p.id)}" aria-hidden="true"></canvas><span>${esc(p.name)}${p.light ? ' ' + UIIcons.html('light') : ''}</span></button>`,
+              )
+              .join('')}</div>`,
+        ) +
+        boardSection(
+          'Edición',
+          boardGroup(
+            'Modo de edición',
+            chip('prop', 'place', 'Colocar', !['move', 'erase'].includes(S.propId)) +
+              chip('prop', 'move', 'Mover y girar', S.propId === 'move') +
+              chip('prop', 'erase', 'Borrar', S.propId === 'erase'),
+            'ui-segment',
+          ) +
+            `<div class="board-panel-actions">${uiButton(`Girar · ${S.propRot * 90}°`, 'prop-rot', 'secondary', 'title="Girar la pieza elegida"', 'rotate')}${S.props.length ? uiButton('Quitar todas', 'prop-clear', 'quiet') : ''}</div>` +
+            UIDialog.note(`${S.props.length} ${S.props.length === 1 ? 'pieza' : 'piezas'} en este mapa`),
+        );
+      footer = uiButton(
+        { move: 'Mover y girar en el mapa', erase: 'Borrar en el mapa' }[S.propId] || 'Colocar pieza',
+        'panel-aim',
+        'primary',
+      );
     } else if (S.tool === 'tokens' && dmView()) {
-      const list = mapTokens().sort((a, b) => a.name.localeCompare(b.name, 'es'));
-      html = `<div class="actions">${button('+ Criatura', 'token-new', '', 'data-kind="monster"')}${button('+ PNJ', 'token-new', 'secondary', 'data-kind="npc"')}${button('+ Objeto', 'token-new', 'secondary', 'data-kind="object"')}${button('+ Antorcha', 'light-new', 'secondary', 'data-light="torch"')}${button('+ Farol', 'light-new', 'secondary', 'data-light="lantern"')}${button('+ Fogata', 'light-new', 'secondary', 'data-light="campfire"')}${S.mapId === activeId() ? button('Traer a la party', 'ensure') : ''}</div><div class="board-token-list">${
-        list
-          .map(
-            t =>
-              `<button type="button" class="board-token-row ${S.sel === t.id ? 'on' : ''}" data-action="bd-select" data-id="${t.id}"><i style="background:${esc(t.color || '#888')}">${esc(t.label)}</i><span>${esc(t.name)}</span>${t.hidden ? '<small>oculta</small>' : ''}</button>`,
-          )
-          .join('') || '<p class="small muted">Sin fichas en este mapa.</p>'
-      }</div>`;
+      ({ html, footer } = tokensPanel());
     }
     if (S.tool === 'area') {
       const mine = S.templates.filter(t => t.by === whoAmI().by).length;
@@ -8761,7 +9126,7 @@
           : ''
       }`;
     }
-    if (S.tool === 'enc' && dmView()) html = encounterPanel();
+    if (S.tool === 'enc' && dmView()) ({ html, footer } = encounterPanel());
     if (S.tool === 'ruler' && S.mapId) html = `<p class="small muted">Cada casilla mide ${S.grid.feet} pies.</p>`;
     const away = mapTokens().filter(t => t.away && (dmView() || (canMove(t) && t.away.mobile)));
     if (away.length)
@@ -8776,22 +9141,51 @@
     const title =
       {
         fog: 'Niebla',
-        paint: 'Terreno',
+        paint: 'Terreno y muebles',
         walls: 'Paredes',
-        light: 'Luz',
-        props: 'Muebles',
+        light: 'Iluminación',
+        props: 'Terreno y muebles',
         tokens: 'Fichas',
-        enc: 'Encuentros preparados',
+        enc: 'Encuentros',
         area: 'Área de efecto',
         ruler: 'Medir',
         scene: 'Efectos del mapa',
       }[S.tool] || 'Tablero';
     el.dataset.tool = S.tool;
     el.classList.toggle('min', S.panelMin);
+    el.classList.toggle('board-edit-panel', editTools.includes(S.tool));
+    const help = {
+      paint: 'Elegí un material y tocá el mapa. «Sala con muros» agrega muros alrededor del área pintada.',
+      props:
+        'Elegí una pieza y tocá el mapa. En «Mover y girar», arrastrá una pieza para moverla o tocala para girarla. El símbolo de luz marca las piezas que iluminan.',
+      light:
+        'Las luces fijas incluyen las que importás con Universal VTT. La mitad del radio es luz brillante y la otra mitad es penumbra. Para que cuenten para los jugadores, activá la línea de visión y poné el mapa a oscuras.',
+      enc: 'Las criaturas quedan ocultas hasta que lanzás el encuentro desde la pantalla del DM. Aparecen en las casillas donde las dejaste.',
+      tokens:
+        'Traé a la party, elegí una criatura del bestiario o armá un PNJ u objeto. Las fichas ocultas quedan a la vista del DM.',
+    }[S.tool];
+    el.classList.toggle('board-panel-has-foot', Boolean(footer) && !S.panelMin);
     el.innerHTML = html
-      ? `<div class="board-panel-head"><b>${title}</b>${hudButton('chevron', 'panel-min', S.panelMin ? 'Mostrar opciones' : 'Plegar opciones', `aria-controls="board-panel-body" aria-expanded="${!S.panelMin}"`)}</div><div class="board-panel-body" id="board-panel-body"${S.panelMin ? ' hidden' : ''}>${S.panelMin ? '' : html}</div>`
+      ? panelHeading(
+          title,
+          (help && !S.panelMin ? UIDialog.help(title, help) : '') +
+            hudButton(
+              'chevron',
+              'panel-min',
+              S.panelMin ? 'Mostrar opciones' : 'Plegar opciones',
+              `aria-controls="board-panel-body" aria-expanded="${!S.panelMin}"`,
+            ) +
+            uiButton('', 'panel-close', 'quiet ui-icon-button', `aria-label="Cerrar ${title}"`, 'close'),
+        ) +
+        `<div class="board-panel-body" id="board-panel-body"${S.panelMin ? ' hidden' : ''}>${S.panelMin ? '' : html}</div>` +
+        (!S.panelMin && footer ? `<footer class="board-panel-foot">${footer}</footer>` : '')
       : '';
     if (scroll && !S.panelMin && html) el.querySelector('.board-panel-body').scrollTop = scroll;
+    if (action)
+      [...el.querySelectorAll(`[data-action="${CSS.escape(action)}"]`)]
+        .find(button => button.dataset.v === value && button.dataset.id === id)
+        ?.focus({ preventScroll: true });
+    if (S.tool === 'light') drawLightPreview();
     if (BP)
       el.querySelectorAll('canvas[data-prop]').forEach(cv => BP.thumb(cv, cv.dataset.prop, 44, fxPrefs.pixelTerrain));
   }
@@ -8979,21 +9373,32 @@
         if (!quickPick?.swiped) casting?.begin();
         return;
       }
-      if (a === 'cast-settings')
-        return modal(
+      if (a === 'cast-settings') {
+        const form = modal(
           'Ajustes del tablero',
-          UIDialog.section(`<h3>Apariencia</h3>${UIStyle.field({ action: 'bd-hud-style' })}
-            <label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label>
-            <label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label>`) +
-            UIDialog.section(`<h3>Efectos</h3><label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label>
-            <label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label>`) +
-            UIDialog.section(
-              `<h3>Reacciones</h3><div class="dialog-narrow"><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label></div>`,
+          boardSection(
+            'Apariencia',
+            UIStyle.field({ action: 'bd-hud-style' }) +
+              boardCheck('Figuras pixeladas', 'data-action="bd-fx-pixel"', fxPrefs.pixelMinis) +
+              boardCheck('Terreno y muebles pixelados', 'data-action="bd-fx-pixel-terrain"', fxPrefs.pixelTerrain),
+          ) +
+            boardSection(
+              'Efectos',
+              boardCheck('Efectos reducidos', 'data-action="bd-fx-reduced"', fxPrefs.reduced) +
+                boardCheck('Vibración leve', 'data-action="bd-fx-shake"', fxPrefs.shake),
+            ) +
+            boardSection(
+              '',
+              `<div class="dialog-spread"><h3>Reacciones</h3>${UIDialog.help('Reacciones', 'Este tiempo indica cuántos segundos se espera una respuesta durante el combate.')}</div>` +
+                `<div class="dialog-narrow">${boardInput('Segundos para reaccionar', 'reactionSeconds', reactionSeconds(), 'number', 'min="3" max="60" data-action="bd-reaction-seconds"')}</div>`,
             ),
           null,
           undefined,
           { done: 'Listo' },
         );
+        form.querySelector('.ui-dialog-actions [data-close]').classList.replace('ui-quiet', 'ui-primary');
+        return;
+      }
       if (a === 'edit-toggle' && dmView()) {
         S.editOpen = !S.editOpen;
         $('#board-edit-row').hidden = !S.editOpen;
@@ -9012,6 +9417,8 @@
         if (t?.combatant_id)
           S.disengaged.has(t.combatant_id) ? S.disengaged.delete(t.combatant_id) : S.disengaged.add(t.combatant_id);
       } else if (a === 'tool') {
+        if (workspace?.pending) return;
+        closeWorkspace(false);
         if (editTools.includes(el.dataset.tool)) {
           if (!dmView()) return;
           S.editOpen = true;
@@ -9024,6 +9431,12 @@
         if (S.tool === 'enc') await refreshPrepared();
       } else if (a === 'fit') fit();
       else if (a === 'panel-min') S.panelMin = !S.panelMin;
+      else if (a === 'panel-aim') {
+        S.panelMin = true;
+        panel();
+        hint(S.tool === 'light' ? lightHint() : 'Tocá el mapa para aplicar la herramienta.');
+        return $('#board-panel [data-action=bd-panel-min]').focus({ preventScroll: true });
+      } else if (a === 'enc-pick') S.encounterPick = el.dataset.id;
       else if (a === 'enc-place') return await placeEncounterDialog(el.dataset.id);
       else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
       else if (a === 'enc-group') S.group = S.group === el.dataset.id ? null : el.dataset.id;
@@ -9031,6 +9444,8 @@
       else if (a === 'fullscreen') document.documentElement.requestFullscreen?.();
       else if (a === 'follow') S.follow = !S.follow;
       else if (a === 'as-player') {
+        if (workspace?.pending) return;
+        closeWorkspace(false);
         S.asPlayer = !S.asPlayer;
         S.editOpen = false;
         if (S.asPlayer && editTools.includes(S.tool)) {
@@ -9039,8 +9454,19 @@
           canvas.style.cursor = 'default';
         }
       } else if (a === 'maps') {
+        if (!dmView() || workspace?.pending) return;
         await reload();
-        return mapsDialog();
+        return mapsPanel(S.mapId);
+      } else if (a === 'workspace-close') {
+        return closeWorkspace();
+      } else if (a === 'panel-close') {
+        S.tool = 'move';
+        ui();
+        return $('[data-action=bd-tool][data-tool=move]')?.focus({ preventScroll: true });
+      } else if (a === 'map-select') {
+        return mapsPanel(el.dataset.id, true);
+      } else if (a === 'map-sort') {
+        return await reorderMap(el.dataset.id, Number(el.dataset.v));
       } else if (a === 'tv') return tvDialog();
       else if (a === 'go-live') await goLive(S.mapId);
       else if (a === 'edge') return edgeDialog(el.dataset.side);
@@ -9119,8 +9545,11 @@
       else if (a === 'fog-all' || a === 'fog-none') {
         S.fog = BC.fogAll(S.grid, a === 'fog-all');
         saveSoon(fogPatch());
-      } else if (a === 'prop') S.propId = el.dataset.v;
-      else if (a === 'prop-group') S.propGroup = el.dataset.v;
+      } else if (a === 'prop') {
+        const id = el.dataset.v;
+        if (!['place', 'move', 'erase'].includes(id)) S.propPlace = id;
+        S.propId = id === 'place' ? S.propPlace : id;
+      } else if (a === 'prop-group') S.propGroup = el.dataset.v;
       else if (a === 'prop-rot') S.propRot = (S.propRot + 1) & 3;
       else if (a === 'prop-clear') {
         if (!confirm('¿Quitar todos los muebles de este mapa?')) return;
@@ -9131,10 +9560,14 @@
         Object.assign(S, { wallChain: null, wallDraw: null, wallHover: -1 });
         hint(wallHint());
       } else if (a === 'light-mode') {
-        S.lightMode = el.dataset.v;
+        const mode = el.dataset.v;
+        if (['b', 'd', 'n', '.'].includes(mode)) S.lightZone = mode;
+        S.lightMode = mode === 'zones' ? S.lightZone : mode;
         hint(lightHint());
-      } else if (a === 'light-feet') S.lightFeet = Number(el.dataset.v) || 40;
-      else if (a === 'light-zones-clear') {
+      } else if (a === 'light-feet') {
+        S.lightFeet = Number(el.dataset.v) || 40;
+        S.lightPreset = el.dataset.preset;
+      } else if (a === 'light-zones-clear') {
         if (!confirm('¿Quitar todas las zonas de luz pintadas en este mapa?')) return;
         S.ambient = BC.ambientCells(S.grid, '');
         saveSoon(terrainPatch());
@@ -9158,6 +9591,8 @@
       else if (a === 'selection-done') S.multiSelect = false;
       else if (a === 'rotation-settings') return rotationSettings();
       else if (a === 'ensure') await ensureTokens();
+      else if (a === 'token-kind') S.customToken = el.dataset.v;
+      else if (a === 'token-tab') S.tokenTab = el.dataset.v;
       else if (a === 'token-new') return tokenDialog(null, el.dataset.kind);
       else if (a === 'light-new') await addLight(el.dataset.light);
       else if (a === 'token-light') return lightDialog(S.tokens.find(t => t.id === el.dataset.id));
@@ -9173,12 +9608,25 @@
         S.tokens = S.tokens.filter(x => x.id !== t.id);
         S.sel = null;
       } else if (a === 'map-open') {
-        $('#modal').close();
+        closeWorkspace(false);
         await openMap(el.dataset.id);
       } else if (a === 'map-live') {
-        $('#modal').close();
+        closeWorkspace(false);
         await openMap(el.dataset.id);
         await goLive(el.dataset.id);
+      } else if (a === 'map-rename') {
+        const m = S.maps.find(x => x.id === el.dataset.id);
+        if (!m) return;
+        return modal(
+          'Renombrar mapa',
+          boardSection('', boardInput('Nombre', 'name', m.name, 'text', 'maxlength="100" required')),
+          async fd => {
+            rememberMaps([await Cloud.saveMap(S.id, { name: String(fd.get('name')).trim() || m.name }, m.id)]);
+            mapsPanel(m.id);
+            ui();
+          },
+          'Guardar nombre',
+        );
       } else if (a === 'map-new') return newMapDialog();
       else if (a === 'map-gen') {
         await flushSave();
@@ -9190,6 +9638,7 @@
         return mapEditDialog(S.maps.find(m => m.id === el.dataset.id));
       } else if (a === 'map-delete') {
         const m = S.maps.find(x => x.id === el.dataset.id);
+        if (!m) return;
         return modal(
           'Eliminar mapa',
           UIDialog.section(`<p>¿Eliminar el mapa «${esc(m.name)}»? Se borran su imagen, su niebla y sus fichas.</p>`),
@@ -9199,18 +9648,10 @@
             delete S.pending[m.id];
             S.maps = S.maps.filter(x => x.id !== m.id);
             if (S.mapId === m.id) await openMap(activeId());
-            mapsDialog();
+            mapsPanel(S.mapId);
           },
           'Eliminar',
-          {
-            danger: true,
-            onClose: () => {
-              mapsDialog($('[data-action=bd-maps]'));
-              $('#modal')
-                .querySelector(`[data-action=bd-map-delete][data-id="${CSS.escape(m.id)}"]`)
-                ?.focus({ preventScroll: true });
-            },
-          },
+          { danger: true },
         );
       } else if (a === 'send-view') {
         const r = canvas.getBoundingClientRect(),
@@ -9233,7 +9674,15 @@
   });
   document.addEventListener('change', e => {
     const a = e.target.dataset?.action;
-    if (a === 'bd-sheet-spell' && H.spells) {
+    if (a === 'bd-light-radius') {
+      const radius = Number(e.target.value) || S.lightFeet / 2;
+      S.lightFeet = Math.max(5, Math.min(300, Math.round(radius / 2.5) * 5));
+      S.lightPreset = null;
+      workspacePanel()
+        .querySelectorAll('[data-action=bd-light-feet]')
+        .forEach(button => button.setAttribute('aria-pressed', 'false'));
+      drawLightPreview();
+    } else if (a === 'bd-sheet-spell' && H.spells) {
       S.sheetSpell = e.target.value;
       globalThis.BoardInk?.prepare(S.sheetSpell, Spells.kindFor(S.sheetSpell));
       if (S.spellAim) setSpellAim(S.spellAim.world);
@@ -9286,22 +9735,76 @@
     toast('La mesa ya ve este mapa.');
   }
 
-  function mapsDialog(opener) {
+  function mapsPanel(selected, focusRow = false) {
     const live = activeId();
-    modal(
-      'Mapas de la mesa',
-      `<p class="small">Los mapas se guardan en esta mesa. Los jugadores solo ven el que está <b>en la mesa</b>.</p><div class="board-maps">${
-        S.maps
-          .map(
-            m =>
-              `<div class="board-map-row ${m.id === S.mapId ? 'on' : ''}"><div><b>${esc(m.name)}</b><p class="small muted">${m.image_path ? 'Imagen' : 'Terreno'} · ${BC.normGrid(m.grid).cols}×${BC.normGrid(m.grid).rows} casillas${m.fog?.on ? ' · niebla' : ''}</p></div>${m.id === live ? '<span class="tag">En la mesa</span>' : ''}<div class="actions">${button('Abrir', 'map-open', 'secondary', `data-id="${m.id}"`)}${m.id === live ? '' : button('Mostrar a la mesa', 'map-live', '', `data-id="${m.id}"`)}${button('Unir borde', 'map-join', 'secondary', `data-id="${m.id}"`)}${button('Ajustes', 'map-edit', 'secondary', `data-id="${m.id}"`)}${button('Eliminar', 'map-delete', 'text-btn danger-text', `data-id="${m.id}"`)}</div></div>`,
-          )
-          .join('') || '<p class="muted">Todavía no hay mapas.</p>'
-      }</div><div class="actions">${button('+ Nuevo mapa', 'map-new', '')}${globalThis.BoardGen ? button('Generar mapa', 'map-gen', 'secondary') : ''}</div>`,
-      null,
-      undefined,
-      { opener },
+    const m = S.maps.find(row => row.id === selected) || S.maps[0];
+    const id = `data-id="${esc(m?.id)}"`;
+    const ix = S.maps.indexOf(m);
+    const tools = m
+      ? boardSection(
+          esc(m.name),
+          `<div class="board-panel-actions">${uiButton('Abrir', 'map-open', 'secondary', id, 'eye')}${m.id === live ? '' : uiButton('Mostrar a la mesa', 'map-live', 'secondary', id)}${uiButton('Ajustes', 'map-edit', 'secondary', id, 'gear')}</div>
+          <details class="board-more"><summary>Más acciones</summary><div class="board-panel-actions">${uiButton('Subir', 'map-sort', 'secondary', `${id} data-v="-1" ${ix === 0 ? 'disabled' : ''}`)}${uiButton('Bajar', 'map-sort', 'secondary', `${id} data-v="1" ${ix === S.maps.length - 1 ? 'disabled' : ''}`)}${uiButton('Renombrar', 'map-rename', 'quiet', id, 'edit')}${uiButton('Unir borde', 'map-join', 'quiet', id)}${uiButton('Eliminar', 'map-delete', 'danger', id)}</div></details>`,
+        )
+      : '';
+    const list = S.maps
+      .map(row => {
+        const { cols, rows } = BC.normGrid(row.grid);
+        return `<button type="button" class="ui-button board-list-row" data-action="bd-map-select" data-id="${esc(row.id)}" aria-current="${row === m}">${UIIcons.html(row.image_path ? 'table' : 'terrain')}<span><b>${esc(row.name)}</b><small>${row.image_path ? 'Imagen' : 'Terreno'} · ${cols} × ${rows} casillas${row.fog?.on ? ' · niebla' : ''}</small></span><small class="board-row-state">${row.id === live ? 'En la mesa' : row.id === S.mapId ? 'Solo el DM' : ''}</small></button>`;
+      })
+      .join('');
+    const previous = workspace?.view === 'maps' ? workspacePanel().querySelector('.board-panel-body').scrollTop : 0;
+    showWorkspace(
+      'maps',
+      'Mapas',
+      boardSection('', list || UIDialog.note('Todavía no hay mapas.')) + tools,
+      (globalThis.BoardGen ? uiButton('Generar mapa', 'map-gen', 'secondary', '', 'terrain') : '') +
+        uiButton('Nuevo mapa', 'map-new', 'primary'),
+      {
+        subtitle: 'La mesa y sus mapas',
+        help: 'Los jugadores ven el mapa marcado «En la mesa». Para reordenar los mapas, elegí uno y abrí «Más acciones».',
+      },
     );
+    workspacePanel().querySelector('.board-panel-body').scrollTop = previous;
+    if (focusRow) workspacePanel().querySelector('[aria-current=true]')?.focus({ preventScroll: true });
+  }
+  function nextMapSort() {
+    return Math.max(-1, ...S.maps.map(m => Number(m.sort) || 0)) + 1;
+  }
+  async function reorderMap(id, step) {
+    if (workspace?.pending || ![-1, 1].includes(step)) return;
+    const index = S.maps.findIndex(m => m.id === id);
+    if (index < 0 || !S.maps[index + step]) return;
+    const status = workspace;
+    status.pending = true;
+    const ordered = [...S.maps];
+    [ordered[index], ordered[index + step]] = [ordered[index + step], ordered[index]];
+    const saved = [];
+    try {
+      for (const [sort, m] of ordered.entries()) {
+        if (m.sort === sort) continue;
+        const row = await Cloud.saveMap(S.id, { sort }, m.id);
+        saved.push(m);
+        rememberMaps([row]);
+      }
+    } catch (err) {
+      for (const m of saved.reverse()) {
+        try {
+          rememberMaps([await Cloud.saveMap(S.id, { sort: m.sort }, m.id)]);
+        } catch {
+          await reload();
+          throw Error('No se pudo restablecer el orden. Revisá la lista de mapas.');
+        }
+      }
+      throw err;
+    } finally {
+      status.pending = false;
+      if (workspace === status) {
+        mapsPanel(id);
+        workspacePanel().querySelector('.board-more').open = true;
+        workspacePanel().querySelector(`[data-action=bd-map-sort][data-v="${step}"]:not(:disabled), summary`).focus();
+      }
+    }
   }
   function tvDialog() {
     const url = new URL('./board.html', location.href).href.split('#')[0] + '?tv=1#' + encodeURIComponent(S.id);
@@ -9323,39 +9826,68 @@
   function encounterPanel() {
     const list = prepared();
     if (!list.length)
-      return '<p class="small">Todavía no hay encuentros preparados en esta mesa. Armalos en la pantalla del DM y volvé acá para colocarlos.</p>';
-    return `<p class="small muted">Las criaturas quedan ocultas hasta que lanzás el encuentro desde la pantalla del DM: ahí aparecen donde las dejaste.</p><div class="board-enc-list">${list
+      return {
+        html: boardSection(
+          '',
+          UIDialog.note(
+            'Todavía no hay encuentros preparados. Armalos en la pantalla del DM y volvé acá para colocarlos.',
+          ),
+        ),
+      };
+    const selected = list.find(e => e.id === S.encounterPick) || list[0];
+    const rows = list
       .map(e => {
-        const here = groupTokens(e.id),
-          elsewhere = [
-            ...new Set(
-              S.tokens
-                .filter(k => String(k.stage || '').startsWith('enc:' + e.id + ':') && k.map_id !== S.mapId)
-                .map(k => k.map_id),
-            ),
-          ],
-          other = S.maps.find(m => m.id === elsewhere[0])?.name,
-          live = here.filter(k => k.combatant_id).length,
-          missing = (e.monsters || []).filter(
-            m => m.uid && !here.some(k => k.stage === 'enc:' + e.id + ':' + m.uid),
-          ).length;
+        const here = groupTokens(e.id);
+        const other = S.maps.find(m =>
+          S.tokens.some(
+            t => t.map_id === m.id && m.id !== S.mapId && String(t.stage || '').startsWith('enc:' + e.id + ':'),
+          ),
+        );
+        const live = here.some(k => k.combatant_id);
+        const count = e.monsters?.length || 0;
+        const state = here.length ? (live ? 'En combate' : 'Oculto') : '';
         const where = here.length
-          ? `Colocado en este mapa${here.length < (e.monsters || []).length ? ' (' + here.length + ')' : ''}${live ? ' · ' + live + ' en combate' : ''}`
+          ? `${here.length} en este mapa`
           : other
-            ? 'Colocado en «' + esc(other) + '»'
+            ? 'En «' + esc(other.name) + '»'
             : 'Sin colocar';
-        return `<div class="board-enc ${S.group === e.id ? 'on' : ''}"><div><b>${esc(e.name)}</b><p class="small muted">${(e.monsters || []).length} criatura${(e.monsters || []).length === 1 ? '' : 's'} · ${where}</p></div><div class="actions">${
-          !here.length || missing
-            ? button(
-                here.length ? 'Colocar las que faltan' : other ? 'Traer a este mapa' : 'Colocar acá',
-                'enc-place',
-                '',
-                `data-id="${esc(e.id)}"`,
-              )
-            : ''
-        }${here.length ? button(S.group === e.id ? 'Mover de a una' : 'Mover juntas', 'enc-group', 'secondary', `data-id="${esc(e.id)}"`) + button('Ver', 'enc-show', 'secondary', `data-id="${esc(e.id)}"`) + button('Quitar', 'enc-remove', 'text-btn danger-text', `data-id="${esc(e.id)}"`) : ''}</div></div>`;
+        return `<button type="button" class="ui-button board-list-row" data-action="bd-enc-pick" data-id="${esc(e.id)}" aria-current="${e === selected}">${UIIcons.html('enc')}<span><b>${esc(e.name)}</b><small>${count} ${count === 1 ? 'criatura' : 'criaturas'} · ${where}</small></span><small class="board-row-state">${state}</small></button>`;
       })
-      .join('')}</div>`;
+      .join('');
+    const here = groupTokens(selected.id);
+    const elsewhere = S.tokens.some(
+      t => t.map_id !== S.mapId && String(t.stage || '').startsWith('enc:' + selected.id + ':'),
+    );
+    const id = `data-id="${esc(selected.id)}"`;
+    const partial = (selected.monsters || []).some(
+      m => m.uid && !here.some(t => t.stage === 'enc:' + selected.id + ':' + m.uid),
+    );
+    const needsPlacement = !here.length || partial;
+    const actions = here.length
+      ? uiButton(S.group === selected.id ? 'Mover de a una' : 'Mover juntas', 'enc-group', 'secondary', id) +
+        (needsPlacement ? uiButton('Ver', 'enc-show', 'quiet', id, 'eye') : '') +
+        uiButton('Quitar', 'enc-remove', 'danger', id)
+      : '';
+    return {
+      html:
+        boardSection('', rows) +
+        boardSection(
+          esc(selected.name),
+          UIDialog.note(
+            here.length
+              ? `${here.length} de ${selected.monsters?.length || 0} colocadas`
+              : 'Las fichas quedan ocultas hasta que lances el encuentro.',
+          ) + `<div class="board-panel-actions">${actions}</div>`,
+        ),
+      footer: needsPlacement
+        ? uiButton(
+            here.length ? 'Colocar las que faltan' : elsewhere ? 'Traer a este mapa' : 'Colocar acá',
+            'enc-place',
+            'primary',
+            id,
+          )
+        : uiButton('Ver en el mapa', 'enc-show', 'primary', id, 'eye'),
+    };
   }
   const footprintNames = {
     tiny: 'Diminuto · ½ casilla',
@@ -9393,13 +9925,16 @@
       return ui();
     }
     modal(
-      'Variantes del encuentro',
-      selections
-        .map(
-          ({ m, options }) =>
-            `<label class="field">${esc(m.name)}<select name="${esc(m.uid)}">${options}</select></label>`,
-        )
-        .join(''),
+      'Colocar encuentro',
+      boardSection(
+        'Criaturas',
+        selections
+          .map(
+            ({ m, options }) =>
+              `<label class="ui-field">${esc(m.name)}<select name="${esc(m.uid)}">${options}</select></label>`,
+          )
+          .join('') + UIDialog.note('Las criaturas se colocan ocultas para los jugadores.'),
+      ),
       async fd => {
         await placeEncounter(encId, fd);
         ui();
@@ -9545,8 +10080,9 @@
       neighbour = false;
     const G = globalThis.BoardGen,
       encounters = prepared().filter(e => e.monsters?.length && e.monsters.every(x => x.uid)),
-      roll = () =>
+      roll = seed =>
         (genState.map = G.generate(genState.type, {
+          seed,
           size: genState.size,
           floors: genState.floors,
           cellar: genState.cellar,
@@ -9568,84 +10104,122 @@
           })(),
         })),
       chips = (name, list, cur) =>
-        `<div class="chips gen-chips" role="radiogroup">${list
-          .map(
-            ([v, l, tip]) =>
-              `<button type="button" class="chip ${v === cur ? 'selected' : ''}" data-gen-${name}="${esc(v)}" title="${esc(tip || '')}" role="radio" aria-checked="${v === cur}">${esc(l)}</button>`,
-          )
-          .join('')}</div>`;
-    roll();
-    modal(
-      'Generar mapa',
-      `${
-        S.maps.length
-          ? `<label class="check"><input type="checkbox" id="gen-neighbour">Mapa vecino</label><div id="gen-neighbour-fields" hidden><label class="field">Junto al mapa<select id="gen-source">${S.maps.map(k => `<option value="${esc(k.id)}" ${k.id === sourceId ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label><label class="field">Borde del mapa original<select id="gen-side">${Object.entries(
-              SIDE_NAMES,
+        boardGroup(
+          { type: 'Tipo de lugar', size: 'Tamaño', floors: 'Pisos' }[name],
+          list
+            .map(
+              ([v, label, tip]) =>
+                `<button type="button" class="${name === 'type' ? 'ui-chip' : 'ui-button'}" data-gen-${name}="${esc(v)}" title="${esc(tip || '')}" role="radio" aria-checked="${v === cur}">${esc(label)}</button>`,
             )
-              .map(([k, n]) => `<option value="${k}" ${k === sourceSide ? 'selected' : ''}>${n}</option>`)
-              .join(
-                '',
-              )}</select></label><p class="small muted">El borde compartido conserva su ancho. El tamaño elige cuánto se extiende el mapa nuevo.</p></div>`
-          : ''
-      }<p class="small">Elegí un tipo de lugar y tirá hasta que te guste. El mapa queda como terreno pintado y amueblado: después lo podés retocar con «Terreno» y «Muebles».</p>${chips('type', G.TYPES, genState.type)}<p class="small muted" id="gen-about"></p>${chips(
-        'size',
-        Object.entries(G.SIZES).map(([k, v]) => [k, `${v[0]} · ${v[1]}×${v[2]}`]),
-        genState.size,
-      )}<div id="gen-multi" hidden><div class="chips gen-chips" role="radiogroup" aria-label="Pisos">${[1, 2, 3].map(n => `<button type="button" class="chip" data-gen-floors="${n}" role="radio">${n === 1 ? 'Solo planta baja' : n + ' pisos'}</button>`).join('')}<label class="check"><input type="checkbox" id="gen-cellar">Con sótano</label></div><p class="small muted">Cada piso se crea como un mapa aparte, unido a los demás por sus escaleras.</p></div><div class="actions">${button('Otra versión', 'gen-roll', 'secondary')}</div><div class="gen-preview"><canvas id="gen-canvas" aria-label="Vista previa del mapa"></canvas></div><div class="chips gen-chips" id="gen-floor-tabs" hidden></div>${field('Nombre', 'name', '', 'text', 'maxlength="100" required')}${
-        encounters.length
-          ? `<label class="field">Colocar un encuentro preparado<select name="enc"><option value="">Ninguno</option>${encounters
-              .map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${(e.monsters || []).length})</option>`)
-              .join('')}</select></label>` +
-            '<p class="small muted">Las criaturas quedan ocultas en el mapa nuevo hasta que lances el encuentro.</p>'
-          : ''
-      }`,
-      async fd => {
-        const m = genState.map,
-          base = String(fd.get('name')).trim() || m.name,
-          made = [];
-        // Un mapa por piso; después se unen las escaleras con los mapas ya creados.
-        for (const [i, f] of m.floors.entries()) {
-          const grid = BC.normGrid({ cols: m.cols, rows: m.rows, size: CELL, ambient: f.ambient || '' });
-          made.push(
-            await Cloud.saveMap(S.id, {
-              name: (m.floors.length > 1 ? `${base} · ${f.name}` : base).slice(0, 100),
-              sort: S.maps.length + i,
-              grid,
-              terrain: { cells: BC.cells(grid, f.terrain), walls: [], props: f.props },
-              fog: { on: false },
-            }),
-          );
-        }
-        if (m.floors.length > 1)
+            .join(''),
+          name === 'type' ? 'ui-filters' : 'ui-segment',
+        ).replace('role="group"', 'role="radiogroup"');
+    roll();
+    const neighbourFields = S.maps.length
+      ? boardSection(
+          '',
+          boardCheck('Mapa vecino', 'id="gen-neighbour"', false) +
+            `<div id="gen-neighbour-fields" hidden>${boardFields(
+              boardSelect(
+                'Junto al mapa',
+                'id="gen-source"',
+                S.maps.map(k => [k.id, k.name]),
+                sourceId,
+              ) + boardSelect('Borde del mapa original', 'id="gen-side"', Object.entries(SIDE_NAMES), sourceSide),
+            )}${UIDialog.note('<span id="gen-seam"></span>')}</div>`,
+        )
+      : '';
+    const encounterField = encounters.length
+      ? boardSelect(
+          'Colocar un encuentro preparado',
+          'name="enc"',
+          [['', 'Ninguno'], ...encounters.map(e => [e.id, e.name + ' (' + e.monsters.length + ')'])],
+          '',
+        )
+      : '';
+    const form = showWorkspace(
+      'generate',
+      'Generar mapa',
+      `<div class="board-gen-layout"><div class="board-gen-options">
+        ${boardSection('Tipo de lugar', chips('type', G.TYPES, genState.type) + UIDialog.note('<span id="gen-about"></span>'))}
+        ${boardSection(
+          'Tamaño',
+          chips(
+            'size',
+            Object.entries(G.SIZES).map(([id, [label, cols, rows]]) => [id, `${label} · ${cols}×${rows}`]),
+            genState.size,
+          ) +
+            `<div id="gen-multi" hidden>${chips(
+              'floors',
+              [
+                [1, '1 piso'],
+                [2, '2 pisos'],
+                [3, '3 pisos'],
+              ],
+              genState.floors,
+            )}${boardCheck('Con sótano', 'id="gen-cellar"', genState.cellar)}</div>`,
+        )}
+        ${neighbourFields}
+        ${boardSection('', boardInput('Nombre', 'name', '', 'text', 'maxlength="100" required') + encounterField)}
+      </div><div class="board-gen-display">
+        ${boardSection(
+          '',
+          `<div class="dialog-spread"><h3>Vista previa</h3>${uiButton('Otra versión', 'gen-roll', 'secondary', '', 'rotate')}</div>` +
+            boardPreview('gen-canvas', 'Vista previa del mapa generado', '<figcaption id="gen-caption"></figcaption>') +
+            `<div class="ui-filters" id="gen-floor-tabs" hidden></div>` +
+            boardInput('Semilla', 'seed', '', 'number', 'min="0" max="4294967295" step="1" required'),
+        )}
+      </div></div>`,
+      panelSubmit('Crear mapa'),
+      {
+        subtitle: 'Terreno pintado y amueblado',
+        help: 'Cada piso se crea en un mapa unido por escaleras. El mapa vecino conserva el ancho del borde compartido. Podés retocar el mapa con Terreno y Muebles. Los encuentros quedan ocultos hasta que los lances.',
+        submit: async fd => {
+          const m = genState.map,
+            base = String(fd.get('name')).trim() || m.name,
+            made = [];
+          const sort = nextMapSort();
+          // Un mapa por piso; después se unen las escaleras con los mapas ya creados.
           for (const [i, f] of m.floors.entries()) {
-            const links = Object.fromEntries(Object.entries(f.links).map(([k, to]) => [k, made[to].id]));
-            made[i] = await Cloud.saveMap(
-              S.id,
-              { terrain: { ...made[i].terrain, links, ground: made[0].id } },
-              made[i].id,
+            const grid = BC.normGrid({ cols: m.cols, rows: m.rows, size: CELL, ambient: f.ambient || '' });
+            made.push(
+              await Cloud.saveMap(S.id, {
+                name: (m.floors.length > 1 ? `${base} · ${f.name}` : base).slice(0, 100),
+                sort: sort + i,
+                grid,
+                terrain: { cells: BC.cells(grid, f.terrain), walls: [], props: f.props },
+                fog: { on: false },
+              }),
             );
           }
-        rememberMaps(made);
-        if (neighbour) await saveEdges(sourceId, sourceSide, made[0].id, 0);
-        await openMap(made[0].id);
-        if (!activeId()) await goLive(made[0].id);
-        const enc = String(fd.get('enc') || '');
-        if (enc) {
-          $('#modal').addEventListener('close', () => placeEncounterDialog(enc).catch(err => toast(err.message)), {
-            once: true,
-          });
-          toast('Mapa generado.');
-        } else
-          toast(
-            made.length > 1
-              ? `Se crearon ${made.length} mapas, uno por piso. Tocá una escalera para pasar de uno a otro.`
-              : 'Mapa generado. Retocalo con «Terreno» y «Muebles» si hace falta.',
-          );
+          if (m.floors.length > 1)
+            for (const [i, f] of m.floors.entries()) {
+              const links = Object.fromEntries(Object.entries(f.links).map(([k, to]) => [k, made[to].id]));
+              made[i] = await Cloud.saveMap(
+                S.id,
+                { terrain: { ...made[i].terrain, links, ground: made[0].id } },
+                made[i].id,
+              );
+            }
+          rememberMaps(made);
+          if (neighbour) await saveEdges(sourceId, sourceSide, made[0].id, 0);
+          await openMap(made[0].id);
+          if (!activeId()) await goLive(made[0].id);
+          const enc = String(fd.get('enc') || '');
+          if (enc) {
+            closeWorkspace(false, true);
+            placeEncounterDialog(enc).catch(err => toast(err.message));
+            toast('Mapa generado.');
+          } else
+            toast(
+              made.length > 1
+                ? `Se crearon ${made.length} mapas, uno por piso. Tocá una escalera para pasar de uno a otro.`
+                : 'Mapa generado. Retocalo con «Terreno» y «Muebles» si hace falta.',
+            );
+        },
       },
-      'Crear mapa',
     );
-    const form = $('#dialog-form'),
-      name = form.querySelector('[name=name]');
+    const name = form.elements.name;
     let autoName = '';
     const show = () => {
       const m = genState.map,
@@ -9679,9 +10253,15 @@
       tabs.innerHTML = m.floors
         .map(
           (f, i) =>
-            `<button type="button" class="chip ${f === floor ? 'selected' : ''}" data-gen-view="${i}" aria-pressed="${f === floor}">${esc(f.name)}</button>`,
+            `<button type="button" class="ui-chip ${f === floor ? 'selected' : ''}" data-gen-view="${i}" aria-pressed="${f === floor}">${esc(f.name)}</button>`,
         )
         .join('');
+      form.elements.seed.value = m.seed;
+      $('#gen-caption').textContent =
+        m.cols + ' × ' + m.rows + ' casillas · ' + m.floors.length + (m.floors.length === 1 ? ' nivel' : ' niveles');
+      if (neighbour)
+        $('#gen-seam').textContent =
+          ('ns'.includes(sourceSide) ? m.cols : m.rows) + ' casillas en el borde compartido.';
       $('#gen-about').textContent = G.TYPES.find(t => t[0] === genState.type)[2];
       // El nombre sigue al tipo mientras el DM no lo haya cambiado.
       if (!name.value || name.value === autoName) {
@@ -9724,6 +10304,14 @@
       roll();
       show();
     });
+    form.elements.seed.addEventListener('change', () => {
+      const seed = form.elements.seed.valueAsNumber;
+      if (Number.isInteger(seed) && form.elements.seed.validity.valid) {
+        genState.view = 0;
+        roll(seed);
+        show();
+      }
+    });
     form.querySelector('#gen-neighbour')?.addEventListener('change', e => {
       neighbour = e.target.checked;
       $('#gen-neighbour-fields').hidden = !neighbour;
@@ -9749,23 +10337,47 @@
     show();
   }
   function newMapDialog() {
-    modal(
+    const form = modal(
       'Nuevo mapa',
-      `${field('Nombre', 'name', 'Mapa ' + (S.maps.length + 1), 'text', 'maxlength="100" required')}<fieldset class="board-source"><legend>De dónde sale</legend><label class="check"><input type="radio" name="kind" value="image" checked>Una imagen (JPG, PNG o WebP)</label><label class="check"><input type="radio" name="kind" value="uvtt">Dungeondraft / Dungeon Alchemist (.dd2vtt, .uvtt): trae la cuadrícula y las paredes</label><label class="check"><input type="radio" name="kind" value="blank">En blanco, para pintar el terreno</label></fieldset><label class="field">Archivo<input type="file" name="file" accept="image/*,.dd2vtt,.uvtt,.json"></label>${field('Casillas de ancho de la imagen (si no lo sabés, dejalo y ajustalo después)', 'across', '', 'number', 'min="1" max="200"')}<div class="form-grid">${field('Columnas (en blanco)', 'cols', 30, 'number', 'min="1" max="200"')}${field('Filas (en blanco)', 'rows', 20, 'number', 'min="1" max="200"')}</div><label class="field">Piso inicial (en blanco)<select name="floor">${BC.TERRAIN.filter(
-        t => !t.blocks,
-      )
-        .map(
-          t =>
-            `<option value="${esc(t.code)}" ${t.code === 'f' ? 'selected' : ''}>${esc(t.code === '.' ? 'Vacío' : t.name)}</option>`,
-        )
-        .join(
+      boardSection(
+        '',
+        `<div class="dialog-spread"><h3>Origen</h3>${UIDialog.help('Nuevo mapa', 'Universal VTT trae la imagen, la cuadrícula, las paredes y las luces. Las imágenes se achican a ' + MAX_IMAGE + ' px de lado. Si no sabés el ancho en casillas, podés ajustarlo después.')}</div>` +
+          UIDialog.segment(
+            'kind',
+            'Origen del mapa',
+            [
+              ['image', 'Imagen'],
+              ['uvtt', 'Universal VTT'],
+              ['blank', 'En blanco'],
+            ],
+            'image',
+          ) +
+          boardInput('Nombre', 'name', 'Mapa ' + (S.maps.length + 1), 'text', 'maxlength="100" required'),
+      ) +
+        `<div data-map-file>${boardSection(
           '',
-        )}</select></label><p class="small muted">Las imágenes se achican a ${MAX_IMAGE} px de lado y se guardan en WebP para que carguen rápido en el celular.</p>`,
+          '<label class="ui-field">Archivo<input class="ui-control" type="file" name="file"></label>' +
+            UIDialog.note('<span data-map-format></span>') +
+            boardInput('Casillas de ancho (opcional)', 'across', '', 'number', 'min="1" max="200"'),
+        )}</div>
+         <div data-map-blank hidden>${boardSection(
+           'Terreno',
+           boardFields(
+             boardInput('Columnas', 'cols', 30, 'number', 'min="1" max="200"') +
+               boardInput('Filas', 'rows', 20, 'number', 'min="1" max="200"'),
+           ) +
+             boardSelect(
+               'Piso inicial',
+               'name="floor"',
+               BC.TERRAIN.filter(t => !t.blocks).map(t => [t.code, t.code === '.' ? 'Vacío' : t.name]),
+               'f',
+             ),
+         )}</div>`,
       async fd => {
         const name = String(fd.get('name')).trim() || 'Mapa',
           kind = fd.get('kind'),
           file = fd.get('file');
-        let row = { name, sort: S.maps.length };
+        let row = { name, sort: nextMapSort() };
         if (kind === 'blank') {
           const grid = BC.normGrid({ cols: fd.get('cols'), rows: fd.get('rows'), size: CELL });
           row = {
@@ -9801,10 +10413,30 @@
         rememberMaps([made]);
         await openMap(made.id);
         if (!activeId()) await goLive(made.id);
+        closeWorkspace(false);
         toast(kind === 'image' ? 'Mapa listo. Revisá la cuadrícula en «Mapas → Ajustes».' : 'Mapa listo.');
       },
       'Crear mapa',
     );
+    const update = () => {
+      const kind = form.elements.kind.value;
+      const blank = kind === 'blank';
+      const image = kind === 'image';
+      form.querySelector('[data-map-file]').hidden = blank;
+      form.querySelector('[data-map-blank]').hidden = !blank;
+      form.elements.file.disabled = blank;
+      form.elements.file.accept = image ? 'image/*,.dd2vtt,.uvtt,.json' : '.dd2vtt,.uvtt,.json';
+      form.elements.across.closest('label').hidden = !image;
+      form.elements.across.disabled = !image;
+      for (const name of ['cols', 'rows', 'floor']) form.elements[name].disabled = !blank;
+      form.querySelector('[data-map-format]').textContent = image
+        ? 'JPG, PNG o WebP.'
+        : 'Archivos .dd2vtt, .uvtt o .json.';
+    };
+    form.addEventListener('change', event => {
+      if (event.target.name === 'kind') update();
+    });
+    update();
   }
   function hintModal(text) {
     const el = $('#form-error');
@@ -9841,68 +10473,230 @@
   function mapEditDialog(m) {
     if (!m) return;
     const g = BC.normGrid(m.grid);
-    modal(
+    const tabs = [
+      ['grid', 'Cuadrícula'],
+      ['scene', 'Ambiente'],
+      ['vision', 'Visión'],
+    ];
+    const calendar = S.party?.campaign.settings?.calendar;
+    const time = calendar && Chronicle.cleanCalendar(calendar)?.time;
+    const align = m.image_path
+      ? boardFields(
+          boardInput('Casilla (px)', 'size', +g.size.toFixed(2), 'number', 'min="8" max="1000" step="0.1"') +
+            boardInput('Desfase X (px)', 'ox', +g.ox.toFixed(1), 'number', 'step="0.5"') +
+            boardInput('Desfase Y (px)', 'oy', +g.oy.toFixed(1), 'number', 'step="0.5"'),
+        )
+      : '';
+    let draft = m;
+    const form = showWorkspace(
+      'grid',
       'Ajustes del mapa',
-      `<div class="actions">${button('Unir borde', 'map-join', 'secondary', `data-id="${m.id}"`)}</div>${field('Nombre', 'name', m.name, 'text', 'maxlength="100" required')}${
-        m.image_path
-          ? `<p class="small">Hacé coincidir la cuadrícula con la del dibujo: primero el tamaño de la casilla, después el desfase. Se ve en vivo detrás de esta ventana.</p><div class="form-grid">${field('Tamaño de casilla (px)', 'size', +g.size.toFixed(2), 'number', 'min="8" max="1000" step="0.1" data-live')}${field('Desfase X (px)', 'ox', +g.ox.toFixed(1), 'number', 'step="0.5" data-live')}${field('Desfase Y (px)', 'oy', +g.oy.toFixed(1), 'number', 'step="0.5" data-live')}</div><div class="form-grid">${field('Columnas', 'cols', g.cols, 'number', 'min="1" max="200" data-live')}${field('Filas', 'rows', g.rows, 'number', 'min="1" max="200" data-live')}</div><div class="actions">${button('Calcular columnas y filas', 'grid-auto')}</div>`
-          : `<div class="form-grid">${field('Columnas', 'cols', g.cols, 'number', 'min="1" max="200"')}${field('Filas', 'rows', g.rows, 'number', 'min="1" max="200"')}</div>`
-      }<div class="form-grid">${field('Pies por casilla', 'feet', g.feet, 'number', 'min="1" max="100"')}<label class="field">Color de la cuadrícula<input type="color" name="color" value="${esc(g.color)}" data-live></label>${field('Opacidad', 'opacity', g.opacity, 'range', 'min="0" max="1" step="0.05" data-live')}</div><label class="check"><input type="checkbox" name="show" ${g.show ? 'checked' : ''} data-live>Mostrar cuadrícula</label>${typeof Sound !== 'undefined' ? `<label class="field">Sonido de ambiente (lo oye toda la mesa)<select name="ambient">${Sound.AMBIENTS.map(([id, n]) => `<option value="${id}" ${id === g.ambient ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}<fieldset class="skill-choice"><legend>Visión de los jugadores</legend><input type="hidden" name="visionForm" value="1"><label class="check"><input type="checkbox" name="los" ${g.vision.los ? 'checked' : ''}>Solo ven lo que sus personajes tienen a la vista (tapan los muros, rocas y puertas pintados y las paredes de la herramienta «Paredes»)</label><label class="check"><input type="checkbox" name="own" ${g.vision.own ? 'checked' : ''}>Cada jugador ve solo lo que ve su personaje (si no, toda la party comparte lo que ve)</label><label class="check"><input type="checkbox" name="dark" ${g.vision.dark ? 'checked' : ''}>Mapa a oscuras: se ve lo que alumbran las luces (la mitad del radio con luz brillante y el resto en penumbra) y, con visión en la oscuridad, la oscuridad cercana en gris</label>${field('Luz que lleva cada personaje (pies; 40 = antorcha)', 'light', g.vision.light, 'number', 'min="0" max="600" step="5"')}<label class="check"><input type="checkbox" name="memory" ${g.vision.memory ? 'checked' : ''}>Recordar lo explorado: lo que ya vieron queda a la vista en penumbra, sin fichas</label><div class="actions"><button type="button" class="button secondary" data-forget-explored>Olvidar lo explorado en todas las pantallas</button></div><p class="small muted">Se combina con la niebla manual. Como la niebla, se dibuja en el dispositivo de cada jugador.</p></fieldset>`,
-      async fd => {
-        const grid = readGrid(fd, g);
-        // Cambiar columnas o filas reacomoda terreno y niebla.
-        const terrain = {
-          ...m.terrain,
-          cells: resizeCells(m, g, grid),
-          walls: m.image_path
-            ? BC.regridWalls(BC.normWalls(m.terrain?.walls), g, grid)
-            : BC.normWalls(m.terrain?.walls),
-          links: m.terrain?.links || {},
-          edges: BC.edges(m.terrain?.edges, S.maps, m.id),
-          props: BP ? BP.norm(grid, m.terrain?.props) : [],
-          ambient: resizeAmbient(m, g, grid),
-          lights: regridLights(m, g, grid),
-          tokenLights: BC.normTokenLights(m.terrain?.tokenLights),
-        };
-        const fog = { on: !!m.fog?.on, revealed: resizeFog(m, g, grid) };
-        const row = await Cloud.saveMap(
-          S.id,
-          { name: String(fd.get('name')).trim() || m.name, grid, terrain, fog },
-          m.id,
-        );
-        S.maps = S.maps.map(x => (x.id === m.id ? row : x));
-        if (S.mapId === m.id) loadMapFields(row);
-        ui();
+      boardSection(
+        '',
+        boardGroup(
+          'Ajustes del mapa',
+          tabs
+            .map(
+              ([key, label]) =>
+                `<button type="button" class="ui-tab" data-grid-tab="${key}" aria-pressed="${key === 'grid'}" aria-controls="board-grid-${key}">${label}</button>`,
+            )
+            .join(''),
+          'ui-tabs',
+        ),
+      ) +
+        `<div id="board-grid-grid">
+        ${boardSection(
+          '',
+          boardPreview('grid-preview', 'Vista previa de la cuadrícula', '<figcaption id="grid-caption"></figcaption>') +
+            boardCheck('Mostrar cuadrícula', 'name="show"', g.show),
+        )}
+        ${boardSection(
+          'Alineación',
+          align +
+            boardFields(
+              boardInput('Columnas', 'cols', g.cols, 'number', 'min="1" max="200"') +
+                boardInput('Filas', 'rows', g.rows, 'number', 'min="1" max="200"') +
+                boardInput('Pies por casilla', 'feet', g.feet, 'number', 'min="1" max="100"'),
+            ) +
+            (m.image_path ? uiButton('Calcular columnas y filas', 'grid-auto') : '') +
+            boardFields(
+              boardInput('Color', 'color', g.color, 'color') +
+                boardInput('Opacidad', 'opacity', g.opacity, 'range', 'min="0" max="1" step="0.05"'),
+            ),
+        )}
+      </div>
+      <div id="board-grid-scene" hidden>
+        ${boardSection(
+          'Mapa',
+          boardInput('Nombre', 'name', m.name, 'text', 'maxlength="100" required') +
+            uiButton('Unir borde', 'map-join', 'secondary', `data-id="${esc(m.id)}"`),
+        )}
+        ${boardSection(
+          'Clima y hora',
+          boardSelect('Clima', 'name="weather"', Object.entries(BC.WEATHER), g.weather) +
+            (time ? UIDialog.note('Hora de la mesa · ' + esc(time)) : '') +
+            (typeof Sound !== 'undefined'
+              ? boardSelect('Sonido de ambiente', 'name="ambient"', Sound.AMBIENTS, g.ambient)
+              : ''),
+        )}
+      </div>
+      <div id="board-grid-vision" hidden>
+        ${boardSection(
+          'Niebla y línea de visión',
+          '<input type="hidden" name="visionForm" value="1">' +
+            boardCheck('Activar niebla manual', 'name="fog"', m.fog?.on) +
+            boardCheck('Activar línea de visión', 'name="los"', g.vision.los) +
+            boardCheck('Cada jugador ve solo con su personaje', 'name="own"', g.vision.own) +
+            boardCheck('Mapa a oscuras', 'name="dark"', g.vision.dark) +
+            boardInput(
+              'Luz que lleva cada personaje (pies)',
+              'light',
+              g.vision.light,
+              'number',
+              'min="0" max="600" step="5"',
+            ) +
+            boardCheck('Recordar lo explorado', 'name="memory"', g.vision.memory),
+        )}
+        ${boardSection(
+          'Exploración',
+          '<button type="button" class="ui-button ui-secondary" data-forget-explored>Olvidar lo explorado en todas las pantallas</button>' +
+            '<div class="board-panel-actions"><button type="button" class="ui-button ui-quiet" data-grid-fog="all">Revelar todo</button><button type="button" class="ui-button ui-quiet" data-grid-fog="none">Cubrir todo</button></div>',
+        )}
+      </div>`,
+      panelSubmit('Guardar ajustes'),
+      {
+        subtitle: m.name,
+        help: 'Para alinear una imagen, ajustá primero el tamaño de la casilla y después los desfases. La línea de visión se combina con la niebla manual. Con el mapa a oscuras, los jugadores ven lo que tienen a la vista y está iluminado. Lo explorado se recuerda en cada dispositivo.',
+        submit: async fd => {
+          const grid = readGrid(fd, g);
+          // Los controles de otras pestañas siguen incluidos en el formulario.
+          await flushSave();
+          if (S.pending[m.id]) throw Error('Esperá a que se guarden los cambios del mapa.');
+          const latest = S.maps.find(row => row.id === m.id);
+          if (!latest) throw Error('Ese mapa ya no está en la mesa.');
+          if (draft === m) draft = latest;
+          m = latest;
+          // Cambiar columnas o filas reacomoda terreno y niebla.
+          const terrain = {
+            ...m.terrain,
+            cells: resizeCells(m, g, grid),
+            walls: m.image_path
+              ? BC.regridWalls(BC.normWalls(m.terrain?.walls), g, grid)
+              : BC.normWalls(m.terrain?.walls),
+            links: m.terrain?.links || {},
+            edges: BC.edges(m.terrain?.edges, S.maps, m.id),
+            props: BP ? BP.norm(grid, m.terrain?.props) : [],
+            ambient: resizeAmbient(m, g, grid),
+            lights: regridLights(m, g, grid),
+            tokenLights: BC.normTokenLights(m.terrain?.tokenLights),
+          };
+          const fog = { on: fd.has('fog'), revealed: resizeFog(draft, g, grid) };
+          const row = await Cloud.saveMap(
+            S.id,
+            { name: String(fd.get('name')).trim() || m.name, grid, terrain, fog },
+            m.id,
+          );
+          S.maps = S.maps.map(x => (x.id === m.id ? row : x));
+          if (S.mapId === m.id) loadMapFields(row);
+          ui();
+        },
       },
     );
-    const form = $('#dialog-form');
-    // Diálogo al costado y sin oscurecer: la cuadrícula se ve mientras se ajusta.
-    $('#modal').classList.add('board-side');
-    $('#modal').addEventListener('close', () => $('#modal').classList.remove('board-side'), { once: true });
-    // Vista previa: el mapa detrás del diálogo se redibuja con cada cambio.
-    const live = () => {
-      if (S.mapId !== m.id) return;
-      S.grid = readGrid(new FormData(form), g);
-      S.terrain = BC.cells(S.grid, resizeCells(m, g, S.grid));
-      if (m.image_path) S.walls = BC.regridWalls(BC.normWalls(m.terrain?.walls), g, S.grid);
+    let image = m.image_path === S.imgPath ? S.img : null;
+    const preview = form.querySelector('#grid-preview');
+    const draw = () => {
+      const grid = readGrid(new FormData(form), g);
+      Object.assign(workspace, { gridMap: m.id, grid });
       S.dirty = true;
+      drawGridPreview(preview, m, g, grid, image);
+      form.querySelector('#grid-caption').textContent =
+        `${grid.cols} × ${grid.rows} casillas · ${grid.feet} pies por casilla`;
     };
-    form.addEventListener('input', live);
-    form.querySelector('[data-forget-explored]')?.addEventListener('click', () => {
-      S.channel?.send({ t: 'explored-reset', map: m.id });
-      forgetExplored(m.id);
-      toast('Lo explorado se olvidó en las pantallas conectadas.');
+    if (m.image_path && !image)
+      Cloud.mapImageUrl(m.image_path)
+        .then(url => {
+          const img = new Image();
+          img.onload = () => {
+            image = img;
+            if (form.isConnected) draw();
+          };
+          img.src = url;
+        })
+        .catch(err => {
+          if (form.isConnected) toast(err.message);
+        });
+    const tab = key => {
+      for (const button of form.querySelectorAll('[data-grid-tab]')) {
+        const on = button.dataset.gridTab === key;
+        button.setAttribute('aria-pressed', on);
+        form.querySelector('#' + button.getAttribute('aria-controls')).hidden = !on;
+      }
+    };
+    form.addEventListener('input', draw);
+    form.addEventListener(
+      'invalid',
+      event => {
+        const tabId = event.target.closest('[id^=board-grid-]')?.id;
+        if (tabId) tab(tabId.slice('board-grid-'.length));
+      },
+      true,
+    );
+    form.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.gridTab) tab(button.dataset.gridTab);
+      else if (button.hasAttribute('data-forget-explored')) {
+        S.channel?.send({ t: 'explored-reset', map: m.id });
+        forgetExplored(m.id);
+        toast('Lo explorado se olvidó en las pantallas conectadas.');
+      } else if (button.dataset.gridFog) {
+        draft = { ...m, fog: { ...m.fog, revealed: BC.fogEncode(BC.fogAll(g, button.dataset.gridFog === 'all')) } };
+        toast(button.dataset.gridFog === 'all' ? 'Niebla revelada al guardar.' : 'Mapa cubierto al guardar.');
+      } else if (button.dataset.action === 'bd-grid-auto' && image) {
+        const { size, ox, oy } = readGrid(new FormData(form), g);
+        form.elements.cols.value = Math.max(1, Math.round((image.width - ox) / size));
+        form.elements.rows.value = Math.max(1, Math.round((image.height - oy) / size));
+        draw();
+      }
     });
-    form.querySelector('[data-action=bd-grid-auto]')?.addEventListener('click', () => {
-      const fd = new FormData(form),
-        size = Number(fd.get('size')) || g.size;
-      form.elements.cols.value = Math.max(1, Math.round(((S.img?.width || 0) - (Number(fd.get('ox')) || 0)) / size));
-      form.elements.rows.value = Math.max(1, Math.round(((S.img?.height || 0) - (Number(fd.get('oy')) || 0)) / size));
-      live();
-    });
-    $('#modal').addEventListener('close', () => S.mapId === m.id && loadMapFields(S.maps.find(x => x.id === m.id)), {
-      once: true,
-    });
+    draw();
+  }
+  function drawGridPreview(cv, m, from, grid, image) {
+    cv.width = 480;
+    cv.height = 176;
+    const c = cv.getContext('2d');
+    const scale = Math.min(
+      cv.width / (image?.width || grid.cols * grid.size),
+      cv.height / (image?.height || grid.rows * grid.size),
+    );
+    const tile = grid.size * scale;
+    c.fillStyle = '#0b1114';
+    c.fillRect(0, 0, cv.width, cv.height);
+    const width = image ? image.width * scale : grid.cols * tile;
+    const height = image ? image.height * scale : grid.rows * tile;
+    c.translate((cv.width - width) / 2, (cv.height - height) / 2);
+    c.imageSmoothingEnabled = false;
+    if (image) c.drawImage(image, 0, 0, width, height);
+    else if (globalThis.BoardArt) {
+      (fxPrefs.pixelTerrain ? BoardArt.paintPixel : BoardArt.paint)(c, grid, resizeCells(m, from, grid), tile);
+      BP?.paint(c, BP.norm(grid, m.terrain?.props), tile, fxPrefs.pixelTerrain);
+    }
+    if (!grid.show) return;
+    const x = (image ? grid.ox : 0) * scale;
+    const y = (image ? grid.oy : 0) * scale;
+    c.globalAlpha = grid.opacity;
+    c.strokeStyle = grid.color;
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let col = 0; col <= grid.cols; col++) {
+      c.moveTo(x + col * tile, y);
+      c.lineTo(x + col * tile, y + grid.rows * tile);
+    }
+    for (let row = 0; row <= grid.rows; row++) {
+      c.moveTo(x, y + row * tile);
+      c.lineTo(x + grid.cols * tile, y + row * tile);
+    }
+    c.stroke();
   }
   function readGrid(fd, g) {
     return BC.normGrid({
@@ -9925,6 +10719,7 @@
             memory: fd.has('memory'),
           }
         : g.vision,
+      weather: fd.get('weather') ?? g.weather,
       ambient: fd.has('ambient') ? String(fd.get('ambient')) : g.ambient,
     });
   }
@@ -10096,12 +10891,37 @@
       )
       .join('');
     const hp =
-      kind === 'monster'
-        ? `<label class="check"><input type="checkbox" name="show_hp" ${t?.show_hp ? 'checked' : ''}>Mostrar la barra de PG a los jugadores</label>`
-        : '';
-    modal(
+      kind === 'monster' ? boardCheck('Mostrar la barra de PG a los jugadores', 'name="show_hp"', t?.show_hp) : '';
+    const formElement = modal(
       isNew ? { object: 'Nuevo objeto', npc: 'Nuevo PNJ', monster: 'Colocar criatura' }[kind] : 'Editar ficha',
-      `${field('Nombre', 'name', t?.name || '', 'text', 'maxlength="100" required')}<div class="form-grid">${field('Letras o emoji', 'label', t?.label || '', 'text', 'maxlength="4"')}<label class="field">Color<input type="color" name="color" value="${esc(/^#[0-9a-f]{6}$/i.test(t?.color || '') ? t.color : kind === 'object' ? '#9e9e9e' : '#83c8bd')}"></label><label class="field">Tamaño<select name="size" ${canSize ? '' : 'disabled'}>${sizeOptions}</select></label></div><label class="check"><input type="checkbox" name="hidden" ${t?.hidden ? 'checked' : ''}>Oculta para los jugadores</label>${modelField}${statField}${hp}`,
+      (statField
+        ? boardSection(
+            'Bestiario',
+            boardInput(
+              'Buscar en el bestiario',
+              'monster_search',
+              '',
+              'search',
+              'autocomplete="off" placeholder="Nombre de criatura"',
+            ) + statField,
+          )
+        : '') +
+        boardSection(
+          'Ficha',
+          boardInput('Nombre', 'name', t?.name || '', 'text', 'maxlength="100" required') +
+            boardFields(
+              boardInput('Letras o emoji', 'label', t?.label || '', 'text', 'maxlength="4"') +
+                boardInput(
+                  'Color',
+                  'color',
+                  /^#[0-9a-f]{6}$/i.test(t?.color || '') ? t.color : kind === 'object' ? '#9e9e9e' : '#83c8bd',
+                  'color',
+                ),
+            ) +
+            `<label class="ui-field">Tamaño<select name="size" ${canSize ? '' : 'disabled'}>${sizeOptions}</select></label>` +
+            modelField,
+        ) +
+        boardSection('Visibilidad', boardCheck('Oculta para los jugadores', 'name="hidden"', t?.hidden) + hp),
       async fd => {
         const name = String(fd.get('name')).trim();
         if (!name) throw Error('Poné un nombre.');
@@ -10171,8 +10991,29 @@
       },
       isNew ? 'Agregar' : 'Guardar',
     );
+    if (statField) {
+      const { monster_search: search, monster_block: block, name } = formElement.elements;
+      const normalize = word =>
+        word
+          .toLocaleLowerCase('es')
+          .normalize('NFD')
+          .replace(/\p{Mark}/gu, '');
+      search.addEventListener('input', () => {
+        const term = normalize(search.value.trim());
+        for (const option of block.options) {
+          option.hidden =
+            Boolean(option.value) && option.value !== block.value && !normalize(option.text).includes(term);
+        }
+      });
+      block.addEventListener('change', () => {
+        if (isNew && !name.value.trim() && block.value) {
+          name.value = MonsterUI.byId(block.value)?.name || '';
+          name.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
     if (!modelField) return;
-    const { name, creature_model: miniature, model_form: form, size } = $('#dialog-form').elements;
+    const { name, creature_model: miniature, model_form: form, size } = formElement.elements;
     const formField = $('#token-form-field');
     const appearance = t && info(t);
     function selection(value, initial = false) {
@@ -10259,6 +11100,8 @@
     if (mounted) return;
     mounted = true;
     $('.board-shell').dataset.hudStyle = UIStyle.current();
+    $('#board-panel').setAttribute('aria-labelledby', 'board-panel-title');
+    $('#board-panel').setAttribute('role', 'region');
     canvas = $('#board');
     ctx = canvas.getContext('2d');
     const diceLayer = document.createElement('div');
@@ -10284,6 +11127,12 @@
   }
   document.addEventListener('keydown', e => {
     if (!mounted || !shown || $('#modal').open) return;
+    if (e.key === 'Escape' && workspace) return closeWorkspace();
+    if (e.key === 'Escape' && e.target.closest('#board-panel') && editTools.includes(S.tool)) {
+      S.tool = 'move';
+      ui();
+      return $('[data-action=bd-tool][data-tool=move]')?.focus({ preventScroll: true });
+    }
     if (e.key === 'Escape' && S.tool === 'scene' && !casting?.active()) {
       cancelSceneAim();
       S.tool = 'move';
@@ -10435,6 +11284,7 @@
   function close() {
     clearRollVisuals();
     casting?.close();
+    closeWorkspace(false, true);
     flushSave();
     const host = $('#board-embed');
     if (host) host.hidden = true;

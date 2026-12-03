@@ -243,11 +243,11 @@ module.exports = async function doors(browser, base, check, errors, before = fal
   const capture = async (page, title) => shots.push({ title, data: (await page.screenshot()).toString('base64') });
   const lockDoor = async (px, py, pick, key = '') => {
     await tap(dm, px, py);
-    await dm.locator('select[name=state]').selectOption('L');
+    await dm.locator('input[name=state][value=L]').check();
     await dm.getByLabel('CD para forzar la cerradura', { exact: true }).fill(String(pick));
     await dm.getByLabel('Se abre con', { exact: true }).fill(key);
     if (!shots.length) await capture(dm, 'DM · Configurar cerradura CD ' + pick);
-    await dm.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await dm.getByRole('button', { name: 'Guardar puerta', exact: true }).click();
     await dm.waitForTimeout(700);
   };
   const move = async (tx, ty) => {
@@ -266,6 +266,13 @@ module.exports = async function doors(browser, base, check, errors, before = fal
     cx = idx2 % 16,
     cy = Math.floor(idx2 / 16);
   await lockDoor(cx + 0.5, cy + 0.5, 15);
+  await tap(dm, cx + 0.5, cy + 0.5);
+  check(
+    'Puertas: al volver a abrir la cerradura, el DM ve las CD guardadas',
+    (await dm.locator('[name=pickDC]').inputValue()) === '15' &&
+      (await dm.locator('[name=breakDC]').inputValue()) === '20',
+  );
+  await dm.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await move(cx - 1, cy);
   await tap(player, cx + 0.5, cy + 0.5);
   check(

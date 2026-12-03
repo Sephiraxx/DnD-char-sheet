@@ -1756,8 +1756,8 @@ async function main() {
     });
     await dm.getByRole('button', { name: 'Tablero', exact: true }).click();
     await dm.locator('[data-action=bd-maps]').click();
-    await dm.getByRole('button', { name: '+ Nuevo mapa' }).click();
-    await dm.getByLabel('En blanco, para pintar el terreno').check();
+    await dm.getByRole('button', { name: 'Nuevo mapa', exact: true }).click();
+    await dm.getByLabel('En blanco', { exact: true }).check();
     await dm.locator('#dialog-form [name=name]').fill('Mapa entre dispositivos');
     await dm.getByRole('button', { name: 'Crear mapa', exact: true }).click();
     await dm.waitForFunction(() => Board._state().board?.map_id);
@@ -2080,6 +2080,7 @@ async function main() {
     await require('./browser-doors')(browser, base, check, errors);
     await require('./browser-neighbours')(browser, base, check, errors);
     await require('./browser-hud')(browser, base, check, errors);
+    await require('./browser-board-dialogs')(browser, base, check, errors);
     await require('./browser-ui-foundation')(browser, base, check, errors);
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);

@@ -499,7 +499,7 @@
   top: var(--hud-panel-top);
   left: var(--hud-edge);
   width: min(348px, calc(100% - 2 * var(--hud-edge)));
-  height: 340px;
+  height: 380px;
   max-height: max(0px, calc(100% - var(--hud-panel-top) - var(--hud-panel-bottom)));
   overflow: hidden;
   border-radius: var(--hud-panel-radius);
@@ -536,7 +536,7 @@
 .board-panel .chip {
   min-height: 34px;
 }
-.terrain-chips .chip i {
+.terrain-chips .ui-chip i {
   display: inline-block;
   width: 14px;
   height: 14px;
@@ -785,8 +785,10 @@
     overflow-x: auto;
     padding-bottom: 4px;
   }
-  .terrain-chips .chip {
+  .terrain-chips .chip,
+  .terrain-chips .ui-chip {
     flex: 0 0 auto;
+    white-space: nowrap;
   }
 }
 .board-enc-list {
@@ -1060,7 +1062,7 @@ html.board-open body {
     bottom: var(--hud-panel-bottom);
     right: calc(var(--hud-target) + 6px);
     width: auto;
-    height: 260px;
+    height: 380px;
   }
   .board-play-row {
     flex-wrap: wrap;
@@ -1126,6 +1128,258 @@ html.board-open body {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Los editores comparten el lugar de las herramientas del tablero. */
+.board-panel[data-workspace] {
+  width: min(438px, calc(100% - 2 * var(--hud-edge)));
+  height: auto;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.board-panel[data-workspace='generate'] {
+  width: min(736px, calc(100% - 2 * var(--hud-edge)));
+}
+.board-panel[data-workspace='grid'] {
+  width: min(460px, calc(100% - 2 * var(--hud-edge)));
+}
+.board-panel form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.board-panel-has-foot {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.board-edit-panel .board-panel-head,
+.board-panel-foot {
+  padding: 8px 12px;
+}
+.board-edit-panel .board-panel-head {
+  border-block-end: 1px solid var(--ui-line);
+}
+.board-panel-head > div:first-child {
+  min-width: 0;
+}
+.board-panel-head h2 {
+  margin: 0;
+  font: 700 1.45rem/1.1 var(--ui-display);
+}
+.board-panel-head h2:focus {
+  outline: none;
+}
+.board-panel-head p {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.board-edit-panel .board-panel-body {
+  display: block;
+  padding: 0 12px;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+.board-edit-panel .board-panel-body[hidden],
+.board-edit-panel [hidden] {
+  display: none !important;
+}
+.board-edit-panel .dialog-section:first-child {
+  border-block-start: 0;
+}
+.board-edit-panel .dialog-section:has(> .ui-tabs) {
+  padding-block: 3px 0;
+}
+.board-edit-panel .dialog-section:has(> .ui-tabs) + .dialog-section {
+  border-block-start: 0;
+}
+.board-edit-panel h3 {
+  color: var(--ui-text);
+  font: 700 1.18rem/1.1 var(--ui-display);
+}
+.board-panel-foot,
+.board-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.board-panel-head .board-panel-actions {
+  flex: none;
+}
+.board-panel-foot {
+  justify-content: flex-end;
+  border-block-start: 1px solid var(--ui-line);
+}
+.board-panel-error {
+  color: var(--ui-danger);
+}
+.board-panel-error:empty {
+  display: none;
+}
+[data-ui-style] .board-edit-panel :is(.ui-button, .ui-chip) {
+  --ui-target: 40px;
+  white-space: normal;
+  min-width: 40px;
+}
+[data-ui-style] .board-edit-panel .ui-segment .ui-button {
+  --ui-target: 40px;
+}
+[data-ui-style] .board-edit-panel .ui-tab {
+  min-width: 40px;
+  padding-inline: 8px;
+}
+[data-ui-style] .board-edit-panel .ui-tab[aria-pressed='true'] {
+  color: var(--ui-gold);
+  border-block-end-color: var(--ui-gold);
+}
+[data-ui-style] .board-edit-panel [role='radio'][aria-checked='true'] {
+  color: var(--ui-selected-color);
+  background: var(--ui-selected-bg);
+  border-color: var(--ui-selected-border);
+  box-shadow: var(--ui-selected-shadow);
+}
+.board-edit-panel .ui-filters {
+  gap: 5px;
+}
+.board-edit-panel .dialog-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.board-edit-panel .dialog-fields:has(> :last-child:nth-child(2)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.board-edit-panel #gen-neighbour-fields > p {
+  margin-block-start: 8px;
+}
+.board-edit-panel #gen-multi {
+  margin-block-start: 8px;
+}
+.board-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.board-check input {
+  flex: none;
+}
+.board-more summary {
+  min-height: 40px;
+  align-content: center;
+  cursor: pointer;
+  color: var(--ui-muted);
+}
+[data-ui-style] .board-edit-panel .board-list-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  width: 100%;
+  min-height: 52px;
+  border-block-end: 1px solid var(--ui-line);
+  border-radius: var(--ui-control-radius);
+  text-align: start;
+}
+.board-list-row b {
+  display: block;
+  color: var(--ui-text);
+}
+.board-list-row small {
+  color: var(--ui-muted);
+}
+[data-ui-style] .board-edit-panel .board-list-row[aria-current='true'] {
+  color: var(--ui-gold);
+  background: var(--ui-inset);
+}
+.board-list-row .board-row-state {
+  text-align: end;
+  color: var(--ui-gold);
+}
+.board-preview {
+  margin: 0;
+  min-width: 0;
+}
+.board-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: var(--ui-inset);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control-radius);
+}
+.board-preview figcaption {
+  margin-block-start: 6px;
+  color: var(--ui-muted);
+  font-size: 0.81rem;
+}
+.board-gen-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-areas: 'options preview';
+  align-items: start;
+  gap: 14px;
+}
+.board-gen-options {
+  grid-area: options;
+}
+.board-gen-display {
+  grid-area: preview;
+  position: sticky;
+  top: 0;
+}
+.board-gen-display .dialog-spread {
+  flex-wrap: wrap;
+}
+.board-gen-display canvas {
+  height: clamp(160px, 29vh, 255px);
+}
+.board-light-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.board-light-color::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: #ffd48d;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control-radius);
+}
+[data-ui-style] .board-edit-panel .prop-pick {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  padding: 6px;
+}
+[data-ui-style] .board-edit-panel .board-panel-head .board-hud-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+@media (max-width: 720px) {
+  .board-panel[data-workspace] {
+    right: var(--hud-edge);
+    width: auto;
+    max-height: min(72dvh, calc(100% - var(--hud-panel-top) - var(--hud-panel-bottom) - 88px));
+    border-radius: var(--hud-panel-radius) var(--hud-panel-radius) 0 0;
+  }
+  .board-shell:has(.board-panel[data-workspace]) .board-drawer-tab {
+    top: calc(var(--hud-panel-top) + 4px);
+    transform: none;
+  }
+  .board-gen-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'preview' 'options';
+    gap: 0;
+  }
+  .board-gen-display {
+    position: static;
+  }
+  .board-gen-display canvas {
+    height: 148px;
+  }
 }
 
 /* Pantalla de la mesa para un segundo monitor. */
