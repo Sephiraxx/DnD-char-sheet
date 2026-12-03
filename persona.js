@@ -205,24 +205,37 @@ const Persona = (() => {
     const p = of(s),
       j = jumps(s),
       row = (l, v) => (v ? `<p><b>${l}:</b> ${E(v)}</p>` : ''),
+      facts = LONG.filter(([k]) => ['traits', 'ideals', 'bonds', 'flaws'].includes(k))
+        .map(([k, title]) => `<div><dt>${title}</dt><dd class="persona-text">${p[k] ? E(p[k]) : '—'}</dd></div>`)
+        .join('');
+    return sheetSection(
+      'Personalidad e historia',
+      `<dl class="sheet-part-facts">${facts}</dl>${row('Deidad o fe', p.deity)}${row('Aliados y organizaciones', p.allies)}${p.backstory ? `<details class="sheet-part-disclosure" data-sheet-detail="persona-history"><summary>Historia del personaje</summary><p class="persona-text">${E(p.backstory)}</p></details>` : ''}
+      <details class="sheet-part-disclosure" data-sheet-detail="persona-jumps"><summary>Saltos</summary><p>De longitud ${j.long} pies con carrera (${j.longStanding} sin carrera) · de altura ${j.high} pies con carrera (${j.highStanding} sin carrera).</p><p class="sheet-meta">Con 10 pies de carrera previa. Cada pie saltado gasta movimiento. Con los brazos estirados alcanzás tu altura y media más.</p></details>`,
+      sheetButton('Editar', 'persona-edit'),
+      'ui-section',
+      'id="persona-card"',
+    );
+  }
+  function appearanceCard(s) {
+    const p = of(s),
       look = SHORT.filter(([k]) => p[k] && k !== 'deity')
         .map(([k, l]) => `${l.toLowerCase()} ${E(p[k])}`)
-        .join(' · '),
-      tools = globalThis.Grants ? Grants.proficiencies(s, 'tool') : [],
-      empty = !Object.keys(p).length;
-    return (
-      `<section class="card section-space" id="persona-card"><div class="card-header"><h2>Personalidad e historia</h2><div class="actions">${button(s.miniature ? 'Editar miniatura' : 'Crear miniatura', 'persona-mini')}${button('Color de la ficha', 'persona-color')}${button('Idiomas y herramientas', 'persona-profs')}${button('Editar', 'persona-edit')}</div></div>` +
-      (empty
-        ? '<p class="small muted">Todavía no anotaste alineamiento, personalidad, apariencia ni historia. Tocá «Editar».</p>'
-        : `<div class="grid two"><div>${row('Alineamiento', p.alignment)}${row('Deidad o fe', p.deity)}${look ? `<p><b>Apariencia:</b> ${cap(look)}</p>` : ''}${p.appearance ? `<p class="persona-text">${E(p.appearance)}</p>` : ''}</div><div>${LONG.filter(
-            ([k]) => ['traits', 'ideals', 'bonds', 'flaws'].includes(k) && p[k],
-          )
-            .map(([k, l]) => `<p class="persona-text"><b>${l}:</b> ${E(p[k])}</p>`)
-            .join(
-              '',
-            )}</div></div>${p.allies ? `<p class="persona-text"><b>Aliados y organizaciones:</b> ${E(p.allies)}</p>` : ''}${p.backstory ? `<details class="section-space"><summary><b>Historia del personaje</b></summary><p class="persona-text">${E(p.backstory)}</p></details>` : ''}`) +
-      `<div class="divider"></div>${tools.length ? `<p><b>Herramientas:</b> ${E(tools.map(label).join(', '))}</p>` : ''}<p><b>Saltos:</b> de longitud ${j.long} pies con carrera (${j.longStanding} sin carrera) · de altura ${j.high} pies con carrera (${j.highStanding} sin carrera).</p><p class="small muted">Con 10 pies de carrera previa; cada pie saltado gasta movimiento. Con los brazos estirados alcanzás tu altura y media más.</p></section>`
+        .join(' · ');
+    return sheetSection(
+      'Apariencia',
+      `<div class="sheet-mini-profile"><canvas id="sheet-mini" width="96" height="96" role="img" aria-label="Miniatura pixelada de ${E(s.name)}"></canvas><div><b>${E(s.race || 'Linaje por registrar')}</b>${look ? `<p class="sheet-meta">${cap(look)}</p>` : ''}${p.appearance ? `<p class="persona-text">${E(p.appearance)}</p>` : ''}${sheetButton('Editar mini', 'persona-mini', 'secondary')}</div></div>
+      <div class="sheet-part-spread"><span class="sheet-meta">${p.alignment ? E(p.alignment) : 'Alineamiento por registrar'}</span><div class="sheet-cluster">${sheetButton('Editar detalles', 'persona-edit')}${sheetButton('Color de la ficha', 'persona-color')}</div></div>`,
+      '',
+      'ui-card',
     );
+  }
+  function drawSheetMini(s) {
+    const canvas = document.getElementById('sheet-mini');
+    if (!canvas) return;
+    Miniatures.drawPixel(canvas.getContext('2d'), s.miniature || Miniatures.initial(s), canvas.width, {
+      view: 'front',
+    });
   }
   function edit() {
     modal('Personalidad e historia', fieldsHtml(of(state)), fd =>
@@ -886,6 +899,8 @@ const Persona = (() => {
     granted,
     setExtra,
     card,
+    appearanceCard,
+    drawSheetMini,
     creatorFields,
     collectCreator,
     apply,

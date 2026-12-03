@@ -196,6 +196,12 @@ function confirmAction(title, text, fn, label = 'Confirmar', options) {
 function header(title, subtitle, buttons = '') {
   return `<div class="heading"><div><p class="eyebrow">${view === 'combat' ? 'EN LA MESA' : 'CUADERNO DE PERSONAJE'}</p><h1>${title}</h1><p>${subtitle}</p></div><div class="actions">${buttons}</div></div>`;
 }
+function sheetHeading(title, buttons = '', subtitle = '') {
+  return `<header class="sheet-view-head sheet-part-head"><div><h1 class="ui-heading">${title}</h1>${subtitle ? `<p class="sheet-meta">${subtitle}</p>` : ''}</div>${buttons ? `<div class="sheet-cluster">${buttons}</div>` : ''}</header>`;
+}
+function sheetSection(title, content, actions = '', surface = 'ui-section', attrs = '') {
+  return `<section class="${surface} sheet-part-section" ${attrs}><div class="sheet-part-spread"><h2>${title}</h2>${actions ? `<div class="sheet-cluster">${actions}</div>` : ''}</div>${content}</section>`;
+}
 function button(label, action, classes = 'secondary', data = '') {
   return `<button type="button" class="button ${classes}" data-action="${action}" ${data}>${label}</button>`;
 }
@@ -314,14 +320,43 @@ function flushNotes() {
     setNoteStatus(f, 'Guardado.');
   }
 }
+const journalTabs = [
+  ['notes', 'Notas'],
+  ['sessions', 'Sesiones'],
+  ['quests', 'Misiones'],
+  ['chronicle', 'Crónica'],
+];
+let journalTab = 'notes',
+  journalQuery = '',
+  journalKey = null;
 function journal() {
-  return (
-    header(
-      'El viaje continúa.',
-      'Notas, compañeros e historial de cambios.',
-      button('Exportar copia', 'backup') + button('A Foundry o Roll20', 'interop-export', 'secondary'),
-    ) +
-    `<div class="columns"><div class="stack">${Campaign.booksCard(state)}<section class="card"><h2>Notas de la sesión</h2><label class="field"><span class="visually-hidden">Notas</span><textarea id="journal-notes" data-autosave="notes" style="min-height:230px">${esc(noteValue('notes'))}</textarea></label><p class="small muted autosave-status" data-autosave-status="notes" aria-live="polite">${noteStatus('notes')}</p></section>${CompanionsUI.card()}<section class="card"><h2>Progresión registrada</h2>${state.levelHistory.length ? state.levelHistory.map(x => `<div class="feature"><h3>Nivel ${x.level}</h3><p>${esc(x.note)}</p></div>`).join('') : '<p class="muted">Las próximas subidas de nivel quedarán registradas acá.</p>'}</section></div><section class="card"><div class="card-header"><h2>Últimos cambios</h2><button class="text-btn" data-action="undo">Deshacer</button></div><div class="log">${
+  if (journalKey !== KEY) {
+    journalKey = KEY;
+    journalTab = 'notes';
+    journalQuery = '';
+  }
+  const notes = sheetSection(
+    'Notas de la sesión',
+    `<label class="ui-field"><span class="visually-hidden">Notas</span><textarea class="ui-control" id="journal-notes" data-autosave="notes" rows="9">${esc(noteValue('notes'))}</textarea></label><p class="small muted autosave-status" data-autosave-status="notes" aria-live="polite">${noteStatus('notes')}</p>`,
+    '<span class="sheet-meta">Privadas</span>',
+    'ui-card',
+    'data-journal-entry',
+  );
+  const sessions = sheetSection(
+    'Registro de sesiones',
+    TableUI.diary('sessions') || '<p class="sheet-meta">Los resúmenes que comparta tu DM aparecen acá.</p>',
+  );
+  const progress = sheetSection(
+    'Progresión registrada',
+    state.levelHistory.length
+      ? state.levelHistory
+          .map(x => `<div class="sheet-journal-entry"><h3>Nivel ${x.level}</h3><p>${esc(x.note)}</p></div>`)
+          .join('')
+      : '<p class="sheet-meta">Las próximas subidas de nivel quedan registradas acá.</p>',
+  );
+  const log = sheetSection(
+    'Últimos cambios',
+    `<div class="log">${
       state.log.length
         ? state.log
             .slice(0, 40)
@@ -330,9 +365,62 @@ function journal() {
                 `<div class="log-item"><time>${esc(new Date(x.date).toLocaleString('es-AR'))}</time><p>${esc(x.text)}</p></div>`,
             )
             .join('')
-        : '<p class="muted">Los gastos, descansos y cambios de la ficha se registrarán acá.</p>'
-    }</div></section></div>`
+        : '<p class="sheet-meta">Los gastos, descansos y cambios de la ficha se registran acá.</p>'
+    }</div>`,
+    sheetButton('Deshacer', 'undo'),
   );
+  return `<div class="sheet-part sheet-journal">
+    ${sheetHeading('Diario', sheetButton('Exportar copia', 'backup') + sheetButton('A Foundry o Roll20', 'interop-export'))}
+    <div class="sheet-part-columns"><div class="sheet-part-stack">
+      <div class="ui-tabs" role="group" aria-label="Vistas del diario">${journalTabs.map(([id, label]) => `<button type="button" class="ui-tab" data-action="journal-tab" data-tab="${id}" aria-pressed="${id === journalTab}">${label}</button>`).join('')}</div>
+      <label class="ui-field">Buscar en el diario<input class="ui-control" id="journal-search" type="search" value="${esc(journalQuery)}" placeholder="Buscá por palabra o título" autocomplete="off"></label>
+      <div class="sheet-part-stack" id="journal-results">
+        <div data-journal-pane="notes">${notes}</div><div data-journal-pane="sessions">${sessions}</div>
+        <div data-journal-pane="quests">${TableUI.diary('quests') || sheetSection('Misiones', '<p class="sheet-meta">Tu DM todavía no compartió misiones.</p>')}</div>
+        <div data-journal-pane="chronicle">${TableUI.diary('chronicle') || sheetSection('Crónica', '<p class="sheet-meta">Tu DM todavía no compartió la crónica.</p>')}</div>
+        <p id="journal-no-match" role="status" class="sheet-meta" hidden>No encontramos coincidencias. Probá con otra palabra.</p>
+      </div>
+    </div><aside class="sheet-part-stack">
+      ${progress}${log}${CompanionsUI.card()}${Campaign.booksCard(state)}
+    </aside></div></div>`;
+}
+function updateJournal() {
+  const search = $('#journal-search');
+  if (!search) return;
+  const fold = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es-AR');
+  const query = fold(search.value.trim());
+  let matches = 0;
+  for (const pane of document.querySelectorAll('[data-journal-pane]')) {
+    let found = false;
+    for (const entry of pane.querySelectorAll('[data-journal-entry]')) {
+      const note = entry.querySelector('textarea');
+      const text = note ? entry.querySelector('h2').textContent + ' ' + note.value : entry.textContent;
+      entry.hidden = !!query && !fold(text).includes(query);
+      if (!entry.hidden && query) {
+        found = true;
+        const details = entry.closest('details');
+        if (details && !details.open) {
+          details.dataset.journalSearchOpen = '';
+          details.open = true;
+        }
+      }
+    }
+    pane.hidden = query ? !found : pane.dataset.journalPane !== journalTab;
+    if (found) matches++;
+  }
+  if (!query) {
+    for (const details of document.querySelectorAll('[data-journal-search-open]')) {
+      details.open = false;
+      delete details.dataset.journalSearchOpen;
+    }
+  }
+  $('#journal-no-match').hidden = !query || !!matches;
+  for (const tab of document.querySelectorAll('[data-action="journal-tab"]')) {
+    const current = tab.dataset.tab === journalTab;
+    tab.setAttribute('aria-pressed', String(current));
+    if (current) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
 }
 // Los textos de los libros llegan después de mostrar la ficha: se vuelve a dibujar si nadie está escribiendo.
 // Homebrew de la cuenta (y de las mesas que lo comparten): llega después de abrir y se vuelve a dibujar.
@@ -439,11 +527,14 @@ function render() {
       }
     : null;
   const main = $('#main');
-  const disclosures = '[data-combat-detail], [data-gear-container]';
-  const disclosureKey = el => el.dataset.combatDetail ?? el.dataset.gearContainer;
+  const disclosures = '[data-combat-detail], [data-gear-container], [data-sheet-detail]';
+  const disclosureKey = el => el.dataset.combatDetail ?? el.dataset.gearContainer ?? el.dataset.sheetDetail;
   const opened = new Map([...main.querySelectorAll(disclosures)].map(el => [disclosureKey(el), el.open]));
-  const actionFocus = document.activeElement?.closest('#main :is(.sheet-combat, .sheet-spells, .sheet-gear) button');
+  const actionFocus = document.activeElement?.closest(
+    '#main :is(.sheet-combat, .sheet-spells, .sheet-gear, .sheet-part) button',
+  );
   const searchFocused = document.activeElement?.id === 'spell-search';
+  const journalSearchFocused = document.activeElement?.id === 'journal-search';
   $('#main').innerHTML =
     (storageIssue ? `<div class="banner"><p>${esc(storageIssue)}</p>${button('Mi ficha', 'settings')}</div>` : '') +
     (view === 'combat'
@@ -455,19 +546,9 @@ function render() {
         spells: SpellUI.render,
         gear: GearUI.render,
         character,
-        traits: () =>
-          header(
-            'Tus rasgos.',
-            Classes.label(state, true),
-            button('Dotes', 'feat-add') + (ASI.slots(state).length ? button('Cambiar mejora o dote', 'asi-swap') : ''),
-          ) +
-          PartyUI.strixhavenCard(state) +
-          GrantUI.card(state) +
-          Campaign.traitsCard(state) +
-          (typeof Cannon !== 'undefined' ? Cannon.card() : '') +
-          `<section class="card section-space"><h2>Recursos de tus rasgos</h2>${PartyUI.resourceCards() || '<p>No tenés recursos de clase con usos limitados a este nivel.</p>'}</section>`,
+        traits: PartyUI.traitsPage,
         journal,
-        class: () => PartyUI.classPage() + MulticlassUI.section(),
+        class: PartyUI.classPage,
         table: TableUI.page,
       }[view] || combat
     )();
@@ -490,6 +571,11 @@ function render() {
       ?.focus({ preventScroll: true });
   }
   if (searchFocused) $('#spell-search')?.focus({ preventScroll: true });
+  if (view === 'journal') {
+    updateJournal();
+    if (journalSearchFocused) $('#journal-search')?.focus({ preventScroll: true });
+  }
+  if (view === 'character') Persona.drawSheetMini(state);
   scrollTo(0, y);
   if (typing) {
     const el = document.querySelector(`[data-autosave="${typing.f}"]`);
@@ -1127,6 +1213,11 @@ function sources() {
   );
 }
 const actions = {
+  'journal-tab': e => {
+    journalTab = e.dataset.tab;
+    journalQuery = $('#journal-search').value = '';
+    updateJournal();
+  },
   'toast-dismiss': hideToast,
   settings: settings,
   resources: editResources,
@@ -1524,6 +1615,10 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'journal-search') {
+    journalQuery = e.target.value;
+    updateJournal();
+  }
   const f = e.target.dataset?.autosave;
   if (f && AUTOSAVE[f] && KEY) {
     try {

@@ -798,7 +798,7 @@ async function main() {
       ),
     );
 
-    await page.getByRole('button', { name: 'Crear miniatura' }).click();
+    await page.locator('.sheet-character [data-action="persona-mini"]').click();
     await page.getByLabel('Raza de la miniatura').selectOption('minotaur');
     await page.getByLabel('Género').selectOption('woman');
     const height = page.getByRole('slider', { name: 'Altura (cm)', exact: true });
@@ -1068,7 +1068,7 @@ async function main() {
     check('Pintura: al volver al frente reaparecen en sus píxeles', (await miniSnapshot()) === paintedMini);
     await page.getByRole('button', { name: 'Guardar miniatura' }).click();
     await page.reload();
-    await page.getByRole('button', { name: 'Editar miniatura' }).click();
+    await page.locator('.sheet-character [data-action="persona-mini"]').click();
     await miniSnapshot();
     check(
       'Pintura: la pintura queda guardada después de recargar y reabrir el editor',
@@ -1115,7 +1115,7 @@ async function main() {
     );
     await page.getByRole('button', { name: 'Guardar miniatura' }).click();
     await page.reload();
-    await page.getByRole('button', { name: 'Editar miniatura' }).click();
+    await page.locator('.sheet-character [data-action="persona-mini"]').click();
     check(
       'Miniaturas: guarda el material, los cables y los ojos del forjado',
       (await page.getByLabel('Material del cuerpo').inputValue()) === 'iron' &&
@@ -1125,7 +1125,8 @@ async function main() {
     );
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByRole('button', { name: 'Quitar miniatura' }).click();
-    await page.getByRole('button', { name: 'Crear miniatura' }).waitFor();
+    await page.waitForFunction(() => !state.miniature && !document.getElementById('modal').open);
+    await page.locator('.sheet-character [data-action="persona-mini"]').waitFor();
     // 8. Tiradas: la tarjeta aparece y queda en el resultado.
     await page.evaluate(() => RollFX.show({ label: 'Prueba', total: 17, face: 14, detail: 'd20 (14) + 3' }));
     await page.waitForSelector('.roll-card.settled');
@@ -2084,6 +2085,7 @@ async function main() {
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);
     await require('./browser-spells-gear').regressions(browser, base, check, errors);
+    await require('./browser-sheet-part3').regressions(browser, base, check, errors);
     await require('./browser-creator').regressions(browser, base, check, errors);
     await require('./browser-dialogs')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
