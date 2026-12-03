@@ -338,12 +338,12 @@ const PartyUI = (() => {
     return out.join(' · ');
   }
   // Dotes junto a las demás elecciones: nombre, qué hacen y lo que aplica la ficha.
-  function featChoices() {
+  function featChoices(heading = true) {
     const ids = [
       ...new Set(typeof Grants !== 'undefined' ? Grants.feats(state) : state.progression?.learnedFeats || []),
     ];
     if (!ids.length || typeof GrantUI === 'undefined' || typeof FeatFX === 'undefined') return '';
-    return `<div class="feature"><h3>Dotes</h3>${ids
+    return `<div class="feature">${heading ? '<h3>Dotes</h3>' : ''}${ids
       .map(id => {
         const d = FeatFX.describe(id, state);
         const short = d.brief ? (d.brief.length > 90 ? d.brief.slice(0, 89) + '…' : d.brief) : 'Qué hace';
@@ -356,47 +356,53 @@ const PartyUI = (() => {
       sc = C.sub(state),
       d = R.stats(state),
       tasks = C.tasks(state);
-    return (
-      header(
-        'Tu clase.',
-        MulticlassUI.label(state, true),
-        button('Subir de nivel', 'levelup', '') + button('Resolver elecciones', 'resolve-choices'),
-      ) +
-      (state.xp
-        ? `<p class="xp-line"><b>Experiencia:</b> ${state.xp} PX${R.xpNext(state) ? (state.xp >= R.xpNext(state) ? ' · <b>te alcanza para subir de nivel</b>' : ' · siguiente nivel con ' + R.xpNext(state) + ' PX') : ''}</p>`
-        : '') +
-      `<div class="banner"><div><b>${tasks.length ? 'Elecciones pendientes' : 'Revisá tus rasgos y opciones'}</b>${tasks.length ? pendingList() : '<p class="small">Las elecciones de rasgos, equipo y efectos especiales se registran con las reglas de la mesa.</p>'}</div><div class="actions">${button('Conjuros', 'spell-manage')}${button('Elecciones de clase', 'class-choices')}${button('Subclase y Pericias', 'class-config')}</div></div>${typeof SheetStatus !== 'undefined' ? SheetStatus.card() : ''}${oathCard()}<div class="grid two section-space"><section class="card"><h2>Progresión 1–20</h2><div class="class-timeline">${Array.from(
-        { length: 20 },
-        (_, i) => i + 1,
-      )
-        .map(l => {
-          const fs = C.features({ ...state, level: l }, l).filter(f => f.level === l);
-          const hbm = homebrewMechanics(l);
-          return `<details ${l === state.level ? 'open' : ''}><summary>Nivel ${l}${l === state.level ? ' · Actual' : ''}${C.asiLevels(state).includes(l) ? ' · Mejora o dote' : ''}</summary>${hbm ? `<p class="small"><b>Se aplica solo:</b> ${esc(hbm)}</p>` : ''}${fs.map(f => `<div class="feature"><h3>${esc(f.name)}</h3><p class="small">${libraryLink(f.name)}</p><p class="small">${esc(f.source)}${f.children?.length ? ' · ' + f.children.map(esc).join(' · ') : ''}</p>${f.es ? `<p class="small">${esc(f.es)}</p>` : ''}${f.book ? LibraryText.html(f.book, !f.es && l === state.level) : ''}${f.text && f.source === 'HB' ? `<p class="small">${esc(f.text)}</p>` : f.text ? `<details><summary>Texto SRD (inglés)</summary><p class="spell-reference">${esc(f.text)}</p></details>` : f.book ? '' : `<a href="${classLink(state)}" target="_blank" rel="noopener">Consultar el rasgo y sus elecciones</a>`}</div>`).join('') || '<p class="small">Consultá el aumento de recursos y las mejoras de los rasgos previos.</p>'}</details>`;
-        })
-        .join('')}</div></section><div class="stack"><section class="card"><h2>Elecciones registradas</h2>${
-        Object.entries(state.classChoices || {})
-          .map(
-            ([name, ids]) =>
-              `<div class="feature"><h3>${esc(NamesEs.choice(name))}</h3><p>${ids.map(x => esc(D.options.find(o => o.id === x)?.name || x)).join(', ')}</p>${
-                typeof LibraryText !== 'undefined'
-                  ? ids
-                      .map(x => {
-                        const o = D.options.find(o => o.id === x);
-                        return TraitsEs.option(o) || LibraryText.option(x)
-                          ? `<p class="small"><b>${esc(o?.name || x)}</b>${TraitsEs.option(o) ? ': ' + esc(TraitsEs.option(o)) : ''}</p>${LibraryText.html(LibraryText.option(x))}`
-                          : '';
-                      })
-                      .join('')
-                  : ''
-              }</div>`,
-          )
-          .join('') ||
-        (featChoices()
-          ? ''
-          : '<p class="small">Estilos, infusiones, Metamagia, invocaciones, dotes y otras elecciones aparecerán acá.</p>')
-      }${featChoices()}${button('Editar elecciones', 'class-choices')}${button('Dotes', 'feat-add')}</section><section class="card"><h2>Detalles de tus rasgos</h2><p class="small">Anotá decisiones internas del rasgo (enemigo predilecto, terreno, ancestro, formas, objetos infundidos…), requisitos y efectos que debas aplicar. Podés crear recursos o acciones de mesa para llevar sus usos.</p><label class="field">Notas de clase<textarea id="class-notes" data-autosave="classNotes">${esc(typeof noteValue === 'function' ? noteValue('classNotes') : state.classNotes || '')}</textarea></label><p class="small muted autosave-status" data-autosave-status="classNotes" aria-live="polite">${typeof noteStatus === 'function' ? noteStatus('classNotes') : ''}</p><div class="actions section-space">${button('Añadir rasgo', 'feature-new')}${button('Añadir recurso', 'resource-new')}</div><p class="small section-space"><a href="${classLink(state)}" target="_blank" rel="noopener">Referencia de ${c.name}</a>. Las opciones no incluidas se pueden registrar manualmente. Las reglas opcionales deben acordarse con el DM.</p></section></div></div>`
-    );
+    const stats = [
+      ['Nivel de personaje', R.totalLevel(state)],
+      ['Dados de Golpe', d.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + ')],
+      ['Competencia', sign(d.prof)],
+    ];
+    const timeline = l => {
+      const fs = C.features({ ...state, level: l }, l).filter(f => f.level === l);
+      const hbm = homebrewMechanics(l);
+      return `<li${l === state.level ? ' class="is-current"' : ''}><details class="sheet-part-disclosure" data-sheet-detail="class-level-${c.id}-${state.level}-${l}" ${l === state.level ? 'open' : ''}><summary${l === state.level ? ' aria-current="step"' : ''}><b>Nivel ${l}</b>${l === state.level ? ' <span class="sheet-current">· Actual</span>' : ''}${C.asiLevels(state).includes(l) ? ' · Mejora o dote' : ''}${fs.length ? ' · ' + fs.map(f => esc(f.name)).join(' · ') : ''}</summary>${hbm ? `<p class="small"><b>Se aplica solo:</b> ${esc(hbm)}</p>` : ''}${fs.map(f => `<div class="feature"><h3>${esc(f.name)}</h3><p class="small">${libraryLink(f.name)}</p><p class="small">${esc(f.source)}${f.children?.length ? ' · ' + f.children.map(esc).join(' · ') : ''}</p>${f.es ? `<p class="small">${esc(f.es)}</p>` : ''}${f.book ? LibraryText.html(f.book, !f.es && l === state.level) : ''}${f.text && f.source === 'HB' ? `<p class="small">${esc(f.text)}</p>` : f.text ? `<details><summary>Texto SRD (inglés)</summary><p class="spell-reference">${esc(f.text)}</p></details>` : f.book ? '' : `<a href="${classLink(state)}" target="_blank" rel="noopener">Consultar el rasgo y sus elecciones</a>`}</div>`).join('') || '<p class="small">Consultá el aumento de recursos y las mejoras de los rasgos previos.</p>'}</details></li>`;
+    };
+    const levels = Array.from({ length: 20 }, (_, i) => i + 1),
+      cutoff = Math.min(20, Math.max(4, state.level + 1));
+    const track = entries => `<ol class="class-timeline">${entries.map(timeline).join('')}</ol>`;
+    const classChoices =
+      Object.entries(state.classChoices || {})
+        .map(
+          ([name, ids]) =>
+            `<div class="feature"><h3>${esc(NamesEs.choice(name))}</h3><p>${ids.map(x => esc(D.options.find(o => o.id === x)?.name || x)).join(', ')}</p>${
+              typeof LibraryText !== 'undefined'
+                ? ids
+                    .map(x => {
+                      const o = D.options.find(o => o.id === x);
+                      return TraitsEs.option(o) || LibraryText.option(x)
+                        ? `<p class="small"><b>${esc(o?.name || x)}</b>${TraitsEs.option(o) ? ': ' + esc(TraitsEs.option(o)) : ''}</p>${LibraryText.html(LibraryText.option(x))}`
+                        : '';
+                    })
+                    .join('')
+                : ''
+            }</div>`,
+        )
+        .join('') ||
+      (featChoices()
+        ? ''
+        : '<p class="small">Estilos, infusiones, Metamagia, invocaciones, dotes y otras elecciones aparecerán acá.</p>');
+    return `<div class="sheet-part sheet-class">
+      ${sheetHeading('Clase', '', esc(MulticlassUI.label(state, true)))}
+      ${sheetSection('Progresión de clase', `<dl class="sheet-part-stats">${stats.map(([label, val]) => `<div><dt>${label}</dt><dd>${val}</dd></div>`).join('')}</dl>`, sheetButton(UIIcons.html('up') + ' Subir de nivel', 'levelup', 'primary'), 'ui-card')}
+      ${tasks.length ? `<div class="banner"><div><b>Elecciones pendientes</b>${pendingList()}</div>${sheetButton('Resolver elecciones', 'resolve-choices', 'secondary')}</div>` : ''}
+      <div class="sheet-part-columns"><div class="sheet-part-stack">
+        ${sheetSection(esc(c.name) + ' · Niveles 1–20', track(levels.slice(0, cutoff)) + (cutoff < 20 ? `<details class="sheet-part-disclosure" data-sheet-detail="class-future"><summary>Ver niveles ${cutoff + 1}–20</summary>${track(levels.slice(cutoff))}</details>` : ''))}
+        ${MulticlassUI.section()}
+        ${oathCard()}
+      </div><div class="sheet-part-stack">
+        ${sheetSection('Subclase', `<p><strong>${sc ? esc(sc.name) : 'Por elegir'}</strong></p>${sc ? `<p class="sheet-meta">${esc(sc.source)} · nivel ${c.subclassLevel}</p>` : `<p class="sheet-meta">La elección se habilita en el nivel ${c.subclassLevel} de ${esc(c.name)}.</p>`}`, sheetButton('Subclase y Pericias', 'class-config'), 'ui-card')}
+        ${sheetSection('Elecciones de clase', classChoices + featChoices() + `<div class="sheet-cluster">${sheetButton('Conjuros', 'spell-manage')}${sheetButton('Elecciones de clase', 'class-choices')}${sheetButton('Dotes', 'feat-add')}${!tasks.length ? sheetButton('Resolver elecciones', 'resolve-choices') : ''}</div>`, sheetButton('Editar elecciones', 'class-choices'))}
+        ${sheetSection('Notas de clase', `<p class="sheet-meta">Anotá decisiones internas del rasgo, requisitos y efectos que debas aplicar.</p><label class="ui-field"><span class="visually-hidden">Notas de clase</span><textarea class="ui-control" rows="4" id="class-notes" data-autosave="classNotes">${esc(noteValue('classNotes'))}</textarea></label><p class="small muted autosave-status" data-autosave-status="classNotes" aria-live="polite">${noteStatus('classNotes')}</p><div class="sheet-cluster">${sheetButton('Añadir rasgo', 'feature-new')}${sheetButton('Añadir recurso', 'resource-new')}</div><p class="small"><a href="${classLink(state)}" target="_blank" rel="noopener">Referencia de ${c.name}</a>. Las opciones que falten se pueden registrar manualmente. Acordá las reglas opcionales con el DM.</p>`)}
+      </div></div>${typeof SheetStatus !== 'undefined' ? SheetStatus.card() : ''}</div>`;
   }
   // Paladín: romper el juramento (pasa a Rompejuramentos) y volver con Expiación.
   function oathCard() {
@@ -553,53 +559,119 @@ const PartyUI = (() => {
     );
   }
   function character() {
-    const sc = R.formScores(state),
-      c = C.info(state);
-    return (
-      header(
-        esc(state.name),
-        `${esc(state.race || 'Linaje por registrar')} · ${MulticlassUI.label(state, true)}`,
-        '<a class="button secondary" href="#traits">Ver rasgos</a>' +
-          button('Características y armadura', 'stats') +
-          button('Competencias', 'class-config') +
-          button('Imprimir / PDF', 'print-sheet') +
-          button('Subir de nivel', 'levelup', '') +
-          button('Libros habilitados', 'campaign-sources') +
-          (typeof Cloud !== 'undefined' && Cloud.enabled && Cloud.hasSession()
-            ? '<button type="button" class="button secondary" data-sheet-sync title="Deja esta ficha igual acá y en la nube, con la versión más nueva">Subir ficha</button>'
-            : ''),
-      ) +
-      Portrait.card(state) +
-      `<div class="ability-grid">${Object.entries(R.attrs)
-        .map(
-          ([k, label]) =>
-            `<section class="card ability-box"><span>${label}</span><strong>${sign(R.mod(sc[k]))}</strong><span>Puntuación ${sc[k]}${state.wildShape?.ab && ['str', 'dex', 'con'].includes(k) ? ' (bestia)' : sc[k] !== state.abilities[k] ? ' (objeto)' : ''}</span>${(parts => `<button class="roll-button ability-check" data-action="ability-check" data-ability="${k}" title="${esc(R.partsText(parts))}">Prueba ${sign(parts.reduce((t, x) => t + x.value, 0))}</button>`)(R.checkParts(state, k))}</section>`,
-        )
-        .join(
-          '',
-        )}</div><div class="grid two section-space"><section class="card"><h2>Habilidades</h2><div class="passive-row">${[
-        ['perception', 'Percepción pasiva'],
-        ['investigation', 'Investigación pasiva'],
-        ['insight', 'Perspicacia pasiva'],
-      ]
-        .map(([k, l]) => `<div class="passive-box"><strong>${R.passive(state, k)}</strong><span>${l}</span></div>`)
-        .join(
-          '',
-        )}</div>${R.skills.map(([k, n, ab]) => `<div class="list-row"><span>${n} <small class="muted">(${R.attrs[ab].slice(0, 3)})</small>${R.hasExpertise(state, k) ? ' ◆' : R.hasSkill(state, k) ? ' •' : R.halfProf(state, ab) ? ' ½' : ''}</span><button class="roll-button" data-action="skill-roll" data-id="${k}" title="${esc(R.partsText(R.checkParts(state, ab, k)))}">${sign(R.skillBonus(state, k))}</button></div>`).join('')}${(h => `<p class="small muted">• competencia · ◆ pericia${h ? ` · ½ ${h.label} +${h.value}` : ''}</p>`)(R.halfProf(state, 'int') || R.halfProf(state, 'str'))}</section><div class="stack"><section class="card"><h2>Salvaciones</h2>${Object.entries(
-        R.attrs,
-      )
-        .map(
-          ([k, n]) =>
-            `<div class="list-row"><span>${n}</span><button class="roll-button" data-action="roll-save" data-ability="${k}">${sign(R.saveBonus(state, k))}</button></div>`,
-        )
-        .join(
-          '',
-        )}<p class="small section-space">Competencia de clase: ${c.saves.map(k => R.attrs[k]).join(', ')}.</p></section></div></div>${EquipmentUI.panel(state)}${defensesCard()}${Campaign.sheetOrigins()}${Persona.card(state)}<section class="card section-space"><h2>Rasgos y notas</h2>${state.features
-        .map(x => `<div class="feature"><h3>${esc(x.name)}</h3><p>${esc(x.text)}</p>${featBook(x)}</div>`)
-        .join(
-          '',
-        )}<div class="actions">${button('Ver clase y todos sus niveles', 'class-open')}${button('Añadir rasgo', 'feature-new')}${button('Editar rasgos propios', 'feature-manage')}</div></section>`
+    const scores = R.formScores(state),
+      c = C.info(state),
+      short = { str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
+    const dot = (kind, label) =>
+      `<span class="sheet-prof-dot ${kind}" role="img" aria-label="${label}" title="${label}"></span>`;
+    const checkRow = (name, ab, skill) => {
+      const half = skill && R.halfProf(state, ab);
+      const proficient = skill
+        ? R.hasSkill(state, skill)
+        : c.saves.includes(ab) ||
+          (c.id === 'monk' && state.level >= 14) ||
+          FeatFX.saves(state).includes(ab) ||
+          SubclassFX.saveProfs(state).includes(ab);
+      const mark =
+        skill && R.hasExpertise(state, skill)
+          ? dot('expert', 'Pericia')
+          : proficient
+            ? dot('on', 'Competencia')
+            : half
+              ? dot('half', half.label)
+              : dot('', 'Sin competencia');
+      const bonus = sign(skill ? R.skillBonus(state, skill) : R.saveBonus(state, ab));
+      const attrs = skill
+        ? `data-id="${skill}" title="${esc(R.partsText(R.checkParts(state, ab, skill)))}"`
+        : `data-ability="${ab}"`;
+      return `<li class="sheet-check-row">${mark}<span>${name}${skill ? ` <small class="sheet-meta">${short[ab]}</small>` : ''}</span>${sheetButton(bonus, skill ? 'skill-roll' : 'roll-save', 'quiet roll-button', `${attrs} aria-label="${skill ? 'Prueba' : 'Salvación'} de ${name} ${bonus}"`)}</li>`;
+    };
+    const medals = Object.entries(R.attrs)
+      .map(([k, label]) => {
+        const parts = R.checkParts(state, k),
+          check = sign(parts.reduce((total, part) => total + part.value, 0)),
+          source =
+            state.wildShape?.ab && ['str', 'dex', 'con'].includes(k)
+              ? 'bestia'
+              : scores[k] !== state.abilities[k]
+                ? 'objeto'
+                : '';
+        return `<div class="ui-medal"><dt><abbr title="${label}">${short[k]}</abbr></dt><dd class="ui-medal-face">${sheetButton(`<b>${sign(R.mod(scores[k]))}</b>`, 'ability-check', 'quiet roll-button ability-check', `data-ability="${k}" title="${esc(R.partsText(parts))}" aria-label="${label} ${scores[k]}, tirar ${check}"`)}</dd><dd><small>${scores[k]}${source ? ' · ' + source : ''}</small></dd></div>`;
+      })
+      .join('');
+    const passives = [
+      ['perception', 'Percepción pasiva'],
+      ['investigation', 'Investigación pasiva'],
+      ['insight', 'Perspicacia pasiva'],
+    ];
+    const halfBonuses = [R.halfProf(state, 'int'), R.halfProf(state, 'str')].filter(
+      (h, i, all) => h && all.findIndex(other => other?.label === h.label) === i,
     );
+    const details = `<details class="sheet-part-disclosure" data-sheet-detail="character-settings"><summary>Ajustes de la ficha</summary><div class="sheet-cluster">
+      ${sheetButton('Características y armadura', 'stats')}${sheetButton('Competencias', 'class-config')}${sheetButton('Imprimir / PDF', 'print-sheet')}${sheetButton('Libros habilitados', 'campaign-sources')}
+      ${typeof Cloud !== 'undefined' && Cloud.enabled && Cloud.hasSession() ? '<button type="button" class="ui-button ui-quiet" data-sheet-sync title="Deja esta ficha igual acá y en la nube, con la versión más nueva">Subir ficha</button>' : ''}
+      </div></details>`;
+    return `<div class="sheet-part sheet-character">
+      ${sheetHeading('Personaje', '<a class="ui-button ui-quiet" href="#traits">Ver rasgos</a>')}
+      ${sheetSection('Características', `<dl class="ui-medals">${medals}</dl>`, `<span class="sheet-meta">Competencia <b>${sign(R.stats(state).prof)}</b></span>`, 'ui-card')}
+      <div class="sheet-part-columns"><div class="sheet-part-stack">
+        ${sheetSection('Habilidades', `<ul class="sheet-check-list sheet-skill-grid">${R.skills.map(([k, name, ab]) => checkRow(name, ab, k)).join('')}</ul><p class="sheet-prof-legend sheet-meta"><span>${dot('on', 'Competencia')} Competencia</span><span>${dot('expert', 'Pericia')} Pericia</span>${halfBonuses.map(h => `<span>${dot('half', h.label)} ${h.label} ${sign(h.value)}</span>`).join('')}</p>`)}
+        ${sheetSection('Pasivas', `<dl class="sheet-part-stats">${passives.map(([key, label]) => `<div><dt>${label}</dt><dd>${R.passive(state, key)}</dd></div>`).join('')}</dl>`)}
+        ${Campaign.sheetOrigins(state, 'proficiencies')}
+        ${defensesCard()}${EquipmentUI.panel(state)}
+      </div><div class="sheet-part-stack">
+        ${sheetSection(
+          'Salvaciones',
+          `<ul class="sheet-check-list">${Object.entries(R.attrs)
+            .map(([k, name]) => checkRow(name, k))
+            .join('')}</ul><p class="sheet-meta">Competencia de clase: ${c.saves.map(k => R.attrs[k]).join(', ')}.</p>`,
+        )}
+        ${Persona.appearanceCard(state)}${Campaign.sheetOrigins(state, 'background')}${Persona.card(state)}${progressionCard()}
+        <details class="sheet-part-disclosure" data-sheet-detail="character-portrait"><summary>Retrato del personaje</summary>${Portrait.card(state)}</details>
+        ${details}
+      </div></div></div>`;
+  }
+  function progressionCard() {
+    const level = R.totalLevel(state),
+      goal = R.xpNext(state);
+    const progress = state.xp
+      ? `<p><b>${state.xp} PX</b>${goal ? (state.xp >= goal ? ' · te alcanza para subir de nivel' : ' · siguiente nivel con ' + goal + ' PX') : ''}</p>`
+      : '<p>Por hitos. Tu DM indica cuándo subís de nivel.</p>';
+    return sheetSection(
+      'Progresión',
+      `<p class="sheet-meta">Nivel ${level}</p>${progress}`,
+      sheetButton('Subir de nivel', 'levelup', 'secondary'),
+    );
+  }
+  function traitsPage() {
+    const slots = ASI.slots(state);
+    const improvements = slots
+      .filter(slot => slot.kind === 'scores')
+      .map(
+        slot =>
+          `<p><b>${esc(ASI.label(slot))}</b> <span class="sheet-meta">· ${esc(D.classes[slot.classId]?.name || slot.classId)} nv. ${slot.classLevel}</span></p>`,
+      )
+      .join('');
+    const own = sheetSection(
+      'Rasgos y notas propios',
+      state.features
+        .map(
+          x =>
+            `<div class="sheet-trait-row"><div><b>${esc(x.name)}</b>${featBook(x)}</div>${sheetRule(x.name, `<p class="sheet-rule-copy">${esc(x.text)}</p>`)}</div>`,
+        )
+        .join('') || '<p class="sheet-meta">Tus anotaciones de rasgos aparecen acá.</p>',
+      sheetButton('Añadir rasgo', 'feature-new') +
+        sheetButton('Editar rasgos propios', 'feature-manage') +
+        sheetButton('Ver clase y todos sus niveles', 'class-open'),
+    );
+    return `<div class="sheet-part sheet-traits">
+      ${sheetHeading('Rasgos', sheetButton('Dotes', 'feat-add') + (slots.length ? sheetButton('Cambiar mejora o dote', 'asi-swap') : ''))}
+      <div class="sheet-part-columns"><div class="sheet-part-stack">${Campaign.traitsCard(state)}${own}</div>
+      <div class="sheet-part-stack">
+        ${sheetSection('Recursos de tus rasgos', resourceCards() || '<p>No tenés recursos de clase con usos limitados a este nivel.</p>', sheetButton('Añadir recurso', 'resource-new'), 'ui-card')}
+        ${sheetSection('Dotes y mejoras', improvements + featChoices(false) || '<p class="sheet-meta">Todavía no tenés dotes ni mejoras registradas.</p>')}
+        ${GrantUI.card(state)}${strixhavenCard(state)}${typeof Cannon !== 'undefined' ? Cannon.card() : ''}
+      </div></div></div>`;
   }
   // Resistencias, inmunidades y vulnerabilidades con su origen; las anotadas se editan acá.
   function defensesCard() {
@@ -997,9 +1069,36 @@ const PartyUI = (() => {
     return (
       C.resources(state)
         .map(r => {
-          const used = C.spent(state, r);
-          return `<div class="pool-row"><div class="pool-head"><b>${esc(r.name)}</b><span>${used === null ? '—' : r.max === 999 ? '∞' : Math.max(0, r.max - used) + ' / ' + r.max}</span></div><p class="small">${esc(r.text)}</p><div class="actions">${r.id === 'cannon' ? button('Crear cañón', 'cannon-create', '') : button('Usar', 'class-resource', '', `data-id="${r.id}"`)}${button('Ajustar', 'class-resource-edit', 'secondary', `data-id="${r.id}"`)}</div><p class="small">Recuperación: descanso ${r.reset === 'short' ? 'corto o largo' : 'largo'}.</p>${r.id === 'rage' && state.raging ? button('Terminar furia', 'class-rage-end') : ''}</div>`;
+          const attrs = `data-id="${esc(r.id)}"`,
+            use = r.id === 'cannon' ? 'cannon-create' : 'class-resource',
+            rest = 'Descanso ' + (r.reset === 'short' ? 'corto o largo' : 'largo');
+          return combatPoolRow(
+            r.name,
+            r.max,
+            C.spent(state, r),
+            ready => (ready ? use : 'combat-class-pip'),
+            'class-resource-edit',
+            attrs,
+            rest,
+            `<div class="sheet-cluster">${sheetButton(r.id === 'cannon' ? 'Crear cañón' : 'Usar', use, 'secondary', attrs)}${sheetRule(r.name, `<p class="sheet-rule-copy">${esc(r.text)}</p><p>${rest}.</p>`)}${r.id === 'rage' && state.raging ? sheetButton('Terminar furia', 'class-rage-end') : ''}</div>`,
+          );
         })
+        .join('') +
+      state.extraResources
+        .map(r =>
+          combatPoolRow(
+            r.name,
+            r.max,
+            r.spent,
+            'pip',
+            'pool-edit',
+            `data-type="extra" data-index="${esc(r.id)}"`,
+            r.reset === 'manual'
+              ? 'Recuperación manual'
+              : 'Descanso ' + (r.reset === 'short' ? 'corto o largo' : 'largo'),
+            sheetRule(r.name, `<p class="sheet-rule-copy">${esc(r.note || 'Recurso personalizado.')}</p>`),
+          ),
+        )
         .join('') +
       (typeof SubclassUI !== 'undefined' ? SubclassUI.statesCard() + SubclassUI.panel() : '') +
       mm
@@ -1496,6 +1595,7 @@ const PartyUI = (() => {
     makeCharacter,
     creationSkillFields,
     classPage,
+    traitsPage,
     classConfig,
     chooseClass,
     levelup,

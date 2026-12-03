@@ -61,7 +61,7 @@ const UIStyle = (() => {
     });
     document.addEventListener('click', event => {
       const pip = event.target.closest('button.ui-pip[aria-pressed]');
-      if (!pip || pip.disabled || !pip.closest('.ui-pips')) return;
+      if (!pip || pip.disabled || pip.hasAttribute('data-pip-controlled') || !pip.closest('.ui-pips')) return;
       pip.setAttribute('aria-pressed', String(pip.getAttribute('aria-pressed') !== 'true'));
       pip.dispatchEvent(new Event('change', { bubbles: true }));
     });

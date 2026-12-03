@@ -592,13 +592,18 @@ async function regression(browser, base, check, errors) {
       { character: player.characters[0], id: ID },
     );
     await page.goto(base + 'app.html?dm-screen-player#table');
-    const card = page.locator('.party-grid .party-card.mine');
+    const card = page.locator('.sheet-table .sheet-party-row.mine');
     await card.waitFor();
     check(
-      'Pantalla del DM: la Mesa del jugador conserva las tarjetas de PartyView',
+      'Pantalla del DM: la Mesa del jugador conserva los datos de PartyView en filas compactas',
       await card.evaluate((card, row) => {
         const expected = document.createElement('template');
-        expected.innerHTML = PartyView.card(PartyView.rowSummary(row), { owner: 'Sofía', mine: true, online: true });
+        expected.innerHTML = PartyView.card(PartyView.rowSummary(row), {
+          owner: 'Sofía',
+          mine: true,
+          online: true,
+          compactId: row.id,
+        });
         return (
           card.isEqualNode(expected.content.firstElementChild) &&
           !!card.querySelector('.party-stats') &&

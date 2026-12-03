@@ -654,24 +654,55 @@ const Campaign = (() => {
       language: 'es',
     };
   }
+  function traitRow(row) {
+    return `<article class="sheet-trait-row" data-trait="${esc(row.key)}"><div><h3>${esc(row.name)}</h3><p class="sheet-meta">${esc(row.origin)}${row.language === 'en' ? ' · texto en inglés' : ''}</p>${row.note ? `<p class="small trait-note">${esc(row.note)}</p>` : ''}<div class="sheet-cluster">${row.action ? sheetButton(row.actionLabel, row.action, 'secondary') : ''}${row.actions?.map(([label, action, attrs]) => sheetButton(label, action, 'secondary', attrs)).join('') || ''}</div></div>${sheetRule(row.name, `<p class="library-text">${esc(row.text)}</p>${row.book ? OfficialContent.html(row.book) : ''}`)}</article>`;
+  }
   function traitsCard(s) {
     const rows = characterTraits(s);
-    if (!rows.length) return '';
-    return `<section class="card section-space" id="character-traits"><h2>Rasgos de tu personaje</h2><p class="small muted">Según tu clase, subclase, nivel, raza y trasfondo seleccionados. Las notas indican los efectos que debés registrar.</p><div class="character-traits-grid">${rows.map(row => `<article class="feature" data-trait="${esc(row.key)}"><h3>${esc(row.name)}</h3><p class="eyebrow">${esc(row.origin)}${row.language === 'en' ? ' · texto en inglés' : ''}</p><p class="library-text">${esc(row.text)}</p>${row.note ? `<p class="small trait-note">${esc(row.note)}</p>` : ''}${row.action ? button(row.actionLabel, row.action, 'secondary') : ''}${row.actions ? `<div class="actions">${row.actions.map(([l, a, data = '']) => button(l, a, 'secondary', data)).join('')}</div>` : ''}${row.book ? OfficialContent.html(row.book) : ''}</article>`).join('')}</div></section>`;
+    const groups = [
+      [s.race || 'Linaje', row => row.key.startsWith('race:')],
+      [MulticlassUI.label(s, true), row => /^(class|sub):/.test(row.key)],
+      ['Trasfondo', row => row.key.startsWith('background:')],
+    ];
+    return `<div class="sheet-part-stack" id="character-traits">${groups
+      .map(([title, includes]) => {
+        const selected = rows.filter(includes);
+        return selected.length ? sheetSection(esc(title), selected.map(traitRow).join('')) : '';
+      })
+      .join('')}</div>`;
   }
-  // Origen e identidad: raza, trasfondo, idiomas, competencias y velocidad en una sola tarjeta.
-  function sheetOrigins() {
-    const p = proficiencyText(state),
+  function sheetOrigins(s, group) {
+    if (group === 'background') {
+      const bgTraits = characterTraits(s).filter(row => row.key.startsWith('background:'));
+      return sheetSection(
+        s.background ? 'Trasfondo · ' + esc(s.background) : 'Trasfondo',
+        bgTraits.map(traitRow).join('') +
+          `<details class="sheet-part-disclosure" data-sheet-detail="origin-background"><summary>Detalles del trasfondo</summary>${originInfo(background(s), 'background')}</details>`,
+        sheetButton('Editar', 'party-identity'),
+      );
+    }
+    const p = proficiencyText(s),
       languages = [
         ...new Set([
-          ...(state.languages || '')
+          ...(s.languages || '')
             .split(/[,;]/)
             .map(x => x.trim())
             .filter(Boolean),
-          ...(globalThis.Grants?.proficiencies(state, 'language') || []).map(x => facts(x)),
+          ...(globalThis.Grants?.proficiencies(s, 'language') || []).map(x => facts(x)),
         ]),
-      ];
-    return `<section class="card section-space"><div class="card-header"><h2>Origen e identidad</h2>${button('Editar', 'party-identity')}</div><div class="grid two"><div><h3>${esc(state.race || 'Raza por registrar')}</h3>${originInfo(race(state), 'race')}</div><div><h3>${esc(state.background || 'Trasfondo por registrar')}</h3>${originInfo(background(state), 'background')}</div></div><div class="divider"></div><p><b>Idiomas que hablás:</b> ${languages.length ? esc(languages.join(', ')) : '<span class="muted">elegilos con «Editar»; la raza y el trasfondo indican cuántos</span>'}</p>${p ? `<p><b>Armaduras:</b> ${esc(p.armor)}. <b>Armas:</b> ${esc(p.weapons)}.</p><p class="small muted">Calculado con tu clase, subclase, raza y multiclase. Herramientas y otras competencias: «Competencias» o «Rasgos y notas».</p>` : ''}</section>`;
+      ],
+      tools = (globalThis.Grants?.proficiencies(s, 'tool') || []).map(x => facts(x));
+    const rows = [
+      ['Armaduras', p.armor],
+      ['Armas', p.weapons],
+      ['Herramientas', tools.join(', ') || 'Sin herramientas registradas'],
+      ['Idiomas', languages.join(', ') || 'Elegilos con «Idiomas y herramientas»'],
+    ];
+    return sheetSection(
+      'Competencias e idiomas',
+      `<dl class="sheet-part-facts">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><details class="sheet-part-disclosure" data-sheet-detail="origin-race"><summary>Detalles del linaje</summary><h3>${esc(s.race || 'Linaje por registrar')}</h3>${originInfo(race(s), 'race')}</details>`,
+      sheetButton('Idiomas y herramientas', 'persona-profs'),
+    );
   }
   function glossary() {
     const d = Rules.stats(state),

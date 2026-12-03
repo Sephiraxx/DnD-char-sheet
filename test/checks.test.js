@@ -105,6 +105,7 @@ test('Mesa y tablero filtran los mismos pedidos; los avisos respetan targets, re
   const status = { setAttribute() {}, dataset: {} };
   ctx.document = { getElementById: () => status };
   ctx.toast = message => notices.push(message);
+  ctx.render = () => {};
   ctx.button = label => `<button>${label}</button>`;
   const source = fs
     .readFileSync(path.join(root, 'table-ui.js'), 'utf8')
