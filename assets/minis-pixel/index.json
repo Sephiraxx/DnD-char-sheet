@@ -20173,5 +20173,985 @@
         }
       }
     }
+  },
+  {
+    "id": "halaster",
+    "name": "Halaster Capanegra",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "halaster_px_r000.png",
+    "anchor": {
+      "x": 24,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "halaster_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 50
+        }
+      },
+      "180": {
+        "image": "halaster_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "halaster_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "halaster_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "halaster_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "halaster_px_r000.png",
+        "anchor": {
+          "x": 24,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "halaster_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 52
+        }
+      },
+      "090": {
+        "image": "halaster_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 55
+        }
+      }
+    }
+  },
+  {
+    "id": "drow-matron-mother",
+    "name": "Madre matrona drow",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "drow-matron-mother_px_r000.png",
+    "anchor": {
+      "x": 29,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "drow-matron-mother_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "drow-matron-mother_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "drow-matron-mother_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      },
+      "270": {
+        "image": "drow-matron-mother_px_r270.png",
+        "anchor": {
+          "x": 24,
+          "y": 53
+        }
+      },
+      "315": {
+        "image": "drow-matron-mother_px_r315.png",
+        "anchor": {
+          "x": 32,
+          "y": 51
+        }
+      },
+      "000": {
+        "image": "drow-matron-mother_px_r000.png",
+        "anchor": {
+          "x": 29,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "drow-matron-mother_px_r045.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "drow-matron-mother_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "lord-of-blades",
+    "name": "Señor de los Filos",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "lord-of-blades_px_r000.png",
+    "anchor": {
+      "x": 32,
+      "y": 55
+    },
+    "rotations": {
+      "135": {
+        "image": "lord-of-blades_px_r135.png",
+        "anchor": {
+          "x": 31,
+          "y": 57
+        }
+      },
+      "180": {
+        "image": "lord-of-blades_px_r180.png",
+        "anchor": {
+          "x": 37,
+          "y": 41
+        }
+      },
+      "225": {
+        "image": "lord-of-blades_px_r225.png",
+        "anchor": {
+          "x": 26,
+          "y": 52
+        }
+      },
+      "270": {
+        "image": "lord-of-blades_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 61
+        }
+      },
+      "315": {
+        "image": "lord-of-blades_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 57
+        }
+      },
+      "000": {
+        "image": "lord-of-blades_px_r000.png",
+        "anchor": {
+          "x": 32,
+          "y": 55
+        }
+      },
+      "045": {
+        "image": "lord-of-blades_px_r045.png",
+        "anchor": {
+          "x": 27,
+          "y": 59
+        }
+      },
+      "090": {
+        "image": "lord-of-blades_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 65
+        }
+      }
+    }
+  },
+  {
+    "id": "hlam",
+    "name": "Hlam",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "hlam_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "hlam_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "hlam_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "hlam_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "hlam_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "hlam_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "hlam_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "hlam_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "090": {
+        "image": "hlam_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "zegana",
+    "name": "Zegana",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "zegana_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 44
+    },
+    "rotations": {
+      "135": {
+        "image": "zegana_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      },
+      "180": {
+        "image": "zegana_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 41
+        }
+      },
+      "225": {
+        "image": "zegana_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "zegana_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "zegana_px_r315.png",
+        "anchor": {
+          "x": 24,
+          "y": 44
+        }
+      },
+      "000": {
+        "image": "zegana_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "045": {
+        "image": "zegana_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 52
+        }
+      },
+      "090": {
+        "image": "zegana_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 56
+        }
+      }
+    }
+  },
+  {
+    "id": "githzerai-anarch",
+    "name": "Ácrata githzerai",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "githzerai-anarch_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "githzerai-anarch_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "githzerai-anarch_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "githzerai-anarch_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "githzerai-anarch_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "githzerai-anarch_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "githzerai-anarch_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "githzerai-anarch_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "githzerai-anarch_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      }
+    }
+  },
+  {
+    "id": "jarlaxle",
+    "name": "Jarlaxle Baenre",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "jarlaxle_px_r000.png",
+    "anchor": {
+      "x": 25,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "jarlaxle_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 58
+        }
+      },
+      "180": {
+        "image": "jarlaxle_px_r180.png",
+        "anchor": {
+          "x": 41,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "jarlaxle_px_r225.png",
+        "anchor": {
+          "x": 37,
+          "y": 52
+        }
+      },
+      "270": {
+        "image": "jarlaxle_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 59
+        }
+      },
+      "315": {
+        "image": "jarlaxle_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 56
+        }
+      },
+      "000": {
+        "image": "jarlaxle_px_r000.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "jarlaxle_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "jarlaxle_px_r090.png",
+        "anchor": {
+          "x": 25,
+          "y": 61
+        }
+      }
+    }
+  },
+  {
+    "id": "oracle-of-strixhaven",
+    "name": "Oráculo de Strixhaven",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "oracle-of-strixhaven_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 47
+    },
+    "rotations": {
+      "135": {
+        "image": "oracle-of-strixhaven_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      },
+      "180": {
+        "image": "oracle-of-strixhaven_px_r180.png",
+        "anchor": {
+          "x": 28,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "oracle-of-strixhaven_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "270": {
+        "image": "oracle-of-strixhaven_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "oracle-of-strixhaven_px_r315.png",
+        "anchor": {
+          "x": 29,
+          "y": 43
+        }
+      },
+      "000": {
+        "image": "oracle-of-strixhaven_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 47
+        }
+      },
+      "045": {
+        "image": "oracle-of-strixhaven_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      },
+      "090": {
+        "image": "oracle-of-strixhaven_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      }
+    }
+  },
+  {
+    "id": "alyxian-absolved",
+    "name": "Alyxian el Absuelto",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "alyxian-absolved_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 42
+    },
+    "rotations": {
+      "135": {
+        "image": "alyxian-absolved_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 51
+        }
+      },
+      "180": {
+        "image": "alyxian-absolved_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "alyxian-absolved_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "alyxian-absolved_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "alyxian-absolved_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "alyxian-absolved_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "045": {
+        "image": "alyxian-absolved_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      },
+      "090": {
+        "image": "alyxian-absolved_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      }
+    }
+  },
+  {
+    "id": "alyxian-dispossessed",
+    "name": "Alyxian el Desposeído",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "alyxian-dispossessed_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "alyxian-dispossessed_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 55
+        }
+      },
+      "180": {
+        "image": "alyxian-dispossessed_px_r180.png",
+        "anchor": {
+          "x": 40,
+          "y": 46
+        }
+      },
+      "225": {
+        "image": "alyxian-dispossessed_px_r225.png",
+        "anchor": {
+          "x": 33,
+          "y": 48
+        }
+      },
+      "270": {
+        "image": "alyxian-dispossessed_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "alyxian-dispossessed_px_r315.png",
+        "anchor": {
+          "x": 28,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "alyxian-dispossessed_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "alyxian-dispossessed_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 50
+        }
+      },
+      "090": {
+        "image": "alyxian-dispossessed_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 61
+        }
+      }
+    }
+  },
+  {
+    "id": "githyanki-supreme-commander",
+    "name": "Comandante supremo githyanki",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "githyanki-supreme-commander_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "githyanki-supreme-commander_px_r135.png",
+        "anchor": {
+          "x": 24,
+          "y": 61
+        }
+      },
+      "180": {
+        "image": "githyanki-supreme-commander_px_r180.png",
+        "anchor": {
+          "x": 39,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "githyanki-supreme-commander_px_r225.png",
+        "anchor": {
+          "x": 34,
+          "y": 42
+        }
+      },
+      "270": {
+        "image": "githyanki-supreme-commander_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "315": {
+        "image": "githyanki-supreme-commander_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "githyanki-supreme-commander_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "githyanki-supreme-commander_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 53
+        }
+      },
+      "090": {
+        "image": "githyanki-supreme-commander_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 65
+        }
+      }
+    }
+  },
+  {
+    "id": "warlord",
+    "name": "Señor de la guerra",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "warlord_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 37
+    },
+    "rotations": {
+      "135": {
+        "image": "warlord_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "warlord_px_r180.png",
+        "anchor": {
+          "x": 40,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "warlord_px_r225.png",
+        "anchor": {
+          "x": 38,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "warlord_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "315": {
+        "image": "warlord_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "warlord_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 37
+        }
+      },
+      "045": {
+        "image": "warlord_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "warlord_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "rezmir",
+    "name": "Rezmir",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "rezmir_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "rezmir_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "rezmir_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 57
+        }
+      },
+      "225": {
+        "image": "rezmir_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 61
+        }
+      },
+      "270": {
+        "image": "rezmir_px_r270.png",
+        "anchor": {
+          "x": 28,
+          "y": 51
+        }
+      },
+      "315": {
+        "image": "rezmir_px_r315.png",
+        "anchor": {
+          "x": 33,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "rezmir_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "rezmir_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "rezmir_px_r090.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      }
+    }
+  },
+  {
+    "id": "bol-bara",
+    "name": "Bol'bara",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "bol-bara_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 32
+    },
+    "rotations": {
+      "135": {
+        "image": "bol-bara_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "180": {
+        "image": "bol-bara_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "bol-bara_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "bol-bara_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "bol-bara_px_r315.png",
+        "anchor": {
+          "x": 24,
+          "y": 29
+        }
+      },
+      "000": {
+        "image": "bol-bara_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      },
+      "045": {
+        "image": "bol-bara_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "090": {
+        "image": "bol-bara_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      }
+    }
   }
 ]

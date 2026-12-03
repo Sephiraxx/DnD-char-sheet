@@ -17,6 +17,7 @@ const g = load([
   'monster-miniatures-monstrosities.js',
   'monster-miniatures-celestials.js',
   'monster-miniatures-elementals.js',
+  'monster-miniatures-humanoids.js',
   'creature-miniatures.js',
 ]);
 const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
