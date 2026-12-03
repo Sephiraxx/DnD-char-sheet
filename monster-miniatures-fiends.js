@@ -1662,4 +1662,1440 @@
     trail(m, tail, [0.139, 0.107, 0.083, 0.068, 0.058, 0.039, 0.017], shade);
     spike(m, tail.at(-1), [0.633, 1.032, -0.603], 0.051, violet);
   };
+
+  function curvedTrail(m, points, radii, color) {
+    let previous = points[0];
+    let radius = radii[0];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[Math.max(0, i - 1)];
+      const b = points[i];
+      const c = points[i + 1];
+      const d = points[Math.min(i + 2, points.length - 1)];
+      for (let step = 1; step <= 4; step++) {
+        const t = step / 4;
+        const next = b.map((start, axis) => {
+          const end = c[axis];
+          const before = a[axis];
+          const after = d[axis];
+          return (
+            start +
+            t *
+              0.5 *
+              (end - before + t * (2 * before - 5 * start + 4 * end - after + t * (3 * (start - end) + after - before)))
+          );
+        });
+        const taper = radii[i] + (radii[i + 1] - radii[i]) * t;
+        m.rod(previous, next, radius, taper, color, 12);
+        previous = next;
+        radius = taper;
+      }
+    }
+  }
+
+  sculptures.juiblex = (m, { glow }) => {
+    const slime = '#214334';
+    const rind = '#397a45';
+    const bubbles = '#589855';
+    const pupil = glow('#ff433c', 0.96);
+    m.form(
+      0,
+      0.19,
+      0,
+      [
+        [0, 0.99, 0.81],
+        [0.14, 1.15, 0.98],
+        [0.47, 0.94, 0.86],
+        [0.92, 0.72, 0.69, -0.07, -0.08],
+        [1.48, 0.68, 0.57, 0.12, -0.03],
+        [1.94, 0.45, 0.39, -0.04, 0.06],
+        [2.25, 0.31, 0.3, -0.17, 0.13],
+        [2.51, 0.079, 0.076, -0.25, 0.13],
+      ],
+      slime,
+      16,
+    );
+    for (const [x, y, z, width, height, depth] of [
+      [-0.4, 1.99, 0.17, 0.34, 0.51, 0.37],
+      [0.31, 1.53, 0.31, 0.53, 0.48, 0.46],
+      [-0.16, 1.11, -0.44, 0.61, 0.65, 0.45],
+      [-0.34, 1.9, -0.21, 0.37, 0.49, 0.4],
+      [0.27, 2.02, -0.05, 0.36, 0.41, 0.31],
+      [-0.68, 0.65, 0.34, 0.51, 0.43, 0.48],
+      [0.59, 0.58, -0.33, 0.51, 0.37, 0.48],
+      [0.11, 0.42, 0.75, 0.66, 0.25, 0.52],
+    ])
+      m.oval(x, y, z, width, height, depth, rind);
+
+    for (const [x, y, z, reach, fall] of [
+      [0.48, 1.88, 0.17, 1.43, 0.46],
+      [-0.61, 1.4, 0.27, 1.25, 0.56],
+      [0.38, 1.4, -0.48, 1.1, 0.28],
+      [-0.43, 1.53, -0.53, 1.78, 0.67],
+      [0.09, 1.15, 0.72, 1.5, 0.26],
+    ]) {
+      const tip = [x * reach * 1.62, y - fall, z * reach * 1.51];
+      curvedTrail(
+        m,
+        [
+          [x, y, z],
+          [tip[0] * 0.73, y + 0.085, tip[2] * 0.72],
+          [tip[0] * 0.94, y - fall * 0.36, tip[2] * 0.9],
+          tip,
+          [tip[0] * 1.02, tip[1] - 0.198, tip[2]],
+        ],
+        [0.246, 0.196, 0.114, 0.059, 0.018],
+        rind,
+      );
+      m.oval(tip[0] * 1.025, tip[1] - 0.248, tip[2], 0.041, 0.067, 0.039, bubbles);
+    }
+
+    // Los ojos asoman entre los lóbulos por todo el cuerpo.
+    for (const [x, y, z, r] of [
+      [-0.35, 2.32, 0.34, 0.09],
+      [-0.62, 1.99, 0.36, 0.08],
+      [-0.13, 1.94, 0.45, 0.09],
+      [0.27, 1.63, 0.77, 0.13],
+      [0.63, 1.28, 0.58, 0.084],
+      [-0.42, 1.25, 0.58, 0.11],
+      [-0.81, 0.76, 0.77, 0.092],
+      [0.15, 0.52, 1.24, 0.09],
+      [0.73, 0.64, 0.65, 0.11],
+      [0.71, 1.62, 0.11, 0.095],
+      [0.59, 1.45, -0.59, 0.106],
+      [-0.3, 2.1, -0.32, 0.09],
+      [-0.54, 1.67, -0.65, 0.085],
+      [0.04, 1.42, -0.88, 0.12],
+      [-0.7, 1.06, -0.68, 0.085],
+      [0.68, 0.64, -0.79, 0.085],
+      [-0.45, 0.61, -0.92, 0.11],
+      [-1.01, 0.48, 0.12, 0.083],
+    ]) {
+      const length = Math.hypot(x, z);
+      const dx = (x / length) * r;
+      const dz = (z / length) * r;
+      m.oval(x - dx * 0.35, y, z - dz * 0.35, r * 1.22, r * 0.82, r * 1.22, '#303433');
+      m.oval(x + dx * 0.56, y + r * 0.12, z + dz * 0.56, r * 0.79, r * 0.62, r * 0.79, pupil);
+    }
+    for (const [x, y, z, r] of [
+      [0.14, 1.94, 0.42, 0.12],
+      [-0.44, 2.44, 0.29, 0.1],
+      [-0.75, 0.95, 0.59, 0.115],
+      [0.37, 0.69, 1.15, 0.091],
+      [0.97, 0.82, -0.45, 0.133],
+      [-0.43, 1.53, -0.84, 0.105],
+      [0.2, 1.16, -0.88, 0.093],
+      [0.71, 1.78, 0.42, 0.085],
+      [-0.49, 0.39, -1.07, 0.13],
+    ]) {
+      m.oval(x, y, z, r, r, r, bubbles);
+      m.oval(x - r * 0.23, y + r * 0.53, z + r * 0.44, r * 0.42, r * 0.37, r * 0.44, '#9ec67c');
+    }
+  };
+
+  function fungusCap(m, [x, y, z], radius, height, cap, gills) {
+    m.form(
+      x,
+      y,
+      z,
+      [
+        [-0.045, radius * 0.3, radius * 0.22],
+        [0, radius * 0.84, radius * 0.71],
+        [0.061, radius, radius * 0.84],
+      ],
+      gills,
+      12,
+    );
+    m.form(
+      x,
+      y,
+      z,
+      [
+        [0.054, radius, radius * 0.84],
+        [height * 0.55, radius * 0.8, radius * 0.68, -radius * 0.06],
+        [height * 0.94, radius * 0.42, radius * 0.42, -radius * 0.18],
+        [height, radius * 0.13, radius * 0.13, -radius * 0.24],
+      ],
+      cap,
+      12,
+    );
+  }
+
+  sculptures.zuggtmoy = (m, { trail, spike, eyes, glow }) => {
+    const stalk = '#bb9f8c';
+    const ivory = '#dbc6a9';
+    const gills = '#d5b3cb';
+    const violet = '#9a78b4';
+    const fold = '#69577e';
+    m.form(
+      0,
+      0.19,
+      0,
+      [
+        [0, 0.63, 0.48],
+        [0.28, 0.51, 0.41],
+        [0.62, 0.34, 0.29, 0.05, -0.05],
+        [0.99, 0.24, 0.17, 0.07, -0.07],
+        [1.37, 0.18, 0.13, 0.02, -0.055],
+        [1.67, 0.36, 0.19],
+        [1.75, 0.27, 0.15],
+      ],
+      stalk,
+      12,
+    );
+    m.oval(0.016, 1.76, 0.11, 0.244, 0.202, 0.137, gills);
+    m.rod([0, 1.81, 0.028], [0.02, 2.26, 0.049], 0.09, 0.07, ivory);
+    m.oval(0.02, 2.16, 0.185, 0.153, 0.198, 0.143, ivory);
+    m.oval(0.028, 2.077, 0.239, 0.1, 0.091, 0.079, stalk);
+    eyes(m, 0.02, 2.19, 0.319, 0.064, 0.032, glow('#603971', 0.55));
+    fungusCap(m, [0.039, 2.316, -0.07], 0.55, 0.39, violet, ivory);
+    fungusCap(m, [0.32, 2.427, -0.1], 0.31, 0.26, fold, gills);
+    fungusCap(m, [-0.25, 2.483, 0.004], 0.29, 0.29, gills, ivory);
+
+    for (const side of [-1, 1]) {
+      const shoulder = [side * 0.31, 1.9, 0.015];
+      const elbow = [side * 0.5, 1.49 + side * 0.14, 0.048];
+      const palm = [side * 0.8, 1.34 + side * 0.45, 0.25];
+      trail(m, [shoulder, elbow, palm], [0.105, 0.069, 0.049], stalk);
+      m.oval(...palm, 0.085, 0.054, 0.066, ivory);
+      for (const finger of [-1, 0, 1])
+        trail(
+          m,
+          [
+            palm,
+            [palm[0] + side * 0.12, palm[1] + finger * 0.043, palm[2] + 0.08],
+            [
+              palm[0] + side * (0.19 - 0.032 * Math.abs(finger)),
+              palm[1] + finger * 0.074 + side * 0.05,
+              palm[2] + 0.13,
+            ],
+          ],
+          [0.026, 0.022, 0.006],
+          gills,
+        );
+      for (const [x, y, z, r] of [
+        [0.29, 1.866, -0.007, 0.24],
+        [0.47, 1.67 + side * 0.17, 0.08, 0.135],
+        [0.38, 0.65, -0.05, 0.23],
+        [0.53, 0.41, 0.21, 0.26],
+        [0.3, 0.46, -0.39, 0.24],
+      ])
+        fungusCap(m, [x * side, y, z], r, r * 0.57, side > 0 ? violet : gills, ivory);
+      for (const z of [-0.25, 0.21])
+        trail(
+          m,
+          [
+            [side * 0.19, 1.35, z * 0.62],
+            [side * 0.35, 0.76, z],
+            [side * 0.62, 0.31, z * 1.75],
+            [side * 0.86, 0.22, z * 2.71],
+          ],
+          [0.07, 0.09, 0.064, 0.008],
+          fold,
+        );
+      for (const [x, y, z, r] of [
+        [0.88, 1.13, 0.16, 0.056],
+        [1.09, 1.31, 0.25, 0.039],
+        [1.03, 1.52, 0.097, 0.053],
+        [0.64, 2.14, -0.16, 0.056],
+        [0.73, 2.29, -0.22, 0.037],
+        [0.82, 2.4, -0.29, 0.03],
+        [0.57, 0.83, -0.36, 0.046],
+        [0.8, 0.67, -0.52, 0.055],
+      ])
+        m.oval(x * side, y + side * 0.09, z, r, r, r, glow('#e9c6df', 0.52));
+      spike(m, [side * 0.114, 2.18, 0.108], [side * 0.225, 2.293, 0.044], 0.048, gills);
+    }
+  };
+
+  sculptures.geryon = (m, { stand, trail, spike, eyes, glow, metal }) => {
+    const hide = '#58728a';
+    const steelBlue = '#839dae';
+    const scales = '#374b67';
+    const gold = metal('#c3a461');
+    const tail = [
+      [0, 1.49, -0.11],
+      [0.13, 1.03, -0.39],
+      [0.58, 0.69, -0.58],
+      [0.77, 0.48, -0.02],
+      [0.45, 0.43, 0.57],
+      [-0.25, 0.48, 0.75],
+      [-0.88, 0.58, 0.43],
+      [-1.03, 0.86, -0.03],
+      [-0.88, 1.22, -0.41],
+    ];
+    stand(m, 1.29, 0, -0.14);
+    const taper = [0.36, 0.34, 0.3, 0.27, 0.229, 0.193, 0.157, 0.116, 0.087];
+    curvedTrail(m, tail, taper, scales);
+    curvedTrail(
+      m,
+      tail.map(([x, y, z], i) => [x, y + taper[i] * 0.35, z]),
+      taper.map(r => r * 0.76),
+      hide,
+    );
+    for (const [i, [x, y, z]] of tail.entries()) {
+      const radius = taper[i];
+      m.oval(x, y + radius * 0.95, z, radius * 0.47, radius * 0.13, radius * 0.45, steelBlue);
+    }
+    m.oval(...tail.at(-1), 0.151, 0.162, 0.125, gold);
+    spike(m, tail.at(-1), [-0.66, 1.26, -0.66], 0.126, gold);
+    spike(m, [-0.85, 1.25, -0.51], [-0.64, 1.07, -0.71], 0.088, gold);
+    m.form(
+      0,
+      1.23,
+      -0.059,
+      [
+        [0, 0.299, 0.25],
+        [0.26, 0.295, 0.24],
+        [0.61, 0.43, 0.29],
+        [0.85, 0.53, 0.31],
+        [1.03, 0.39, 0.22],
+        [1.14, 0.195, 0.15],
+      ],
+      hide,
+      12,
+    );
+    m.oval(0, 1.48, 0.13, 0.32, 0.078, 0.17, gold);
+    m.oval(0, 2.53, 0.07, 0.223, 0.24, 0.213, hide);
+    m.oval(0, 2.448, 0.225, 0.158, 0.127, 0.119, steelBlue);
+    m.oval(0, 2.423, 0.323, 0.11, 0.03, 0.033, scales);
+    eyes(m, 0, 2.551, 0.263, 0.102, 0.044, glow('#ffe49b'));
+    for (const side of [-1, 1]) {
+      const shoulder = [side * 0.48, 2.083, -0.03];
+      const elbow = [side * 0.78, 1.75 + side * 0.11, 0.08];
+      const palm = [side * 0.93, 1.74 + side * 0.23, 0.44 - side * 0.17];
+      trail(m, [shoulder, elbow, palm], [0.198, 0.148, 0.096], hide);
+      m.oval(...shoulder, 0.224, 0.205, 0.204, steelBlue);
+      m.oval(side * 0.22, 2.027, 0.19, 0.23, 0.133, 0.133, steelBlue);
+      m.rod(elbow, palm, 0.132, 0.101, gold);
+      m.oval(...palm, 0.116, 0.111, 0.123, steelBlue);
+      for (const dx of [-0.063, 0, 0.063])
+        spike(
+          m,
+          [palm[0] + dx, palm[1], palm[2] + 0.064],
+          [palm[0] + dx * 1.27, palm[1] - 0.14, palm[2] + 0.21],
+          0.043,
+          scales,
+        );
+      trail(
+        m,
+        [
+          [side * 0.144, 2.65, 0.07],
+          [side * 0.34, 2.78, 0.035],
+          [side * 0.43, 3.016, -0.07],
+          [side * 0.41, 3.18, -0.083],
+        ],
+        [0.109, 0.088, 0.047, 0.005],
+        gold,
+      );
+      const lift = side > 0 ? 0.17 : 0;
+      const wrist = [1.22, 2.65 + lift, -0.48];
+      batWing(
+        m,
+        side,
+        [0.36, 2.022, -0.24],
+        wrist,
+        [
+          [1.89, 3.16 + lift, -0.49],
+          [1.98, 2.52 + lift, -0.76],
+          [1.75, 2.12 + lift, -1.06],
+          [1.32, 1.89 + lift, -1.17],
+          [0.57, 1.8, -0.62],
+        ],
+        steelBlue,
+        '#566981',
+      );
+      // Plumas primarias separadas bajo el borde acanalado de la membrana.
+      for (const [x, y, z, width] of [
+        [1.96, 2.65, -0.56, 0.11],
+        [1.87, 2.25, -0.74, 0.13],
+        [1.61, 1.89, -1, 0.15],
+        [1.28, 1.61, -1.14, 0.145],
+        [0.94, 1.57, -1.06, 0.126],
+        [0.63, 1.56, -0.86, 0.1],
+      ]) {
+        const tip = [side * x, y + lift, z];
+        const cover = [side * (x * 0.62 + 0.31), y + 0.48 + lift, z + 0.17];
+        trail(m, [cover, [tip[0] - side * 0.11, tip[1] + 0.13, tip[2] + 0.024], tip], [0.055, width, 0.008], hide);
+        spike(m, [cover[0], cover[1] + 0.032, cover[2] + 0.058], [tip[0], tip[1], tip[2] + 0.026], 0.035, steelBlue);
+      }
+    }
+  };
+
+  sculptures.hutijin = (m, { stand, trail, spike, eyes, glow, metal }) => {
+    const hide = '#397ba5';
+    const shade = '#2a496c';
+    const frost = '#9de1ed';
+    const pale = '#d6f9fa';
+    const ice = metal('#65bed7', 0.82, 0.25);
+    const light = glow('#8dffff', 0.88);
+    stand(m, 0.83, 0, -0.08);
+    m.oval(0, 0.98, -0.09, 0.31, 0.28, 0.236, shade);
+    m.oval(0, 1.43, -0.04, 0.38, 0.49, 0.27, hide);
+    m.oval(0, 1.818, 0.027, 0.489, 0.253, 0.293, hide);
+    m.oval(0, 2.11, 0.063, 0.197, 0.219, 0.187, shade);
+    m.oval(0, 2.047, 0.228, 0.162, 0.113, 0.104, hide);
+    m.oval(0, 2.029, 0.32, 0.12, 0.033, 0.029, shade);
+    eyes(m, 0, 2.154, 0.24, 0.089, 0.046, light);
+    m.oval(0, 1.02, 0.064, 0.297, 0.085, 0.131, ice);
+    for (const side of [-1, 1]) {
+      m.oval(side * 0.18, 1.77, 0.204, 0.216, 0.139, 0.143, '#578eb3');
+      trail(
+        m,
+        [
+          [side * 0.118, 2.238, 0.024],
+          [side * 0.239, 2.447, -0.03],
+          [side * 0.221, 2.585, -0.11],
+          [side * 0.335, 2.72, -0.15],
+        ],
+        [0.095, 0.074, 0.046, 0.005],
+        frost,
+      );
+      spike(m, [side * 0.115, 2.022, 0.303], [side * 0.12, 1.943, 0.324], 0.033, pale);
+      const knee = [side * 0.361, 0.737 + side * 0.103, 0.13 + side * 0.14];
+      const talon = [side * 0.42, 0.36 + side * 0.13, -0.046 + side * 0.14];
+      trail(m, [[side * 0.19, 0.971, -0.09], knee, talon], [0.176, 0.139, 0.08], hide);
+      m.oval(talon[0], talon[1], talon[2] + 0.06, 0.11, 0.084, 0.15, shade);
+      for (const dx of [-0.055, 0.055])
+        spike(
+          m,
+          [talon[0] + dx, talon[1], talon[2] + 0.13],
+          [talon[0] + dx * 1.28, talon[1] - 0.06, talon[2] + 0.235],
+          0.048,
+          frost,
+        );
+      const shoulder = [side * 0.431, 1.82, 0.018];
+      const elbow = [side * 0.648, 1.49, 0.057];
+      const palm = side > 0 ? [0.782, 1.49, 0.46] : [-0.764, 1.27, 0.383];
+      trail(m, [shoulder, elbow, palm], [0.151, 0.119, 0.086], hide);
+      m.oval(...shoulder, 0.177, 0.149, 0.163, '#689ec1');
+      spike(m, shoulder, [side * 0.539, 2.043, -0.062], 0.117, frost);
+      m.oval(...palm, 0.102, 0.119, 0.091, shade);
+      const wrist = [0.94, 2.45, -0.59 - side * 0.11];
+      const crystals = [
+        [1.59, 2.89 + side * 0.14, -0.69],
+        [1.66, 2.23, -0.93],
+        [1.41, 1.65, -1.05],
+        [0.99, 1.44, -0.98],
+        [0.51, 1.27, -0.67],
+      ];
+      batWing(m, side, [0.293, 1.72, -0.195], wrist, crystals, frost, '#467ca4');
+      for (const [i, [x, y, z]] of crystals.entries())
+        spike(
+          m,
+          [side * (x * 0.66 + 0.31), y * 0.68 + 0.79, z + 0.1],
+          [side * x, y, z],
+          i ? 0.071 : 0.126,
+          i % 2 ? frost : ice,
+        );
+      spike(m, [wrist[0] * side, wrist[1], wrist[2]], [side * 1.09, 2.82, wrist[2] - 0.014], 0.084, pale);
+    }
+    trail(
+      m,
+      [
+        [0, 0.96, -0.263],
+        [-0.21, 0.66, -0.53],
+        [-0.53, 0.58, -0.78],
+        [-0.79, 0.74, -0.81],
+        [-0.91, 0.99, -0.72],
+      ],
+      [0.11, 0.098, 0.069, 0.052, 0.009],
+      hide,
+    );
+
+    const fork = [0.88, 2.37, 0.56];
+    m.rod([0.65, 0.22, 0.34], fork, 0.045, 0.057, ice);
+    m.rod([0.843, 2.075, 0.53], fork, 0.079, 0.094, frost, 7);
+    spike(m, fork, [0.975, 3.31, 0.642], 0.092, pale);
+    for (const side of [-1, 1]) {
+      const elbow = [fork[0] + side * 0.219, 2.51, fork[2] + side * 0.14];
+      trail(
+        m,
+        [fork, elbow, [elbow[0] + 0.024, 2.79, elbow[2] + 0.024], [elbow[0] + 0.089, 3.065, elbow[2] + 0.06]],
+        [0.078, 0.065, 0.056, 0.005],
+        frost,
+      );
+    }
+    m.oval(...fork, 0.095, 0.094, 0.087, light);
+  };
+
+  sculptures.moloch = (m, { trail, spike, eyes, glow, metal }) => {
+    const hide = '#a94232';
+    const lit = '#d56847';
+    const shadow = '#693039';
+    const horn = '#a17a56';
+    const bronze = metal('#b7804d');
+    const iron = metal('#5a393c');
+    m.oval(0, 1.06, -0.12, 0.373, 0.298, 0.271, shadow);
+    m.oval(0, 1.44, -0.083, 0.425, 0.428, 0.327, hide);
+    m.oval(0, 1.774, 0.031, 0.563, 0.288, 0.346, hide);
+    m.oval(0, 1.992, 0.184, 0.231, 0.25, 0.236, hide);
+    m.oval(0, 1.906, 0.335, 0.194, 0.145, 0.139, lit);
+    m.oval(0, 1.895, 0.461, 0.144, 0.039, 0.027, shadow);
+    eyes(m, 0, 2.022, 0.403, 0.101, 0.043, glow('#ffd361'));
+    m.oval(0, 1.105, 0.097, 0.37, 0.098, 0.227, iron);
+    m.oval(0, 1.098, 0.332, 0.131, 0.088, 0.056, bronze);
+    m.membrane([-0.326, 1.082, 0.223], [0.291, 1.12, 0.245], [0.096, 0.537, 0.326], '#593441');
+    for (const side of [-1, 1]) {
+      const curl = [
+        [side * 0.163, 2.125, 0.112],
+        [side * 0.322, 2.378, 0.043],
+        [side * 0.596, 2.371, 0.003],
+        [side * 0.758, 2.159, 0.045],
+        [side * 0.742, 1.949, 0.191],
+        [side * 0.579, 1.877, 0.383],
+        [side * 0.454, 1.99, 0.51],
+        [side * 0.489, 2.131, 0.559],
+      ];
+      trail(m, curl, [0.144, 0.175, 0.155, 0.143, 0.114, 0.086, 0.05, 0.006], horn);
+      for (const [i, r] of [
+        [1, 0.181],
+        [2, 0.164],
+        [3, 0.15],
+        [4, 0.122],
+      ]) {
+        const a = curl[i - 1].map((value, k) => value * 0.15 + curl[i][k] * 0.85);
+        m.rod(a, curl[i], r, r, '#775246', 8);
+      }
+      m.oval(side * 0.205, 1.739, 0.253, 0.246, 0.132, 0.136, lit);
+      const knee = [side * 0.404, 0.729, side * 0.19];
+      const foot = [side * 0.459, 0.282, -0.046 + side * 0.217];
+      trail(m, [[side * 0.244, 1.088, -0.113], knee, foot], [0.205, 0.155, 0.111], hide);
+      m.oval(...knee, 0.176, 0.145, 0.143, lit);
+      for (const dx of [-0.061, 0.061]) m.oval(foot[0] + dx, 0.258, foot[2] + 0.073, 0.063, 0.079, 0.164, iron);
+      const shoulder = [side * 0.528, 1.731, -0.031];
+      const elbow = [side * 0.746, 1.365, 0.04];
+      const palm = side > 0 ? [0.83, 1.545, 0.52] : [-0.84, 1.17, 0.244];
+      trail(m, [shoulder, elbow, palm], [0.219, 0.173, 0.103], hide);
+      m.oval(...shoulder, 0.265, 0.245, 0.248, lit);
+      m.rod(elbow, palm, 0.16, 0.108, bronze, 9);
+      const cuff = elbow.map((v, k) => v * 0.25 + palm[k] * 0.75);
+      m.rod(cuff, palm, 0.123, 0.122, iron, 9);
+      m.oval(...palm, 0.122, 0.129, 0.119, hide);
+      spike(m, [side * 0.117, 1.887, 0.454], [side * 0.138, 1.824, 0.434], 0.027, horn);
+    }
+    trail(
+      m,
+      [
+        [0, 1.048, -0.34],
+        [-0.12, 0.774, -0.648],
+        [-0.46, 0.718, -0.806],
+        [-0.679, 0.941, -0.788],
+        [-0.784, 1.093, -0.653],
+      ],
+      [0.102, 0.084, 0.061, 0.046, 0.008],
+      hide,
+    );
+
+    const grip = [0.967, 1.646, 0.614];
+    m.rod([0.705, 1.458, 0.43], grip, 0.066, 0.074, iron);
+    m.oval(...grip, 0.083, 0.083, 0.082, bronze);
+    for (const [i, [a, b, tip]] of [
+      [
+        [1.18, 1.94, 0.71],
+        [1.57, 2.04, 0.65],
+        [1.89, 1.89, 0.5],
+      ],
+      [
+        [1.3, 1.69, 0.88],
+        [1.66, 1.56, 0.99],
+        [1.94, 1.77, 1.08],
+      ],
+      [
+        [1.24, 1.46, 0.74],
+        [1.63, 1.22, 0.47],
+        [1.93, 1.36, 0.369],
+      ],
+      [
+        [1.09, 1.36, 0.8],
+        [1.31, 0.99, 1.035],
+        [1.59, 0.927, 1.33],
+      ],
+    ].entries()) {
+      curvedTrail(m, [grip, a, b, tip], [0.052, 0.047, 0.036, 0.017], i % 2 ? '#8e4a47' : '#6a3b40');
+      spike(m, tip, [tip[0] + 0.164, tip[1] - 0.058, tip[2] + 0.05], 0.055, bronze);
+    }
+  };
+
+  sculptures.molydeus = (m, { trail, spike, eyes, glow, metal }) => {
+    const hide = '#792f3d';
+    const muscle = '#a44c51';
+    const mane = '#3b313e';
+    const ruff = '#625060';
+    const scale = '#a47662';
+    const copper = metal('#b47761');
+    const edge = metal('#c8bdac');
+    const blade = metal('#67697a');
+    m.oval(0, 1.028, -0.17, 0.413, 0.33, 0.269, hide);
+    m.oval(0, 1.523, -0.09, 0.489, 0.47, 0.332, hide);
+    m.oval(-0.054, 1.85, -0.005, 0.579, 0.287, 0.36, muscle);
+    m.oval(-0.193, 2.02, 0.09, 0.338, 0.347, 0.308, mane);
+    m.oval(-0.257, 2.264, 0.223, 0.24, 0.263, 0.226, ruff);
+    m.oval(-0.306, 2.177, 0.429, 0.166, 0.126, 0.228, ruff);
+    m.oval(-0.325, 2.191, 0.627, 0.118, 0.073, 0.068, mane);
+    m.oval(-0.315, 2.095, 0.488, 0.134, 0.042, 0.174, '#4c2934');
+    m.oval(-0.313, 2.062, 0.478, 0.13, 0.047, 0.17, ruff);
+    eyes(m, -0.256, 2.307, 0.41, 0.128, 0.037, glow('#ffae50'));
+    m.oval(0, 1.114, 0.033, 0.398, 0.087, 0.246, copper);
+    m.membrane([-0.342, 1.099, 0.18], [0.22, 1.11, 0.265], [-0.116, 0.533, 0.323], '#5f434b');
+    for (const side of [-1, 1]) {
+      spike(m, [-0.262 + side * 0.147, 2.39, 0.12], [-0.272 + side * 0.231, 2.717 + side * 0.044, 0.047], 0.097, mane);
+      spike(m, [-0.283 + side * 0.139, 2.199, 0.222], [-0.271 + side * 0.273, 1.986, 0.267], 0.117, ruff);
+      spike(m, [-0.314 + side * 0.115, 2.13, 0.581], [-0.32 + side * 0.119, 2.043, 0.55], 0.027, '#e1ceaa');
+      const knee = [side * 0.426, 0.763, 0.078 + side * 0.227];
+      const foot = [side * 0.475, 0.275, -0.105 + side * 0.215];
+      trail(
+        m,
+        [[side * 0.238, 1.102, -0.133], knee, [foot[0] * 1.04, 0.455, foot[2] - 0.094], foot],
+        [0.202, 0.163, 0.112, 0.105],
+        hide,
+      );
+      m.oval(foot[0], 0.247, foot[2] + 0.093, 0.155, 0.076, 0.198, mane);
+      for (const dx of [-0.07, 0, 0.07])
+        spike(m, [foot[0] + dx, 0.247, foot[2] + 0.23], [foot[0] + dx, 0.202, foot[2] + 0.309], 0.04, copper);
+      const shoulder = [side * 0.526, 1.827, -0.021];
+      const elbow = [side * 0.779, 1.395 - side * 0.067, 0.073];
+      const palm = side > 0 ? [0.753, 1.51, 0.533] : [-0.391, 1.037, 0.473];
+      trail(m, [shoulder, elbow, palm], [0.202, 0.153, 0.101], hide);
+      m.oval(...shoulder, 0.261, 0.215, 0.221, muscle);
+      m.rod(elbow, palm, 0.149, 0.103, mane);
+      m.oval(...palm, 0.12, 0.121, 0.115, muscle);
+    }
+
+    // La segunda cabeza se alza fuera del hombro, con el cuello en S.
+    const neck = [
+      [0.346, 1.875, -0.171],
+      [0.695, 2.045, -0.148],
+      [0.797, 2.397, -0.026],
+      [0.672, 2.695, 0.066],
+      [0.708, 2.909, 0.186],
+    ];
+    curvedTrail(m, neck, [0.218, 0.191, 0.153, 0.127, 0.108], '#894f4e');
+    for (const [x, y, z, r] of [
+      [0.672, 2.124, 0.01, 0.169],
+      [0.744, 2.371, 0.102, 0.139],
+      [0.675, 2.589, 0.175, 0.123],
+      [0.696, 2.772, 0.23, 0.108],
+    ])
+      m.oval(x, y, z, r, 0.064, 0.081, scale);
+    m.oval(0.72, 2.934, 0.298, 0.175, 0.124, 0.182, scale);
+    m.oval(0.712, 2.875, 0.204, 0.197, 0.125, 0.088, '#894f4e');
+    m.oval(0.735, 2.899, 0.425, 0.142, 0.076, 0.174, scale);
+    m.oval(0.745, 2.853, 0.483, 0.116, 0.027, 0.11, mane);
+    eyes(m, 0.72, 2.96, 0.446, 0.098, 0.043, glow('#ecff98'));
+    for (const side of [-1, 1])
+      spike(m, [0.731 + side * 0.082, 2.858, 0.538], [0.735 + side * 0.087, 2.775, 0.522], 0.029, '#e1ceaa');
+
+    const socket = [1.333, 1.814, 0.591];
+    m.rod([-1.047, 0.751, 0.439], socket, 0.067, 0.07, '#6b463e');
+    m.rod([1.137, 1.728, 0.579], [1.554, 1.914, 0.607], 0.093, 0.09, copper);
+    const cuttingEdge = [
+      [1.224, 2.503, 0.449],
+      [1.532, 2.594, 0.608],
+      [1.813, 2.473, 0.771],
+      [1.965, 2.228, 0.901],
+      [1.974, 1.958, 0.975],
+      [1.836, 1.719, 1.005],
+      [1.589, 1.53, 0.96],
+    ];
+    const beard = [1.622, 1.911, 0.819];
+    for (const side of [-1, 1]) {
+      const ridge = [1.495, 2.124, 0.708 + side * 0.126];
+      const bevel = cuttingEdge.map(([x, y, z]) => [
+        x * 0.77 + ridge[0] * 0.23,
+        y * 0.77 + ridge[1] * 0.23,
+        z + side * 0.039,
+      ]);
+      for (let i = 1; i < cuttingEdge.length; i++) {
+        m.membrane(ridge, bevel[i - 1], bevel[i], blade);
+        m.membrane(bevel[i - 1], cuttingEdge[i - 1], cuttingEdge[i], edge);
+        m.membrane(bevel[i - 1], cuttingEdge[i], bevel[i], edge);
+      }
+      m.membrane(ridge, bevel[0], cuttingEdge[0], blade);
+      m.membrane(ridge, cuttingEdge[0], socket, blade);
+      m.membrane(ridge, socket, beard, blade);
+      m.membrane(ridge, beard, bevel.at(-1), blade);
+      m.membrane(bevel.at(-1), beard, cuttingEdge.at(-1), edge);
+    }
+    spike(m, socket, [1.282, 1.344, 0.465], 0.135, blade);
+  };
+
+  sculptures.bael = (m, { trail, spike, eyes, glow, metal }) => {
+    const hide = '#804739';
+    const muzzle = '#b27558';
+    const mane = '#44313b';
+    const horn = '#d7b890';
+    const bronze = metal('#8e6452');
+    const trim = metal('#c28d5d');
+    const panel = metal('#513f47');
+    m.oval(0, 1.048, -0.11, 0.357, 0.254, 0.239, hide);
+    m.form(
+      0,
+      0.99,
+      -0.058,
+      [
+        [0, 0.325, 0.227],
+        [0.25, 0.357, 0.251],
+        [0.55, 0.459, 0.3],
+        [0.78, 0.486, 0.279],
+        [0.92, 0.302, 0.2],
+      ],
+      bronze,
+      8,
+    );
+    m.oval(0, 1.941, -0.016, 0.33, 0.271, 0.257, panel);
+    m.oval(0, 2.038, 0.155, 0.255, 0.233, 0.239, hide);
+    m.oval(0, 1.942, 0.354, 0.221, 0.13, 0.166, muzzle);
+    m.oval(0, 1.989, 0.485, 0.184, 0.067, 0.061, mane);
+    m.oval(0, 1.908, 0.501, 0.1, 0.056, 0.042, trim);
+    m.oval(0, 1.933, 0.522, 0.054, 0.032, 0.036, mane);
+    eyes(m, 0, 2.082, 0.359, 0.134, 0.041, glow('#ffd593'));
+    m.oval(0, 1.11, 0.209, 0.332, 0.093, 0.143, panel);
+    m.oval(0, 1.116, 0.357, 0.118, 0.084, 0.066, trim);
+    m.membrane([-0.308, 1.123, 0.232], [0.279, 1.12, 0.243], [-0.096, 0.643, 0.329], '#712b3d');
+    for (const side of [-1, 1]) {
+      trail(
+        m,
+        [
+          [side * 0.192, 2.182, 0.124],
+          [side * 0.43, 2.189, 0.083],
+          [side * 0.706, 2.12, 0.022],
+          [side * 0.959, 2.153, 0.06],
+          [side * 1.133, 2.288, 0.177],
+          [side * 1.203, 2.47, 0.244],
+        ],
+        [0.126, 0.124, 0.102, 0.079, 0.054, 0.006],
+        horn,
+      );
+      m.rod([side * 0.285, 2.187, 0.108], [side * 0.362, 2.192, 0.097], 0.138, 0.134, trim);
+      spike(m, [side * 0.201, 2.043, 0.089], [side * 0.388, 2.007, 0.018], 0.077, hide);
+      m.rod([side * 0.358, 1.697, 0.206], [side * 0.105, 1.533, 0.287], 0.048, 0.032, trim, 7);
+      const knee = [side * 0.365, 0.699, 0.096 + side * 0.191];
+      const hoof = [side * 0.427, 0.26, -0.06 + side * 0.191];
+      trail(m, [[side * 0.208, 1.062, -0.108], knee, hoof], [0.176, 0.146, 0.098], hide);
+      m.oval(knee[0], knee[1] + 0.006, knee[2] + 0.074, 0.15, 0.148, 0.113, bronze);
+      m.rod(knee, hoof, 0.121, 0.104, panel);
+      for (const dx of [-0.059, 0.059]) m.oval(hoof[0] + dx, 0.231, hoof[2] + 0.089, 0.058, 0.066, 0.151, mane);
+      const shoulder = [side * 0.46, 1.696, -0.04];
+      const elbow = [side * 0.671, 1.326, 0.044];
+      const hand = side > 0 ? [0.79, 1.209, 0.452] : [-0.732, 1.158, 0.349];
+      trail(m, [shoulder, elbow, hand], [0.163, 0.124, 0.088], hide);
+      m.oval(...shoulder, 0.235, 0.213, 0.21, panel);
+      m.oval(shoulder[0], shoulder[1] + 0.069, shoulder[2] + 0.025, 0.209, 0.147, 0.199, bronze);
+      m.rod(elbow, hand, 0.137, 0.102, trim);
+      m.oval(...hand, 0.101, 0.102, 0.105, hide);
+    }
+    const head = [1.267, 0.785, 0.769];
+    m.rod([0.637, 1.357, 0.364], head, 0.051, 0.065, panel);
+    m.rod([1.062, 0.967, 0.642], head, 0.075, 0.089, trim, 8);
+    m.oval(...head, 0.244, 0.251, 0.234, panel);
+    m.oval(head[0], head[1], head[2], 0.255, 0.101, 0.245, bronze);
+    for (const [x, y, z] of [
+      [0.434, 0.09, 0],
+      [-0.344, 0.009, 0],
+      [0.196, 0.327, 0.145],
+      [-0.136, 0.349, -0.112],
+      [0.168, -0.361, 0.085],
+      [-0.136, -0.285, -0.22],
+      [0.01, 0.02, 0.402],
+      [0.01, -0.026, -0.416],
+    ])
+      spike(m, head, [head[0] + x, head[1] + y, head[2] + z], 0.121, horn);
+  };
+
+  sculptures.sibriex = (m, { stand, trail, spike, glow, metal }) => {
+    const flesh = '#a16583';
+    const lit = '#d29aa5';
+    const deep = '#653b67';
+    const folds = '#885575';
+    const chain = metal('#9c9289');
+    const brass = metal('#ba9972');
+    const eye = glow('#f9dac2', 0.86);
+    stand(m, 0.91, 0, -0.08);
+    m.oval(0, 1.632, -0.13, 0.81, 0.844, 0.62, deep);
+    m.oval(0, 1.649, 0.16, 0.714, 0.61, 0.548, flesh);
+    m.oval(-0.033, 1.34, 0.2, 0.652, 0.46, 0.531, lit);
+    m.oval(0.019, 1.392, 0.657, 0.351, 0.196, 0.174, folds);
+    m.oval(0.029, 1.407, 0.785, 0.291, 0.12, 0.077, '#492b46');
+    m.oval(0.034, 1.342, 0.807, 0.2, 0.043, 0.065, '#b36c8d');
+    for (const side of [-1, 1]) {
+      const dx = side * 0.09;
+      m.oval(side * 0.34, 2.113 + dx, 0.059, 0.382, 0.352, 0.479, lit);
+      m.oval(side * 0.506, 1.936 + dx, -0.386, 0.291, 0.302, 0.283, flesh);
+      m.oval(side * 0.408, 1.307 - dx, -0.395, 0.356, 0.372, 0.383, folds);
+      trail(
+        m,
+        [
+          [side * 0.583, 1.589, 0.244],
+          [side * 0.93, 1.234, 0.269 - dx],
+          [side * 1.01, 0.794 - dx, 0.413],
+          [side * 0.917, 0.613 - dx, 0.485],
+        ],
+        [0.186, 0.153, 0.096, 0.073],
+        flesh,
+      );
+      const palm = [side * 0.919, 0.613 - dx, 0.485];
+      m.oval(...palm, 0.12, 0.147, 0.106, lit);
+      for (const i of [-1, 0, 1])
+        spike(
+          m,
+          [palm[0] + i * 0.058, palm[1] - 0.045, palm[2] + 0.038],
+          [palm[0] + i * 0.073, palm[1] - 0.244 + 0.052 * Math.abs(i), palm[2] + 0.114],
+          0.042,
+          flesh,
+        );
+      for (const [x, y, z, reach, curl] of [
+        [0.51, 1.904, -0.351, 1.29, -0.52],
+        [0.553, 1.597, 0.417, 1.27, 0.75],
+        [0.315, 1.357, -0.534, 0.83, -1.015],
+        [0.302, 1.176, 0.444, 0.444, 0.93],
+        [0.125, 1.119, -0.321, 0.19, -0.72],
+      ])
+        curvedTrail(
+          m,
+          [
+            [side * x, y, z],
+            [side * reach * 0.94, y - 0.312, z + curl * 0.39],
+            [side * reach, y - 0.686, curl],
+            [side * (reach + 0.21), y - 0.805, curl * 0.92],
+            [side * (reach + 0.333), y - 0.647 + side * 0.1, curl * 0.83],
+          ],
+          [0.12, 0.103, 0.073, 0.048, 0.006],
+          folds,
+        );
+
+      for (const [x, y, z, r] of [
+        [0.19, 2.184, 0.457, 0.092],
+        [0.484, 1.98, 0.526, 0.111],
+        [0.128, 1.81, 0.685, 0.114],
+        [0.479, 1.587, 0.614, 0.088],
+        [0.621, 1.365, 0.476, 0.078],
+        [0.315, 2.187, -0.433, 0.085],
+        [0.499, 1.877, -0.632, 0.113],
+        [0.212, 1.602, -0.692, 0.093],
+        [0.605, 1.32, -0.607, 0.091],
+      ]) {
+        const yEye = y + dx * 0.72;
+        const zEye = z + Math.sign(z) * r * 0.69;
+        m.oval(side * x, yEye, z, r * 1.54, r, r * 1.33, deep);
+        m.oval(side * x, yEye, zEye, r, r * 0.68, r * 0.7, eye);
+        m.oval(side * x + dx * 0.18, yEye, zEye + Math.sign(z) * r * 0.61, r * 0.23, r * 0.47, r * 0.29, deep);
+      }
+
+      const shackle = [side * 0.84, 1.49, -0.27];
+      const hitch = [side * 0.945, 2.05 + dx, -0.388];
+      const hook = [side * 0.694, 2.877 + dx, -0.448];
+      chainLinks(m, shackle, hitch, 5, chain, 0.07);
+      chainLinks(m, hitch, hook, 7, chain, 0.078);
+      chainLinks(m, [side * 0.565, 1.935, 0.502], [side * 0.64, 2.43 + dx, 0.23], 5, chain, 0.065);
+      chainLinks(m, [side * 0.64, 2.43 + dx, 0.23], hook, 6, chain, 0.071);
+      trail(
+        m,
+        [
+          [side * 0.877, 2.84 + dx, -0.47],
+          [side * 0.797, 2.735 + dx, -0.455],
+          hook,
+          [side * 0.765, 3.121 + dx, -0.466],
+          [side * 0.48, 3.29 + dx, -0.515],
+        ],
+        [0.018, 0.052, 0.06, 0.078, 0.055],
+        brass,
+      );
+      m.oval(...shackle, 0.109, 0.081, 0.091, brass);
+    }
+    chainLinks(m, [-0.48, 3.2, -0.515], [0.48, 3.38, -0.515], 8, chain, 0.075);
+  };
+
+  sculptures['daemogoth-titan'] = (m, { trail, spike, eyes, glow }) => {
+    const voidHide = '#353041';
+    const shadow = '#443651';
+    const ridge = '#64516c';
+    const soot = '#4c3b46';
+    const ember = glow('#ff9f42', 0.82);
+    const bright = glow('#ffcf64', 0.96);
+    m.oval(0, 1.137, -0.155, 0.438, 0.372, 0.353, shadow);
+    m.form(
+      0,
+      1.12,
+      -0.128,
+      [
+        [0, 0.337, 0.273],
+        [0.42, 0.419, 0.32],
+        [0.79, 0.579, 0.396],
+        [1.04, 0.681, 0.367],
+        [1.24, 0.521, 0.303],
+        [1.34, 0.29, 0.18],
+      ],
+      voidHide,
+      12,
+    );
+    m.oval(0.04, 2.393, 0.069, 0.336, 0.363, 0.298, soot);
+    m.form(
+      0.037,
+      2.204,
+      0.248,
+      [
+        [0, 0.094, 0.079],
+        [0.13, 0.207, 0.171],
+        [0.31, 0.319, 0.198],
+        [0.441, 0.241, 0.1],
+      ],
+      shadow,
+      8,
+    );
+    m.oval(0.047, 2.277, 0.421, 0.127, 0.065, 0.036, voidHide);
+    eyes(m, 0.04, 2.507, 0.433, 0.151, 0.059, bright);
+    eyes(m, 0.04, 2.387, 0.426, 0.115, 0.042, ember);
+    m.oval(0, 1.811, 0.266, 0.183, 0.267, 0.09, soot);
+    m.oval(0.018, 1.831, 0.343, 0.086, 0.147, 0.053, bright);
+    for (const side of [-1, 1]) {
+      const antler = [
+        [side * 0.224, 2.587, 0.037],
+        [side * 0.46, 2.807, -0.062],
+        [side * 0.683, 2.924, -0.122],
+        [side * 0.812, 3.194 + side * 0.085, -0.255],
+        [side * 0.763, 3.455 + side * 0.085, -0.362],
+      ];
+      trail(m, antler, [0.131, 0.134, 0.102, 0.063, 0.009], ridge);
+      spike(m, antler[2], [side * 1.006, 3.015, -0.049], 0.102, soot);
+      spike(m, antler[1], [side * 0.477, 3.103, 0.027], 0.083, shadow);
+      const knee = [side * 0.431, 0.672, 0.102 + side * 0.171];
+      const heel = [side * 0.525, 0.266, -0.122 + side * 0.181];
+      trail(m, [[side * 0.246, 1.121, -0.174], knee, heel], [0.231, 0.172, 0.147], shadow);
+      m.oval(heel[0], 0.251, heel[2] + 0.104, 0.181, 0.079, 0.214, voidHide);
+      for (const dx of [-0.095, 0, 0.095])
+        spike(m, [heel[0] + dx, 0.26, heel[2] + 0.253], [heel[0] + dx, 0.209, heel[2] + 0.373], 0.051, ridge);
+      for (const [y, extent, lift, z, depth, weight] of [
+        [2.147, 1.57, 0.229, -0.203, 0.108, 0.203],
+        [1.947, 1.277, -0.424, 0.098, 0.745, 0.167],
+        [1.586, 1.543, -0.661, -0.187, -0.188, 0.149],
+        [1.483, 0.88, -0.473, 0.209, 0.581, 0.121],
+      ]) {
+        const root = [side * (0.44 + 0.25 * (y - 1.59)), y, z];
+        const elbow = [side * extent * 0.77, y + lift * 0.48 - 0.225, z - 0.14];
+        const palm = [side * extent, y + lift + side * 0.11, depth + side * 0.15];
+        trail(m, [root, elbow, palm], [weight, weight * 0.76, weight * 0.48], shadow);
+        m.oval(...root, weight * 1.07, weight, weight * 1.16, voidHide);
+        m.oval(...palm, weight * 0.64, weight * 0.57, weight * 0.75, ridge);
+        for (const i of [-1, 0, 1]) {
+          const finger = [palm[0] + side * 0.094, palm[1] + i * weight * 0.68, palm[2] + 0.053];
+          const knuckle = [finger[0] + side * (0.153 - Math.abs(i) * 0.034), finger[1] + i * 0.035, finger[2] + 0.087];
+          trail(
+            m,
+            [finger, knuckle, [knuckle[0] - side * 0.027, knuckle[1] - 0.112, knuckle[2] + 0.059]],
+            [weight * 0.283, weight * 0.2, 0.012],
+            ridge,
+          );
+        }
+        spike(
+          m,
+          [palm[0], palm[1] - 0.039, palm[2] + 0.048],
+          [palm[0] - side * 0.055, palm[1] - 0.145, palm[2] + 0.142],
+          weight * 0.31,
+          ridge,
+        );
+      }
+      for (const [y, z] of [
+        [1.99, 0.276],
+        [1.81, 0.223],
+        [1.615, 0.185],
+      ])
+        trail(
+          m,
+          [
+            [side * 0.092, y - 0.06, z + 0.094],
+            [side * 0.274, y, z + 0.079],
+            [side * 0.438, y + 0.142, z],
+          ],
+          [0.029, 0.044, 0.011],
+          ember,
+        );
+    }
+
+    // La energía cruza adelante y atrás en dos arcos.
+    for (const arc of [
+      [
+        [-1.77, 0.58, 0.2],
+        [-1.04, 0.64, 1.117],
+        [-0.04, 0.853, 1.376],
+        [0.816, 0.973, 1.08],
+        [1.415, 1.17, 0.679],
+        [1.741, 1.296, 0.074],
+      ],
+      [
+        [1.925, 1.284, -0.105],
+        [1.41, 1.581, -0.95],
+        [0.447, 1.753, -1.221],
+        [-0.416, 1.968, -1.163],
+        [-1.099, 2.213, -0.897],
+        [-1.385, 2.441, -0.507],
+      ],
+    ]) {
+      curvedTrail(m, arc, [0.006, 0.043, 0.037, 0.034, 0.025, 0.006], ember);
+      for (const point of [arc[1], arc[3]]) m.oval(...point, 0.049, 0.063, 0.047, bright);
+    }
+    for (const [x, y, z, r] of [
+      [-1.7, 0.678, 0.807, 0.043],
+      [-0.945, 0.835, 1.284, 0.066],
+      [0.634, 0.889, 1.385, 0.044],
+      [1.693, 1.482, 0.136, 0.067],
+      [1.568, 1.769, -1.06, 0.049],
+      [-0.51, 2.165, -1.29, 0.058],
+      [-1.239, 2.608, -0.663, 0.068],
+      [0.479, 2.051, -1.188, 0.063],
+    ])
+      m.oval(x, y, z, r, r * 1.53, r, bright);
+  };
+
+  sculptures.titivilus = (m, { stand, trail, spike, eyes, metal }) => {
+    const cloth = '#315f75';
+    const silk = '#549b9b';
+    const navy = '#324059';
+    const face = '#aa8496';
+    const horn = '#5c4b61';
+    const silver = metal('#bfc6b1');
+    const paper = '#f0d3a1';
+    const sepia = '#896753';
+    stand(m, 0.49, 0, -0.026);
+    m.form(
+      0,
+      0.46,
+      0.026,
+      [
+        [0, 0.396, 0.263, -0.064, -0.1],
+        [0.37, 0.303, 0.196, -0.034, -0.052],
+        [0.72, 0.211, 0.177],
+        [0.98, 0.172, 0.134],
+        [1.248, 0.267, 0.159],
+        [1.32, 0.229, 0.138],
+      ],
+      cloth,
+      10,
+    );
+    m.oval(0.023, 1.749, 0.092, 0.247, 0.093, 0.163, silver);
+    m.rod([0, 1.741, 0.017], [0.027, 1.935, 0.066], 0.066, 0.078, face);
+    m.oval(0.029, 1.996, 0.077, 0.147, 0.215, 0.15, face);
+    m.oval(0.027, 1.99, 0.204, 0.125, 0.153, 0.075, '#c59ca6');
+    m.oval(0.031, 1.98, 0.271, 0.029, 0.048, 0.032, face);
+    m.oval(0.03, 2.106, 0.032, 0.153, 0.106, 0.135, navy);
+    m.oval(0.032, 1.873, 0.199, 0.058, 0.081, 0.078, horn);
+    eyes(m, 0.027, 2.034, 0.268, 0.059, 0.031, '#f7d5a3');
+    m.oval(0, 1.242, 0.037, 0.206, 0.071, 0.168, silver);
+    m.oval(0, 1.242, 0.209, 0.093, 0.08, 0.05, '#9bd2b5');
+    for (const side of [-1, 1]) {
+      spike(m, [0.029 + side * 0.103, 2.139, 0.102], [0.029 + side * 0.163, 2.313, 0.061], 0.063, horn);
+      spike(m, [0.029 + side * 0.116, 2.013, 0.07], [0.029 + side * 0.234, 2.081, -0.003], 0.051, face);
+      const shoulder = [side * 0.233, 1.716, 0.019];
+      const elbow = [side * 0.355, 1.38, 0.108];
+      const hand = [side * 0.423, 1.516 - side * 0.19, 0.452 - side * 0.11];
+      trail(m, [shoulder, elbow, hand], [0.107, 0.104, 0.076], silk);
+      m.rod(
+        elbow.map((n, k) => n * 0.24 + hand[k] * 0.76),
+        hand,
+        0.091,
+        0.081,
+        silver,
+      );
+      m.oval(...hand, 0.066, 0.086, 0.068, face);
+      const hem = [side * 0.338 - 0.068, 0.48, 0.172];
+      m.membrane([side * 0.049, 1.67, 0.153], [side * 0.14, 1.21, 0.184], hem, silk);
+      m.membrane([side * 0.049, 1.67, 0.153], [side * 0.047, 0.53, 0.2], hem, navy);
+      m.rod([side * 0.155, 1.225, 0.16], hem, 0.029, 0.029, silver, 6);
+      m.oval(side * 0.135, 0.411 + side * 0.068, 0.074 + side * 0.06, 0.086, 0.057, 0.137, navy);
+      batWing(
+        m,
+        side,
+        [0.163, 1.646, -0.134],
+        [0.62, 2.027 + side * 0.154, -0.302],
+        [
+          [0.922, 2.235 + side * 0.168, -0.476],
+          [0.958, 1.712 + side * 0.13, -0.656],
+          [0.766, 1.348, -0.542],
+          [0.48, 1.257, -0.421],
+          [0.238, 1.323, -0.203],
+        ],
+        '#88788d',
+        '#514864',
+      );
+    }
+    // El pergamino abierto conserva sus bordes enrollados al girar.
+    const scroll = [
+      [-0.792, 1.845, 0.431],
+      [-0.374, 1.951, 0.558],
+      [-0.201, 1.514, 0.737],
+      [-0.63, 1.394, 0.628],
+    ];
+    beveledBlade(m, scroll, [-0.475, 1.697, 0.599, 0.041], paper, '#dec18c');
+    m.rod(scroll[0], scroll[1], 0.051, 0.052, paper, 8);
+    m.rod(scroll[3], scroll[2], 0.055, 0.055, paper, 8);
+    for (const [y, x, z] of [
+      [1.775, -0.629, 0.563],
+      [1.685, -0.577, 0.588],
+      [1.597, -0.525, 0.612],
+    ])
+      m.rod([x, y, z], [x + 0.177, y + 0.05, z + 0.066], 0.016, 0.016, sepia, 5);
+    m.rod([0.37, 1.228, 0.323], [0.608, 1.805, 0.387], 0.023, 0.013, paper, 6);
+    beveledBlade(
+      m,
+      [
+        [0.448, 1.478, 0.35],
+        [0.46, 1.649, 0.353],
+        [0.566, 1.746, 0.363],
+        [0.653, 1.899, 0.398],
+        [0.654, 1.697, 0.418],
+        [0.586, 1.547, 0.394],
+      ],
+      [0.558, 1.636, 0.386, 0.029],
+      '#ded7bb',
+      paper,
+    );
+  };
+
+  sculptures.mordakhesh = (m, { trail, spike, eyes, glow, metal }) => {
+    const velvet = '#743e8b';
+    const plum = '#502c67';
+    const silk = '#a262a7';
+    const gold = metal('#ddb875', 0.7, 0.32);
+    const fur = '#cf793e';
+    const cheek = '#e4b984';
+    const stripe = '#4c3036';
+    m.form(
+      0,
+      0.211,
+      -0.035,
+      [
+        [0, 0.481, 0.316],
+        [0.253, 0.479, 0.296],
+        [0.614, 0.351, 0.265],
+        [0.977, 0.231, 0.173],
+        [1.22, 0.225, 0.149],
+        [1.514, 0.327, 0.186],
+        [1.595, 0.291, 0.179],
+      ],
+      velvet,
+      12,
+    );
+    m.form(
+      0,
+      0.242,
+      -0.035,
+      [
+        [0, 0.483, 0.316],
+        [0.078, 0.494, 0.32],
+        [0.122, 0.49, 0.316],
+      ],
+      gold,
+      12,
+    );
+    m.oval(0, 1.25, 0.128, 0.262, 0.087, 0.106, gold);
+    m.oval(0, 1.25, 0.235, 0.091, 0.104, 0.052, metal('#91c4af'));
+    m.oval(0, 1.793, 0.032, 0.31, 0.123, 0.214, gold);
+    m.oval(0, 2.031, 0.093, 0.201, 0.239, 0.204, fur);
+    m.oval(0, 1.914, 0.234, 0.177, 0.107, 0.155, cheek);
+    m.oval(0, 1.963, 0.35, 0.086, 0.052, 0.053, stripe);
+    m.oval(0, 1.885, 0.304, 0.133, 0.023, 0.069, stripe);
+    eyes(m, 0, 2.051, 0.275, 0.103, 0.038, glow('#b9e78e', 0.63));
+    m.rod([0.0, 2.148, 0.247], [0, 2.261, 0.157], 0.035, 0.033, gold, 6);
+    m.oval(0, 2.194, 0.25, 0.053, 0.056, 0.037, '#98c8ba');
+    for (const side of [-1, 1]) {
+      m.oval(side * 0.166, 2.21, 0.031, 0.087, 0.106, 0.068, stripe);
+      m.oval(side * 0.179, 2.221, 0.083, 0.052, 0.059, 0.026, cheek);
+      m.oval(side * 0.15, 1.965, 0.237, 0.076, 0.102, 0.08, cheek);
+      for (const [y, z] of [
+        [2.135, 0.24],
+        [2.038, 0.216],
+        [1.984, 0.231],
+      ])
+        trail(
+          m,
+          [
+            [side * 0.194, y + 0.061, z - 0.154],
+            [side * 0.195, y + 0.032, z],
+            [side * 0.105, y, z + 0.038],
+          ],
+          [0.035, 0.041, 0.009],
+          stripe,
+        );
+      for (const [y, z] of [
+        [2.112, -0.089],
+        [2.035, -0.103],
+      ])
+        trail(
+          m,
+          [
+            [side * 0.169, y - 0.019, z + 0.062],
+            [side * 0.159, y, z - 0.019],
+            [side * 0.041, y - 0.035, z - 0.047],
+          ],
+          [0.021, 0.03, 0.01],
+          stripe,
+        );
+      const shoulder = [side * 0.271, 1.697, -0.002];
+      const elbow = [side * 0.482, 1.367 + side * 0.081, 0.093];
+      const wrist = [side * 0.574, 1.472 + side * 0.194, 0.406 - side * 0.076];
+      trail(m, [shoulder, elbow, wrist], [0.141, 0.123, 0.082], silk);
+      m.oval(...shoulder, 0.181, 0.104, 0.169, gold);
+      m.rod(
+        elbow.map((n, k) => n * 0.32 + wrist[k] * 0.68),
+        wrist,
+        0.108,
+        0.089,
+        gold,
+      );
+      const palm = [wrist[0] + side * 0.078, wrist[1] + 0.054, wrist[2] + 0.039];
+      m.oval(...palm, 0.073, 0.105, 0.063, fur);
+      m.oval(palm[0], palm[1] + 0.016, palm[2] + 0.053, 0.051, 0.071, 0.021, cheek);
+      // El pulgar queda hacia afuera al mostrar la palma.
+      trail(
+        m,
+        [
+          palm,
+          [palm[0] + side * 0.102, palm[1] + 0.01, palm[2] + 0.054],
+          [palm[0] + side * 0.117, palm[1] + 0.076, palm[2] + 0.096],
+        ],
+        [0.035, 0.026, 0.009],
+        cheek,
+      );
+      for (const dx of [-0.046, 0, 0.043])
+        trail(
+          m,
+          [
+            [palm[0] + dx, palm[1] + 0.037, palm[2]],
+            [palm[0] + dx * 1.34, palm[1] + 0.158 - Math.abs(dx) * 0.78, palm[2] + 0.022],
+            [palm[0] + dx * 1.47, palm[1] + 0.181 - Math.abs(dx) * 0.78, palm[2] + 0.083],
+          ],
+          [0.026, 0.022, 0.008],
+          fur,
+        );
+      m.membrane([side * 0.092, 1.764, 0.189], [side * 0.245, 1.122, 0.145], [side * 0.341, 0.362, 0.186], plum);
+      m.membrane([side * 0.095, 1.763, -0.188], [side * 0.281, 1.129, -0.182], [side * 0.331, 0.309, -0.271], silk);
+      m.rod([side * 0.195, 1.233, 0.166], [side * 0.315, 0.29, 0.251], 0.027, 0.029, gold, 6);
+      m.rod([side * 0.217, 1.209, -0.13], [side * 0.327, 0.294, -0.284], 0.028, 0.028, gold, 6);
+      m.oval(side * 0.198, 0.247, 0.242 + side * 0.074, 0.107, 0.067, 0.139, plum);
+    }
+    const tail = [
+      [0, 0.846, -0.242],
+      [0.246, 0.709, -0.526],
+      [0.517, 0.658, -0.687],
+      [0.781, 0.735, -0.627],
+      [0.897, 0.966, -0.488],
+      [0.855, 1.099, -0.367],
+    ];
+    trail(m, tail, [0.088, 0.078, 0.069, 0.061, 0.052, 0.042], fur);
+    for (let i = 1; i < tail.length; i++) {
+      const ring = tail[i - 1].map((n, k) => n * 0.24 + tail[i][k] * 0.76);
+      const radius = 0.097 - i * 0.01;
+      m.rod(ring, tail[i], radius, radius, stripe);
+    }
+  };
+
+  // Los tres incansables comparten hierro negro, óxido y una sola ranura encendida.
+  function relentlessArmor(m, { trail, eyes, glow, metal }, bulk, lean, wrists) {
+    const iron = metal('#45404a');
+    const rust = metal('#91533d');
+    const edge = metal('#ba7853');
+    const joint = '#423038';
+    const hot = glow('#f76f42', 0.82);
+    m.oval(0, 0.977, -0.111, 0.323 * bulk, 0.243, 0.235, iron);
+    m.form(
+      0,
+      0.97,
+      -0.071,
+      [
+        [0, 0.289 * bulk, 0.247],
+        [0.281, 0.359 * bulk, 0.268],
+        [0.573, 0.477 * bulk, 0.32, 0, lean * 0.6],
+        [0.732, 0.449 * bulk, 0.29, 0, lean],
+        [0.791, 0.323 * bulk, 0.212, 0, lean],
+      ],
+      iron,
+      8,
+    );
+    m.oval(0, 1.503, 0.188 + lean * 0.73, 0.352 * bulk, 0.174, 0.125, rust);
+    m.oval(0, 1.093, 0.148, 0.269 * bulk, 0.116, 0.103, rust);
+    m.oval(0, 1.091, 0.269, 0.091, 0.087, 0.054, edge);
+    m.form(
+      0,
+      1.711,
+      0.084 + lean,
+      [
+        [0, 0.166 * bulk, 0.147],
+        [0.155, 0.219 * bulk, 0.175],
+        [0.338, 0.211 * bulk, 0.16],
+        [0.401, 0.131 * bulk, 0.11],
+      ],
+      iron,
+      8,
+    );
+    m.oval(0, 1.955, 0.237 + lean, 0.194 * bulk, 0.117, 0.069, rust);
+    m.oval(0, 1.952, 0.295 + lean, 0.148 * bulk, 0.048, 0.036, joint);
+    eyes(m, 0, 1.951, 0.325 + lean, 0.064 * bulk, 0.033, hot);
+    m.rod([-0.097 * bulk, 1.949, 0.331 + lean], [0.097 * bulk, 1.949, 0.331 + lean], 0.02, 0.02, hot, 6);
+    for (const side of [-1, 1]) {
+      const knee = [side * 0.352 * bulk, 0.679, side * 0.204 + lean * 0.5];
+      const foot = [side * 0.418 * bulk, 0.268, side * 0.232 - lean * 0.6];
+      trail(m, [[side * 0.213 * bulk, 1.013, -0.105], knee, foot], [0.156 * bulk, 0.142 * bulk, 0.107 * bulk], joint);
+      m.rod(knee, foot, 0.144 * bulk, 0.108 * bulk, iron, 8);
+      m.oval(knee[0], knee[1], knee[2] + 0.084, 0.139 * bulk, 0.14, 0.118, rust);
+      m.oval(foot[0], 0.244, foot[2] + 0.082, 0.15 * bulk, 0.081, 0.197, iron);
+      const shoulder = [side * 0.438 * bulk, 1.641, lean - 0.049];
+      const elbow = [side * 0.641 * bulk, 1.303 + side * 0.08, lean + 0.04];
+      const wrist = wrists[side > 0 ? 1 : 0];
+      trail(m, [shoulder, elbow, wrist], [0.166 * bulk, 0.131 * bulk, 0.096 * bulk], joint);
+      m.oval(...shoulder, 0.251 * bulk, 0.175, 0.217, iron);
+      m.oval(shoulder[0], shoulder[1] + 0.072, shoulder[2] + 0.023, 0.23 * bulk, 0.127, 0.201, rust);
+      m.oval(shoulder[0] + side * 0.123 * bulk, shoulder[1] + 0.032, shoulder[2] + 0.159, 0.058, 0.052, 0.047, edge);
+      m.rod(elbow, wrist, 0.137 * bulk, 0.108 * bulk, iron, 8);
+      m.oval(...wrist, 0.108 * bulk, 0.112, 0.1, rust);
+      m.rod(
+        [side * 0.317 * bulk, 1.58, 0.275 + lean * 0.8],
+        [side * 0.137 * bulk, 1.482, 0.31 + lean * 0.8],
+        0.032,
+        0.024,
+        edge,
+        6,
+      );
+    }
+    return { iron, rust, edge };
+  }
+
+  sculptures['relentless-impaler'] = (m, kit) => {
+    const { trail, spike, metal } = kit;
+    const wrists = [
+      [-0.674, 1.292, 0.285],
+      [0.706, 1.558, 0.462],
+    ];
+    const { iron, rust, edge } = relentlessArmor(m, kit, 1.035, 0.063, wrists);
+    const spear = metal('#bd967f');
+    for (const side of [-1, 1]) {
+      spike(m, [side * 0.457, 1.702, -0.015], [side * 0.731, 2.374, -0.262], 0.12, rust);
+      spike(m, [side * 0.617, 1.64, -0.071], [side * 0.971, 2.114, -0.39], 0.085, spear);
+    }
+    const ferrule = [1.026, 2.013, 0.709];
+    m.rod([0.142, 0.506, 0.069], ferrule, 0.054, 0.07, iron, 8);
+    m.rod([0.879, 1.781, 0.586], ferrule, 0.084, 0.103, edge, 8);
+    const tip = [1.536, 2.838, 1.022];
+    beveledBlade(
+      m,
+      [ferrule, [1.002, 2.229, 0.766], [1.276, 2.442, 0.884], tip, [1.436, 2.424, 0.921], [1.298, 2.099, 0.798]],
+      [1.248, 2.274, 0.826, 0.079],
+      spear,
+      edge,
+    );
+    for (const side of [-1, 1]) {
+      const barb = [ferrule[0] + side * 0.211, ferrule[1] + 0.164, ferrule[2] - side * 0.084];
+      trail(m, [ferrule, barb, [barb[0] + 0.201, barb[1] + 0.455, barb[2] + 0.224]], [0.098, 0.071, 0.005], rust);
+    }
+    spike(m, wrists[0], [-0.912, 1.433, 0.995], 0.106, spear);
+    spike(m, [-0.744, 1.281, 0.45], [-0.883, 1.16, 0.971], 0.074, edge);
+  };
+
+  sculptures['relentless-juggernaut'] = (m, kit) => {
+    const { trail, spike } = kit;
+    const wrists = [
+      [-0.755, 1.255, 0.448],
+      [0.706, 1.391, 0.423],
+    ];
+    const { iron, rust, edge } = relentlessArmor(m, kit, 1.24, 0.188, wrists);
+    for (const side of [-1, 1]) {
+      const corner = [side * 0.719, 1.935, 0.224];
+      beveledBlade(
+        m,
+        [
+          [side * 0.284, 1.858, 0.249],
+          [side * 0.433, 2.14, 0.172],
+          [side * 0.73, 2.241, 0.068],
+          [side * 0.981, 2.082, 0.144],
+          [side * 0.991, 1.733, 0.238],
+          [side * 0.668, 1.604, 0.311],
+        ],
+        [corner[0], corner[1], corner[2], 0.152],
+        rust,
+        edge,
+      );
+      trail(
+        m,
+        [
+          [side * 0.214, 2.029, 0.266],
+          [side * 0.352, 2.061, 0.427],
+          [side * 0.35, 2.235, 0.542],
+        ],
+        [0.114, 0.095, 0.012],
+        iron,
+      );
+    }
+
+    // Escudo casi del alto del portador, con espolón y una costilla central.
+    const outline = [
+      [-1.412, 1.97, 0.314],
+      [-1.21, 2.171, 0.416],
+      [-0.456, 2.039, 0.724],
+      [-0.243, 1.782, 0.841],
+      [-0.372, 0.765, 0.938],
+      [-0.882, 0.356, 0.763],
+      [-1.419, 0.722, 0.502],
+    ];
+    beveledBlade(m, outline, [-0.924, 1.378, 0.684, 0.239], iron, rust);
+    for (let i = 0; i < outline.length; i++) {
+      const point = outline[i];
+      m.rod(point, outline[(i + 1) % outline.length], 0.059, 0.059, edge, 7);
+      m.oval(point[0], point[1], point[2] + 0.027, 0.069, 0.069, 0.07, rust);
+    }
+    const boss = [-0.923, 1.417, 0.937];
+    m.rod([-0.93, 0.627, 0.832], [-0.927, 1.914, 0.782], 0.067, 0.067, rust, 6);
+    m.oval(...boss, 0.235, 0.232, 0.104, edge);
+    spike(m, boss, [-0.967, 1.385, 1.233], 0.154, iron);
+    m.rod(wrists[1], [1.088, 1.21, 0.601], 0.151, 0.143, iron, 6);
+    m.oval(1.072, 1.213, 0.603, 0.154, 0.146, 0.144, rust);
+  };
+
+  sculptures['relentless-slasher'] = (m, kit) => {
+    const { spike, metal } = kit;
+    const wrists = [
+      [-0.711, 1.309, 0.363],
+      [0.705, 1.518, 0.374],
+    ];
+    const { iron, rust, edge } = relentlessArmor(m, kit, 0.924, 0.121, wrists);
+    const blade = metal('#afaca7', 0.78);
+    for (const side of [-1, 1]) {
+      const wrist = wrists[side > 0 ? 1 : 0];
+      const profile =
+        side > 0
+          ? [
+              [0.754, 1.598, 0.416],
+              [0.956, 1.888, 0.511],
+              [1.281, 2.251, 0.654],
+              [1.68, 2.469, 0.708],
+              [1.454, 2.095, 0.686],
+              [1.22, 1.867, 0.58],
+              [0.954, 1.436, 0.435],
+            ]
+          : [
+              [0.749, 1.417, 0.407],
+              [1.063, 1.387, 0.596],
+              [1.413, 1.193, 0.894],
+              [1.804, 0.841, 1.101],
+              [1.439, 0.931, 1.099],
+              [1.066, 1.05, 0.739],
+              [0.671, 1.23, 0.372],
+            ];
+      const ridge = side > 0 ? [1.117, 1.915, 0.566, 0.074] : [-1.113, 1.229, 0.712, 0.077];
+      beveledBlade(
+        m,
+        profile.map(([x, y, z]) => [side * x, y, z]),
+        ridge,
+        iron,
+        blade,
+      );
+      m.rod(
+        wrist,
+        profile[1].map((n, k) => (k === 0 ? n * side : n)),
+        0.11,
+        0.087,
+        rust,
+        7,
+      );
+      spike(m, [side * 0.486, 1.72, 0.041], [side * 0.737, 1.812, -0.183], 0.103, rust);
+      spike(m, [side * 0.122, 2.095, 0.091], [side * 0.216, 2.252, -0.014], 0.071, edge);
+    }
+  };
 })(globalThis);
