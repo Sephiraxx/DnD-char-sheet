@@ -530,7 +530,7 @@ async function regression(browser, base, check, errors) {
     await menu.getByRole('button', { name: 'Mis mesas' }).click();
     check(
       'Pantalla del DM: Mis mesas vuelve al inicio de DM con su barra superior',
-      (await page.getByRole('heading', { name: 'Tus mesas.' }).isVisible()) &&
+      (await page.getByRole('heading', { name: 'Mis mesas', exact: true }).isVisible()) &&
         (await topbar.getByRole('link', { name: 'Fichas', exact: true }).isVisible()) &&
         (await topbar.getByRole('link', { name: 'Catálogo', exact: true }).isVisible()) &&
         (await topbar.locator('[data-sound-toggle]').isVisible()) &&

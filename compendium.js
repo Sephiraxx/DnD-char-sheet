@@ -15,13 +15,40 @@
     class: 'Clase',
     subclass: 'Subclase',
     spell: 'Conjuro',
-    creature: 'Criatura',
+    creature: 'Monstruo',
     race: 'Raza / variante',
     background: 'Trasfondo',
     feat: 'Dote',
     option: 'Opción de clase',
     item: 'Objeto mágico',
   };
+  const icons = {
+    class: 'class',
+    subclass: 'class',
+    option: 'class',
+    spell: 'cast',
+    creature: 'enc',
+    race: 'wing',
+    background: 'flag',
+    feat: 'traits',
+    item: 'props',
+  };
+  const kinds = [
+    ['', 'Todo'],
+    ['classes', 'Clases'],
+    ['spell', 'Conjuros'],
+    ['race', 'Razas'],
+    ['background', 'Trasfondos'],
+    ['feat', 'Dotes'],
+    ['item', 'Objetos'],
+    ['creature', 'Monstruos'],
+  ];
+  const classKinds = [
+    ['classes', 'Todas las opciones de clase'],
+    ['class', 'Solo clases'],
+    ['subclass', 'Subclases'],
+    ['option', 'Opciones de clase'],
+  ];
   const bundled = BookContentData.monsters;
   const sources = {
     ...CampaignData.sources,
@@ -64,10 +91,20 @@
       ? 'Homebrew · ' + (x.homebrew.book?.title || '')
       : [...new Set(rowSources(x).map(ContentIndex.canonicalSource))].map(s => sources[s] || s).join(' / ');
   const params = new URLSearchParams(location.search);
+  let kind = labels[params.get('kind')] || params.get('kind') === 'classes' ? params.get('kind') : '';
+  const chips = options =>
+    options
+      .map(
+        ([value, label]) =>
+          `<button type="button" class="ui-chip" data-kind="${value}" aria-pressed="false">${label}</button>`,
+      )
+      .join('');
+  $('compendium-kinds').innerHTML = chips(kinds);
+  $('compendium-class-kinds').innerHTML = chips(classKinds);
   $('compendium-q').value = (params.get('q') || '').slice(0, 200);
   $('compendium-source').innerHTML += Object.entries(sources)
     .filter(([key]) => OfficialContent.selectableSource(key))
-    .map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`)
+    .map(([key, label]) => `<option value="${esc(key)}">${esc(key)} · ${esc(label)}</option>`)
     .join('');
   const requestedSource = ContentIndex.canonicalSource(bookSources.get(params.get('book')) || params.get('book'));
   if (sources[requestedSource]) $('compendium-source').value = requestedSource;
@@ -87,7 +124,6 @@
     if (keep === 'homebrew' || select.querySelector(`option[value="${CSS.escape(keep)}"]`)) select.value = keep;
   }
   homebrewSources();
-  if (labels[params.get('kind')]) $('compendium-kind').value = params.get('kind');
   // ---------- Filtros por tipo ----------
   // Conjuros: nivel y clase. Criaturas: VD y tipo. Objetos: rareza. Todo queda en la dirección.
   const classNames = () => Object.fromEntries(Object.values(ClassData.classes).map(c => [c.id, c.name]));
@@ -118,7 +154,7 @@
     rarity: params.get('rareza') || '',
   };
   const pick = (label, key, options) =>
-    `<label class="field">${label}<select data-filter="${key}"><option value="">Todos</option>${options
+    `<label class="ui-field">${label}<select class="ui-control" data-filter="${key}"><option value="">Todos</option>${options
       .map(
         ([v, t]) =>
           `<option value="${esc(v)}" ${String(filters[key]) === String(v) ? 'selected' : ''}>${esc(t)}</option>`,
@@ -185,9 +221,12 @@
     const q = new URLSearchParams();
     const set = (k, v) => v !== '' && v !== undefined && v !== null && q.set(k, v);
     set('q', $('compendium-q').value.trim());
-    set('kind', $('compendium-kind').value);
+    set('kind', kind);
     set('book', $('compendium-source').value);
-    const kind = $('compendium-kind').value;
+    if (!$('compendium-coverage-view').hidden) {
+      set('vista', 'libros');
+      set('mesa', $('compendium-table').value);
+    }
     if (kind === 'spell') (set('nivel', filters.level), set('clase', filters.cls));
     if (kind === 'creature') (set('vdmin', filters.crMin), set('vdmax', filters.crMax), set('tipo', filters.type));
     if (kind === 'item') set('rareza', filters.rarity);
@@ -196,15 +235,66 @@
   }
   const counts = dedupe(rows.filter(x => !x.homebrew)).reduce((a, x) => ((a[x.kind] = (a[x.kind] || 0) + 1), a), {});
   $('compendium-counts').textContent =
-    `${counts.class} clases · ${counts.subclass} subclases · ${counts.spell} conjuros · ${counts.item} objetos mágicos · ${counts.creature} entradas únicas de criaturas`;
+    `${counts.class} clases · ${counts.subclass} subclases · ${counts.spell} conjuros · ${counts.item} objetos mágicos · ${counts.creature} criaturas · D&D 5e (2014)`;
   $('compendium-coverage').textContent =
     `Esta ampliación revisó ${OfficialContentData.books.length} libros oficiales de las reglas de 2014, incluidos los PDFs escaneados. Añade ${BookContentData.official.rules} textos de rasgos, dotes y opciones de clase, ${BookContentData.official.spellDescriptions} descripciones de conjuros, ${BookContentData.official.itemDescriptions} descripciones de objetos y ${OfficialContentData.monsters.length} bloques de criaturas. El homebrew de cada cuenta aparece aparte, con la fuente «Homebrew». Se excluyen las demás ediciones. Los bloques que no superaron la validación no se publican como criaturas nuevas.`;
-  $('compendium-books').innerHTML = OfficialContentData.books
-    .map(b => {
-      const c = b.counts;
-      return `<div class="feature"><b>${esc(b.title)}</b><p class="small">${c.monsters} criaturas · ${c.spells} conjuros · ${c.items} objetos · ${c.rules} textos de personaje${c.rejected ? ` · ${c.rejected} bloques pendientes de revisión` : ''}${b.ocrPages ? ` · ${b.ocrPages} páginas con reconocimiento de texto` : ''}</p>${b.coverageNote ? '<p class="small">' + esc(b.coverageNote) + '</p>' : ''}</div>`;
-    })
-    .join('');
+  const primaryBooks = ['PHB', 'XGE', 'TCE', 'MM', 'DMG', 'VGM', 'MTF'];
+  const sourceOptions = [...$('compendium-source').options].filter(option => sources[option.value]);
+  const reports = new Map();
+  for (const book of OfficialContentData.books) {
+    const source = ContentIndex.canonicalSource(bookSources.get(book.id));
+    if (!reports.has(source)) reports.set(source, []);
+    reports.get(source).push(book);
+  }
+  const tableOptions = Cloud.dmTables();
+  $('compendium-table-field').hidden = !tableOptions.length;
+  $('compendium-table').innerHTML =
+    '<option value="">Elegí una mesa</option>' +
+    tableOptions.map(table => `<option value="${esc(table.id)}">${esc(table.name)}</option>`).join('');
+  $('compendium-table').value = tableOptions.find(table => table.id === params.get('mesa'))?.id || '';
+
+  function drawCoverage() {
+    const table = $('compendium-table').value;
+    const enabled = table ? Cloud.dmTableSummary(table)?.sources : null;
+    $('compendium-table-status').textContent = enabled
+      ? `${enabled.length} libros habilitados para personajes`
+      : table
+        ? 'Abrí esta mesa desde la pantalla del DM para consultar sus libros habilitados.'
+        : tableOptions.length
+          ? 'Elegí una mesa para consultar sus libros habilitados.'
+          : 'Todavía no hay mesas en este dispositivo.';
+    const bookRow = (source, b) => {
+      const c = b?.counts;
+      const counts = c
+        ? `${c.monsters} criaturas · ${c.spells} conjuros · ${c.items} objetos · ${c.rules} textos de personaje${c.rejected ? ` · ${c.rejected} bloques pendientes de revisión` : ''}${b.ocrPages ? ` · ${b.ocrPages} páginas con reconocimiento de texto` : ''}`
+        : '';
+      const title = b?.title || sources[source];
+      const canFilter = sourceOptions.some(option => option.value === source);
+      return `<li class="ui-action-row"><div class="ui-action-name">${esc(title)}<small>${esc([source, counts, b?.coverageNote].filter(Boolean).join(' · '))}</small></div><div class="rest-cluster">${enabled ? `<span class="rest-meta ${enabled.includes(source) ? 'rest-good' : ''}">${enabled.includes(source) ? (source === 'PHB' ? 'Base de la mesa' : 'Habilitado') : 'Solo consulta'}</span>` : ''}${canFilter ? `<button type="button" class="ui-button ui-quiet" data-book-entries="${esc(source)}" aria-label="Ver entradas de ${esc(title)}">Ver entradas</button>` : ''}</div></li>`;
+    };
+    const rowsFor = source => (reports.get(source) || [null]).map(b => bookRow(source, b)).join('');
+    $('compendium-books').innerHTML = primaryBooks.map(rowsFor).join('');
+    const other = new Set([...sourceOptions.map(option => option.value), ...reports.keys()]);
+    $('compendium-other-books').innerHTML = [...other]
+      .filter(source => !primaryBooks.includes(source))
+      .map(rowsFor)
+      .join('');
+  }
+
+  function toggleCoverage(open, focus = true) {
+    $('compendium-browse').hidden = open;
+    $('compendium-coverage-view').hidden = !open;
+    const button = $('compendium-toggle-coverage');
+    button.setAttribute('aria-expanded', String(open));
+    button.innerHTML = open
+      ? UIIcons.html('back') + ' Volver a las entradas'
+      : UIIcons.html('library') + ' Libros y catálogo';
+    const title = $('compendium-title');
+    title.textContent = open ? 'Libros y catálogo' : 'Catálogo';
+    if (open) drawCoverage();
+    remember();
+    if (focus) title.focus();
+  }
   let shown = [];
   const crText = cr => (cr === 0.125 ? '1/8' : cr === 0.25 ? '1/4' : cr === 0.5 ? '1/2' : String(cr));
   const summary = x =>
@@ -296,22 +386,54 @@
     return '';
   }
   const PAGE = 60;
+  const phone = matchMedia('(max-width: 760px)');
+  const detail = $('compendium-detail');
+  const entry = $('compendium-entry');
+  const side = $('compendium-side');
+  const selectSide = x => {
+    const button = $('compendium-results').querySelector('[aria-current="true"]');
+    button?.removeAttribute('aria-current');
+    $('compendium-prompt').hidden = Boolean(x);
+    entry.hidden = !x;
+    if (!x) return;
+    const index = shown.indexOf(x);
+    $('compendium-results').querySelector(`[data-detail="${index}"]`)?.setAttribute('aria-current', 'true');
+    renderEntry(x);
+  };
+  const spotlight = x =>
+    [
+      'fireball',
+      'MM:Goblin',
+      'bag-of-holding',
+      'artificer',
+      'artificer-alchemist',
+      'dwarf-hill-PHB',
+      'acolyte-PHB',
+      'alert',
+    ].indexOf(x.reference === 'MM:Goblin' && x.sourceKey === 'MM' ? x.reference : x.id) + 1 || Infinity;
   let limit = PAGE;
   function draw(more = false) {
     limit = more ? limit + PAGE : PAGE;
     const query = canon($('compendium-q').value.trim());
     const source = $('compendium-source').value;
-    const kind = $('compendium-kind').value;
+    const classFilter = classKinds.some(([value]) => value === kind);
+    for (const button of $('compendium-kinds').children)
+      button.setAttribute('aria-pressed', String(button.dataset.kind === (classFilter ? 'classes' : kind)));
+    $('compendium-class-kinds').hidden = !classFilter;
+    for (const button of $('compendium-class-kinds').children)
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
     const extra = $('compendium-extra');
     if (extra.dataset.kind !== kind) {
       extra.dataset.kind = kind;
       extra.innerHTML = extraFilters(kind);
+      $('compendium-filters').hidden = !extra.innerHTML;
+      $('compendium-filters').open = [...extra.querySelectorAll('select')].some(select => select.value);
     }
     remember();
     const filtered = dedupe(
       rows.filter(
         x =>
-          (!kind || x.kind === kind) &&
+          (!kind || x.kind === kind || (kind === 'classes' && classKinds.some(([value]) => value === x.kind))) &&
           passes(x) &&
           (!source || rowSources(x).includes(source)) &&
           (!query ||
@@ -326,26 +448,70 @@
             ).includes(query)),
       ),
     );
-    shown = filtered.sort((a, b) => a.name.localeCompare(b.name, 'es')).slice(0, limit);
+    const previous = more
+      ? shown[Number($('compendium-results').querySelector('[aria-current="true"]')?.dataset.detail)]
+      : null;
+    shown = filtered
+      .sort(
+        (a, b) =>
+          (!query && !source && !kind ? spotlight(a) - spotlight(b) : 0) || a.name.localeCompare(b.name, 'es-AR'),
+      )
+      .slice(0, limit);
     $('compendium-status').textContent =
-      `${filtered.length} coincidencia(s)${filtered.length > shown.length ? ` · se muestran ${shown.length}` : ''}`;
+      `${filtered.length.toLocaleString('es-AR')} ${filtered.length === 1 ? 'resultado' : 'resultados'}${filtered.length > shown.length ? ` · se muestran ${shown.length}` : ''}`;
     const rest = filtered.length - shown.length;
     $('compendium-more').hidden = rest <= 0;
     $('compendium-more').textContent = `Ver ${Math.min(PAGE, rest)} más (quedan ${rest})`;
-    $('compendium-results').innerHTML =
-      shown
-        .map(
-          (x, i) =>
-            `<article class="card library-result"><span class="eyebrow">${esc(labels[x.kind])}</span><h2>${esc(x.name)}</h2><p class="small">${esc(summary(x))}</p><p class="small muted">${esc(sourceLabel(x))}</p><button class="button secondary" type="button" data-detail="${i}">Ver detalles</button></article>`,
-        )
-        .join('') ||
-      '<div class="card library-empty"><h2>Sin coincidencias en el catálogo</h2><p>Puede que esa opción siga pendiente de conversión. Consultá la cobertura de los libros al pie de esta página.</p></div>';
+    $('compendium-empty').hidden = Boolean(shown.length);
+    $('compendium-results').innerHTML = shown
+      .map((x, i) => {
+        const editions = x.homebrew
+          ? 'Homebrew'
+          : [...new Set(rowSources(x).map(ContentIndex.canonicalSource))].join(' / ');
+        return `<li class="ui-action-row"><button class="ui-button ui-quiet rest-catalog-row" type="button" data-detail="${i}" ${phone.matches ? 'aria-haspopup="dialog"' : 'aria-controls="compendium-side"'}>${UIIcons.html(icons[x.kind])}<span class="ui-action-name">${esc(x.name)}<small>${esc([labels[x.kind], summary(x)].filter(Boolean).join(' · '))}</small></span><span class="rest-meta rest-editions">${esc(editions)}</span>${UIIcons.html('chevron')}</button></li>`;
+      })
+      .join('');
+    if (!phone.matches)
+      selectSide(previous ? shown.find(x => x.kind === previous.kind && x.id === previous.id) : shown[0]);
   }
   $('compendium-form').addEventListener('submit', e => {
     e.preventDefault();
     draw();
   });
-  for (const name of ['kind', 'source']) $('compendium-' + name).addEventListener('change', () => draw());
+  $('compendium-q').addEventListener('input', () => draw());
+  $('compendium-source').addEventListener('change', () => draw());
+  for (const id of ['compendium-kinds', 'compendium-class-kinds'])
+    $(id).addEventListener('click', e => {
+      const button = e.target.closest('[data-kind]');
+      if (!button) return;
+      kind = button.dataset.kind;
+      draw();
+    });
+  function clearFilters() {
+    $('compendium-q').value = '';
+    $('compendium-source').value = '';
+    kind = '';
+    for (const key of Object.keys(filters)) filters[key] = '';
+  }
+  $('compendium-clear').addEventListener('click', () => {
+    clearFilters();
+    draw();
+    $('compendium-q').focus();
+  });
+  $('compendium-toggle-coverage').addEventListener('click', () => toggleCoverage($('compendium-coverage-view').hidden));
+  $('compendium-table').addEventListener('change', () => {
+    drawCoverage();
+    remember();
+  });
+  $('compendium-coverage-view').addEventListener('click', e => {
+    const button = e.target.closest('[data-book-entries]');
+    if (!button) return;
+    clearFilters();
+    $('compendium-source').value = button.dataset.bookEntries;
+    toggleCoverage(false, false);
+    draw();
+    $('compendium-source').focus();
+  });
   $('compendium-extra').addEventListener('change', e => {
     const key = e.target.dataset.filter;
     if (!key) return;
@@ -362,7 +528,31 @@
     const button = e.target.closest('[data-detail]');
     if (!button) return;
     const x = shown[Number(button.dataset.detail)];
+    if (phone.matches) {
+      renderEntry(x);
+      entry.hidden = false;
+      UIDialog.open(detail);
+    } else {
+      selectSide(x);
+      $('compendium-detail-title').focus();
+    }
+  });
+  const pairs = items =>
+    `<dl class="rest-detail-pairs">${items
+      .filter(([, value]) => value != null && value !== '')
+      .map(([label, value]) => `<div><dt class="rest-meta">${esc(label)}</dt><dd>${esc(value)}</dd></div>`)
+      .join('')}</dl>`;
+  function medals(scores) {
+    return `<dl class="ui-medals" aria-label="Características">${['FUE', 'DES', 'CON', 'INT', 'SAB', 'CAR']
+      .map((ability, i) => {
+        const mod = Math.floor((scores[i] - 10) / 2);
+        return `<div class="ui-medal"><dt>${ability}</dt><dd class="ui-medal-face"><b>${esc(scores[i])}</b></dd><dd class="rest-meta">${mod >= 0 ? '+' : ''}${mod}</dd></div>`;
+      })
+      .join('')}</dl>`;
+  }
+  function renderEntry(x) {
     $('compendium-detail-title').textContent = x.name;
+    $('compendium-detail-kind').textContent = labels[x.kind];
     const fullEntry = ['race', 'background', 'class', 'subclass'].includes(x.kind)
       ? OfficialContent.entryHtml(x.kind, x.id)
       : '';
@@ -395,7 +585,12 @@
       .join('');
     const creature =
       x.kind === 'creature'
-        ? `<p><b>CA ${esc(x.acNote || x.ac)} · PG ${esc(x.hpNote || x.hp + ' (' + x.hd + ')')} · ${x.unrated ? 'Sin VD' : 'VD ' + crText(x.cr)}</b></p>${x.variantNote ? '<p>' + esc(x.variantNote) + '</p>' : ''}<p>${esc(x.size)} · ${esc(x.type)} · ${esc(x.align)}</p><p>${esc(x.speed)}</p><p>FUE ${x.ab[0]} · DES ${x.ab[1]} · CON ${x.ab[2]} · INT ${x.ab[3]} · SAB ${x.ab[4]} · CAR ${x.ab[5]}</p>${[
+        ? `<p class="rest-meta">${esc(x.size)} · ${esc(x.type)} · ${esc(x.align)}</p>${pairs([
+            ['CA', x.acNote || x.ac],
+            ['PG', x.hpNote || x.hp + ' (' + x.hd + ')'],
+            ['Velocidad', x.speed],
+            ['Desafío', x.unrated ? 'Sin VD' : 'VD ' + crText(x.cr)],
+          ])}${x.variantNote ? '<p>' + esc(x.variantNote) + '</p>' : ''}${medals(x.ab)}${[
             ['Salvaciones', x.saves],
             ['Armadura', x.acDetails],
             ['Habilidades', x.skills],
@@ -428,7 +623,14 @@
         : '';
     const spell =
       x.kind === 'spell'
-        ? `<p>${esc(x.text || x.brief || '')}</p><p class="small">${esc(x.components)} · ${esc(x.duration)}${x.materialEs ? ' · ' + esc(x.materialEs) : ''}</p>${x.higher ? '<p><b>A niveles superiores.</b> ' + esc(x.higher) + '</p>' : ''}${x.homebrew ? '' : OfficialContent.spellHtml(x.id) + '<p class="small">Disponible en el selector de conjuros de las clases y libros correspondientes, o como Extra del DM.</p>'}`
+        ? `<p class="rest-meta">${esc([x.level ? 'Nivel ' + x.level : 'Truco', x.school, x.ritual ? 'Ritual' : ''].filter(Boolean).join(' · '))}</p>${pairs(
+            [
+              ['Lanzamiento', x.time],
+              ['Alcance', x.range],
+              ['Componentes', x.components],
+              ['Duración', (x.concentration ? 'Concentración · ' : '') + x.duration],
+            ],
+          )}${x.materialEs ? `<p class="rest-meta">${esc(x.materialEs)}</p>` : ''}<section class="ui-section rest-compact"><h3>Efecto</h3><p>${esc(x.text || x.brief || '')}</p>${x.higher ? '<p><b>A niveles superiores.</b> ' + esc(x.higher) + '</p>' : ''}${x.homebrew ? '' : OfficialContent.spellHtml(x.id) + '<p class="small">Disponible en el selector de conjuros de las clases y libros correspondientes, o como Extra del DM.</p>'}</section>`
         : '';
     const rule =
       (x.kind === 'feat' && !x.homebrew) || x.kind === 'option'
@@ -439,14 +641,31 @@
         : '';
     const item =
       x.kind === 'item'
-        ? `<p>${esc(x.note || '')}</p>${OfficialContent.itemHtml(x.id)}<p class="small">Disponible en Equipo → Objetos mágicos. Los efectos especiales se aplican en la mesa.</p>`
+        ? `${pairs([
+            ['Rareza', x.rarity],
+            ['Sintonización', x.attune ? 'Requerida' : 'No requiere'],
+          ])}<p>${esc(x.note || '')}</p>${OfficialContent.itemHtml(x.id)}<p class="small">Disponible en Equipo → Objetos mágicos. Los efectos especiales se aplican en la mesa.</p>`
         : '';
     const homebrew = x.homebrew ? homebrewDetail(x) : '';
     $('compendium-detail-body').innerHTML =
-      `${homebrew}<p class="small muted">${esc(sourceLabel(x))}${x.page || x.pdfPage ? (x.pdfPage || ['creature', 'item'].includes(x.kind) ? ' · PDF p. ' : ' · ed. inglesa p. ') + (x.pdfPage || x.page) : ''}</p>${spell}${creature}${features}${fullEntry}${rule}${item}${x.homebrew ? HomebrewUI.detailActions(x) : ''}${!homebrew && !spell && !creature && !features && !fullEntry && !rule && !item ? '<p>Esta opción está incluida en el creador al habilitar su fuente.</p>' : ''}`;
-    UIDialog.open($('compendium-detail'));
+      `${homebrew}${spell}${creature}${features}${fullEntry}${rule}${item}${x.homebrew ? HomebrewUI.detailActions(x) : ''}${!homebrew && !spell && !creature && !features && !fullEntry && !rule && !item ? '<p>Esta opción está incluida en el creador al habilitar su fuente.</p>' : ''}<p class="ui-section rest-meta">${esc(sourceLabel(x))}${x.page || x.pdfPage ? (x.pdfPage || ['creature', 'item'].includes(x.kind) ? ' · PDF p. ' : ' · ed. inglesa p. ') + (x.pdfPage || x.page) : ''}</p>`;
+  }
+  $('compendium-close').addEventListener('click', () => {
+    if (detail.open) detail.close();
+    else {
+      const selected = $('compendium-results').querySelector('[aria-current="true"]');
+      selectSide(null);
+      selected?.focus();
+    }
   });
-  $('compendium-close').addEventListener('click', () => $('compendium-detail').close());
+  function placeEntry() {
+    if (detail.open) detail.close();
+    (phone.matches ? detail : side).append(entry);
+  }
+  phone.addEventListener('change', () => {
+    placeEntry();
+    draw();
+  });
   addEventListener('homebrew-change', () => {
     rows = buildRows();
     homebrewSources();
@@ -455,11 +674,13 @@
   });
   // Al guardar algo nuevo, el catálogo muestra el homebrew de ese tipo para encontrarlo enseguida.
   document.addEventListener('homebrew-saved', e => {
-    $('compendium-kind').value = e.detail.kind;
+    kind = e.detail.kind;
     $('compendium-source').value = 'homebrew';
     $('compendium-q').value = '';
     draw();
   });
   HomebrewUI.init();
+  placeEntry();
+  if (params.get('vista') === 'libros') toggleCoverage(true, false);
   draw();
 })();

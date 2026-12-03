@@ -56,31 +56,34 @@ const AccountUI = (() => {
       tableIds = new Set(rows.map(r => r.id)),
       away = list.filter(r => !here.has(r.local_id) && !tableIds.has(r.table_character_id));
     const last = Object.values(times).sort().at(-1);
-    return `<div class="cloud-backup"><h3>Copia en la nube</h3>${
+    return `<div class="cloud-backup ui-section rest-compact"><h3>Copia en la nube</h3>${
       opening
         ? ''
-        : `<p class="small">Cada cambio de tus fichas se copia solo a tu cuenta, también las que no están en una mesa. ${mine.length ? `Este dispositivo: <b>${copied} de ${mine.length}</b> ficha(s) copiada(s) · última copia ${ago(last)}.` : 'Este dispositivo todavía no tiene fichas.'}</p><p class="small muted">«Sincronizar» deja cada ficha con su versión más nueva: sube lo que cambiaste acá y trae lo que cambiaste en otro dispositivo.</p><div class="actions"><button type="button" class="button secondary" data-sync-all>Sincronizar fichas</button></div>`
+        : `<p class="rest-meta">Cada cambio de tus fichas se copia solo a tu cuenta, también las que no están en una mesa. ${mine.length ? `Este dispositivo: <b>${copied} de ${mine.length}</b> ficha(s) copiada(s) · última copia ${ago(last)}.` : 'Este dispositivo todavía no tiene fichas.'}</p><p class="rest-meta">«Sincronizar» deja cada ficha con su versión más nueva: sube lo que cambiaste acá y trae lo que cambiaste en otro dispositivo.</p><div class="rest-cluster"><button type="button" class="ui-button ui-secondary" data-sync-all>Sincronizar fichas</button></div>`
     }${
       away.length
-        ? `<p class="small section-space">${opening ? 'Fichas guardadas en tu cuenta:' : 'En la nube, pero no en este dispositivo:'}</p><div class="party-list">${away
+        ? `<p class="rest-meta">${opening ? 'Fichas guardadas en tu cuenta' : 'En la nube, disponibles para traer a este dispositivo'}</p><ul class="ui-action-list rest-rows">${away
             .map(
               r =>
-                `<div class="list-row"><div><b>${esc(r.name || 'Sin nombre')}</b><p class="small muted">Copia ${esc(ago(r.updated_at))}</p></div><div class="actions"><button type="button" class="button" data-backup-restore="${esc(r.local_id)}">${opening ? 'Abrir' : 'Traer'}</button>${opening ? '' : `<button type="button" class="button secondary" data-backup-delete="${esc(r.local_id)}" data-name="${esc(r.name)}">Borrar</button>`}</div></div>`,
+                `<li class="ui-action-row"><div class="ui-action-name">${esc(r.name || 'Sin nombre')}<small>Copia ${esc(ago(r.updated_at))}</small></div><div class="rest-cluster"><button type="button" class="ui-button ui-secondary" data-backup-restore="${esc(r.local_id)}">${opening ? 'Abrir' : 'Traer'}</button>${opening ? '' : `<button type="button" class="ui-button ui-quiet" data-backup-delete="${esc(r.local_id)}" data-name="${esc(r.name)}">Borrar</button>`}</div></li>`,
             )
-            .join('')}</div>`
-        : ''
+            .join('')}</ul>`
+        : opening
+          ? '<p class="rest-meta">No hay fichas para traer a este dispositivo.</p>'
+          : ''
     }</div>`;
   }
 
   function card(kind) {
     setTimeout(() => fill(kind));
     const title = kind === 'restore' ? '¿Ya tenés una cuenta?' : 'Tu cuenta';
-    return `<section class="card account-card section-space" id="account-${kind}"><h2>${title}</h2><div class="account-body"><p class="small muted">Cargando…</p></div></section>`;
+    return `<section class="account-card rest-account ui-section rest-stack section-space" id="account-${kind}"><h2 class="ui-heading">${title}</h2><div class="account-body"><p class="rest-meta" role="status">Cargando…</p></div></section>`;
   }
   const form = (mode, label, { newPassword = false } = {}) =>
-    `<form class="account-form" data-account="${mode}"><div class="form-grid">${mode === 'password' ? '' : `<label class="field">Email<input type="email" name="email" required maxlength="200" autocomplete="email" placeholder="tu@email.com"></label>`}<label class="field">Contraseña<input type="password" name="password" required minlength="6" maxlength="72" autocomplete="${newPassword ? 'new-password' : 'current-password'}"></label>${newPassword && mode !== 'password' ? `<label class="field">Repetí la contraseña<input type="password" name="again" required minlength="6" maxlength="72" autocomplete="new-password"></label>` : ''}</div><div class="actions"><button class="button" type="submit">${label}</button></div><p class="form-error" role="alert"></p></form>`;
-  const loginBlock = intro =>
-    `<p>${intro}</p>${form('login', 'Entrar')}<details class="battle-rule"><summary>Olvidé mi contraseña</summary><form class="account-form" data-account="reset"><label class="field">Email de tu cuenta<input type="email" name="email" required maxlength="200" autocomplete="email"></label><button class="button secondary" type="submit">Enviar enlace de recuperación</button><p class="form-error" role="status"></p></form></details>`;
+    `<form class="account-form rest-compact" data-account="${mode}"><div class="form-grid">${mode === 'password' ? '' : `<label class="ui-field">Email<input class="ui-control" type="email" name="email" required maxlength="200" autocomplete="email" placeholder="tu@email.com"></label>`}<label class="ui-field">Contraseña<input class="ui-control" type="password" name="password" required minlength="6" maxlength="72" autocomplete="${newPassword ? 'new-password' : 'current-password'}"></label>${newPassword && mode !== 'password' ? `<label class="ui-field">Repetí la contraseña<input class="ui-control" type="password" name="again" required minlength="6" maxlength="72" autocomplete="new-password"></label>` : ''}</div><div class="rest-cluster"><button class="ui-button ui-primary" type="submit">${label}</button></div><p class="form-error" role="alert"></p></form>`;
+  const resetBlock = () =>
+    `<details class="rest-fold"><summary>Olvidé mi contraseña</summary><form class="account-form rest-compact" data-account="reset"><p class="rest-meta">Ingresá el email con el que guardaste tu cuenta.</p><label class="ui-field">Email de tu cuenta<input class="ui-control" type="email" name="email" required maxlength="200" autocomplete="email"></label><div class="rest-cluster"><button class="ui-button ui-secondary" type="submit">Enviar enlace de recuperación</button></div><p class="form-error" role="status"></p></form></details>`;
+  const loginBlock = intro => `<p>${intro}</p>${form('login', 'Entrar')}${resetBlock()}`;
 
   // Cuenta nueva: guarda todas las fichas de este dispositivo en ella, sin necesidad de una mesa.
   const fichas = () => {
@@ -96,10 +99,10 @@ const AccountUI = (() => {
 
   function accountHtml(me) {
     if (!me)
-      return `${createBlock()}<details class="battle-rule"><summary>Ya tengo cuenta</summary>${loginBlock('Entrá con tu email y contraseña.')}</details>`;
+      return `${createBlock()}<details class="rest-fold"><summary>Ya tengo cuenta</summary>${loginBlock('Entrá con tu email y contraseña.')}</details>`;
     if (me.is_anonymous)
-      return `<p>Tu acceso vive solo en este navegador. Creá una cuenta con email y contraseña: ${fichas()}, junto con tus mesas, para abrir todo en otro dispositivo o recuperarlo si se borran los datos del navegador. No te llega ningún correo.</p>${form('link', 'Crear cuenta y vincular fichas', { newPassword: true })}<details class="battle-rule"><summary>Ya guardé mi acceso en otro dispositivo</summary>${loginBlock('Entrá con ese email y contraseña.')}</details>`;
-    return `<p>Acceso guardado: <b>${esc(me.email)}</b>.</p><p class="small">En otro dispositivo: abrí la aplicación, tocá «¿Ya tenés una cuenta?» en la portada (o «Tu cuenta» en Personajes o en la pantalla del DM) y entrá con este email y tu contraseña.</p><details class="battle-rule"><summary>Cambiar contraseña</summary>${form('password', 'Cambiar', { newPassword: true })}</details>`;
+      return `<p class="rest-status">${UIIcons.html('lock')} Acceso anónimo</p><p>Tu acceso está guardado en este navegador. Vinculalo a un email para recuperar tus fichas y mesas o usarlas en otro dispositivo. No te llega ningún correo.</p><details class="rest-fold"><summary>Guardar con email</summary><p>Al crear la cuenta, ${fichas()}.</p>${form('link', 'Crear cuenta y vincular fichas', { newPassword: true })}</details><details class="rest-fold"><summary>Ya guardé mi acceso en otro dispositivo</summary>${loginBlock('Entrá con ese email y contraseña.')}</details>`;
+    return `<p class="rest-status rest-good">${UIIcons.html('check')} Acceso guardado con email</p><p><b>${esc(me.email)}</b></p><p class="rest-meta">En otro dispositivo, tocá «¿Ya tenés una cuenta?» en la portada o «Tu cuenta» en Personajes o en la pantalla del DM. Entrá con este email y tu contraseña.</p><details class="rest-fold"><summary>Cambiar contraseña</summary>${form('password', 'Cambiar', { newPassword: true })}</details>${resetBlock()}`;
   }
   async function restoreHtml(me) {
     if (me && !me.is_anonymous) {
@@ -109,23 +112,37 @@ const AccountUI = (() => {
           .map(x => Cloud.link(x.key)?.characterId)
           .filter(Boolean),
       );
-      return `<p class="small">Entraste como <b>${esc(me.email)}</b>.</p>${
+      return `${accountHtml(me)}<section class="ui-section rest-compact"><h3>Fichas en mesas</h3>${
         rows.length
-          ? `<div class="party-list">${rows
+          ? `<ul class="ui-action-list rest-rows">${rows
               .map(
                 r =>
-                  `<div class="list-row"><div><b>${esc(r.name)}</b><p class="small muted">${esc(r.campaigns?.name || 'Mesa')}</p></div><button type="button" class="button ${local.has(r.id) ? 'secondary' : ''}" data-account-restore="${esc(r.id)}">${local.has(r.id) ? 'Abrir' : 'Traer a este dispositivo'}</button></div>`,
+                  `<li class="ui-action-row"><div class="ui-action-name">${esc(r.name)}<small>${esc(r.campaigns?.name || 'Mesa')}</small></div><button type="button" class="ui-button ui-secondary" data-account-restore="${esc(r.id)}">${local.has(r.id) ? 'Abrir' : 'Traer'}</button></li>`,
               )
-              .join('')}</div>`
-          : '<p class="muted">No tenés fichas en ninguna mesa con este acceso.</p>'
-      }${clouds === null || clouds.length || CharacterStorage.list().length ? backupHtml(clouds) : ''}<p class="small section-space"><a href="./dm.html">Pantalla del DM</a>: tus mesas aparecen ahí.</p>`;
+              .join('')}</ul>`
+          : '<p class="rest-meta">No tenés fichas en ninguna mesa con este acceso.</p>'
+      }<p class="rest-meta">Encontrá tus mesas en la <a href="./dm.html">Pantalla del DM</a>.</p></section>`;
     }
     // Acceso anónimo (por ejemplo, salió de la mesa): crear la cuenta sobre ese acceso.
-    if (me?.is_anonymous) return accountHtml(me) + backupHtml(clouds);
+    if (me?.is_anonymous) return accountHtml(me);
     // Con fichas en este dispositivo, lo primero es ofrecer crear la cuenta; sin fichas, entrar.
     return CharacterStorage.list().length
-      ? `${createBlock()}<details class="battle-rule"><summary>Ya tengo cuenta</summary>${loginBlock('Entrá con tu email y contraseña.')}</details>`
-      : `${loginBlock('Entrá con el email y la contraseña de tu cuenta.')}<details class="battle-rule"><summary>No tengo cuenta: crear una</summary>${createBlock()}</details>`;
+      ? `${createBlock()}<details class="rest-fold"><summary>Ya tengo cuenta</summary>${loginBlock('Entrá con tu email y contraseña.')}</details>`
+      : `${loginBlock('Entrá con el email y la contraseña de tu cuenta.')}<details class="rest-fold"><summary>No tengo cuenta: crear una</summary>${createBlock()}</details>`;
+  }
+
+  function deviceHtml(me) {
+    return `<section class="ui-section rest-compact"><h3>Dispositivos</h3><ul class="ui-action-list rest-rows"><li class="ui-action-row"><div class="ui-action-name">${UIIcons.html('tv')} Este dispositivo<small>${me && !me.is_anonymous ? 'Acceso con email' : me ? 'Acceso guardado en este navegador' : 'Sin una sesión iniciada'}</small></div></li></ul></section>`;
+  }
+  function localBackupHtml() {
+    const n = CharacterStorage.list().length;
+    return `<section class="ui-section rest-compact rest-account-copies"><h3>Copia de tus personajes</h3><p class="rest-meta">${n ? `${n} ${n === 1 ? 'ficha disponible' : 'fichas disponibles'} para exportar.` : 'Todavía no hay fichas para exportar.'} Podés importar una copia en formato JSON.</p>
+      <div class="rest-cluster">${
+        typeof PartyUI === 'undefined'
+          ? '<a class="ui-button ui-secondary" href="./app.html?cuenta=copias">Gestionar copias en Personajes</a>'
+          : `<button class="ui-button ui-secondary" type="button" data-action="party-export" ${n ? '' : 'disabled'}>Exportar todas las fichas</button><button class="ui-button ui-secondary" type="button" data-action="party-import">Importar copia</button>`
+      }</div>
+    </section>`;
   }
 
   async function fill(kind) {
@@ -139,12 +156,15 @@ const AccountUI = (() => {
         me = await Cloud.currentUser();
       }
       clouds = me ? await Cloud.backups().catch(() => null) : [];
-      box.innerHTML = kind === 'restore' ? await restoreHtml(me) : accountHtml(me) + (me ? backupHtml(clouds) : '');
-      const h = box.parentElement.querySelector('h2');
+      const access = kind === 'restore' ? await restoreHtml(me) : accountHtml(me);
       const email = me && !me.is_anonymous;
-      if (h && kind === 'account') h.textContent = email ? 'Tu cuenta' : 'Crear cuenta y vincular fichas';
-      if (h && kind === 'restore' && !email && (me || CharacterStorage.list().length))
-        h.textContent = 'Crear cuenta y vincular fichas';
+      const backup =
+        me && (kind !== 'restore' || !email || clouds === null || clouds.length || CharacterStorage.list().length)
+          ? backupHtml(clouds, kind === 'restore' && Boolean(email))
+          : '';
+      box.innerHTML = `<div class="rest-columns rest-account-columns"><div class="rest-stack"><section class="ui-card rest-card rest-stack"><h3>Acceso</h3>${access}</section>${deviceHtml(me)}</div><div class="rest-stack">${localBackupHtml()}${backup}</div></div>`;
+      const h = box.parentElement.querySelector('h2');
+      if (h) h.textContent = 'Tu cuenta';
     } catch (e) {
       box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`;
     }
@@ -161,14 +181,17 @@ const AccountUI = (() => {
       email = String(fd.get('email') || '').trim(),
       password = String(fd.get('password') || '');
     if (fd.has('again') && fd.get('again') !== password) {
+      out.dataset.state = 'error';
       out.textContent = 'Las contraseñas no coinciden.';
       return;
     }
     btn.disabled = true;
+    delete out.dataset.state;
     out.textContent = 'Un momento…';
     try {
       if (f.dataset.account === 'reset') {
         await Cloud.requestPasswordReset(email);
+        out.dataset.state = 'success';
         out.textContent = 'Si ese email tiene una cuenta, vas a recibir un enlace para cambiar la contraseña.';
         btn.disabled = false;
         return;
@@ -183,12 +206,14 @@ const AccountUI = (() => {
       } else if (f.dataset.account === 'login') await Cloud.signIn(email, password);
       else {
         await Cloud.changePassword(password);
+        out.dataset.state = 'success';
         out.textContent = 'Contraseña cambiada.';
         btn.disabled = false;
         return;
       }
       refill();
     } catch (err) {
+      out.dataset.state = 'error';
       out.textContent = err.message;
       btn.disabled = false;
       if (err.code === 'merge') offerMerge(f, email, password);

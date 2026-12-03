@@ -1,0 +1,432 @@
+.rest-workspace,
+.library-page .library-workspace {
+  width: min(1180px, 100% - 2 * clamp(16px, 4vw, 52px));
+  margin-inline: auto;
+}
+
+.library-page main,
+.recovery-page main {
+  max-width: none;
+  padding: 0 0 44px;
+}
+
+:is(.library-page, .recovery-page, .rest-dm-home, .rest-library, .rest-account) [hidden] {
+  display: none !important;
+}
+
+:is(.rest-masthead, .rest-page-head, .rest-stack, .rest-compact, .rest-detail-pane, .rest-rows, .rest-tables)
+  :is(h1, h2, h3, p, dl, dd, ul) {
+  margin: 0;
+}
+
+:is(.rest-stack, .rest-compact, .rest-columns, .rest-search-fields) {
+  display: grid;
+  min-width: 0;
+}
+
+.rest-stack {
+  gap: 16px;
+}
+
+.rest-compact {
+  gap: 8px;
+}
+
+:is(.rest-cluster, .rest-spread, .rest-brand, .rest-status) {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.rest-spread {
+  justify-content: space-between;
+}
+
+.rest-masthead {
+  padding-block: 12px 8px;
+  border-block-end: 1px solid var(--ui-line);
+}
+
+.rest-brand {
+  width: fit-content;
+  min-height: 40px;
+  color: var(--ui-gold);
+  font: 700 1.2rem var(--ui-display);
+  text-decoration: none;
+}
+
+.rest-page-head {
+  align-items: end;
+  padding-block: clamp(20px, 3vw, 34px) clamp(18px, 2vw, 26px);
+}
+
+.rest-page-head h1 {
+  font-size: clamp(2.15rem, 5vw, 3.2rem);
+}
+
+.rest-page-head h2 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+}
+
+.rest-page-head p {
+  margin-block-start: 8px;
+}
+
+[data-ui-style]
+  :is(.rest-rows, .rest-tables, .rest-catalog-list, .rest-library, .rest-account, .rest-entry)
+  a.ui-button,
+[data-ui-style] :is(.rest-masthead, .rest-page-head) a.ui-button {
+  text-decoration: none;
+}
+
+.rest-meta {
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+}
+
+.rest-status {
+  color: var(--ui-gold);
+}
+
+.rest-good,
+[data-ui-style] [data-state='success'] {
+  color: var(--ui-hp-fill);
+}
+
+[data-ui-style] [data-state='error'] {
+  color: var(--ui-danger);
+}
+
+.rest-columns {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(22px, 4vw, 56px);
+}
+
+.rest-dm-columns {
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+}
+
+.rest-account-columns {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 28px);
+}
+
+.rest-account .account-body {
+  container: rest-account / inline-size;
+}
+
+@container rest-account (max-width: 640px) {
+  .rest-account-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-ui-style] .rest-account .ui-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+[data-ui-style] .ui-card.rest-card,
+[data-ui-style] .ui-drawer:is(.rest-card, .rest-detail-pane) {
+  padding: clamp(14px, 2.2vw, 26px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rest-search-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(126px, 33%);
+  gap: 12px;
+}
+
+.rest-search-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rest-search-slot > [data-ui-icon] {
+  position: absolute;
+  inset-inline-start: 10px;
+  pointer-events: none;
+}
+
+[data-ui-style] .rest-search-slot #compendium-q {
+  padding-inline-start: 34px;
+}
+
+.rest-chips {
+  gap: 6px;
+}
+
+.rest-empty {
+  justify-items: start;
+  padding-block: 20px;
+}
+
+.rest-empty > .ui-icon {
+  --ui-icon-size: 23px;
+  color: var(--ui-gold);
+}
+
+:is(.rest-fold, .home-account) > summary {
+  min-height: 40px;
+  align-content: center;
+  cursor: pointer;
+}
+
+:is(.rest-fold, .home-account) > summary:focus-visible {
+  outline: 2px solid var(--ui-gold);
+  outline-offset: 2px;
+}
+
+.rest-fold[open] > summary {
+  margin-block-end: 8px;
+}
+
+.rest-check {
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.rest-check input {
+  flex: none;
+}
+
+.rest-card > form fieldset {
+  min-width: 0;
+}
+
+:is(.rest-rows, .rest-catalog-list, .rest-tables ul, .rest-steps) {
+  list-style: none;
+  padding: 0;
+}
+
+[data-ui-style] .ui-action-list.rest-rows {
+  --ui-action-columns: minmax(0, 1fr) auto;
+}
+
+[data-ui-style] .ui-action-list.rest-catalog-list {
+  --ui-action-columns: minmax(0, 1fr);
+}
+
+[data-ui-style] .rest-catalog-list .ui-action-row {
+  padding-block: 0;
+}
+
+[data-ui-style] .ui-button.rest-catalog-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 24%) 16px;
+  justify-content: stretch;
+  width: 100%;
+  min-height: 54px;
+  color: var(--ui-text);
+  white-space: normal;
+  text-align: start;
+}
+
+[data-ui-style] .rest-catalog-row[aria-current='true'] {
+  color: var(--ui-gold);
+  background: var(--ui-hover);
+}
+
+.rest-catalog-row .ui-icon:last-child {
+  transform: rotate(-90deg);
+}
+
+.rest-editions {
+  text-align: end;
+}
+
+:is(.rest-rows, .rest-catalog-list, .rest-tables) :is(.ui-action-row, .ui-action-name) {
+  overflow-wrap: anywhere;
+}
+
+[data-ui-style] .ui-action-list.rest-tables {
+  --ui-action-columns: minmax(0, 1.35fr) minmax(100px, 0.95fr) minmax(70px, 0.55fr) minmax(74px, 0.65fr) 56px;
+}
+
+.rest-tables .ui-action-row {
+  padding-block: 4px;
+  row-gap: 4px;
+}
+
+[data-ui-style] #create-settings {
+  padding-block: 8px;
+}
+
+.rest-table-code {
+  gap: 0 4px;
+  color: var(--ui-gold);
+}
+
+.rest-table-code .table-code {
+  letter-spacing: 0.05em;
+}
+
+:is(.rest-table-options, .rest-row-options) {
+  grid-column: 1 / -1;
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+}
+
+.rest-detail-pane {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+
+.rest-entry > .ui-dialog-head {
+  align-items: start;
+  flex-wrap: nowrap;
+}
+
+.rest-entry > .ui-dialog-head h2 {
+  margin-block: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.rest-detail-pane .rest-entry > .ui-dialog-head {
+  margin-block-end: 16px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--ui-line);
+}
+
+.rest-entry :is(p, dl, dd) {
+  margin: 0;
+}
+
+.rest-entry > .ui-dialog-body {
+  overflow-wrap: anywhere;
+}
+
+.rest-detail-pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.rest-detail-pairs dd {
+  margin-block-start: 2px;
+}
+
+.rest-entry .ui-medals {
+  gap: 6px;
+  justify-content: space-between;
+}
+
+[data-ui-style] .rest-entry .ui-medal-face {
+  width: min(58px, 100%);
+  min-width: 32px;
+}
+
+.rest-recovery-form {
+  width: min(100%, 590px);
+}
+
+.rest-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 0;
+  margin: 0;
+  list-style: decimal inside;
+}
+
+.rest-steps li[aria-current='step'] {
+  color: var(--ui-gold);
+}
+
+:is(.rest-account, .rest-recovery, .rest-dm-home) .form-error:empty {
+  display: none;
+}
+
+.rest-account details[open] > form {
+  margin-block: 8px;
+}
+
+.rest-account .account-merge {
+  overflow-wrap: anywhere;
+}
+
+.rest-dm-home > .rest-columns {
+  margin-block-end: 24px;
+}
+
+.rest-dm-home .dm-new {
+  margin: 0;
+}
+
+.rest-library .rest-page-head {
+  padding-block-start: 0;
+}
+
+@media (max-width: 950px) {
+  .rest-dm-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rest-dm-columns > .rest-card {
+    width: min(100%, 620px);
+  }
+}
+
+@media (max-width: 760px) {
+  .rest-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #compendium-side {
+    display: none;
+  }
+  #compendium-table-books {
+    grid-row: 1;
+  }
+  [data-ui-style] #compendium-detail:modal {
+    --dialog-limit: min(90dvh, 780px);
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: var(--dialog-limit);
+    margin: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+}
+
+@media (max-width: 600px) {
+  [data-ui-style] :is(.rest-rows, .rest-catalog-list) .ui-action-row,
+  [data-ui-style] .rest-tables .ui-action-row {
+    grid-template-columns: var(--ui-action-columns);
+  }
+  [data-ui-style] :is(.rest-rows, .rest-catalog-list) .ui-action-name {
+    grid-column: auto;
+  }
+  [data-ui-style] .ui-action-list.rest-tables {
+    --ui-action-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+  }
+  .rest-tables .rest-table-code {
+    grid-column: 1 / 3;
+    grid-row: 3;
+  }
+  .rest-tables [data-action='open'] {
+    grid-column: 3;
+    grid-row: 3;
+  }
+  [data-ui-style] .ui-button.rest-catalog-row {
+    padding-inline: 4px;
+    gap: 7px;
+  }
+  .rest-rows :is(.ui-button, .rest-cluster) {
+    max-width: 100%;
+    justify-self: end;
+  }
+  :is(.rest-account, .rest-recovery-form, .rest-dm-home, .rest-library, .library-page) .ui-control {
+    font-size: 1rem;
+  }
+  .dm-workspace > .topbar {
+    flex-wrap: wrap;
+  }
+}

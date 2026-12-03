@@ -1,45 +1,71 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <script src="./ui-style.js"></script>
     <script src="./icons.js" defer></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Recuperar acceso · Cuaderno de aventura</title>
+    <title>Recuperar cuenta · Cuaderno de aventura</title>
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./app-rest.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./config.js" defer></script>
     <script src="./vendor/supabase.js" defer></script>
     <script src="./recover.js" defer></script>
   </head>
-  <body>
-    <main class="library-workspace">
-      <section class="card">
-        <h1>Recuperar acceso</h1>
-        <form id="recovery-form" hidden>
-          <label class="field"
-            >Contraseña nueva<input
-              name="password"
-              type="password"
-              required
-              minlength="6"
-              maxlength="72"
-              autocomplete="new-password"
-          /></label>
-          <label class="field"
-            >Repetí la contraseña<input
-              name="again"
-              type="password"
-              required
-              minlength="6"
-              maxlength="72"
-              autocomplete="new-password"
-          /></label>
-          <button type="submit" class="button">Cambiar contraseña</button>
-        </form>
-        <p id="recovery-status" role="status">Validando tu enlace…</p>
-        <a href="./app.html">Volver a la ficha</a>
-      </section>
-    </main>
+  <body class="recovery-page">
+    <div class="rest-workspace">
+      <header class="rest-masthead">
+        <a class="rest-brand" href="./index.html"><span data-ui-icon="library"></span> Cuaderno de aventura</a>
+      </header>
+      <main class="rest-recovery">
+        <header class="rest-page-head">
+          <h1 class="ui-heading">Recuperar cuenta</h1>
+          <p class="rest-meta">Volvé a entrar con el email que usaste para guardar tu acceso.</p>
+        </header>
+        <div class="rest-recovery-form rest-stack">
+          <ol class="rest-steps rest-meta" aria-label="Pasos de recuperación">
+            <li>Pedí un enlace por email</li>
+            <li aria-current="step">Validá tu enlace</li>
+            <li>Elegí una contraseña</li>
+          </ol>
+          <section class="ui-card rest-card rest-stack" aria-labelledby="recovery-title">
+            <h2 id="recovery-title">Validá tu enlace</h2>
+            <p id="recovery-status" role="status">Validando tu enlace…</p>
+            <form class="rest-stack" id="recovery-form" hidden>
+              <label class="ui-field"
+                >Contraseña nueva<input
+                  class="ui-control"
+                  name="password"
+                  type="password"
+                  required
+                  minlength="6"
+                  maxlength="72"
+                  autocomplete="new-password"
+              /></label>
+              <label class="ui-field"
+                >Repetí la contraseña<input
+                  class="ui-control"
+                  name="again"
+                  type="password"
+                  required
+                  minlength="6"
+                  maxlength="72"
+                  autocomplete="new-password"
+              /></label>
+              <div class="rest-cluster">
+                <button type="submit" class="ui-button ui-primary">Cambiar contraseña</button>
+              </div>
+            </form>
+            <div class="rest-cluster">
+              <a id="recovery-request" class="ui-button ui-secondary" href="./app.html?cuenta=recuperar" hidden
+                >Pedir un enlace por email</a
+              >
+              <a class="ui-button ui-quiet" href="./app.html">Volver a la ficha</a>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
   </body>
 </html>

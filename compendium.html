@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <script src="./ui-style.js"></script>
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./party.css" />
     <link rel="stylesheet" href="./library.css" />
     <link rel="stylesheet" href="./dialogs.css" />
+    <link rel="stylesheet" href="./app-rest.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./catalog.js" defer></script>
     <script src="./class-data.js" defer></script>
@@ -41,91 +42,153 @@
   <body class="library-page">
     <a class="skip" href="#main">Ir al catálogo</a>
     <div class="library-workspace">
-      <header class="topbar">
+      <header class="rest-masthead rest-spread">
         <div>
-          <span class="eyebrow">CUADERNO DE AVENTURA</span>
-          <div>Libros y catálogo</div>
+          <a class="rest-brand" href="./index.html"><span data-ui-icon="library"></span> Cuaderno de aventura</a>
         </div>
-        <nav class="top-actions" aria-label="Volver a la partida">
-          <a class="button secondary" href="./app.html">Crear / abrir ficha</a
-          ><a class="button secondary" href="./dm.html">Pantalla del DM</a>
+        <nav class="rest-cluster" aria-label="Volver a la partida">
+          <a class="ui-button ui-quiet" href="./app.html">Personajes</a>
+          <a class="ui-button ui-quiet" href="./dm.html">Pantalla del DM</a>
         </nav>
       </header>
       <main id="main" tabindex="-1">
-        <section class="library-intro">
-          <h1>Las opciones de tu próxima aventura</h1>
-          <p>Clases, subclases, conjuros, objetos y criaturas para tus partidas, y el homebrew que crees.</p>
-          <p id="compendium-counts" class="small" role="status"></p>
-        </section>
-        <section class="card library-search" aria-label="Buscar contenido">
-          <form id="compendium-form">
-            <label class="field"
-              >Buscar en el catálogo<input
-                id="compendium-q"
-                type="search"
-                maxlength="200"
-                placeholder="Mar abierto, libertad de las olas, azotamentes…"
-            /></label>
-            <div class="form-grid">
-              <label class="field"
-                >Tipo<select id="compendium-kind">
-                  <option value="">Todas las opciones</option>
-                  <option value="class">Clases</option>
-                  <option value="subclass">Subclases</option>
-                  <option value="spell">Conjuros</option>
-                  <option value="creature">Criaturas</option>
-                  <option value="race">Razas y variantes</option>
-                  <option value="background">Trasfondos</option>
-                  <option value="feat">Dotes</option>
-                  <option value="option">Opciones de clase</option>
-                  <option value="item">Objetos mágicos</option>
-                </select></label
-              >
-              <label class="field"
-                >Libro / fuente<select id="compendium-source">
-                  <option value="">Todos los libros</option>
-                  <option value="homebrew">Homebrew</option>
-                </select></label
-              >
+        <header class="rest-page-head rest-spread">
+          <div>
+            <h1 class="ui-heading" id="compendium-title" tabindex="-1">Catálogo</h1>
+            <p id="compendium-counts" class="rest-meta"></p>
+          </div>
+          <button
+            class="ui-button ui-secondary"
+            type="button"
+            id="compendium-toggle-coverage"
+            aria-expanded="false"
+            aria-controls="compendium-coverage-view"
+          >
+            <span data-ui-icon="library"></span> Libros y catálogo
+          </button>
+        </header>
+        <div id="compendium-browse" class="rest-columns">
+          <div class="rest-stack">
+            <form id="compendium-form" class="rest-stack" aria-label="Buscar contenido">
+              <div class="rest-search-fields">
+                <label class="ui-field"
+                  >Buscar en el catálogo
+                  <span class="rest-search-slot"
+                    ><span data-ui-icon="search"></span
+                    ><input
+                      class="ui-control"
+                      id="compendium-q"
+                      type="search"
+                      maxlength="200"
+                      placeholder="Conjuros, monstruos, objetos…"
+                  /></span>
+                </label>
+                <label class="ui-field"
+                  >Fuente
+                  <select class="ui-control" id="compendium-source">
+                    <option value="">Todas</option>
+                    <option value="homebrew">Homebrew</option>
+                  </select>
+                </label>
+              </div>
+              <div
+                id="compendium-kinds"
+                class="rest-cluster rest-chips"
+                role="group"
+                aria-label="Tipo de entrada"
+              ></div>
+              <div
+                id="compendium-class-kinds"
+                class="rest-cluster rest-chips"
+                role="group"
+                aria-label="Opciones de clase"
+                hidden
+              ></div>
+              <details id="compendium-filters" class="rest-fold" hidden>
+                <summary>Más filtros</summary>
+                <div class="form-grid" id="compendium-extra"></div>
+              </details>
+            </form>
+            <section class="ui-section rest-compact" aria-label="Resultados">
+              <p id="compendium-status" class="rest-meta" role="status"></p>
+              <ul
+                class="ui-action-list rest-catalog-list"
+                id="compendium-results"
+                aria-label="Opciones del catálogo"
+              ></ul>
+              <div id="compendium-empty" class="rest-empty rest-compact" hidden>
+                <span data-ui-icon="search"></span>
+                <h2>No encontramos coincidencias</h2>
+                <p class="rest-meta">
+                  Probá con otro nombre, limpiá los filtros o consultá la cobertura de los libros.
+                </p>
+                <button class="ui-button ui-secondary" type="button" id="compendium-clear">Limpiar filtros</button>
+              </div>
+              <div>
+                <button class="ui-button ui-secondary" type="button" id="compendium-more" hidden>Ver más</button>
+              </div>
+            </section>
+            <details class="ui-section rest-fold">
+              <summary>Homebrew</summary>
+              <div id="homebrew-panel" aria-label="Homebrew"></div>
+            </details>
+          </div>
+          <aside class="ui-drawer rest-detail-pane" id="compendium-side" aria-label="Detalle de la entrada">
+            <div id="compendium-prompt" class="rest-empty rest-compact">
+              <span data-ui-icon="library"></span>
+              <h2>Detalle de la entrada</h2>
+              <p class="rest-meta">Elegí un resultado para consultar sus reglas.</p>
             </div>
-            <div class="form-grid" id="compendium-extra"></div>
-            <button class="button" type="submit">Buscar</button>
-          </form>
-          <p class="small muted">
-            Creación y subida de nivel usan los libros habilitados en tu ficha o los que elige el DM en Mesa → Ajustes.
-            Tal'Dorei aparece como material de terceros y requiere habilitar su fuente. La ficha sigue las reglas de
-            2014.
-          </p>
-        </section>
-        <section class="card homebrew-panel" id="homebrew-panel" aria-label="Homebrew"></section>
-        <p id="compendium-status" role="status" aria-live="polite"></p>
-        <section class="library-results" id="compendium-results" aria-label="Opciones del catálogo"></section>
-        <div class="actions library-more">
-          <button class="button secondary" type="button" id="compendium-more" hidden>Ver más</button>
+          </aside>
         </div>
-        <section class="card library-help">
-          <h2>Qué incluyen los libros</h2>
-          <p id="compendium-coverage"></p>
-          <p>
-            «Incluido» indica que una opción está en el selector correspondiente. Los efectos especiales de clases y
-            subclases pueden necesitar recursos, notas o resolución en la mesa. Las criaturas incluyen sus bloques de
-            reglas y los ataques compatibles con el combate; los efectos especiales se resuelven en la mesa.
-          </p>
-          <details>
-            <summary>Consultar el estado de cada PDF</summary>
-            <div id="compendium-books"></div>
-          </details>
-          <p class="small">
-            Los libros personales de tu cuenta se gestionan en la
-            <a href="./dm.html">Biblioteca del DM</a>. Esa biblioteca es independiente del catálogo compartido.
-          </p>
+        <section id="compendium-coverage-view" class="rest-columns" hidden>
+          <div class="rest-stack">
+            <section class="ui-section rest-compact">
+              <h2>Cobertura de los libros</h2>
+              <ul class="ui-action-list rest-rows" id="compendium-books"></ul>
+              <details class="rest-fold ui-section" id="compendium-other-books-fold">
+                <summary>Más fuentes del catálogo</summary>
+                <ul class="ui-action-list rest-rows" id="compendium-other-books"></ul>
+              </details>
+            </section>
+            <details class="ui-section rest-fold">
+              <summary>Cómo se incorporaron los libros</summary>
+              <div class="rest-compact">
+                <p id="compendium-coverage"></p>
+                <p>
+                  «Incluido» indica que una opción está en el selector correspondiente. Los efectos especiales de clases
+                  y subclases pueden necesitar recursos, notas o resolución en la mesa. Las criaturas incluyen sus
+                  bloques de reglas y los ataques compatibles con el combate. Los efectos especiales se resuelven en la
+                  mesa.
+                </p>
+              </div>
+            </details>
+          </div>
+          <aside class="ui-drawer rest-card rest-stack" id="compendium-table-books">
+            <h2>Libros de la mesa</h2>
+            <label class="ui-field" id="compendium-table-field" hidden
+              >Mesa<select class="ui-control" id="compendium-table"></select
+            ></label>
+            <p id="compendium-table-status" class="rest-meta" role="status"></p>
+            <p>
+              La creación y subida de nivel usan los libros habilitados en tu ficha o los que elige el DM en Mesa →
+              Ajustes. Tal'Dorei es material de terceros y requiere habilitar su fuente.
+            </p>
+            <div class="rest-cluster">
+              <a class="ui-button ui-secondary" href="./dm.html#nueva">Ir a Mis mesas</a>
+              <a class="ui-button ui-quiet" href="./dm.html?vista=biblioteca">Biblioteca del DM</a>
+            </div>
+          </aside>
         </section>
       </main>
     </div>
     <dialog id="compendium-detail" aria-labelledby="compendium-detail-title">
-      <div class="ui-dialog-layout">
-        <div class="modal-head ui-dialog-head">
-          <h2 id="compendium-detail-title"></h2>
+      <div class="ui-dialog-layout rest-entry" id="compendium-entry" hidden>
+        <header class="ui-dialog-head rest-spread">
+          <div>
+            <p class="rest-meta" id="compendium-detail-kind"></p>
+            <h2 id="compendium-detail-title" tabindex="-1"></h2>
+          </div>
           <button
             class="ui-button ui-quiet ui-icon-button"
             data-ui-icon="close"
@@ -134,11 +197,8 @@
           >
             ×
           </button>
-        </div>
-        <div class="library-reader-body ui-dialog-body" id="compendium-detail-body"></div>
-        <footer class="ui-dialog-actions">
-          <button class="ui-button ui-quiet" type="button" data-close>Listo</button>
-        </footer>
+        </header>
+        <div class="ui-dialog-body rest-stack" id="compendium-detail-body"></div>
       </div>
     </dialog>
     <dialog id="homebrew-editor" class="homebrew-editor" aria-labelledby="homebrew-editor-title">

@@ -174,27 +174,31 @@ const PartyUI = (() => {
     }
     accountIntent();
   }
-  // Desde la portada: «?cuenta=entrar» o «?cuenta=crear» abre el formulario de la cuenta.
+  // Las entradas desde la portada, Recuperar cuenta y la pantalla del DM abren la sección correspondiente.
   function accountIntent() {
     const want = new URLSearchParams(location.search).get('cuenta');
-    if (!['entrar', 'crear'].includes(want)) return;
+    const selectors = {
+      entrar: 'form[data-account="login"]',
+      crear: 'form[data-account="create"], form[data-account="link"]',
+      recuperar: 'form[data-account="reset"]',
+      copias: '.rest-account-copies',
+    };
+    if (!Object.hasOwn(selectors, want)) return;
     window.history.replaceState(null, '', location.pathname + location.hash);
     const started = performance.now();
     (function wait() {
       const card = document.getElementById('account-restore'),
-        form = card?.querySelector(
-          want === 'crear' ? 'form[data-account="create"], form[data-account="link"]' : 'form[data-account="login"]',
-        );
-      if (!form) {
+        target = card?.querySelector(selectors[want]);
+      if (!target) {
         if (card && performance.now() - started < 4000) requestAnimationFrame(wait);
         else card?.scrollIntoView({ block: 'start' });
         return;
       }
-      const fold = form.closest('details');
-      if (fold) fold.open = true;
-      card.closest('.home-account').open = true;
-      card.scrollIntoView({ block: 'start' });
-      form.querySelector('input[name=email]')?.focus({ preventScroll: true });
+      for (let fold = target.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
+      target.scrollIntoView({ block: 'center' });
+      (target.querySelector('input[name=email]') || target.querySelector('button:not([disabled])'))?.focus({
+        preventScroll: true,
+      });
     })();
   }
   function creationSummary(d, nextStep = false) {

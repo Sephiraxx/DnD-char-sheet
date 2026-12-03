@@ -18,11 +18,11 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
-function serve() {
+function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const file = path.join(ROOT, pathname === '/' ? '/index.html' : pathname);
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    const file = path.join(root, pathname === '/' ? '/index.html' : pathname);
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404);
       return res.end();
     }
@@ -2089,6 +2089,7 @@ async function main() {
     await require('./browser-sheet-part3').regressions(browser, base, check, errors);
     await require('./browser-creator').regressions(browser, base, check, errors);
     await require('./browser-dialogs')(browser, base, check, errors);
+    await require('./browser-app-rest').regressions(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

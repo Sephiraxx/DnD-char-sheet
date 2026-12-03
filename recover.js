@@ -2,6 +2,16 @@
 (async () => {
   const status = document.getElementById('recovery-status');
   const form = document.getElementById('recovery-form');
+  const title = document.getElementById('recovery-title');
+  const steps = document.querySelectorAll('.rest-steps li');
+  function showStatus(message, state, step = 2) {
+    status.textContent = message;
+    status.dataset.state = state;
+    steps.forEach((item, index) => {
+      if (index === step - 1) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+  }
   try {
     const { url, key } = window.CLOUD_CONFIG || {};
     const token = new URLSearchParams(location.hash.slice(1));
@@ -21,13 +31,14 @@
     if (error || !data.session)
       throw Error('El enlace no es válido o venció. Pedí uno nuevo desde «Olvidé mi contraseña».');
     form.hidden = false;
-    status.textContent = 'Elegí tu nueva contraseña.';
+    title.textContent = 'Elegí tu nueva contraseña';
+    showStatus('Usá entre 6 y 72 caracteres.', 'ready', 3);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const values = new FormData(form);
       const password = values.get('password');
       if (password !== values.get('again')) {
-        status.textContent = 'Las contraseñas no coinciden.';
+        showStatus('Las contraseñas no coinciden.', 'error', 3);
         return;
       }
       const button = form.querySelector('button');
@@ -37,14 +48,17 @@
         if (error) throw error;
         form.reset();
         form.hidden = true;
-        status.textContent = 'Contraseña cambiada. Volvé a la ficha e iniciá sesión.';
+        title.textContent = 'Contraseña actualizada';
+        showStatus('Contraseña cambiada. Volvé a la ficha e iniciá sesión.', 'success', 0);
       } catch (error) {
-        status.textContent = error.message;
+        showStatus(error.message, 'error', 3);
         button.disabled = false;
       }
     });
   } catch (error) {
     history.replaceState(null, '', location.pathname);
-    status.textContent = error.message;
+    title.textContent = 'Pedí un enlace de recuperación';
+    showStatus(error.message, 'error', 1);
+    document.getElementById('recovery-request').hidden = false;
   }
 })();
