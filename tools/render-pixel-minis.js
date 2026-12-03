@@ -15,6 +15,7 @@ for (const file of [
   'campaign-miniatures',
   'monster-miniatures-fiends',
   'monster-miniatures-dragons',
+  'monster-miniatures-undead',
   'creature-miniatures',
 ])
   require('../' + file);

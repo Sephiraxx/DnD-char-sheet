@@ -12,6 +12,7 @@ const g = load([
   'campaign-miniatures.js',
   'monster-miniatures-fiends.js',
   'monster-miniatures-dragons.js',
+  'monster-miniatures-undead.js',
   'creature-miniatures.js',
 ]);
 const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
@@ -125,5 +126,18 @@ test('los cuatro infernales tienen nombres propios en castellano y aliases de en
   ]) {
     assert.equal(CreatureMiniatures.options[id], label);
     for (const name of [label, ...aliases]) assert.equal(CreatureMiniatures.identify(name), id, name);
+  }
+});
+
+test('las tres formas del vampiro resuelven la mini existente en ambos idiomas', () => {
+  for (const name of [
+    'Vampire, Vampire Form',
+    'Vampire, Bat Form',
+    'Vampire, Mist Form',
+    'Vampiro (forma de vampiro)',
+    'Vampiro (forma de murciélago)',
+    'Vampiro (forma de niebla)',
+  ]) {
+    assert.equal(CreatureMiniatures.identify(name + ' #2'), 'vampire', name);
   }
 });

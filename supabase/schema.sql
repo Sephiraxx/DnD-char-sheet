@@ -840,7 +840,10 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'aspect-of-bahamut','aspect-of-tiamat','adult-blue-dracolich','hollow-dragon','greater-death-dragon',
     'niv-mizzet','velomachus-lorehold','beledros-witherbloom',
     'tanazir-quandrix','galazeth-prismari','shadrix-silverquill',
-    'ember','orinix','jabberwock','bakunawa','dragon-turtle','sea-serpent'
+    'ember','orinix','jabberwock','bakunawa','dragon-turtle','sea-serpent',
+    'acererak','lady-illmarrow','jarad-vod-savo','lord-soth','demilich','strahd',
+    'skull-lord','death-tyrant','devkarin-lich','atropal','tarul-var',
+    'undying-councilor','dullahan','obzedat-ghost'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.

@@ -15340,5 +15340,985 @@
         }
       }
     }
+  },
+  {
+    "id": "acererak",
+    "name": "Acererak",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "acererak_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "acererak_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 48
+        }
+      },
+      "180": {
+        "image": "acererak_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "acererak_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 42
+        }
+      },
+      "270": {
+        "image": "acererak_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "315": {
+        "image": "acererak_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "acererak_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "acererak_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "acererak_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 52
+        }
+      }
+    }
+  },
+  {
+    "id": "lady-illmarrow",
+    "name": "Dama Médulaenferma",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "lady-illmarrow_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "lady-illmarrow_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "lady-illmarrow_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 39
+        }
+      },
+      "225": {
+        "image": "lady-illmarrow_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "lady-illmarrow_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "lady-illmarrow_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "lady-illmarrow_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "lady-illmarrow_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "090": {
+        "image": "lady-illmarrow_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "jarad-vod-savo",
+    "name": "Jarad Vod Savo",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "jarad-vod-savo_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "jarad-vod-savo_px_r135.png",
+        "anchor": {
+          "x": 23,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "jarad-vod-savo_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "jarad-vod-savo_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "jarad-vod-savo_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "315": {
+        "image": "jarad-vod-savo_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "jarad-vod-savo_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "jarad-vod-savo_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      },
+      "090": {
+        "image": "jarad-vod-savo_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 52
+        }
+      }
+    }
+  },
+  {
+    "id": "lord-soth",
+    "name": "Lord Soth",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "lord-soth_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "lord-soth_px_r135.png",
+        "anchor": {
+          "x": 23,
+          "y": 55
+        }
+      },
+      "180": {
+        "image": "lord-soth_px_r180.png",
+        "anchor": {
+          "x": 28,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "lord-soth_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "lord-soth_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "lord-soth_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "lord-soth_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "lord-soth_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      },
+      "090": {
+        "image": "lord-soth_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 58
+        }
+      }
+    }
+  },
+  {
+    "id": "demilich",
+    "name": "Semiliche",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "demilich_px_r000.png",
+    "anchor": {
+      "x": 12,
+      "y": 22
+    },
+    "rotations": {
+      "135": {
+        "image": "demilich_px_r135.png",
+        "anchor": {
+          "x": 12,
+          "y": 25
+        }
+      },
+      "180": {
+        "image": "demilich_px_r180.png",
+        "anchor": {
+          "x": 12,
+          "y": 24
+        }
+      },
+      "225": {
+        "image": "demilich_px_r225.png",
+        "anchor": {
+          "x": 14,
+          "y": 24
+        }
+      },
+      "270": {
+        "image": "demilich_px_r270.png",
+        "anchor": {
+          "x": 14,
+          "y": 23
+        }
+      },
+      "315": {
+        "image": "demilich_px_r315.png",
+        "anchor": {
+          "x": 12,
+          "y": 22
+        }
+      },
+      "000": {
+        "image": "demilich_px_r000.png",
+        "anchor": {
+          "x": 12,
+          "y": 22
+        }
+      },
+      "045": {
+        "image": "demilich_px_r045.png",
+        "anchor": {
+          "x": 12,
+          "y": 23
+        }
+      },
+      "090": {
+        "image": "demilich_px_r090.png",
+        "anchor": {
+          "x": 12,
+          "y": 23
+        }
+      }
+    }
+  },
+  {
+    "id": "strahd",
+    "name": "Strahd von Zarovich",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "strahd_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "strahd_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "strahd_px_r180.png",
+        "anchor": {
+          "x": 30,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "strahd_px_r225.png",
+        "anchor": {
+          "x": 38,
+          "y": 36
+        }
+      },
+      "270": {
+        "image": "strahd_px_r270.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "315": {
+        "image": "strahd_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "000": {
+        "image": "strahd_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "strahd_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "strahd_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      }
+    }
+  },
+  {
+    "id": "skull-lord",
+    "name": "Señor de las calaveras",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "skull-lord_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "skull-lord_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "180": {
+        "image": "skull-lord_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "skull-lord_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "270": {
+        "image": "skull-lord_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "skull-lord_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "skull-lord_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "skull-lord_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "090": {
+        "image": "skull-lord_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      }
+    }
+  },
+  {
+    "id": "death-tyrant",
+    "name": "Tirano sepulcral",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "death-tyrant_px_r000.png",
+    "anchor": {
+      "x": 50,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "death-tyrant_px_r135.png",
+        "anchor": {
+          "x": 45,
+          "y": 92
+        }
+      },
+      "180": {
+        "image": "death-tyrant_px_r180.png",
+        "anchor": {
+          "x": 43,
+          "y": 92
+        }
+      },
+      "225": {
+        "image": "death-tyrant_px_r225.png",
+        "anchor": {
+          "x": 44,
+          "y": 95
+        }
+      },
+      "270": {
+        "image": "death-tyrant_px_r270.png",
+        "anchor": {
+          "x": 37,
+          "y": 95
+        }
+      },
+      "315": {
+        "image": "death-tyrant_px_r315.png",
+        "anchor": {
+          "x": 41,
+          "y": 95
+        }
+      },
+      "000": {
+        "image": "death-tyrant_px_r000.png",
+        "anchor": {
+          "x": 50,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "death-tyrant_px_r045.png",
+        "anchor": {
+          "x": 41,
+          "y": 91
+        }
+      },
+      "090": {
+        "image": "death-tyrant_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 97
+        }
+      }
+    }
+  },
+  {
+    "id": "devkarin-lich",
+    "name": "Liche devkarin",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "devkarin-lich_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "devkarin-lich_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "devkarin-lich_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "devkarin-lich_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "devkarin-lich_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "devkarin-lich_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "devkarin-lich_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "devkarin-lich_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "090": {
+        "image": "devkarin-lich_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "atropal",
+    "name": "Atropal",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "atropal_px_r000.png",
+    "anchor": {
+      "x": 74,
+      "y": 134
+    },
+    "rotations": {
+      "135": {
+        "image": "atropal_px_r135.png",
+        "anchor": {
+          "x": 64,
+          "y": 105
+        }
+      },
+      "180": {
+        "image": "atropal_px_r180.png",
+        "anchor": {
+          "x": 57,
+          "y": 118
+        }
+      },
+      "225": {
+        "image": "atropal_px_r225.png",
+        "anchor": {
+          "x": 52,
+          "y": 119
+        }
+      },
+      "270": {
+        "image": "atropal_px_r270.png",
+        "anchor": {
+          "x": 56,
+          "y": 138
+        }
+      },
+      "315": {
+        "image": "atropal_px_r315.png",
+        "anchor": {
+          "x": 68,
+          "y": 141
+        }
+      },
+      "000": {
+        "image": "atropal_px_r000.png",
+        "anchor": {
+          "x": 74,
+          "y": 134
+        }
+      },
+      "045": {
+        "image": "atropal_px_r045.png",
+        "anchor": {
+          "x": 60,
+          "y": 131
+        }
+      },
+      "090": {
+        "image": "atropal_px_r090.png",
+        "anchor": {
+          "x": 53,
+          "y": 114
+        }
+      }
+    }
+  },
+  {
+    "id": "tarul-var",
+    "name": "Tarul Var",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "tarul-var_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 37
+    },
+    "rotations": {
+      "135": {
+        "image": "tarul-var_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "180": {
+        "image": "tarul-var_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "tarul-var_px_r225.png",
+        "anchor": {
+          "x": 28,
+          "y": 36
+        }
+      },
+      "270": {
+        "image": "tarul-var_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "tarul-var_px_r315.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "tarul-var_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 37
+        }
+      },
+      "045": {
+        "image": "tarul-var_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "tarul-var_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      }
+    }
+  },
+  {
+    "id": "undying-councilor",
+    "name": "Consejero eterno",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "undying-councilor_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "undying-councilor_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "undying-councilor_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "undying-councilor_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "undying-councilor_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "undying-councilor_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "undying-councilor_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "undying-councilor_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "090": {
+        "image": "undying-councilor_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "dullahan",
+    "name": "Dullahan",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dullahan_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 47
+    },
+    "rotations": {
+      "135": {
+        "image": "dullahan_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 41
+        }
+      },
+      "180": {
+        "image": "dullahan_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "dullahan_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "dullahan_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "315": {
+        "image": "dullahan_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "dullahan_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 47
+        }
+      },
+      "045": {
+        "image": "dullahan_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 52
+        }
+      },
+      "090": {
+        "image": "dullahan_px_r090.png",
+        "anchor": {
+          "x": 25,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "obzedat-ghost",
+    "name": "Fantasma del Obzedat",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "obzedat-ghost_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 37
+    },
+    "rotations": {
+      "135": {
+        "image": "obzedat-ghost_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "obzedat-ghost_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "obzedat-ghost_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "obzedat-ghost_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "obzedat-ghost_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "000": {
+        "image": "obzedat-ghost_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "045": {
+        "image": "obzedat-ghost_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "obzedat-ghost_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
   }
 ]
