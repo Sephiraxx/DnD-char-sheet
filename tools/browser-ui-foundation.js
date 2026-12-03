@@ -108,7 +108,7 @@ async function openPage(context, base, file, errors = []) {
 }
 
 async function ready(page, file) {
-  if (file === SHEET) await page.getByRole('button', { name: 'Mi ficha', exact: true }).waitFor();
+  if (file === SHEET) await page.locator('#nav a[href="#combat"][aria-current="page"]').waitFor();
   if (file === DM) await page.locator('#dm-table-menu-trigger, .dm-menu summary').waitFor();
   if (file === BOARD) await page.waitForFunction(() => window.Board?._state().mapId === 'map');
 }
@@ -128,14 +128,14 @@ async function regression(browser, base, check, errors) {
       await Promise.all(pages.map(page => waitStyle(page, style)));
       return (await board.locator('.board-shell').getAttribute('data-hud-style')) === style;
     };
-    const library = sheet.getByRole('link', { name: 'Libros y catálogo', exact: true }).first();
+    const sheetMenu = sheet.getByRole('button', { name: 'Más opciones de la ficha' });
     const move = board.getByRole('button', { name: 'Mover', exact: true });
     const inspiration = dm.locator('[data-action=inspire]').first();
     const glyphs = /[★☆✓✗✦⚔⚠❚🔊🔇⚑🔒📌✚⛨❖✧🪽🌊♛🏹✉☾✸✺📚]|\p{Extended_Pictographic}|\uFE0F/u;
     const noEmoji = async () =>
       (await Promise.all(pages.map(page => page.locator('body').innerText()))).every(value => !glyphs.test(value));
     const variant = async style => {
-      for (const icon of [library, move, inspiration]) {
+      for (const icon of [sheetMenu, move, inspiration]) {
         if (await icon.locator(style === 'clean' ? '.ui-icon-pixel' : '.ui-icon-line').isVisible()) return false;
         if (!(await icon.locator(style === 'clean' ? '.ui-icon-line' : '.ui-icon-pixel').isVisible())) return false;
       }
@@ -146,11 +146,11 @@ async function regression(browser, base, check, errors) {
       'Interfaz: los tres muestran SVG pixelados y ningún emoji visible',
       (await variant('pixel')) && (await noEmoji()),
     );
-    await sheet.getByRole('button', { name: 'Mi ficha', exact: true }).click();
-    const sheetStyle = sheet.getByLabel(STYLE);
+    await sheetMenu.click();
+    const sheetStyle = sheet.locator('#sheet-menu').getByLabel(STYLE);
     await sheetStyle.selectOption('clean');
     check('Interfaz: la ficha cambia a Limpio en las tres pestañas', await switchAll('clean'));
-    await sheet.locator('#modal [data-close]').first().click();
+    await sheet.keyboard.press('Escape');
     check(
       'Interfaz: los tres cambian a SVG de línea y ningún emoji visible',
       (await variant('clean')) && (await noEmoji()),
@@ -178,6 +178,7 @@ async function regression(browser, base, check, errors) {
       (await switchAll('clean')) && (await variant('clean')),
     );
 
+    await sheetMenu.click();
     for (const style of ['clean', 'pixel']) {
       const sound = sheet.locator('[data-sound-toggle]');
       await sheet.evaluate(value => UIStyle.set(value), style);
@@ -194,6 +195,7 @@ async function regression(browser, base, check, errors) {
       );
       await sound.click();
     }
+    await sheet.keyboard.press('Escape');
 
     await sheet.evaluate(() => {
       const sample = document.createElement('section');

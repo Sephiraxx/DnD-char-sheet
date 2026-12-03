@@ -86,7 +86,7 @@
     if (incapacitated(s)) return 'No podés actuar mientras estés incapacitado o a 0 PG.';
     if (k === 'reaction') return s.reactionUsed ? 'Ya gastaste la reacción. Vuelve al inicio de tu próximo turno.' : '';
     if (c.active) {
-      if (!c.onTurn) return 'Esperá tu turno y tocá «Mi turno». La reacción sí puede usarse en turnos ajenos.';
+      if (!c.onTurn) return 'Esperá tu turno y tocá «Iniciar turno». La reacción sí puede usarse en turnos ajenos.';
       if (c[k]) return 'Ya usaste tu ' + (k === 'bonus' ? 'acción adicional' : 'acción') + ': ' + c[k] + '.';
     }
     return '';

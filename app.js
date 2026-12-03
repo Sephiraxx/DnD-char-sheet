@@ -37,16 +37,27 @@ try {
 } catch (e) {
   storageIssue = 'El navegador no permite guardar aquí. Exportá una copia antes de cerrar.';
 }
-const navs = [
-  ['combat', 'enc', 'Combate'],
-  ['spells', 'cast', 'Conjuros'],
-  ['gear', 'props', 'Equipo'],
-  ['character', 'tokens', 'Personaje'],
-  ['traits', 'traits', 'Rasgos'],
-  ['class', 'class', 'Clase'],
-  ['journal', 'journal', 'Diario'],
-  ['table', 'flag', 'Mesa'],
+const navGroups = [
+  [
+    'En la mesa',
+    [
+      ['combat', 'enc', 'Combate'],
+      ['spells', 'cast', 'Conjuros'],
+      ['gear', 'props', 'Equipo'],
+      ['table', 'flag', 'Mesa'],
+    ],
+  ],
+  [
+    'Tu personaje',
+    [
+      ['character', 'tokens', 'Personaje'],
+      ['traits', 'traits', 'Rasgos'],
+      ['class', 'class', 'Clase'],
+      ['journal', 'journal', 'Diario'],
+    ],
+  ],
 ];
+const navs = navGroups.flatMap(([, links]) => links);
 if (new URLSearchParams(location.search).has('aliado')) document.body.classList.add('dm-ally-sheet');
 // Este navegador ya usa la app: la portada (index.html) lo manda directo al inicio.
 try {
@@ -181,6 +192,7 @@ function area(label, name, value) {
 }
 function modal(title, html, submit, saveLabel = 'Guardar') {
   hideToast();
+  closeCombatPopover();
   const d = $('#modal');
   d.classList.remove('learning-modal');
   if (d.open) d.close();
@@ -197,6 +209,9 @@ function modal(title, html, submit, saveLabel = 'Guardar') {
     }
   });
   d.showModal();
+}
+function closeCombatPopover() {
+  $('#sheet-combat-popover:popover-open')?.hidePopover();
 }
 function confirmAction(title, text, fn, label = 'Confirmar') {
   modal(title, `<p>${esc(text)}</p>`, () => fn(), label);
@@ -433,14 +448,39 @@ function setClassTheme() {
   if (color) document.documentElement.style.setProperty('--accent', color);
   else document.documentElement.style.removeProperty('--accent');
 }
+function renderSheetFrame() {
+  $('#breadcrumb').textContent = [MulticlassUI.label(state, true), state.race].filter(Boolean).join(' · ');
+  $('#sheet-board').hidden = !TableUI.link();
+  $('#sheet-undo').disabled = !history.length;
+  const nav = $('#nav');
+  if (!nav.children.length) {
+    nav.innerHTML = navGroups
+      .map(
+        ([title, links], i) =>
+          `<div role="group" aria-labelledby="sheet-nav-title-${i}"><small class="sheet-meta sheet-nav-title" id="sheet-nav-title-${i}">${title}</small><div class="ui-tabs">${links
+            .map(
+              ([id, icon, label]) => `<a class="ui-tab" href="#${id}">${UIIcons.html(icon)}<span>${label}</span></a>`,
+            )
+            .join('')}</div></div>`,
+      )
+      .join('');
+  }
+  nav.querySelectorAll('a').forEach(link => {
+    if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+}
 function render() {
   const y = scrollY;
   const atHome = !state || view === 'home';
   document.body.classList.toggle('no-character', atHome);
+  document.body.classList.toggle('sheet-in-combat', !atHome && view === 'combat');
   // Color y emblema de la pantalla según la clase principal (theme.css).
   setClassTheme();
   copyFooter();
   if (atHome) {
+    $('#sheet-board').hidden = true;
+    $('#sheet-undo').disabled = true;
     PartyUI.home();
     return;
   }
@@ -459,13 +499,7 @@ function render() {
   PartyUI.decorate();
   if ($('#save-status').textContent === 'Sin personaje abierto')
     $('#save-status').textContent = 'Guardado en este dispositivo';
-  $('#nav').innerHTML = navs
-    .map(
-      ([id, icon, label]) =>
-        `<a class="nav-link ${view === id ? 'active' : ''}" href="#${id}" ${view === id ? 'aria-current="page"' : ''}>${UIIcons.html(icon, { className: 'nav-symbol' })}<span>${label}</span></a>`,
-    )
-    .join('');
-  $('#breadcrumb').textContent = navs.find(x => x[0] === view)?.[2] || 'Combate';
+  renderSheetFrame();
   // Si estabas escribiendo notas, el campo conserva el foco, el cursor y el desplazamiento.
   const typing = document.activeElement?.dataset?.autosave
     ? {
@@ -475,6 +509,11 @@ function render() {
         top: document.activeElement.scrollTop,
       }
     : null;
+  const main = $('#main');
+  const combatDetails = new Map(
+    [...main.querySelectorAll('[data-combat-detail]')].map(el => [el.dataset.combatDetail, el.open]),
+  );
+  const combatFocus = document.activeElement?.closest('#main .sheet-combat button');
   $('#main').innerHTML =
     (storageIssue ? `<div class="banner"><p>${esc(storageIssue)}</p>${button('Mi ficha', 'settings')}</div>` : '') +
     (view === 'combat'
@@ -502,6 +541,21 @@ function render() {
         table: TableUI.page,
       }[view] || combat
     )();
+  for (const el of main.querySelectorAll('[data-combat-detail]')) {
+    if (combatDetails.has(el.dataset.combatDetail)) el.open = combatDetails.get(el.dataset.combatDetail);
+  }
+  if (combatFocus) {
+    const parent = combatFocus.closest('.ui-segment, .sheet-filters');
+    const scope = parent ? main.querySelector(parent.matches('.ui-segment') ? '.ui-segment' : '.sheet-filters') : main;
+    [...(scope?.querySelectorAll('button') || [])]
+      .find(el =>
+        combatFocus.hasAttribute('data-turn-trigger')
+          ? el.hasAttribute('data-turn-trigger')
+          : Object.keys(combatFocus.dataset).length &&
+            Object.entries(combatFocus.dataset).every(([k, value]) => el.dataset[k] === value),
+      )
+      ?.focus({ preventScroll: true });
+  }
   scrollTo(0, y);
   if (typing) {
     const el = document.querySelector(`[data-autosave="${typing.f}"]`);
@@ -512,6 +566,7 @@ function render() {
     }
   }
   globalThis.Board?.refresh();
+  refreshCombatPopover();
 }
 // Sin sección en la dirección (app.html a secas), el inicio; con una (#combat, #journal…), esa parte de la ficha.
 // La ficha de un PNJ que abre el DM (?aliado=) nunca muestra el inicio.
@@ -522,6 +577,7 @@ function homeOrView() {
 }
 function go() {
   hideToast();
+  closeCombatPopover();
   flushNotes();
   view = homeOrView();
   if (state && ['spells', 'gear', 'character', 'traits', 'class'].includes(view))
@@ -531,6 +587,14 @@ function go() {
   render();
   scrollTo(0, 0);
 }
+$('#sheet-style').innerHTML = UIStyle.field();
+$('#sheet-menu').addEventListener('click', e => {
+  if (e.target.closest('[data-action], a')) e.currentTarget.hidePopover();
+});
+$('.skip').addEventListener('click', e => {
+  e.preventDefault();
+  $('#main').focus();
+});
 function editResources() {
   let d = R.stats(state);
   modal(
@@ -1173,7 +1237,7 @@ const actions = {
       n = adj.total;
     const why = adj.notes.length ? ' (' + adj.notes.join('; ') + ')' : '';
     if (!n) {
-      $('#modal').close();
+      closeCombatPopover();
       return toast('No recibís daño' + why + '.');
     }
     const conc = state.concentration;
@@ -1181,7 +1245,7 @@ const actions = {
     commit('Daño recibido: ' + n, s => {
       wild = Combat.takeDamage(s, n, !!$('#hp-critical')?.checked);
     });
-    $('#modal').close();
+    closeCombatPopover();
     if (wild?.beast)
       return toast(
         wild.reverted
@@ -1190,7 +1254,7 @@ const actions = {
       );
     toast(
       conc && state.hp > 0
-        ? `Daño registrado: ${n}${why}. Resolvé la salvación de concentración en «En curso».`
+        ? `Daño registrado: ${n}${why}. Resolvé la salvación en «Concentración».`
         : `Daño registrado: ${n}${why}.${Combat.dead(state) ? ' El personaje murió.' : ''}`,
     );
   },
@@ -1201,7 +1265,7 @@ const actions = {
     commit('Curación: ' + n, s => {
       Companions.heal(s, n);
     });
-    $('#modal').close();
+    closeCombatPopover();
     toast('Curación registrada.');
   },
   temp: () =>

@@ -64,7 +64,7 @@
       '<div class="actions">' +
       button('Tirar prueba', 'board-check', '') +
       '</div>' +
-      (typeof combatCompact === 'function' ? combatCompact() : '')
+      (typeof combatCompact === 'function' ? combatCompact({ drawer: true }) : '')
     );
   }
   Object.assign(actions, {

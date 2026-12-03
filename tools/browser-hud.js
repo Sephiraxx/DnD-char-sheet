@@ -107,7 +107,8 @@ async function openBoard(browser, base, who, viewport, errors, style) {
     if (reload) await page.reload();
     else await page.goto(base + (who === 'dm' ? 'dm.html#hud' : 'app.html?hud#combat'));
     await page.waitForFunction(() => window.hudSubscribed);
-    await page.evaluate(() => actions['board-open']());
+    if (who === 'player') await page.getByRole('button', { name: 'Tablero', exact: true }).click();
+    else await page.evaluate(() => actions['board-open']());
     await page.getByText(mapName, { exact: true }).first().waitFor();
     await page.waitForFunction(id => window.Board?._state().mapId === id, mapId);
   }
@@ -720,6 +721,19 @@ async function hud(browser, base, check, errors, evidence = false) {
             `HUD: Acciones conserva Tirar prueba a ${width}px`,
             await drawer(player.page).getByRole('button', { name: 'Tirar prueba' }).isVisible(),
           );
+          if (style === 'clean' && width === 390) {
+            const actions = drawer(player.page);
+            await actions.locator('.sheet-filters [data-tab="reaction"]').click();
+            await actions.getByRole('button', { name: 'Regla de Ataque de oportunidad' }).click();
+            check(
+              'HUD: Acciones conserva un turno, los filtros y las reglas de la ficha',
+              (await actions.locator('.sheet-turn').count()) === 1 &&
+                (await player.page.locator('#sheet-combat-popover:popover-open').innerText()).includes(
+                  'Destrabarse lo evita',
+                ),
+            );
+            await player.page.keyboard.press('Escape');
+          }
         } finally {
           await player.context.close();
         }
