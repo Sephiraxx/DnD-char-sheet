@@ -65,9 +65,35 @@ const EquipmentUI = (() => {
     return `<h3>Equipo y defensa</h3><p>Saldo inicial: <b>${b.gold + Number(d.gold)} po</b> · ${b.inventory.length} entradas automáticas, además de los objetos que anotaste.</p>${report({ ...d, inventory: b.inventory })}<details class="battle-rule"><summary>Revisar objetos antes de crear</summary>${inventoryList(b.inventory)}</details>`;
   }
   function panel(s) {
-    return `<section class="card section-space"><div class="card-header"><h2>Armadura y escudo</h2>${button('Equipar / calcular CA', 'equipment-defense')}</div>${s.equipmentDefense ? report(s) : `<p>CA registrada: <b>${Rules.stats(s).ac}</b>.</p><p class="small">Esta ficha conserva su cálculo manual. Podés activar el cálculo por equipo al elegir armadura y escudo; revisá los bonos para no contarlos dos veces.</p>`}<p class="small">Llevar un objeto en el inventario no significa tenerlo equipado. Ponerse o quitarse equipo requiere el tiempo indicado por las reglas.</p></section>`;
+    const a = s.equipmentDefense ? E.defense(s) : null;
+    const slot = (name, kind, worn) => {
+      const equip = sheetButton(
+        'Equipar',
+        'equipment-defense',
+        'secondary',
+        `data-slot="${kind}" aria-label="Equipar ${name.toLowerCase()}"`,
+      );
+      return `<div class="gear-equip gear-spread"><div><b>${name}</b><small class="sheet-meta">${worn ? esc(worn.name) : a ? 'Sin equipar' : 'CA manual'}</small></div>
+        ${worn ? sheetButton('Quitar', 'equipment-unequip', 'secondary', `data-slot="${kind}" aria-label="Quitar ${name.toLowerCase()}"`) : equip}</div>`;
+    };
+    return `<section class="ui-card gear-defense" aria-label="Defensa">
+      <div class="gear-defense-score"><div><span>CA</span> <b>${a?.total ?? Rules.stats(s).ac}</b></div><small class="sheet-meta">${a ? esc(a.base.label + ' · ' + a.formula) : 'Cálculo manual'}</small></div>
+      ${slot('Armadura', 'armor', a?.armor)}
+      ${slot('Escudo', 'shield', a?.shield)}
+      <div class="gear-defense-notes">
+        ${sheetButton('Ajustar CA', 'equipment-defense')}
+        ${a?.warnings.length ? `<ul class="equipment-warnings">${a.warnings.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>` : ''}
+      </div>
+    </section>`;
   }
-  function editDefense() {
+  function saveDefense(draft) {
+    E.validate(draft);
+    const armor = E.defense(draft).armor;
+    if (draft.raceId === 'warforged-base-ERLW' && armor && !E.proficient(draft, E.item(armor.equipmentId).armor.type))
+      throw Error('Un forjado solo puede incorporar armadura con la que tenga competencia.');
+    commit('Armadura y CA actualizadas', s => (s.equipmentDefense = clone(draft.equipmentDefense)));
+  }
+  function editDefense(opener) {
     const draft = clone(state);
     draft.equipmentDefense = draft.equipmentDefense || {
       armorId: '',
@@ -83,24 +109,19 @@ const EquipmentUI = (() => {
         `<p class="small">Elegí los objetos que realmente llevás puestos. Las fichas anteriores no cambian hasta guardar. Vinculá las armaduras escritas a mano al catálogo desde Editar objeto.</p><div id="defense-editor">${defenseFields(draft)}</div>${button('Usar cálculo manual de CA', 'equipment-manual', 'secondary')}`,
         fd => {
           collectDefense(fd, draft.equipmentDefense);
-          E.validate(draft);
-          const armor = E.defense(draft).armor;
-          if (
-            draft.raceId === 'warforged-base-ERLW' &&
-            armor &&
-            !E.proficient(draft, E.item(armor.equipmentId).armor.type)
-          )
-            throw Error('Un forjado solo puede incorporar armadura con la que tenga competencia.');
-          commit('Armadura y CA actualizadas', s => (s.equipmentDefense = clone(draft.equipmentDefense)));
+          saveDefense(draft);
         },
       );
-      document.getElementById('dialog-form').addEventListener('change', () => {
-        const fd = new FormData(document.getElementById('dialog-form'));
+      const form = document.getElementById('dialog-form');
+      form.elements.namedItem({ armor: 'equipArmor', shield: 'equipShield' }[opener?.dataset.slot])?.focus();
+      form.addEventListener('change', event => {
+        const fd = new FormData(form);
         collectDefense(fd, draft.equipmentDefense);
         const el = document.getElementById('defense-editor'),
           box = document.querySelector('#modal .modal-body'),
           top = box.scrollTop;
         el.innerHTML = defenseFields(draft);
+        form.elements.namedItem(event.target.name)?.focus({ preventScroll: true });
         box.scrollTop = top;
       });
     };
@@ -171,6 +192,15 @@ const EquipmentUI = (() => {
   function install() {
     Object.assign(actions, {
       'equipment-defense': editDefense,
+      'equipment-unequip': e => {
+        const draft = clone(state);
+        const key = e.dataset.slot === 'shield' ? 'shieldId' : 'armorId';
+        draft.equipmentDefense[key] = '';
+        saveDefense(draft);
+        document
+          .querySelector(`[data-action="equipment-defense"][data-slot="${e.dataset.slot}"]`)
+          ?.focus({ preventScroll: true });
+      },
       'equipment-catalog': addCatalog,
       'equipment-manual': () => {
         modal(

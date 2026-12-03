@@ -166,3 +166,32 @@ test('munición mágica: «Flecha +1» suma su bono y las flechas pesan por piez
   });
   assert.equal(old.inventory[0].weight, 0.05);
 });
+
+test('munición: una ballesta gasta virotes aunque haya flechas en la mochila', () => {
+  const g = load(),
+    A = g.Attacks;
+  const item = (id, equipmentId, name, category, qty = 1) => ({
+    id,
+    equipmentId,
+    name,
+    qty,
+    category,
+    weight: 1,
+    location: 'Con el personaje',
+    notes: '',
+  });
+  const crossbow = item('xb', 'crossbow-light', 'Ballesta ligera', 'Armas');
+  const s = {
+    inventory: [
+      crossbow,
+      item('ar', 'arrow', 'Flecha', 'Equipo', 20),
+      item('bo', 'crossbow-bolt', 'Virote', 'Equipo', 10),
+    ],
+  };
+  const a = A.ammoFor(s, crossbow);
+  assert.deepEqual([a.label, a.total, a.next.id], ['virotes', 10, 'bo']);
+  // Y un arco sigue gastando flechas.
+  const bow = item('bw', 'longbow', 'Arco largo', 'Armas');
+  s.inventory.push(bow);
+  assert.equal(A.ammoFor(s, bow).label, 'flechas');
+});

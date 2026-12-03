@@ -685,6 +685,388 @@
     gap: 2px;
   }
 }
+
+/* Conjuros y Equipo comparten las filas y los controles de la ficha. */
+.sheet-spells,
+.sheet-gear {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet-spells .sheet-view-head h1,
+.sheet-gear .sheet-view-head h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 3vw, 2.7rem);
+  line-height: 1;
+}
+.spell-stats abbr,
+.gear-coins abbr {
+  text-decoration: none;
+}
+.sheet-spells :is(dl, ul),
+.sheet-gear :is(dl, ul) {
+  margin: 0;
+}
+.sheet-spells dl dd,
+.sheet-gear dl dd {
+  margin: 0;
+}
+.sheet-spells .ui-action-list,
+.sheet-gear .ui-action-list {
+  padding: 0;
+  list-style: none;
+}
+.spell-strip,
+.gear-defense,
+.gear-layout,
+.spell-layout:has(.spell-detail) {
+  display: grid;
+  align-items: start;
+  gap: clamp(12px, 2vw, 26px);
+}
+.spell-strip {
+  grid-template-columns: minmax(200px, 0.85fr) minmax(0, 1.25fr);
+}
+.spell-classes,
+.spell-pools,
+.spell-filters,
+.spell-detail-body,
+.gear-load,
+.gear-magic-row,
+.gear-magic-charges {
+  display: grid;
+  gap: 8px;
+}
+.spell-classes:not(:has(+ .spell-pools)),
+.spell-concentration {
+  grid-column: 1 / -1;
+}
+.spell-class + .spell-class {
+  border-block-start: 1px solid var(--ui-line);
+  padding-block-start: 8px;
+}
+.spell-class p,
+.spell-detail-body p,
+.sheet-gear p {
+  margin-block: 4px;
+}
+.spell-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.spell-stats dd,
+.gear-defense-score b {
+  color: var(--ui-gold);
+  font: 700 clamp(1.2rem, 2vw, 1.75rem) / 1.12 var(--ui-display);
+}
+.spell-pools {
+  gap: 1px;
+}
+.spell-pools .sheet-resource {
+  min-height: 40px;
+}
+.spell-pools .sheet-resource:last-child {
+  border-block-end: 0;
+}
+.spell-concentration,
+.gear-spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.spell-concentration {
+  border-block-start: 1px solid var(--ui-line);
+  padding-block-start: 6px;
+}
+.spell-layout:has(.spell-detail) {
+  grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr);
+}
+.spell-list,
+.spell-detail,
+.gear-layout > div {
+  min-width: 0;
+}
+.spell-toolbar .ui-control {
+  flex: 0 1 250px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+}
+.spell-filters .ui-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sheet-spells .ui-section > h3,
+.gear-section > h3 {
+  margin: 0 0 5px;
+  font-size: 1.32rem;
+}
+[data-ui-style] :is(.sheet-spells, .sheet-gear) .sheet-row-name {
+  display: block;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 4px;
+  color: var(--ui-text);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-ui-style] .sheet-spells .sheet-row-name[aria-current='true'] {
+  background: var(--ui-hover);
+  color: var(--ui-gold);
+}
+[data-ui-style] .spell-list .ui-action-row {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(145px, max-content);
+}
+.spell-row-meta {
+  line-height: 1.35;
+}
+.spell-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ui-gold);
+  font-size: 0.78rem;
+}
+.spell-flags:empty {
+  display: none;
+}
+.spell-flags span,
+.spell-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.spell-locked {
+  justify-content: center;
+  min-width: 24px;
+  color: var(--ui-gold);
+}
+.spell-list .ui-action-tools {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.spell-detail {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.spell-detail > header {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  margin-block-end: 10px;
+}
+.spell-detail > header h3 {
+  line-height: 1.1;
+}
+.spell-detail > header .ui-icon-button {
+  flex: none;
+}
+.spell-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.spell-detail-facts dd {
+  margin: 0;
+}
+.spell-detail-body a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.spell-detail-numbers {
+  border-block-start: 1px solid var(--ui-line);
+  padding-block-start: 5px;
+}
+.gear-defense {
+  grid-template-columns: minmax(0, 0.9fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px 16px;
+}
+.gear-defense-score small,
+.gear-equip small {
+  display: block;
+}
+.gear-equip {
+  border-inline-start: 1px solid var(--ui-line);
+  padding-inline-start: 12px;
+}
+.gear-defense-notes {
+  grid-column: 1 / -1;
+}
+.gear-defense-notes .equipment-warnings {
+  padding-inline-start: 20px;
+}
+.gear-layout {
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+}
+.gear-section {
+  padding-block-end: 14px;
+}
+.gear-layout > div > .gear-section:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+[data-ui-style] .gear-weapons .ui-action-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) max-content;
+}
+.gear-weapons :is(.sheet-action-numbers, .sheet-action-reason) {
+  font-size: 0.85rem;
+}
+.gear-weapons .sheet-action-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.gear-weapons .sheet-action-numbers > :first-child,
+.gear-gold {
+  color: var(--ui-gold);
+}
+.gear-weapons .sheet-action-reason {
+  grid-column: 1 / -1;
+}
+[data-ui-style] .gear-items .ui-action-row {
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+}
+.gear-stepper {
+  display: grid;
+  grid-template-columns: 36px minmax(24px, auto) 36px;
+  align-items: center;
+  text-align: center;
+}
+.gear-stepper .ui-count,
+.gear-coins .ui-medal-face b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gear-load {
+  gap: 3px;
+  margin-block-end: 8px;
+}
+.gear-load .ui-hp-bar {
+  width: 100%;
+}
+.gear-load:is(.heavy, .over, .stuck) .ui-hp-bar {
+  --ui-hp-fill: var(--ui-danger);
+}
+.gear-container > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border-block-end: 1px solid var(--ui-line);
+  cursor: pointer;
+}
+.gear-container[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.gear-coins .ui-medal-face b {
+  font-size: clamp(0.86rem, 1.55vw, 1.45rem);
+  padding-inline: 2px;
+}
+.gear-magic-row,
+.gear-shop-row {
+  border-block-end: 1px solid var(--ui-line);
+  padding-block: 6px;
+}
+.gear-magic-row h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.gear-shop-row small {
+  display: block;
+}
+[data-ui-style] .gear-attunement .ui-pip {
+  width: 20px;
+  height: 20px;
+}
+.gear-attunement .gear-pip-filled::before {
+  background: currentColor;
+  border-color: currentColor;
+}
+@media (max-width: 1150px) {
+  [data-ui-style] .spell-layout:has(.spell-detail) .ui-action-row {
+    grid-template-columns: minmax(0, 1fr) minmax(134px, max-content);
+  }
+  .spell-layout:has(.spell-detail) .spell-row-meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .spell-layout:has(.spell-detail) .ui-action-tools {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (max-width: 840px) {
+  .gear-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gear-layout > div + div > .gear-section:first-child {
+    border-block-start: 1px solid var(--ui-line);
+    padding-block-start: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .spell-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .gear-defense {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .gear-defense-score {
+    grid-column: 1 / -1;
+  }
+  .gear-equip {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--ui-line);
+    padding: 6px 0 0;
+  }
+  [data-ui-style] .spell-list .ui-action-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  [data-ui-style] :is(.spell-list, .gear-weapons, .gear-items) .ui-action-name {
+    grid-column: 1;
+  }
+  .spell-list .spell-row-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .spell-list .ui-action-tools {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: min(48vw, 180px);
+  }
+  [data-ui-style] .gear-weapons .ui-action-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .gear-weapons .sheet-action-numbers {
+    grid-column: 1;
+  }
+  .gear-weapons .ui-action-tools {
+    grid-area: 1 / 2 / span 2;
+  }
+  [data-ui-style] :is(.sheet-spells, .sheet-gear) :is(button, a.ui-button, summary) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  [data-ui-style] .spell-pools .sheet-resource-controls .ui-count {
+    min-width: 40px;
+  }
+  .gear-stepper {
+    grid-template-columns: 40px minmax(24px, auto) 40px;
+  }
+}
 @media print {
   .sheet-masthead,
   .sheet-nav {

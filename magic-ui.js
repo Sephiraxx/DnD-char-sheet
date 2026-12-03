@@ -9,11 +9,14 @@ const MagicUI = (() => {
   function panel() {
     const list = M.rows(state).concat((state.inventory || []).filter(x => x.magic && x.qty === 0));
     const n = M.attunedCount(state);
-    return `<section class="card section-space magic-card"><div class="card-header"><h2>Objetos mágicos</h2><div class="actions"><span class="tag ${n >= 3 ? 'warn' : ''}">Sintonía ${n}/3</span>${button('Añadir objeto mágico', 'magic-add', '')}</div></div>${
+    return `<section class="ui-section gear-section"><h3>Objetos mágicos</h3><div class="gear-spread"><b>Sintonía ${n} / 3</b><div class="ui-pips gear-attunement" aria-hidden="true">${Array.from(
+      { length: 3 },
+      (_, i) => `<span class="ui-pip ${i < n ? 'gear-pip-filled' : ''}"></span>`,
+    ).join('')}</div></div>${
       list.length
         ? `<div class="magic-list">${list.map(row).join('')}</div>`
         : '<p class="small">Anillos, capas, varitas, armas y pociones. Los bonos compatibles se calculan en la ficha; los demás efectos se consultan en las reglas del objeto.</p>'
-    }</section>`;
+    }${sheetButton('Añadir objeto mágico', 'magic-add')}</section>`;
   }
   function row(x) {
     const m = x.magic,
@@ -21,21 +24,34 @@ const MagicUI = (() => {
       fx = M.effects(m),
       c = m.charges;
     const attune = m.attune
-      ? button(
+      ? sheetButton(
           m.attuned ? 'Quitar sintonía' : 'Sintonizar',
           'magic-attune',
-          m.attuned ? 'secondary' : '',
-          `data-id="${esc(x.id)}"`,
+          'secondary',
+          `data-id="${esc(x.id)}" aria-pressed="${m.attuned}"`,
         )
       : '';
     const charges = c
-      ? `<div class="pool-row"><div class="pool-head"><span>Cargas</span><button class="text-btn" data-action="magic-charges" data-id="${esc(x.id)}"><strong>${c.max - c.spent} / ${c.max}</strong></button></div><div class="pips">${Array.from(
+      ? `<div class="gear-magic-charges"><div class="gear-spread"><b>Cargas</b>${sheetButton(`${c.max - c.spent} / ${c.max}`, 'magic-charges', 'quiet ui-count', `data-id="${esc(x.id)}" aria-label="Ajustar cargas de ${esc(x.name)} (${c.max - c.spent} / ${c.max})"`)}</div><div class="ui-pips" role="group" aria-label="Cargas de ${esc(x.name)}">${Array.from(
           { length: c.max },
           (_, i) =>
-            `<button class="pip ${i < c.spent ? 'spent' : ''}" data-action="magic-pip" data-id="${esc(x.id)}" data-pip="${i}" aria-label="${i < c.spent ? 'Recuperar una carga' : 'Gastar una carga'}">${i < c.spent ? '−' : UIIcons.html('cast')}</button>`,
+            `<button type="button" class="ui-pip" data-action="magic-pip" data-id="${esc(x.id)}" data-pip="${i}" aria-pressed="${i >= c.spent}" aria-label="${i < c.spent ? 'Recuperar una carga' : 'Gastar una carga'} (${i + 1})"></button>`,
         ).join('')}</div></div>`
       : '';
-    return `<article class="magic-item ${on ? '' : 'inactive'} ${x.qty ? '' : 'empty'}"><div class="magic-head"><div><h3>${esc(x.name)}${x.qty > 1 ? ' ×' + x.qty : ''}</h3><p class="eyebrow">${esc(m.rarity || 'mágico')}${m.attune ? ' · requiere sintonía' + (typeof m.attune === 'string' ? ' (' + esc(m.attune) + ')' : '') : ''}</p></div><div class="actions">${attune}${m.heal && x.qty ? button('Tomar', 'magic-drink', '', `data-id="${esc(x.id)}"`) : m.spell && x.qty ? button('Leer', 'magic-scroll', '', `data-id="${esc(x.id)}"`) : m.consumable && x.qty ? button('Usar', 'magic-use', '', `data-id="${esc(x.id)}"`) : ''}${button('Editar', 'item-edit', 'secondary', `data-id="${esc(x.id)}"`)}</div></div>${fx.length ? `<p class="small">${on ? `${UIIcons.html('check', { label: 'Activo' })} ` : 'Sin sintonizar: '}${esc(fx.join(' · '))}</p>` : ''}${m.note ? `<p class="small muted">${esc(m.note)}</p>` : ''}${typeof OfficialContent !== 'undefined' ? OfficialContent.itemHtml(m.id) : ''}${charges}</article>`;
+    const attrs = `data-id="${esc(x.id)}"`;
+    const use = m.heal
+      ? ['Tomar', 'magic-drink']
+      : m.spell
+        ? ['Leer', 'magic-scroll']
+        : m.consumable
+          ? ['Usar', 'magic-use']
+          : null;
+    const attuneNote = m.attune
+      ? (m.attuned ? ' · En sintonía' : ' · Requiere sintonía') +
+        (typeof m.attune === 'string' ? ' (' + esc(m.attune) + ')' : '')
+      : '';
+    return `<article class="gear-magic-row"><div class="gear-spread"><div><h4>${esc(x.name)}${x.qty !== 1 ? ' ×' + x.qty : ''}</h4><p class="sheet-meta">${esc(m.rarity || 'Mágico')}${attuneNote}</p></div><div class="sheet-cluster">${attune}${use && x.qty ? sheetButton(...use, 'secondary', attrs) : ''}${sheetButton('Editar', 'item-edit', 'quiet', attrs)}</div></div>
+      ${fx.length ? `<p class="sheet-meta">${on ? `${UIIcons.html('check', { label: 'Activo' })} ` : 'Sin sintonizar: '}${esc(fx.join(' · '))}</p>` : ''}${m.note ? `<p class="sheet-meta">${esc(m.note)}</p>` : ''}${typeof OfficialContent !== 'undefined' ? OfficialContent.itemHtml(m.id) : ''}${charges}</article>`;
   }
 
   // Selector del catálogo.
