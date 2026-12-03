@@ -12,6 +12,7 @@ function setup() {
     'monster-mini-models.js',
     'campaign-miniatures.js',
     'monster-miniatures-fiends.js',
+    'monster-miniatures-dragons.js',
     'creature-miniatures.js',
     'party-view.js',
   ]);

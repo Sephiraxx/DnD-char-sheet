@@ -11384,5 +11384,3121 @@
         }
       }
     }
+  },
+  {
+    "id": "dragon-amethyst-wyrmling",
+    "name": "Dragón de amatista",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-amethyst-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 25,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-amethyst-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-amethyst-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-amethyst-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "dragon-amethyst-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "dragon-amethyst-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "dragon-amethyst-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 25,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "dragon-amethyst-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "dragon-amethyst-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-amethyst-young",
+    "name": "Dragón de amatista",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-amethyst-young_px_r000.png",
+    "anchor": {
+      "x": 55,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-amethyst-young_px_r135.png",
+        "anchor": {
+          "x": 58,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-amethyst-young_px_r180.png",
+        "anchor": {
+          "x": 46,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-amethyst-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 93
+        }
+      },
+      "270": {
+        "image": "dragon-amethyst-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 106
+        }
+      },
+      "315": {
+        "image": "dragon-amethyst-young_px_r315.png",
+        "anchor": {
+          "x": 37,
+          "y": 97
+        }
+      },
+      "000": {
+        "image": "dragon-amethyst-young_px_r000.png",
+        "anchor": {
+          "x": 55,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "dragon-amethyst-young_px_r045.png",
+        "anchor": {
+          "x": 65,
+          "y": 108
+        }
+      },
+      "090": {
+        "image": "dragon-amethyst-young_px_r090.png",
+        "anchor": {
+          "x": 62,
+          "y": 102
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-amethyst-adult",
+    "name": "Dragón de amatista",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-amethyst-adult_px_r000.png",
+    "anchor": {
+      "x": 83,
+      "y": 139
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-amethyst-adult_px_r135.png",
+        "anchor": {
+          "x": 88,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-amethyst-adult_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-amethyst-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 142
+        }
+      },
+      "270": {
+        "image": "dragon-amethyst-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 163
+        }
+      },
+      "315": {
+        "image": "dragon-amethyst-adult_px_r315.png",
+        "anchor": {
+          "x": 55,
+          "y": 149
+        }
+      },
+      "000": {
+        "image": "dragon-amethyst-adult_px_r000.png",
+        "anchor": {
+          "x": 83,
+          "y": 139
+        }
+      },
+      "045": {
+        "image": "dragon-amethyst-adult_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 166
+        }
+      },
+      "090": {
+        "image": "dragon-amethyst-adult_px_r090.png",
+        "anchor": {
+          "x": 95,
+          "y": 157
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-amethyst-ancient",
+    "name": "Dragón de amatista",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-amethyst-ancient_px_r000.png",
+    "anchor": {
+      "x": 114,
+      "y": 193
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-amethyst-ancient_px_r135.png",
+        "anchor": {
+          "x": 121,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-amethyst-ancient_px_r180.png",
+        "anchor": {
+          "x": 96,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-amethyst-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 197
+        }
+      },
+      "270": {
+        "image": "dragon-amethyst-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 226
+        }
+      },
+      "315": {
+        "image": "dragon-amethyst-ancient_px_r315.png",
+        "anchor": {
+          "x": 75,
+          "y": 206
+        }
+      },
+      "000": {
+        "image": "dragon-amethyst-ancient_px_r000.png",
+        "anchor": {
+          "x": 114,
+          "y": 193
+        }
+      },
+      "045": {
+        "image": "dragon-amethyst-ancient_px_r045.png",
+        "anchor": {
+          "x": 136,
+          "y": 230
+        }
+      },
+      "090": {
+        "image": "dragon-amethyst-ancient_px_r090.png",
+        "anchor": {
+          "x": 130,
+          "y": 217
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-sapphire-wyrmling",
+    "name": "Dragón de zafiro",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-sapphire-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-sapphire-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 29,
+          "y": 45
+        }
+      },
+      "180": {
+        "image": "dragon-sapphire-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 47
+        }
+      },
+      "225": {
+        "image": "dragon-sapphire-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 44
+        }
+      },
+      "270": {
+        "image": "dragon-sapphire-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 48
+        }
+      },
+      "315": {
+        "image": "dragon-sapphire-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "000": {
+        "image": "dragon-sapphire-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "dragon-sapphire-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 32,
+          "y": 49
+        }
+      },
+      "090": {
+        "image": "dragon-sapphire-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 31,
+          "y": 48
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-sapphire-young",
+    "name": "Dragón de zafiro",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-sapphire-young_px_r000.png",
+    "anchor": {
+      "x": 60,
+      "y": 92
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-sapphire-young_px_r135.png",
+        "anchor": {
+          "x": 65,
+          "y": 105
+        }
+      },
+      "180": {
+        "image": "dragon-sapphire-young_px_r180.png",
+        "anchor": {
+          "x": 51,
+          "y": 110
+        }
+      },
+      "225": {
+        "image": "dragon-sapphire-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 100
+        }
+      },
+      "270": {
+        "image": "dragon-sapphire-young_px_r270.png",
+        "anchor": {
+          "x": 56,
+          "y": 112
+        }
+      },
+      "315": {
+        "image": "dragon-sapphire-young_px_r315.png",
+        "anchor": {
+          "x": 43,
+          "y": 100
+        }
+      },
+      "000": {
+        "image": "dragon-sapphire-young_px_r000.png",
+        "anchor": {
+          "x": 60,
+          "y": 92
+        }
+      },
+      "045": {
+        "image": "dragon-sapphire-young_px_r045.png",
+        "anchor": {
+          "x": 73,
+          "y": 113
+        }
+      },
+      "090": {
+        "image": "dragon-sapphire-young_px_r090.png",
+        "anchor": {
+          "x": 71,
+          "y": 110
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-sapphire-adult",
+    "name": "Dragón de zafiro",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-sapphire-adult_px_r000.png",
+    "anchor": {
+      "x": 90,
+      "y": 141
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-sapphire-adult_px_r135.png",
+        "anchor": {
+          "x": 99,
+          "y": 161
+        }
+      },
+      "180": {
+        "image": "dragon-sapphire-adult_px_r180.png",
+        "anchor": {
+          "x": 78,
+          "y": 168
+        }
+      },
+      "225": {
+        "image": "dragon-sapphire-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 154
+        }
+      },
+      "270": {
+        "image": "dragon-sapphire-adult_px_r270.png",
+        "anchor": {
+          "x": 84,
+          "y": 173
+        }
+      },
+      "315": {
+        "image": "dragon-sapphire-adult_px_r315.png",
+        "anchor": {
+          "x": 64,
+          "y": 153
+        }
+      },
+      "000": {
+        "image": "dragon-sapphire-adult_px_r000.png",
+        "anchor": {
+          "x": 90,
+          "y": 141
+        }
+      },
+      "045": {
+        "image": "dragon-sapphire-adult_px_r045.png",
+        "anchor": {
+          "x": 111,
+          "y": 174
+        }
+      },
+      "090": {
+        "image": "dragon-sapphire-adult_px_r090.png",
+        "anchor": {
+          "x": 108,
+          "y": 170
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-sapphire-ancient",
+    "name": "Dragón de zafiro",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-sapphire-ancient_px_r000.png",
+    "anchor": {
+      "x": 125,
+      "y": 195
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-sapphire-ancient_px_r135.png",
+        "anchor": {
+          "x": 137,
+          "y": 222
+        }
+      },
+      "180": {
+        "image": "dragon-sapphire-ancient_px_r180.png",
+        "anchor": {
+          "x": 107,
+          "y": 233
+        }
+      },
+      "225": {
+        "image": "dragon-sapphire-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 213
+        }
+      },
+      "270": {
+        "image": "dragon-sapphire-ancient_px_r270.png",
+        "anchor": {
+          "x": 116,
+          "y": 239
+        }
+      },
+      "315": {
+        "image": "dragon-sapphire-ancient_px_r315.png",
+        "anchor": {
+          "x": 87,
+          "y": 211
+        }
+      },
+      "000": {
+        "image": "dragon-sapphire-ancient_px_r000.png",
+        "anchor": {
+          "x": 125,
+          "y": 195
+        }
+      },
+      "045": {
+        "image": "dragon-sapphire-ancient_px_r045.png",
+        "anchor": {
+          "x": 154,
+          "y": 241
+        }
+      },
+      "090": {
+        "image": "dragon-sapphire-ancient_px_r090.png",
+        "anchor": {
+          "x": 149,
+          "y": 235
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-emerald-wyrmling",
+    "name": "Dragón de esmeralda",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-emerald-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 42
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-emerald-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-emerald-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-emerald-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "dragon-emerald-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "dragon-emerald-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "dragon-emerald-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 42
+        }
+      },
+      "045": {
+        "image": "dragon-emerald-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 46
+        }
+      },
+      "090": {
+        "image": "dragon-emerald-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 45
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-emerald-young",
+    "name": "Dragón de esmeralda",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-emerald-young_px_r000.png",
+    "anchor": {
+      "x": 59,
+      "y": 95
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-emerald-young_px_r135.png",
+        "anchor": {
+          "x": 58,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-emerald-young_px_r180.png",
+        "anchor": {
+          "x": 48,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-emerald-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 94
+        }
+      },
+      "270": {
+        "image": "dragon-emerald-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 105
+        }
+      },
+      "315": {
+        "image": "dragon-emerald-young_px_r315.png",
+        "anchor": {
+          "x": 40,
+          "y": 98
+        }
+      },
+      "000": {
+        "image": "dragon-emerald-young_px_r000.png",
+        "anchor": {
+          "x": 59,
+          "y": 95
+        }
+      },
+      "045": {
+        "image": "dragon-emerald-young_px_r045.png",
+        "anchor": {
+          "x": 64,
+          "y": 106
+        }
+      },
+      "090": {
+        "image": "dragon-emerald-young_px_r090.png",
+        "anchor": {
+          "x": 62,
+          "y": 104
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-emerald-adult",
+    "name": "Dragón de esmeralda",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-emerald-adult_px_r000.png",
+    "anchor": {
+      "x": 89,
+      "y": 146
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-emerald-adult_px_r135.png",
+        "anchor": {
+          "x": 87,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-emerald-adult_px_r180.png",
+        "anchor": {
+          "x": 73,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-emerald-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 144
+        }
+      },
+      "270": {
+        "image": "dragon-emerald-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 162
+        }
+      },
+      "315": {
+        "image": "dragon-emerald-adult_px_r315.png",
+        "anchor": {
+          "x": 60,
+          "y": 150
+        }
+      },
+      "000": {
+        "image": "dragon-emerald-adult_px_r000.png",
+        "anchor": {
+          "x": 89,
+          "y": 146
+        }
+      },
+      "045": {
+        "image": "dragon-emerald-adult_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 163
+        }
+      },
+      "090": {
+        "image": "dragon-emerald-adult_px_r090.png",
+        "anchor": {
+          "x": 94,
+          "y": 159
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-emerald-ancient",
+    "name": "Dragón de esmeralda",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-emerald-ancient_px_r000.png",
+    "anchor": {
+      "x": 123,
+      "y": 202
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-emerald-ancient_px_r135.png",
+        "anchor": {
+          "x": 120,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-emerald-ancient_px_r180.png",
+        "anchor": {
+          "x": 100,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-emerald-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 199
+        }
+      },
+      "270": {
+        "image": "dragon-emerald-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 224
+        }
+      },
+      "315": {
+        "image": "dragon-emerald-ancient_px_r315.png",
+        "anchor": {
+          "x": 82,
+          "y": 207
+        }
+      },
+      "000": {
+        "image": "dragon-emerald-ancient_px_r000.png",
+        "anchor": {
+          "x": 123,
+          "y": 202
+        }
+      },
+      "045": {
+        "image": "dragon-emerald-ancient_px_r045.png",
+        "anchor": {
+          "x": 135,
+          "y": 226
+        }
+      },
+      "090": {
+        "image": "dragon-emerald-ancient_px_r090.png",
+        "anchor": {
+          "x": 129,
+          "y": 220
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-topaz-wyrmling",
+    "name": "Dragón de topacio",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-topaz-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 43
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-topaz-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 29,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "dragon-topaz-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-topaz-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 44
+        }
+      },
+      "270": {
+        "image": "dragon-topaz-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 50
+        }
+      },
+      "315": {
+        "image": "dragon-topaz-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "000": {
+        "image": "dragon-topaz-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "045": {
+        "image": "dragon-topaz-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 31,
+          "y": 50
+        }
+      },
+      "090": {
+        "image": "dragon-topaz-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 29,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-topaz-young",
+    "name": "Dragón de topacio",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-topaz-young_px_r000.png",
+    "anchor": {
+      "x": 57,
+      "y": 98
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-topaz-young_px_r135.png",
+        "anchor": {
+          "x": 65,
+          "y": 101
+        }
+      },
+      "180": {
+        "image": "dragon-topaz-young_px_r180.png",
+        "anchor": {
+          "x": 49,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-topaz-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 102
+        }
+      },
+      "270": {
+        "image": "dragon-topaz-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 116
+        }
+      },
+      "315": {
+        "image": "dragon-topaz-young_px_r315.png",
+        "anchor": {
+          "x": 41,
+          "y": 105
+        }
+      },
+      "000": {
+        "image": "dragon-topaz-young_px_r000.png",
+        "anchor": {
+          "x": 57,
+          "y": 98
+        }
+      },
+      "045": {
+        "image": "dragon-topaz-young_px_r045.png",
+        "anchor": {
+          "x": 69,
+          "y": 117
+        }
+      },
+      "090": {
+        "image": "dragon-topaz-young_px_r090.png",
+        "anchor": {
+          "x": 64,
+          "y": 113
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-topaz-adult",
+    "name": "Dragón de topacio",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-topaz-adult_px_r000.png",
+    "anchor": {
+      "x": 86,
+      "y": 150
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-topaz-adult_px_r135.png",
+        "anchor": {
+          "x": 99,
+          "y": 155
+        }
+      },
+      "180": {
+        "image": "dragon-topaz-adult_px_r180.png",
+        "anchor": {
+          "x": 74,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-topaz-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 157
+        }
+      },
+      "270": {
+        "image": "dragon-topaz-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 178
+        }
+      },
+      "315": {
+        "image": "dragon-topaz-adult_px_r315.png",
+        "anchor": {
+          "x": 61,
+          "y": 161
+        }
+      },
+      "000": {
+        "image": "dragon-topaz-adult_px_r000.png",
+        "anchor": {
+          "x": 86,
+          "y": 150
+        }
+      },
+      "045": {
+        "image": "dragon-topaz-adult_px_r045.png",
+        "anchor": {
+          "x": 106,
+          "y": 180
+        }
+      },
+      "090": {
+        "image": "dragon-topaz-adult_px_r090.png",
+        "anchor": {
+          "x": 98,
+          "y": 173
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-topaz-ancient",
+    "name": "Dragón de topacio",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-topaz-ancient_px_r000.png",
+    "anchor": {
+      "x": 118,
+      "y": 208
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-topaz-ancient_px_r135.png",
+        "anchor": {
+          "x": 137,
+          "y": 215
+        }
+      },
+      "180": {
+        "image": "dragon-topaz-ancient_px_r180.png",
+        "anchor": {
+          "x": 101,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-topaz-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 217
+        }
+      },
+      "270": {
+        "image": "dragon-topaz-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 246
+        }
+      },
+      "315": {
+        "image": "dragon-topaz-ancient_px_r315.png",
+        "anchor": {
+          "x": 84,
+          "y": 223
+        }
+      },
+      "000": {
+        "image": "dragon-topaz-ancient_px_r000.png",
+        "anchor": {
+          "x": 118,
+          "y": 208
+        }
+      },
+      "045": {
+        "image": "dragon-topaz-ancient_px_r045.png",
+        "anchor": {
+          "x": 146,
+          "y": 249
+        }
+      },
+      "090": {
+        "image": "dragon-topaz-ancient_px_r090.png",
+        "anchor": {
+          "x": 135,
+          "y": 240
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-crystal-wyrmling",
+    "name": "Dragón de cristal",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-crystal-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 25,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-crystal-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-crystal-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-crystal-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "dragon-crystal-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "dragon-crystal-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "dragon-crystal-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 25,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "dragon-crystal-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "dragon-crystal-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-crystal-young",
+    "name": "Dragón de cristal",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-crystal-young_px_r000.png",
+    "anchor": {
+      "x": 55,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-crystal-young_px_r135.png",
+        "anchor": {
+          "x": 58,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-crystal-young_px_r180.png",
+        "anchor": {
+          "x": 46,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-crystal-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 95
+        }
+      },
+      "270": {
+        "image": "dragon-crystal-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 106
+        }
+      },
+      "315": {
+        "image": "dragon-crystal-young_px_r315.png",
+        "anchor": {
+          "x": 37,
+          "y": 97
+        }
+      },
+      "000": {
+        "image": "dragon-crystal-young_px_r000.png",
+        "anchor": {
+          "x": 55,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "dragon-crystal-young_px_r045.png",
+        "anchor": {
+          "x": 65,
+          "y": 108
+        }
+      },
+      "090": {
+        "image": "dragon-crystal-young_px_r090.png",
+        "anchor": {
+          "x": 62,
+          "y": 102
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-crystal-adult",
+    "name": "Dragón de cristal",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-crystal-adult_px_r000.png",
+    "anchor": {
+      "x": 83,
+      "y": 139
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-crystal-adult_px_r135.png",
+        "anchor": {
+          "x": 88,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-crystal-adult_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-crystal-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 146
+        }
+      },
+      "270": {
+        "image": "dragon-crystal-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 163
+        }
+      },
+      "315": {
+        "image": "dragon-crystal-adult_px_r315.png",
+        "anchor": {
+          "x": 55,
+          "y": 149
+        }
+      },
+      "000": {
+        "image": "dragon-crystal-adult_px_r000.png",
+        "anchor": {
+          "x": 83,
+          "y": 139
+        }
+      },
+      "045": {
+        "image": "dragon-crystal-adult_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 166
+        }
+      },
+      "090": {
+        "image": "dragon-crystal-adult_px_r090.png",
+        "anchor": {
+          "x": 95,
+          "y": 157
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-crystal-ancient",
+    "name": "Dragón de cristal",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-crystal-ancient_px_r000.png",
+    "anchor": {
+      "x": 114,
+      "y": 193
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-crystal-ancient_px_r135.png",
+        "anchor": {
+          "x": 121,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-crystal-ancient_px_r180.png",
+        "anchor": {
+          "x": 96,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-crystal-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 202
+        }
+      },
+      "270": {
+        "image": "dragon-crystal-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 226
+        }
+      },
+      "315": {
+        "image": "dragon-crystal-ancient_px_r315.png",
+        "anchor": {
+          "x": 75,
+          "y": 206
+        }
+      },
+      "000": {
+        "image": "dragon-crystal-ancient_px_r000.png",
+        "anchor": {
+          "x": 114,
+          "y": 193
+        }
+      },
+      "045": {
+        "image": "dragon-crystal-ancient_px_r045.png",
+        "anchor": {
+          "x": 136,
+          "y": 230
+        }
+      },
+      "090": {
+        "image": "dragon-crystal-ancient_px_r090.png",
+        "anchor": {
+          "x": 130,
+          "y": 217
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-moonstone-wyrmling",
+    "name": "Dragón de piedra lunar",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-moonstone-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 49
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-moonstone-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 32,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-moonstone-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-moonstone-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "dragon-moonstone-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 49
+        }
+      },
+      "315": {
+        "image": "dragon-moonstone-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      },
+      "000": {
+        "image": "dragon-moonstone-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 49
+        }
+      },
+      "045": {
+        "image": "dragon-moonstone-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 34,
+          "y": 49
+        }
+      },
+      "090": {
+        "image": "dragon-moonstone-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 33,
+          "y": 47
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-moonstone-young",
+    "name": "Dragón de piedra lunar",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-moonstone-young_px_r000.png",
+    "anchor": {
+      "x": 61,
+      "y": 113
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-moonstone-young_px_r135.png",
+        "anchor": {
+          "x": 72,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-moonstone-young_px_r180.png",
+        "anchor": {
+          "x": 48,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-moonstone-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 98
+        }
+      },
+      "270": {
+        "image": "dragon-moonstone-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 113
+        }
+      },
+      "315": {
+        "image": "dragon-moonstone-young_px_r315.png",
+        "anchor": {
+          "x": 38,
+          "y": 118
+        }
+      },
+      "000": {
+        "image": "dragon-moonstone-young_px_r000.png",
+        "anchor": {
+          "x": 61,
+          "y": 113
+        }
+      },
+      "045": {
+        "image": "dragon-moonstone-young_px_r045.png",
+        "anchor": {
+          "x": 78,
+          "y": 115
+        }
+      },
+      "090": {
+        "image": "dragon-moonstone-young_px_r090.png",
+        "anchor": {
+          "x": 75,
+          "y": 109
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-moonstone-adult",
+    "name": "Dragón de piedra lunar",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-moonstone-adult_px_r000.png",
+    "anchor": {
+      "x": 93,
+      "y": 174
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-moonstone-adult_px_r135.png",
+        "anchor": {
+          "x": 109,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-moonstone-adult_px_r180.png",
+        "anchor": {
+          "x": 72,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-moonstone-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 151
+        }
+      },
+      "270": {
+        "image": "dragon-moonstone-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 173
+        }
+      },
+      "315": {
+        "image": "dragon-moonstone-adult_px_r315.png",
+        "anchor": {
+          "x": 57,
+          "y": 181
+        }
+      },
+      "000": {
+        "image": "dragon-moonstone-adult_px_r000.png",
+        "anchor": {
+          "x": 93,
+          "y": 174
+        }
+      },
+      "045": {
+        "image": "dragon-moonstone-adult_px_r045.png",
+        "anchor": {
+          "x": 119,
+          "y": 176
+        }
+      },
+      "090": {
+        "image": "dragon-moonstone-adult_px_r090.png",
+        "anchor": {
+          "x": 115,
+          "y": 167
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-moonstone-ancient",
+    "name": "Dragón de piedra lunar",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-moonstone-ancient_px_r000.png",
+    "anchor": {
+      "x": 128,
+      "y": 241
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-moonstone-ancient_px_r135.png",
+        "anchor": {
+          "x": 151,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-moonstone-ancient_px_r180.png",
+        "anchor": {
+          "x": 99,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-moonstone-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 208
+        }
+      },
+      "270": {
+        "image": "dragon-moonstone-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 240
+        }
+      },
+      "315": {
+        "image": "dragon-moonstone-ancient_px_r315.png",
+        "anchor": {
+          "x": 77,
+          "y": 251
+        }
+      },
+      "000": {
+        "image": "dragon-moonstone-ancient_px_r000.png",
+        "anchor": {
+          "x": 128,
+          "y": 241
+        }
+      },
+      "045": {
+        "image": "dragon-moonstone-ancient_px_r045.png",
+        "anchor": {
+          "x": 165,
+          "y": 244
+        }
+      },
+      "090": {
+        "image": "dragon-moonstone-ancient_px_r090.png",
+        "anchor": {
+          "x": 159,
+          "y": 232
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-deep-wyrmling",
+    "name": "Dragón de las profundidades",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-deep-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-deep-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 30,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-deep-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-deep-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "270": {
+        "image": "dragon-deep-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 45
+        }
+      },
+      "315": {
+        "image": "dragon-deep-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "dragon-deep-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "dragon-deep-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 32,
+          "y": 45
+        }
+      },
+      "090": {
+        "image": "dragon-deep-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 31,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-deep-young",
+    "name": "Dragón de las profundidades",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-deep-young_px_r000.png",
+    "anchor": {
+      "x": 60,
+      "y": 87
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-deep-young_px_r135.png",
+        "anchor": {
+          "x": 67,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-deep-young_px_r180.png",
+        "anchor": {
+          "x": 54,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-deep-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 91
+        }
+      },
+      "270": {
+        "image": "dragon-deep-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 103
+        }
+      },
+      "315": {
+        "image": "dragon-deep-young_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 89
+        }
+      },
+      "000": {
+        "image": "dragon-deep-young_px_r000.png",
+        "anchor": {
+          "x": 60,
+          "y": 87
+        }
+      },
+      "045": {
+        "image": "dragon-deep-young_px_r045.png",
+        "anchor": {
+          "x": 72,
+          "y": 103
+        }
+      },
+      "090": {
+        "image": "dragon-deep-young_px_r090.png",
+        "anchor": {
+          "x": 70,
+          "y": 101
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-deep-adult",
+    "name": "Dragón de las profundidades",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-deep-adult_px_r000.png",
+    "anchor": {
+      "x": 92,
+      "y": 133
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-deep-adult_px_r135.png",
+        "anchor": {
+          "x": 102,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-deep-adult_px_r180.png",
+        "anchor": {
+          "x": 82,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-deep-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 139
+        }
+      },
+      "270": {
+        "image": "dragon-deep-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 158
+        }
+      },
+      "315": {
+        "image": "dragon-deep-adult_px_r315.png",
+        "anchor": {
+          "x": 67,
+          "y": 137
+        }
+      },
+      "000": {
+        "image": "dragon-deep-adult_px_r000.png",
+        "anchor": {
+          "x": 92,
+          "y": 133
+        }
+      },
+      "045": {
+        "image": "dragon-deep-adult_px_r045.png",
+        "anchor": {
+          "x": 110,
+          "y": 159
+        }
+      },
+      "090": {
+        "image": "dragon-deep-adult_px_r090.png",
+        "anchor": {
+          "x": 106,
+          "y": 155
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-deep-ancient",
+    "name": "Dragón de las profundidades",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-deep-ancient_px_r000.png",
+    "anchor": {
+      "x": 126,
+      "y": 184
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-deep-ancient_px_r135.png",
+        "anchor": {
+          "x": 141,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-deep-ancient_px_r180.png",
+        "anchor": {
+          "x": 112,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-deep-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 192
+        }
+      },
+      "270": {
+        "image": "dragon-deep-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 219
+        }
+      },
+      "315": {
+        "image": "dragon-deep-ancient_px_r315.png",
+        "anchor": {
+          "x": 92,
+          "y": 189
+        }
+      },
+      "000": {
+        "image": "dragon-deep-ancient_px_r000.png",
+        "anchor": {
+          "x": 126,
+          "y": 184
+        }
+      },
+      "045": {
+        "image": "dragon-deep-ancient_px_r045.png",
+        "anchor": {
+          "x": 152,
+          "y": 220
+        }
+      },
+      "090": {
+        "image": "dragon-deep-ancient_px_r090.png",
+        "anchor": {
+          "x": 147,
+          "y": 214
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-lunar-wyrmling",
+    "name": "Dragón lunar",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-lunar-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 44
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-lunar-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 28,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-lunar-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-lunar-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "dragon-lunar-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 48
+        }
+      },
+      "315": {
+        "image": "dragon-lunar-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "000": {
+        "image": "dragon-lunar-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 44
+        }
+      },
+      "045": {
+        "image": "dragon-lunar-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 49
+        }
+      },
+      "090": {
+        "image": "dragon-lunar-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 46
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-lunar-young",
+    "name": "Dragón lunar",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-lunar-young_px_r000.png",
+    "anchor": {
+      "x": 57,
+      "y": 101
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-lunar-young_px_r135.png",
+        "anchor": {
+          "x": 63,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-lunar-young_px_r180.png",
+        "anchor": {
+          "x": 48,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-lunar-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 95
+        }
+      },
+      "270": {
+        "image": "dragon-lunar-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 111
+        }
+      },
+      "315": {
+        "image": "dragon-lunar-young_px_r315.png",
+        "anchor": {
+          "x": 38,
+          "y": 106
+        }
+      },
+      "000": {
+        "image": "dragon-lunar-young_px_r000.png",
+        "anchor": {
+          "x": 57,
+          "y": 101
+        }
+      },
+      "045": {
+        "image": "dragon-lunar-young_px_r045.png",
+        "anchor": {
+          "x": 65,
+          "y": 113
+        }
+      },
+      "090": {
+        "image": "dragon-lunar-young_px_r090.png",
+        "anchor": {
+          "x": 62,
+          "y": 106
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-lunar-adult",
+    "name": "Dragón lunar",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-lunar-adult_px_r000.png",
+    "anchor": {
+      "x": 87,
+      "y": 154
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-lunar-adult_px_r135.png",
+        "anchor": {
+          "x": 95,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-lunar-adult_px_r180.png",
+        "anchor": {
+          "x": 73,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-lunar-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 145
+        }
+      },
+      "270": {
+        "image": "dragon-lunar-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 170
+        }
+      },
+      "315": {
+        "image": "dragon-lunar-adult_px_r315.png",
+        "anchor": {
+          "x": 56,
+          "y": 163
+        }
+      },
+      "000": {
+        "image": "dragon-lunar-adult_px_r000.png",
+        "anchor": {
+          "x": 87,
+          "y": 154
+        }
+      },
+      "045": {
+        "image": "dragon-lunar-adult_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 173
+        }
+      },
+      "090": {
+        "image": "dragon-lunar-adult_px_r090.png",
+        "anchor": {
+          "x": 94,
+          "y": 163
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-lunar-ancient",
+    "name": "Dragón lunar",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-lunar-ancient_px_r000.png",
+    "anchor": {
+      "x": 119,
+      "y": 214
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-lunar-ancient_px_r135.png",
+        "anchor": {
+          "x": 131,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-lunar-ancient_px_r180.png",
+        "anchor": {
+          "x": 100,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-lunar-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 201
+        }
+      },
+      "270": {
+        "image": "dragon-lunar-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 235
+        }
+      },
+      "315": {
+        "image": "dragon-lunar-ancient_px_r315.png",
+        "anchor": {
+          "x": 77,
+          "y": 226
+        }
+      },
+      "000": {
+        "image": "dragon-lunar-ancient_px_r000.png",
+        "anchor": {
+          "x": 119,
+          "y": 214
+        }
+      },
+      "045": {
+        "image": "dragon-lunar-ancient_px_r045.png",
+        "anchor": {
+          "x": 136,
+          "y": 240
+        }
+      },
+      "090": {
+        "image": "dragon-lunar-ancient_px_r090.png",
+        "anchor": {
+          "x": 129,
+          "y": 225
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-solar-wyrmling",
+    "name": "Dragón solar",
+    "size": "medium",
+    "faction": "enemy",
+    "age": "wyrmling",
+    "pixelsPerSquare": 32,
+    "image": "dragon-solar-wyrmling_px_r000.png",
+    "anchor": {
+      "x": 25,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-solar-wyrmling_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "dragon-solar-wyrmling_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "dragon-solar-wyrmling_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "270": {
+        "image": "dragon-solar-wyrmling_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "dragon-solar-wyrmling_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "dragon-solar-wyrmling_px_r000.png",
+        "anchor": {
+          "x": 25,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "dragon-solar-wyrmling_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "dragon-solar-wyrmling_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-solar-young",
+    "name": "Dragón solar",
+    "size": "large",
+    "faction": "enemy",
+    "age": "young",
+    "pixelsPerSquare": 32,
+    "image": "dragon-solar-young_px_r000.png",
+    "anchor": {
+      "x": 55,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-solar-young_px_r135.png",
+        "anchor": {
+          "x": 58,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "dragon-solar-young_px_r180.png",
+        "anchor": {
+          "x": 46,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "dragon-solar-young_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 91
+        }
+      },
+      "270": {
+        "image": "dragon-solar-young_px_r270.png",
+        "anchor": {
+          "x": 55,
+          "y": 106
+        }
+      },
+      "315": {
+        "image": "dragon-solar-young_px_r315.png",
+        "anchor": {
+          "x": 37,
+          "y": 97
+        }
+      },
+      "000": {
+        "image": "dragon-solar-young_px_r000.png",
+        "anchor": {
+          "x": 55,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "dragon-solar-young_px_r045.png",
+        "anchor": {
+          "x": 65,
+          "y": 108
+        }
+      },
+      "090": {
+        "image": "dragon-solar-young_px_r090.png",
+        "anchor": {
+          "x": 62,
+          "y": 102
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-solar-adult",
+    "name": "Dragón solar",
+    "size": "huge",
+    "faction": "enemy",
+    "age": "adult",
+    "pixelsPerSquare": 32,
+    "image": "dragon-solar-adult_px_r000.png",
+    "anchor": {
+      "x": 83,
+      "y": 139
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-solar-adult_px_r135.png",
+        "anchor": {
+          "x": 88,
+          "y": 150
+        }
+      },
+      "180": {
+        "image": "dragon-solar-adult_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 156
+        }
+      },
+      "225": {
+        "image": "dragon-solar-adult_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 140
+        }
+      },
+      "270": {
+        "image": "dragon-solar-adult_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 163
+        }
+      },
+      "315": {
+        "image": "dragon-solar-adult_px_r315.png",
+        "anchor": {
+          "x": 55,
+          "y": 149
+        }
+      },
+      "000": {
+        "image": "dragon-solar-adult_px_r000.png",
+        "anchor": {
+          "x": 83,
+          "y": 139
+        }
+      },
+      "045": {
+        "image": "dragon-solar-adult_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 166
+        }
+      },
+      "090": {
+        "image": "dragon-solar-adult_px_r090.png",
+        "anchor": {
+          "x": 95,
+          "y": 157
+        }
+      }
+    }
+  },
+  {
+    "id": "dragon-solar-ancient",
+    "name": "Dragón solar",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "age": "ancient",
+    "pixelsPerSquare": 32,
+    "image": "dragon-solar-ancient_px_r000.png",
+    "anchor": {
+      "x": 114,
+      "y": 193
+    },
+    "rotations": {
+      "135": {
+        "image": "dragon-solar-ancient_px_r135.png",
+        "anchor": {
+          "x": 121,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "dragon-solar-ancient_px_r180.png",
+        "anchor": {
+          "x": 96,
+          "y": 216
+        }
+      },
+      "225": {
+        "image": "dragon-solar-ancient_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 194
+        }
+      },
+      "270": {
+        "image": "dragon-solar-ancient_px_r270.png",
+        "anchor": {
+          "x": 115,
+          "y": 226
+        }
+      },
+      "315": {
+        "image": "dragon-solar-ancient_px_r315.png",
+        "anchor": {
+          "x": 75,
+          "y": 206
+        }
+      },
+      "000": {
+        "image": "dragon-solar-ancient_px_r000.png",
+        "anchor": {
+          "x": 114,
+          "y": 193
+        }
+      },
+      "045": {
+        "image": "dragon-solar-ancient_px_r045.png",
+        "anchor": {
+          "x": 136,
+          "y": 230
+        }
+      },
+      "090": {
+        "image": "dragon-solar-ancient_px_r090.png",
+        "anchor": {
+          "x": 130,
+          "y": 217
+        }
+      }
+    }
+  },
+  {
+    "id": "chromatic-greatwyrm",
+    "name": "Gran sierpe cromática",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "chromatic-greatwyrm_px_r000.png",
+    "anchor": {
+      "x": 170,
+      "y": 259
+    },
+    "rotations": {
+      "135": {
+        "image": "chromatic-greatwyrm_px_r135.png",
+        "anchor": {
+          "x": 185,
+          "y": 271
+        }
+      },
+      "180": {
+        "image": "chromatic-greatwyrm_px_r180.png",
+        "anchor": {
+          "x": 149,
+          "y": 271
+        }
+      },
+      "225": {
+        "image": "chromatic-greatwyrm_px_r225.png",
+        "anchor": {
+          "x": 130,
+          "y": 293
+        }
+      },
+      "270": {
+        "image": "chromatic-greatwyrm_px_r270.png",
+        "anchor": {
+          "x": 144,
+          "y": 326
+        }
+      },
+      "315": {
+        "image": "chromatic-greatwyrm_px_r315.png",
+        "anchor": {
+          "x": 126,
+          "y": 283
+        }
+      },
+      "000": {
+        "image": "chromatic-greatwyrm_px_r000.png",
+        "anchor": {
+          "x": 170,
+          "y": 259
+        }
+      },
+      "045": {
+        "image": "chromatic-greatwyrm_px_r045.png",
+        "anchor": {
+          "x": 199,
+          "y": 326
+        }
+      },
+      "090": {
+        "image": "chromatic-greatwyrm_px_r090.png",
+        "anchor": {
+          "x": 196,
+          "y": 321
+        }
+      }
+    }
+  },
+  {
+    "id": "metallic-greatwyrm",
+    "name": "Gran sierpe metálica",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "metallic-greatwyrm_px_r000.png",
+    "anchor": {
+      "x": 170,
+      "y": 259
+    },
+    "rotations": {
+      "135": {
+        "image": "metallic-greatwyrm_px_r135.png",
+        "anchor": {
+          "x": 185,
+          "y": 261
+        }
+      },
+      "180": {
+        "image": "metallic-greatwyrm_px_r180.png",
+        "anchor": {
+          "x": 149,
+          "y": 271
+        }
+      },
+      "225": {
+        "image": "metallic-greatwyrm_px_r225.png",
+        "anchor": {
+          "x": 130,
+          "y": 293
+        }
+      },
+      "270": {
+        "image": "metallic-greatwyrm_px_r270.png",
+        "anchor": {
+          "x": 144,
+          "y": 326
+        }
+      },
+      "315": {
+        "image": "metallic-greatwyrm_px_r315.png",
+        "anchor": {
+          "x": 124,
+          "y": 283
+        }
+      },
+      "000": {
+        "image": "metallic-greatwyrm_px_r000.png",
+        "anchor": {
+          "x": 170,
+          "y": 259
+        }
+      },
+      "045": {
+        "image": "metallic-greatwyrm_px_r045.png",
+        "anchor": {
+          "x": 199,
+          "y": 326
+        }
+      },
+      "090": {
+        "image": "metallic-greatwyrm_px_r090.png",
+        "anchor": {
+          "x": 196,
+          "y": 321
+        }
+      }
+    }
+  },
+  {
+    "id": "gem-greatwyrm",
+    "name": "Gran sierpe gema",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "gem-greatwyrm_px_r000.png",
+    "anchor": {
+      "x": 170,
+      "y": 259
+    },
+    "rotations": {
+      "135": {
+        "image": "gem-greatwyrm_px_r135.png",
+        "anchor": {
+          "x": 185,
+          "y": 261
+        }
+      },
+      "180": {
+        "image": "gem-greatwyrm_px_r180.png",
+        "anchor": {
+          "x": 149,
+          "y": 271
+        }
+      },
+      "225": {
+        "image": "gem-greatwyrm_px_r225.png",
+        "anchor": {
+          "x": 130,
+          "y": 293
+        }
+      },
+      "270": {
+        "image": "gem-greatwyrm_px_r270.png",
+        "anchor": {
+          "x": 144,
+          "y": 326
+        }
+      },
+      "315": {
+        "image": "gem-greatwyrm_px_r315.png",
+        "anchor": {
+          "x": 124,
+          "y": 283
+        }
+      },
+      "000": {
+        "image": "gem-greatwyrm_px_r000.png",
+        "anchor": {
+          "x": 170,
+          "y": 259
+        }
+      },
+      "045": {
+        "image": "gem-greatwyrm_px_r045.png",
+        "anchor": {
+          "x": 199,
+          "y": 326
+        }
+      },
+      "090": {
+        "image": "gem-greatwyrm_px_r090.png",
+        "anchor": {
+          "x": 196,
+          "y": 321
+        }
+      }
+    }
+  },
+  {
+    "id": "aspect-of-bahamut",
+    "name": "Aspecto de Bahamut",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "aspect-of-bahamut_px_r000.png",
+    "anchor": {
+      "x": 174,
+      "y": 307
+    },
+    "rotations": {
+      "135": {
+        "image": "aspect-of-bahamut_px_r135.png",
+        "anchor": {
+          "x": 198,
+          "y": 278
+        }
+      },
+      "180": {
+        "image": "aspect-of-bahamut_px_r180.png",
+        "anchor": {
+          "x": 151,
+          "y": 292
+        }
+      },
+      "225": {
+        "image": "aspect-of-bahamut_px_r225.png",
+        "anchor": {
+          "x": 136,
+          "y": 308
+        }
+      },
+      "270": {
+        "image": "aspect-of-bahamut_px_r270.png",
+        "anchor": {
+          "x": 157,
+          "y": 364
+        }
+      },
+      "315": {
+        "image": "aspect-of-bahamut_px_r315.png",
+        "anchor": {
+          "x": 105,
+          "y": 340
+        }
+      },
+      "000": {
+        "image": "aspect-of-bahamut_px_r000.png",
+        "anchor": {
+          "x": 174,
+          "y": 307
+        }
+      },
+      "045": {
+        "image": "aspect-of-bahamut_px_r045.png",
+        "anchor": {
+          "x": 216,
+          "y": 370
+        }
+      },
+      "090": {
+        "image": "aspect-of-bahamut_px_r090.png",
+        "anchor": {
+          "x": 203,
+          "y": 353
+        }
+      }
+    }
+  },
+  {
+    "id": "aspect-of-tiamat",
+    "name": "Aspecto de Tiamat",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "aspect-of-tiamat_px_r000.png",
+    "anchor": {
+      "x": 197,
+      "y": 189
+    },
+    "rotations": {
+      "135": {
+        "image": "aspect-of-tiamat_px_r135.png",
+        "anchor": {
+          "x": 186,
+          "y": 263
+        }
+      },
+      "180": {
+        "image": "aspect-of-tiamat_px_r180.png",
+        "anchor": {
+          "x": 197,
+          "y": 238
+        }
+      },
+      "225": {
+        "image": "aspect-of-tiamat_px_r225.png",
+        "anchor": {
+          "x": 224,
+          "y": 257
+        }
+      },
+      "270": {
+        "image": "aspect-of-tiamat_px_r270.png",
+        "anchor": {
+          "x": 172,
+          "y": 269
+        }
+      },
+      "315": {
+        "image": "aspect-of-tiamat_px_r315.png",
+        "anchor": {
+          "x": 209,
+          "y": 243
+        }
+      },
+      "000": {
+        "image": "aspect-of-tiamat_px_r000.png",
+        "anchor": {
+          "x": 197,
+          "y": 189
+        }
+      },
+      "045": {
+        "image": "aspect-of-tiamat_px_r045.png",
+        "anchor": {
+          "x": 157,
+          "y": 264
+        }
+      },
+      "090": {
+        "image": "aspect-of-tiamat_px_r090.png",
+        "anchor": {
+          "x": 148,
+          "y": 254
+        }
+      }
+    }
+  },
+  {
+    "id": "adult-blue-dracolich",
+    "name": "Dracoliche azul adulto",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "adult-blue-dracolich_px_r000.png",
+    "anchor": {
+      "x": 145,
+      "y": 158
+    },
+    "rotations": {
+      "135": {
+        "image": "adult-blue-dracolich_px_r135.png",
+        "anchor": {
+          "x": 144,
+          "y": 185
+        }
+      },
+      "180": {
+        "image": "adult-blue-dracolich_px_r180.png",
+        "anchor": {
+          "x": 130,
+          "y": 191
+        }
+      },
+      "225": {
+        "image": "adult-blue-dracolich_px_r225.png",
+        "anchor": {
+          "x": 90,
+          "y": 192
+        }
+      },
+      "270": {
+        "image": "adult-blue-dracolich_px_r270.png",
+        "anchor": {
+          "x": 96,
+          "y": 216
+        }
+      },
+      "315": {
+        "image": "adult-blue-dracolich_px_r315.png",
+        "anchor": {
+          "x": 116,
+          "y": 173
+        }
+      },
+      "000": {
+        "image": "adult-blue-dracolich_px_r000.png",
+        "anchor": {
+          "x": 145,
+          "y": 158
+        }
+      },
+      "045": {
+        "image": "adult-blue-dracolich_px_r045.png",
+        "anchor": {
+          "x": 143,
+          "y": 211
+        }
+      },
+      "090": {
+        "image": "adult-blue-dracolich_px_r090.png",
+        "anchor": {
+          "x": 114,
+          "y": 204
+        }
+      }
+    }
+  },
+  {
+    "id": "hollow-dragon",
+    "name": "Dragón hueco",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "hollow-dragon_px_r000.png",
+    "anchor": {
+      "x": 134,
+      "y": 152
+    },
+    "rotations": {
+      "135": {
+        "image": "hollow-dragon_px_r135.png",
+        "anchor": {
+          "x": 134,
+          "y": 164
+        }
+      },
+      "180": {
+        "image": "hollow-dragon_px_r180.png",
+        "anchor": {
+          "x": 126,
+          "y": 170
+        }
+      },
+      "225": {
+        "image": "hollow-dragon_px_r225.png",
+        "anchor": {
+          "x": 84,
+          "y": 199
+        }
+      },
+      "270": {
+        "image": "hollow-dragon_px_r270.png",
+        "anchor": {
+          "x": 92,
+          "y": 219
+        }
+      },
+      "315": {
+        "image": "hollow-dragon_px_r315.png",
+        "anchor": {
+          "x": 110,
+          "y": 177
+        }
+      },
+      "000": {
+        "image": "hollow-dragon_px_r000.png",
+        "anchor": {
+          "x": 134,
+          "y": 152
+        }
+      },
+      "045": {
+        "image": "hollow-dragon_px_r045.png",
+        "anchor": {
+          "x": 103,
+          "y": 211
+        }
+      },
+      "090": {
+        "image": "hollow-dragon_px_r090.png",
+        "anchor": {
+          "x": 149,
+          "y": 213
+        }
+      }
+    }
+  },
+  {
+    "id": "greater-death-dragon",
+    "name": "Dragón de la muerte mayor",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "greater-death-dragon_px_r000.png",
+    "anchor": {
+      "x": 183,
+      "y": 183
+    },
+    "rotations": {
+      "135": {
+        "image": "greater-death-dragon_px_r135.png",
+        "anchor": {
+          "x": 184,
+          "y": 170
+        }
+      },
+      "180": {
+        "image": "greater-death-dragon_px_r180.png",
+        "anchor": {
+          "x": 159,
+          "y": 184
+        }
+      },
+      "225": {
+        "image": "greater-death-dragon_px_r225.png",
+        "anchor": {
+          "x": 119,
+          "y": 224
+        }
+      },
+      "270": {
+        "image": "greater-death-dragon_px_r270.png",
+        "anchor": {
+          "x": 135,
+          "y": 249
+        }
+      },
+      "315": {
+        "image": "greater-death-dragon_px_r315.png",
+        "anchor": {
+          "x": 151,
+          "y": 190
+        }
+      },
+      "000": {
+        "image": "greater-death-dragon_px_r000.png",
+        "anchor": {
+          "x": 183,
+          "y": 183
+        }
+      },
+      "045": {
+        "image": "greater-death-dragon_px_r045.png",
+        "anchor": {
+          "x": 163,
+          "y": 247
+        }
+      },
+      "090": {
+        "image": "greater-death-dragon_px_r090.png",
+        "anchor": {
+          "x": 173,
+          "y": 231
+        }
+      }
+    }
   }
 ]

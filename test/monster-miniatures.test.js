@@ -11,12 +11,13 @@ const g = load([
   'monster-mini-models.js',
   'campaign-miniatures.js',
   'monster-miniatures-fiends.js',
+  'monster-miniatures-dragons.js',
   'creature-miniatures.js',
 ]);
 const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
 const angles = Array.from({ length: 8 }, (_, i) => i * 45);
 
-function render(id, size, rotation, layer) {
+function render(id, size, rotation, layer, form) {
   const canvas = {};
   const ctx = {
     canvas,
@@ -27,8 +28,56 @@ function render(id, size, rotation, layer) {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData: image => (canvas.pixels = image.data),
   };
-  CreatureMiniatures.draw(ctx, id, g.MiniatureMesh.pixelsPerSquare * CreatureMiniatures.footprints[size]);
+  CreatureMiniatures.draw(ctx, id, g.MiniatureMesh.pixelsPerSquare * CreatureMiniatures.footprints[size], form);
   return canvas;
+}
+
+for (const [color, spanish] of [
+  ['amethyst', 'de amatista'],
+  ['sapphire', 'de zafiro'],
+  ['emerald', 'de esmeralda'],
+  ['topaz', 'de topacio'],
+  ['crystal', 'de cristal'],
+  ['moonstone', 'de piedra lunar'],
+  ['deep', 'de las profundidades'],
+  ['lunar', 'lunar'],
+  ['solar', 'solar'],
+]) {
+  const id = 'dragon-' + color;
+  const name = 'Dragón ' + spanish;
+  for (const [age, size, englishName, spanishName] of [
+    ['wyrmling', 'medium', color + ' Dragon Wyrmling', 'Cría de ' + name.toLowerCase()],
+    ['young', 'large', 'Young ' + color + ' Dragon', name + ' joven'],
+    ['adult', 'huge', 'Adult ' + color + ' Dragon', name + ' adulto'],
+    ['ancient', 'gargantuan', 'Ancient ' + color + ' Dragon', name + ' anciano'],
+  ]) {
+    test(`${id}-${age} resuelve los nombres en ambos idiomas y tiene ocho giros`, () => {
+      assert.ok(CreatureMiniatures.groups.Dragones.includes(id));
+      assert.equal(CreatureMiniatures.options[id], name);
+      for (const alias of [englishName, spanishName]) {
+        assert.equal(CreatureMiniatures.identify(alias), id);
+        assert.deepEqual({ ...CreatureMiniatures.resolve(alias + ' #2') }, { id, age });
+        assert.deepEqual({ ...CreatureMiniatures.selection(alias) }, { id, name, size, faction: 'enemy', age });
+      }
+      const form = pack.find(row => row.id === id + '-' + age);
+      assert.ok(form);
+      assert.equal(form.age, age);
+      assert.equal(form.size, size);
+      assert.equal(form.pixelsPerSquare, 32);
+      assert.equal(Object.keys(form.rotations).length, angles.length);
+      for (const angle of angles) {
+        const frame = form.rotations[String(angle).padStart(3, '0')];
+        assert.ok(fs.existsSync(path.join(__dirname, '../assets/minis-pixel', frame.image)), frame.image);
+        const { anchor, pixels, width } = render(id, size, angle, undefined, { age });
+        assert.deepEqual({ ...anchor }, frame.anchor, frame.image);
+        const aboveBase = (anchor.y - 16 * CreatureMiniatures.footprints[size]) * width * 4;
+        assert.ok(
+          pixels.some((alpha, i) => i < aboveBase && i % 4 === 3 && alpha === 255),
+          frame.image,
+        );
+      }
+    });
+  }
 }
 
 for (const model of MonsterMiniModels) {

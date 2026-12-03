@@ -14,6 +14,7 @@ for (const file of [
   'monster-mini-models',
   'campaign-miniatures',
   'monster-miniatures-fiends',
+  'monster-miniatures-dragons',
   'creature-miniatures',
 ])
   require('../' + file);
@@ -97,7 +98,11 @@ fs.mkdirSync(out, { recursive: true });
 const sourceModels = new Set(source.map(modelKey));
 const extra = Object.keys(CreatureMiniatures.options)
   .filter(id => id !== 'sigil' && !sourceModels.has(id))
-  .map(id => CreatureMiniatures.metadata(id));
+  .flatMap(id => {
+    const forms = CreatureMiniatures.forms(id).filter(form => form.age);
+    if (!forms.length) return [CreatureMiniatures.metadata(id)];
+    return forms.map(form => ({ ...CreatureMiniatures.metadata(id, form), id: id + '-' + form.age }));
+  });
 const indexFile = path.join(out, 'index.json');
 const existing = only.size && fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : [];
 const index = new Map(existing.map(record => [record.id, record]));

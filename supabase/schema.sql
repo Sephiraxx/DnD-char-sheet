@@ -833,7 +833,11 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'kostchtchie','yeenoghu','rakdos','graz-zt','baphomet','fraz-urb-luu',
     'juiblex','zuggtmoy','geryon','hutijin','moloch','molydeus','bael','sibriex',
     'daemogoth-titan','titivilus','mordakhesh',
-    'relentless-impaler','relentless-juggernaut','relentless-slasher'
+    'relentless-impaler','relentless-juggernaut','relentless-slasher',
+    'dragon-amethyst','dragon-sapphire','dragon-emerald','dragon-topaz','dragon-crystal',
+    'dragon-moonstone','dragon-deep','dragon-lunar','dragon-solar',
+    'chromatic-greatwyrm','metallic-greatwyrm','gem-greatwyrm',
+    'aspect-of-bahamut','aspect-of-tiamat','adult-blue-dracolich','hollow-dragon','greater-death-dragon'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.

@@ -2038,6 +2038,9 @@
   }
   const shapes = { brute, spirit, beast, serpent, arthropod, winged, swarm, dungeon, hybrid };
   const kit = {
+    get dragon() {
+      return root.CreatureMiniatures.dragon;
+    },
     trail,
     spike,
     eyes,

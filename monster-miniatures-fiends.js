@@ -380,11 +380,9 @@
     m.offset(0, 0, 0);
   }
 
-  sculptures.tiamat = (m, kit) => {
+  sculptures.tiamat = (m, kit, palette = {}) => {
     const { trail, spike, bone } = kit;
-    const hide = '#8d3b47';
-    const belly = '#c18165';
-    const spine = '#492c42';
+    const { hide = '#8d3b47', belly = '#c18165', spine = '#492c42', sail = '#bf6267', web = '#803e59' } = palette;
     m.oval(0, 0.91, -0.22, 0.61, 0.46, 0.75, hide);
     m.oval(0, 1.075, 0.28, 0.56, 0.49, 0.51, hide);
     m.oval(0, 0.91, 0.29, 0.36, 0.32, 0.49, belly);
@@ -438,8 +436,8 @@
           [0.64, 1.06, -0.82],
           [0.32, 1.12, -0.63],
         ],
-        '#bf6267',
-        '#803e59',
+        sail,
+        web,
       );
       m.rod([side * 0.29, 1.33, -0.11], [side * 1.34, 2.16, -0.77], 0.127, 0.06, hide, 8);
       spike(m, [side * 1.34, 2.16, -0.77], [side * 1.44, 2.44, -0.69], 0.084, bone);
