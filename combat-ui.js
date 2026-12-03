@@ -1,5 +1,5 @@
 /* Mesa de combate: opciones de la ficha actual y registro explícito de recursos. */
-let combatTab = 'action',
+let combatTab = 'all',
   combatLevel = 'all',
   combatAllSpells = false;
 const combatLabels = { action: 'Acción', bonus: 'Acción adicional', reaction: 'Reacción' };
@@ -104,46 +104,97 @@ function combatReason(o) {
   }
   return '';
 }
+function sheetButton(label, action, style = 'quiet', attrs = '') {
+  return `<button type="button" class="ui-button ui-${style}" data-action="${action}" ${attrs}>${label}</button>`;
+}
+function combatRow({ name, meta, impact = '', effect = '', reason = '', rule = '', action, spell = '' }) {
+  const [label, key, attrs] = action;
+  const favorite = spell && favoriteIds().includes(spell);
+  const title = esc(name);
+  return `<li class="ui-action-row">
+    <div class="ui-action-name">${title}<small>${esc(meta)}</small></div>
+    <div class="sheet-action-numbers"><span>${esc(impact)}</span><span>${effect}</span></div>
+    <div class="ui-action-tools">
+      ${spell ? sheetButton(UIIcons.html(favorite ? 'favorite' : 'unfavorite'), 'spell-fav', 'quiet ui-icon-button', `data-id="${esc(spell)}" aria-pressed="${favorite}" aria-label="Favorito: ${title}"`) : ''}
+      ${sheetButton('?', spell ? 'combat-spell-info' : 'combat-rule', 'quiet ui-icon-button', `data-name="${title}"${spell ? ` data-id="${esc(spell)}"` : ''} aria-label="Regla de ${title}" aria-haspopup="dialog"`)}
+      ${sheetButton(label, key, 'secondary', `${attrs || ''} ${reason ? 'disabled' : ''}`)}
+    </div>
+    ${reason ? `<small class="sheet-action-reason">${esc(reason)}</small>` : ''}
+    ${rule ? `<template>${rule}</template>` : ''}
+  </li>`;
+}
 function combatChoice(o) {
-  const reason = combatReason(o),
-    d = R.stats(state);
-  let meta = combatLabels[o.kind];
-  if (['inspired', 'unsettling'].includes(o.id)) meta += ' · 1 uso de Inspiración · d' + d.inspirationDie;
-  if (o.weapon) meta += ' · Ataque ' + sign(d.mods.dex + d.prof);
-  return `<article class="battle-choice"><div><span class="eyebrow">${meta}</span><h3>${o.name}</h3><p>${o.text}</p></div><div>${reason ? `<p class="choice-reason">${esc(reason)}</p>` : ''}${button('Elegir', 'combat-option', 'secondary', `data-id="${o.id}" ${reason ? 'disabled' : ''}`)}</div></article>`;
+  const d = R.stats(state);
+  const usesInspiration = ['inspired', 'unsettling'].includes(o.id);
+  return combatRow({
+    name: o.name,
+    meta: usesInspiration
+      ? '1 uso de Inspiración · d' + d.inspirationDie
+      : o.kind === 'action' && !o.weapon
+        ? 'Acción común'
+        : combatLabels[o.kind],
+    impact: o.weapon ? sign(d.mods.dex + d.prof) : '',
+    reason: combatReason(o),
+    rule: `<p>${o.text}</p>`,
+    action: ['Elegir', 'combat-option', `data-id="${o.id}"`],
+  });
 }
 function combatSpell(sp) {
-  const reason = Combat.spellBlock(state, sp),
-    headline = R.spellHeadline(state, sp);
-  return `<article class="battle-choice spell-choice"><div><span class="eyebrow">${sp.level ? 'Nivel ' + sp.level : 'Nivel 0 · Truco'}${sp.concentration ? ' · Concentración' : ''}</span><h3>${esc(sp.name)} <button type="button" class="fav-star ${favoriteIds().includes(sp.id) ? 'on' : ''}" data-action="spell-fav" data-id="${esc(sp.id)}" aria-pressed="${favoriteIds().includes(sp.id)}" aria-label="Favorito" title="Favorito para la vista compacta">${UIIcons.html(favoriteIds().includes(sp.id) ? 'favorite' : 'unfavorite')}</button></h3>${spellHeadlineHtml(headline)} ${PartyUI.spellGrantBadge(state, sp.id)}${sp.brief && headline !== sp.brief ? `<p>${esc(sp.brief)}</p>` : ''}<div class="small">${esc(sp.range)} · ${esc(sp.components)}${state.extras.includes(sp.id) ? ' · Extra DM' : ''}</div></div><div class="choice-bottom">${reason ? `<p class="choice-reason">${esc(reason)}</p>` : ''}<div class="actions">${button('Ver detalles', 'combat-spell-info', 'secondary', `data-id="${esc(sp.id)}"`)}${RollUI.rollable(sp) ? button('Solo tirar', 'spell-roll', 'secondary', `data-id="${esc(sp.id)}"`) : ''}${button(sp.level ? 'Lanzar' : 'Usar truco', 'cast', '', `data-id="${esc(sp.id)}" ${reason ? 'disabled' : ''}`)}</div></div></article>`;
+  const stats = RollUI.spellStats(sp);
+  const save = Object.entries(R.attrs).find(([, name]) => name === sp.saveAbility?.[0])?.[0];
+  return combatRow({
+    name: sp.name,
+    meta:
+      (sp.level ? 'Nv. ' + sp.level : 'Truco') +
+      (sp.concentration ? ' · Concentración' : '') +
+      (state.extras.includes(sp.id) ? ' · Extra DM' : ''),
+    impact: sp.attackKind?.length
+      ? sign(stats.attack)
+      : save
+        ? save.toUpperCase() + ' CD ' + stats.dc
+        : sp.id === 'magic-missile'
+          ? 'Automático'
+          : '',
+    effect: esc(R.spellHeadline(state, sp).replace(/^A tu nivel \d+: /, '')),
+    reason: Combat.spellBlock(state, sp),
+    action: [sp.level ? 'Lanzar' : 'Usar truco', 'cast', `data-id="${esc(sp.id)}"`],
+    spell: sp.id,
+  });
 }
 function ongoingSpellActions() {
   const info = Effects.repeatInfo(state);
-  if (!info) return '';
-  const reason = Effects.repeatBlock(state);
-  return `<article class="battle-choice"><div><span class="eyebrow">Acción adicional · conjuro en curso</span><h3>Calentar metal · repetir daño</h3><p>${info.slot ? info.slot + 'd8 de daño de fuego · lanzamiento de nivel ' + info.slot : 'Confirmá el nivel original del lanzamiento.'}${info.object ? ' · ' + esc(info.object) : ''}</p><p class="small">Mismo objeto; sin gastar otro espacio ni reiniciar la concentración. El daño es automático; la salvación de CON permite soltar el objeto.</p></div><div>${reason ? '<p class="choice-reason">' + esc(reason) + '</p>' : ''}${button('Repetir daño', 'effect-repeat-heat', 'secondary', reason ? 'disabled' : '')}</div></article>`;
+  if (!info) return [];
+  return [
+    combatRow({
+      name: 'Calentar metal · repetir daño',
+      meta: 'Conjuro en curso',
+      effect: info.slot ? info.slot + 'd8 de daño de fuego' : 'Confirmá el nivel original',
+      reason: Effects.repeatBlock(state),
+      rule: `<p>${info.object ? 'Objeto: ' + esc(info.object) + '. ' : ''}Mismo objeto, sin gastar otro espacio ni reiniciar la concentración. El daño es automático. La salvación de CON permite soltar el objeto.</p>`,
+      action: ['Repetir daño', 'effect-repeat-heat'],
+    }),
+  ];
 }
 // Vista compacta: todo lo del turno en una pantalla (preferencia de este dispositivo).
 const COMPACT_KEY = 'dnd-combat-compact';
-// Sin preferencia guardada, en el celular arranca compacta: PG, CA y ataques en la primera pantalla.
-const combatPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
+// Sin preferencia guardada, la vista acompaña el ancho de la ficha.
+const combatViewport = typeof matchMedia === 'function' ? matchMedia('(max-width: 840px)') : null;
 function combatCompactOn() {
+  const phone = combatViewport?.matches ?? false;
   try {
     const saved = localStorage.getItem(COMPACT_KEY);
-    return saved === null ? combatPhone() : saved === '1';
+    return saved === null ? phone : saved === '1';
   } catch {
-    return combatPhone();
+    return phone;
   }
 }
 // Elecciones pendientes, dichas una por una (no un «revisá conjuros y rasgos» para todos).
-function pendingBanner(compact = false) {
+function pendingBanner() {
   if (!state.classId) return '';
-  const t = Classes.tasks(state);
-  if (!t.length) return '';
-  const shown = t.slice(0, 3).map(x => esc(x.replace(/\.$/, '')));
-  if (compact)
-    return `<p class="cc-pending small"><b>${t.length === 1 ? 'Falta' : 'Faltan ' + t.length}:</b> ${shown.join(' · ')}${t.length > 3 ? ` · y ${t.length - 3} más` : ''}. <button type="button" class="text-btn" data-action="class-open">Completar ficha</button></p>`;
-  return `<div class="banner"><p><b>${t.length === 1 ? 'Falta completar tu ficha' : 'Faltan ' + t.length + ' elecciones'}:</b> ${shown.join(' · ')}${t.length > 3 ? ` · y ${t.length - 3} más` : ''}.</p>${button('Completar ficha', 'class-open')}</div>`;
+  const tasks = Classes.tasks(state);
+  if (!tasks.length) return '';
+  const label = tasks.length === 1 ? 'Falta una elección' : 'Faltan ' + tasks.length + ' elecciones';
+  return `<div class="sheet-pending"><p class="sheet-meta">${UIIcons.html('warning')} ${label}<span class="visually-hidden">: ${tasks.map(esc).join(' · ')}</span></p>${sheetButton('Completar ficha', 'class-open')}</div>`;
 }
 // Solo se muestran las secciones de conjuros a quien tiene conjuros, espacios o pacto.
 function combatHasMagic(d, all) {
@@ -187,122 +238,6 @@ function ritualControls() {
     ? `<section class="banner"><p>Ritual en curso: <b>${esc(spellName(state.ritualCasting))}</b>. Completalo cuando termine el tiempo de lanzamiento.</p><div class="actions">${button('Completar ritual', 'ritual-complete', '')}${button('Interrumpir', 'concentration-end')}</div></section>`
     : '';
 }
-function combatCompact() {
-  const d = R.stats(state),
-    v = Companions.vitals(state, d),
-    c = Combat.data(state),
-    on = c.active && c.onTurn;
-  const all = [...new Set(Classes.usable(state))].map(spellById).filter(Boolean),
-    favs = favoriteIds(),
-    ofKind = all.filter(x => Combat.kind(x) === combatTab),
-    shown = (favs.length && !combatAllSpells ? ofKind.filter(x => favs.includes(x.id)) : ofKind).sort(
-      (a, b) => a.level - b.level || a.name.localeCompare(b.name),
-    );
-  const left = (max, used) => (used === null ? '—' : max - used);
-  const pill = (label, value, action, data = '', cls = '') =>
-    `<button type="button" class="cc-pill ${cls}" data-action="${action}" ${data}><span>${label}</span><b>${value}</b></button>`;
-  const pills = [
-    ...d.slots.map((max, i) =>
-      max
-        ? pill(
-            (Classes.id(state) === 'warlock' ? 'Pacto ' : 'Nv ') + (i + 1),
-            left(max, state.slotsSpent[i]) + '/' + max,
-            'pool-edit',
-            `data-type="slot" data-index="${i}"`,
-            state.slotsSpent[i] !== null && state.slotsSpent[i] >= max ? 'empty' : '',
-          )
-        : '',
-    ),
-    d.pact
-      ? pill(
-          'Pacto Nv ' + d.pact.level,
-          left(d.pact.max, state.pactSpent ?? 0) + '/' + d.pact.max,
-          'pool-edit',
-          'data-type="pact"',
-        )
-      : '',
-    Classes.id(state) === 'bard'
-      ? pill(
-          'Inspiración d' + d.inspirationDie,
-          left(d.inspirationMax, state.inspirationSpent) + '/' + d.inspirationMax,
-          'pool-edit',
-          'data-type="inspiration"',
-        )
-      : '',
-    ...Classes.resources(state).map(r => {
-      const used = Classes.spent(state, r);
-      return pill(
-        esc(r.name),
-        used === null ? '—' : r.max === 999 ? '∞' : Math.max(0, r.max - used) + '/' + r.max,
-        'class-resource',
-        `data-id="${r.id}"`,
-        used !== null && r.max !== 999 && used >= r.max ? 'empty' : '',
-      );
-    }),
-    pill(
-      'Dados de Golpe',
-      left(R.totalLevel(state), state.hdSpent) + '/' + R.totalLevel(state),
-      'pool-edit',
-      'data-type="hd"',
-    ),
-    typeof MagicUI !== 'undefined' ? MagicUI.pills() : '',
-    ...state.extraResources.map(x =>
-      pill(esc(x.name), left(x.max, x.spent) + '/' + x.max, 'pool-edit', `data-type="extra" data-index="${esc(x.id)}"`),
-    ),
-  ].join('');
-  const options = combatOptions.filter(o => o.kind === combatTab && combatOptionAllowed(o));
-  const effects = Effects.list(state);
-  return `<div class="cc">
-  <div class="cc-bar"><p class="eyebrow">${esc(state.name)} · ${c.active ? (on ? 'ES TU TURNO' : 'TURNO AJENO') : 'COMBATE'}${c.active ? ' · turno ' + c.turn : ''}</p><div class="actions">${TableUI.link() ? button('Tablero', 'board-open', '') : ''}${button('Tirar dados', 'dice')}${button('Vista completa', 'combat-compact')}</div></div>
-  <div class="cc-stats">
-    <button type="button" class="cc-stat cc-hp ${v.hp !== null && v.hp <= v.maxHP / 4 ? 'low' : ''}" data-action="combat-hp"><b>${v.hp ?? '—'}<small>/${v.maxHP}</small></b><span>PG${state.wildShape ? ' bestia' : ''}${state.temp ? ' · +' + state.temp + ' temp' : ''}</span></button>
-    <div class="cc-stat"><b>${v.ac}</b><span>CA</span></div>
-    <button type="button" class="cc-stat" data-action="roll" data-bonus="${d.initiative}" data-label="Iniciativa" title="Iniciativa"><b>${sign(d.initiative)}</b><span>Inic.</span></button>
-    ${all.length ? `<div class="cc-stat"><b>${d.dc}</b><span>CD</span></div>` : ''}
-    <div class="cc-stat" title="${esc(combatSpeedInfo().notes.join(' · '))}"><b>${combatSpeed()}${combatSpeedInfo().notes.length ? '*' : ''}</b><span>Pies</span></div>
-    <div class="cc-stat" title="Percepción pasiva"><b>${R.passive(state, 'perception')}</b><span>Pasiva</span></div>
-  </div>
-  ${ammoBanner()}
-  ${pendingBanner(true)}
-  ${deathControls()}${ritualControls()}
-  ${state.heroicInspiration ? `<button class="text-btn heroic" data-action="heroic-toggle">${UIIcons.html('favorite')} Inspiración del DM</button>` : ''}
-  ${state.concentration ? `<div class="cc-focus ${c.checks.length ? 'alert' : ''}"><span><b>${c.checks.length ? `${UIIcons.html('warning')} Salvación de concentración` : 'Concentración'}</b> · ${esc(spellName(state.concentration))}${c.checks.length ? ' · CON ' + sign(R.saveBonus(state, 'con')) + ' vs CD ' + c.checks[0] : ''}</span><div class="actions">${c.checks.length ? button('Tirar', 'concentration-roll', '') + button('Superada', 'combat-concentration-pass') + button('Fallada', 'combat-concentration-fail', 'danger') : button('Terminar', 'concentration-end')}</div></div>` : ''}
-  ${combatTab !== 'bonus' ? ongoingSpellActions() : ''}
-  ${state.conditions.length || R.exhaustion(state) ? `<p class="cc-conditions">${R.exhaustion(state) ? `<span class="chip warn" title="${esc(R.exhaustionEffects(state).join(' · '))}">Agotamiento ${R.exhaustion(state)}</span>` : ''}${state.conditions.map(x => `<button class="chip selected" data-action="condition" data-condition="${esc(x)}" title="Quitar">${esc(x)} ×</button>`).join('')}</p>` : ''}
-  ${combatSpeedInfo().notes.length ? `<p class="small muted">Velocidad: ${esc(combatSpeedInfo().notes.join(' · '))}.</p>` : ''}
-  ${typeof SubclassUI !== 'undefined' ? SubclassUI.statesCard() : ''}${typeof CompanionsUI !== 'undefined' ? CompanionsUI.combat() : ''}
-  ${typeof Cannon !== 'undefined' ? Cannon.card() : ''}
-  <div class="cc-turn">${[
-    ['action', 'Acción', c.action],
-    ['bonus', 'Adicional', c.bonus],
-    ['reaction', 'Reacción', state.reactionUsed ? 'Gastada' : null],
-  ]
-    .map(
-      ([k, label, used]) =>
-        `<button class="turn-token ${used ? 'used' : ''} ${combatTab === k ? 'current' : ''}" data-action="combat-tab" data-tab="${k}" aria-pressed="${combatTab === k}"><span>${label}</span><strong>${used ? esc(used) : 'Libre'}</strong></button>`,
-    )
-    .join(
-      '',
-    )}<div class="actions">${button(c.active ? 'Mi turno' : 'Iniciar turno', 'turn', '')}${on ? button('Terminar', 'combat-end') : ''}</div></div>
-  <div class="cc-pills" aria-label="Recursos">${pills}</div>
-  <div class="battle-choices cc-list">${combatTab === 'bonus' ? ongoingSpellActions() : ''}${AttackUI.choices(combatTab)}${PartyUI.combatAbilities(combatTab)}${options
-    .filter(o => combatTab !== 'action' || o.weapon)
-    .map(combatChoice)
-    .join('')}${shown.map(combatSpell).join('')}</div>
-  ${ofKind.length ? `<p class="small muted">${!favs.length ? `Tocá ${UIIcons.html('unfavorite', { label: 'Favorito' })} en un conjuro para dejar solo tus favoritos en esta vista.` : combatAllSpells ? 'Todos tus conjuros de ' + combatLabels[combatTab].toLowerCase() + '.' : shown.length ? `Solo tus conjuros ${UIIcons.html('favorite')} favoritos.` : 'Ningún favorito usa ' + combatLabels[combatTab].toLowerCase() + '.'} ${favs.length && (combatAllSpells || ofKind.length !== shown.length) ? button(combatAllSpells ? 'Solo favoritos' : 'Ver los ' + ofKind.length, 'combat-all-spells', 'text-btn') : ''}</p>` : ''}
-  ${
-    combatTab === 'action'
-      ? `<details class="battle-rule"><summary>Esquivar, Destrabarse, Ayudar…</summary><div class="battle-choices cc-list section-space">${options
-          .filter(o => !o.weapon)
-          .map(combatChoice)
-          .join('')}</div></details>`
-      : ''
-  }
-  ${effects.length ? `<div class="cc-effects">${effects.map(x => `<span class="tag">${esc(x.name)} · ${esc(Effects.remaining(x))}</span>`).join('')}</div>` : ''}
-  <details class="battle-rule"><summary>Condiciones</summary><div class="chips section-space">${CONDITIONS.map(x => `<button class="chip ${state.conditions.includes(x) ? 'selected' : ''}" data-action="condition" data-condition="${x}" aria-pressed="${state.conditions.includes(x)}">${x}</button>`).join('')}</div>${exhaustionControl()}</details>
-  <div class="actions section-space">${button('Descansar', 'rest')}${button('Otra opción del DM', 'combat-custom')}${c.active ? button('Salir de combate', 'combat-finish') : ''}</div>
-</div>`;
-}
 const CONDITIONS = [
   'Derribado',
   'Asustado',
@@ -319,87 +254,245 @@ const CONDITIONS = [
   'Invisible',
   'Petrificado',
 ];
+function combatPoolRow(name, max, used, pip, edit, attrs, note = '', help = '') {
+  const count = used == null ? '—' : max === 999 ? '∞' : Math.max(0, max - used) + ' / ' + max;
+  const label = esc(name);
+  const pips =
+    max <= 6 && used != null
+      ? `<div class="ui-pips" role="group" aria-label="${label}">${Array.from({ length: max }, (_, i) => {
+          const ready = i >= used;
+          return `<button type="button" class="ui-pip" data-action="${pip}" ${attrs} data-pip="${i}" aria-pressed="${ready}" aria-label="${label}: ${ready ? 'gastar un uso' : 'recuperar un uso'} (${i + 1})"></button>`;
+        }).join('')}</div>`
+      : '';
+  const adjust = sheetButton(count, edit, 'quiet ui-count', `${attrs} aria-label="Ajustar ${label} (${count})"`);
+  return `<div class="sheet-resource"><div><strong>${label}</strong>${note ? `<small class="sheet-meta">${esc(note)}</small>` : ''}${help}</div><div class="sheet-resource-controls">${adjust}${pips}</div></div>`;
+}
+function combatResources(d) {
+  const isWarlock = Classes.id(state) === 'warlock';
+  const pool = (name, type, index = '', note = '', help = '') =>
+    combatPoolRow(
+      name,
+      poolMax(state, type, index),
+      poolValue(state, type, index),
+      'pip',
+      'pool-edit',
+      `data-type="${type}" data-index="${esc(index)}"`,
+      note,
+      help,
+    );
+  const help = (name, topic) =>
+    sheetButton('?', 'combat-help', 'quiet ui-icon-button', `data-topic="${topic}" aria-label="Sobre ${name}"`);
+  return [
+    ...d.slots.flatMap((max, i) =>
+      max ? [pool(isWarlock ? 'Pacto mágico · nivel ' + (i + 1) : 'Espacios de nivel ' + (i + 1), 'slot', i)] : [],
+    ),
+    d.pact ? pool('Pacto mágico · nivel ' + d.pact.level, 'pact', '', 'Descanso corto o largo') : '',
+    Classes.id(state) === 'bard'
+      ? pool(
+          'Inspiración bárdica · d' + d.inspirationDie,
+          'inspiration',
+          '',
+          state.level >= 5 ? 'Descanso corto o largo' : 'Descanso largo',
+          help('Inspiración bárdica', 'inspiration'),
+        )
+      : '',
+    ...Classes.resources(state).map(r => {
+      const control = r.id === 'rage' && state.raging ? sheetButton('Terminar furia', 'class-rage-end') : '';
+      return combatPoolRow(
+        r.name,
+        r.max,
+        Classes.spent(state, r),
+        'combat-class-pip',
+        'class-resource-edit',
+        `data-id="${esc(r.id)}"`,
+        'Descanso ' + (r.reset === 'short' ? 'corto o largo' : 'largo'),
+        control,
+      );
+    }),
+    pool(
+      'Dados de Golpe',
+      'hd',
+      '',
+      d.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + '),
+      help('Dados de Golpe', 'hd'),
+    ),
+    MagicUI.pills(combatPoolRow),
+    state.level >= 6 && state.subclass === 'eloquence' ? pool('Discurso universal', 'universal') : '',
+    state.level >= 14 && state.subclass === 'eloquence' ? pool('Inspiración contagiosa', 'infectious') : '',
+    ...state.extraResources.map(x => pool(x.name, 'extra', x.id)),
+  ].join('');
+}
+function combatVitals(d, v, magic) {
+  const speed = combatSpeedInfo();
+  const armor = state.equipmentDefense && !state.wildShape ? Equipment.defense(state).armor : null;
+  const medal = (label, value, caption, attrs = '') =>
+    `<div class="ui-medal"><dt>${label}</dt><dd class="ui-medal-face" ${attrs}>${value}</dd><dd><small>${esc(caption)}</small></dd></div>`;
+  return `<div class="sheet-vitals">
+    <button type="button" class="ui-hp sheet-hp" data-action="combat-hp" aria-haspopup="dialog" ${v.hp !== null && v.hp <= v.maxHP / 4 ? 'data-low="true"' : ''}>
+      <span class="sheet-hp-top"><span class="sheet-hp-number">${v.hp ?? '—'}<small> / ${v.maxHP} ${state.wildShape ? 'PG bestia' : 'PG'}</small></span><span class="sheet-temp">${state.temp ? '+' + state.temp + ' temp.' : ''}</span></span>
+      <meter class="ui-hp-bar" min="0" max="${v.maxHP}" value="${v.hp ?? 0}" aria-hidden="true"></meter><span class="sheet-meta">Daño / Curación</span>
+    </button>
+    <dl class="ui-medals sheet-medals" aria-label="Vitales de combate" style="--ui-columns:${magic ? 5 : 4}">
+      ${medal('<abbr title="Clase de armadura">CA</abbr>', `<b>${v.ac}</b>`, state.wildShape ? 'bestia' : armor?.name || (state.equipmentDefense ? 'sin armadura' : 'armadura'))}
+      ${medal('Inic.', sheetButton(`<b>${sign(d.initiative)}</b>`, 'roll', 'quiet', `data-bonus="${d.initiative}" data-label="Iniciativa" aria-label="Tirar iniciativa"`), 'iniciativa')}
+      ${magic ? medal('<abbr title="Clase de dificultad">CD</abbr>', `<b>${d.dc}</b>`, 'conjuros') : ''}
+      ${medal('Vel.', `<b>${speed.speed}${speed.notes.length ? '*' : ''}</b>`, 'pies', `title="${esc(speed.notes.join(' · '))}"`)}
+      ${medal('Pasiva', `<b>${R.passive(state, 'perception')}</b>`, 'percepción')}
+    </dl>
+  </div>${speed.notes.length ? `<p class="sheet-meta">Velocidad: ${esc(speed.notes.join(' · '))}.</p>` : ''}`;
+}
+function combatConditions() {
+  return `<div class="ui-filters">${CONDITIONS.map(x => `<button type="button" class="ui-chip" data-action="condition" data-condition="${x}" aria-pressed="${state.conditions.includes(x)}">${x}</button>`).join('')}</div>${exhaustionControl()}`;
+}
+function concentrationActions(c) {
+  if (!state.concentration) return '';
+  return `<p>${esc(spellName(state.concentration))}</p>${c.checks.length ? `<div class="concentration-alert"><b>Salvación pendiente: CON ${sign(R.saveBonus(state, 'con'))} contra CD ${c.checks[0]}</b><p class="small">Una salvación por cada fuente de daño. Pendientes: ${c.checks.length}. No gasta reacción.</p><div class="actions">${sheetButton('Tirar salvación', 'concentration-roll', 'primary')}${sheetButton('La superé', 'combat-concentration-pass')}${sheetButton('Fallé', 'combat-concentration-fail', 'danger')}</div></div>` : ''}${sheetButton('Terminar concentración', 'concentration-end', 'secondary')}`;
+}
+function combatContext(c) {
+  const n = R.exhaustion(state);
+  const focus = state.concentration ? spellName(state.concentration) : 'Sin concentración';
+  const check = state.concentration && c.checks.length;
+  return `<div class="ui-filters sheet-context">
+    <button type="button" class="ui-chip sheet-focus-chip" data-action="combat-focus" aria-haspopup="dialog">${UIIcons.html(check ? 'warning' : 'cast')}${check ? 'Salvación de concentración · CD ' + c.checks[0] : `${state.concentration ? '<span class="sheet-wide-label">Concentración · </span>' : ''}${esc(focus)}`}</button>
+    ${sheetButton('<span class="sheet-wide-label">Condiciones</span><span class="sheet-phone-label">Estados</span>', 'combat-conditions', 'quiet', 'aria-haspopup="dialog" aria-label="Condiciones"')}
+    ${state.conditions.map(x => sheetButton(esc(x) + ' ×', 'condition', 'secondary', `data-condition="${esc(x)}" aria-label="Quitar ${esc(x)}"`)).join('')}
+    ${n ? `<button type="button" class="ui-chip" data-action="combat-conditions" aria-haspopup="dialog">${UIIcons.html('warning')} Agotamiento ${n}</button>` : ''}
+    ${sheetButton(UIIcons.html(state.heroicInspiration ? 'favorite' : 'unfavorite') + '<span>Inspiración<span class="sheet-wide-label"> del DM</span></span>', 'heroic-toggle', 'quiet sheet-inspiration', `aria-pressed="${Boolean(state.heroicInspiration)}" aria-label="Inspiración del DM" title="Ventaja en una tirada. Se gasta al usarla."`)}
+  </div>`;
+}
+const combatShortLabels = { action: 'Acción', bonus: 'Adicional', reaction: 'Reacción' };
+function combatTurnBar(c) {
+  const on = c.active && c.onTurn;
+  return `<div class="sheet-turn" aria-label="Seguimiento del turno"><div class="ui-segment" role="group" aria-label="Disponibilidad de acciones">
+    ${Object.entries(combatShortLabels)
+      .map(([kind, label]) => {
+        const used = kind === 'reaction' ? state.reactionUsed : c[kind];
+        const title =
+          typeof used === 'string' ? used : c.active && !on && kind !== 'reaction' && !used ? 'Esperando tu turno' : '';
+        return sheetButton(
+          `${label}<small>${used ? 'Usada' : 'Libre'}</small>`,
+          'combat-tab',
+          'quiet',
+          `data-tab="${kind}" aria-pressed="${combatTab === kind}" ${title ? `title="${esc(title)}"` : ''}`,
+        );
+      })
+      .join('')}
+    </div>${sheetButton(
+      `<span class="sheet-wide-label">${on ? 'Terminar turno' : 'Iniciar turno'}</span><span class="sheet-phone-label">${on ? 'Terminar' : 'Iniciar'}</span>`,
+      on ? 'combat-end' : 'turn',
+      'primary',
+      `data-turn-trigger aria-label="${on ? 'Terminar turno' : 'Iniciar turno'}"`,
+    )}</div>`;
+}
+function combatActions(all, compact) {
+  const options = combatOptions.filter(combatOptionAllowed);
+  const common = options.filter(o => o.kind === 'action' && !o.weapon);
+  const head =
+    '<li class="ui-action-head" aria-hidden="true"><span>Nombre</span><div class="sheet-action-numbers"><span>Impacto / CD</span><span>Daño o efecto</span></div><span></span></li>';
+  const ordered = all.slice().sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
+  const showFavorites = compact && favoriteIds().length && !combatAllSpells;
+  const spells = ordered.filter(sp => !showFavorites || favoriteIds().includes(sp.id));
+  const inTab = sp => combatTab === 'all' || Combat.kind(sp) === combatTab;
+  const levels = [
+    ...new Set([...R.stats(state).slots.flatMap((max, i) => (max ? [i + 1] : [])), ...ordered.map(sp => sp.level)]),
+  ].sort((a, b) => a - b);
+  const rows = Object.entries(combatShortLabels).map(([kind, label]) => {
+    const choices = [
+      ...AttackUI.choices(kind, combatRow),
+      ...PartyUI.combatAbilities(kind, combatRow),
+      ...options.filter(o => o.kind === kind && (kind !== 'action' || o.weapon)).map(combatChoice),
+      ...spells
+        .filter(sp => Combat.kind(sp) === kind && (combatLevel === 'all' || sp.level === Number(combatLevel)))
+        .map(combatSpell),
+      ...(kind === 'bonus' ? ongoingSpellActions() : []),
+    ];
+    return { kind, label, choices, count: choices.length + (kind === 'action' ? common.length : 0) };
+  });
+  const filters = [{ kind: 'all', label: 'Todos' }, ...rows];
+  const active = rows.filter(x => combatTab === 'all' || x.kind === combatTab);
+  const extraSpells =
+    combatTab === 'all'
+      ? spells.filter(
+          sp => Combat.kind(sp) === 'special' && (combatLevel === 'all' || sp.level === Number(combatLevel)),
+        )
+      : [];
+  const countInTab = ordered.filter(inTab).length;
+  return `<div class="sheet-filter-bar"><div class="ui-filters sheet-filters" role="group" aria-label="Filtrar acciones">${filters.map(({ kind, label, count }) => `<button type="button" class="ui-chip" data-action="combat-tab" data-tab="${kind}" aria-pressed="${combatTab === kind}">${label}${count == null ? '' : ` <span class="ui-count">(${count})</span>`}</button>`).join('')}</div>
+    ${countInTab ? `<details class="sheet-spell-filters" data-combat-detail="spell-filters"${combatLevel !== 'all' ? ' open' : ''}><summary class="ui-button ui-quiet">${UIIcons.html('chevron')} Conjuros</summary><div class="ui-filters" role="group" aria-label="Nivel de conjuro">${[['all', 'Todos los niveles'], ...levels.map(level => [level, level ? 'Nv. ' + level : 'Trucos'])].map(([level, label]) => `<button type="button" class="ui-chip" data-action="combat-level" data-level="${level}" aria-pressed="${String(level) === combatLevel}">${label}</button>`).join('')}${compact && favoriteIds().length ? sheetButton(combatAllSpells ? 'Solo favoritos' : 'Todos los conjuros', 'combat-all-spells') : ''}</div></details>` : ''}</div>
+    <ul class="ui-action-list sheet-actions" aria-label="Acciones de combate">${head}${active.map(x => x.choices.join('')).join('')}${extraSpells.map(combatSpell).join('')}</ul>
+    ${active.every(x => !x.choices.length) && !extraSpells.length ? '<p class="sheet-meta">No hay opciones para este filtro.</p>' : ''}
+    ${active.some(x => x.kind === 'action') ? `<details class="sheet-common" data-combat-detail="common"><summary class="ui-button ui-quiet">${UIIcons.html('chevron')} Acciones comunes</summary><ul class="ui-action-list sheet-actions" aria-label="Acciones comunes">${common.map(combatChoice).join('')}</ul></details>` : ''}`;
+}
+function combatOngoing(c) {
+  const effects = Effects.list(state);
+  const count = effects.length + c.effects.length + (state.bonusDice || []).length;
+  return `<details class="sheet-extra" id="combat-ongoing" data-combat-detail="ongoing" ${count ? 'open' : ''}>
+    <summary>En curso${count ? ' · ' + count : ''}</summary>
+    ${(state.bonusDice || []).length ? `<h4>Dados del DM</h4>${state.bonusDice.map(b => `<div class="effect-note"><b>d${b.die}${b.reason ? ' · ' + esc(b.reason) : ''}</b><p>Para ${esc(RollUI.bonusScope(b))}. Se ofrece al tirar.</p>${sheetButton('Descartar', 'bonus-discard', 'secondary', `data-id="${esc(b.id)}"`)}</div>`).join('')}` : ''}
+    <div class="sheet-section-head"><h4>Efectos con duración</h4>${sheetButton('Agregar', 'effect-new')}</div>
+    ${effects.length ? effects.map(x => `<div class="effect-note"><b>${esc(x.name)}</b><p>${esc(Effects.remaining(x))}${x.concentration ? ' · concentración' : ''}${x.from === 'dm' ? ' · del DM' : ''}</p>${sheetButton(x.spell === 'shillelagh' ? 'Soltar arma' : 'Terminar', 'effect-end', 'secondary', `data-id="${esc(x.id)}"`)}</div>`).join('') : '<p class="sheet-meta">Los conjuros con duración se anotan al lanzarlos y descuentan una ronda al empezar tu turno.</p>'}
+    ${c.effects.length ? `<h4>Efectos que recordar</h4>${c.effects.map(x => `<div class="effect-note"><b>${esc(x.target)}</b><p>${x.kind === 'inspired' ? 'Inspiración: d' + x.value + ' · 10 minutos' : x.kind === 'unsettling' ? 'Resta ' + x.value + ' a la próxima salvación · hasta tu próximo turno' : x.kind === 'advantage' ? 'Silvery Barbs: ventaja en la próxima prueba, ataque o salvación · 1 minuto' : 'Acción preparada · hasta tu próximo turno'}</p>${sheetButton('Usado / terminado', 'combat-effect-remove', 'secondary', `data-id="${esc(x.id)}"`)}</div>`).join('')}` : ''}
+  </details>`;
+}
+function combatCompact({ drawer = false } = {}) {
+  return combatLayout(true, drawer);
+}
 function combatView() {
-  if (combatCompactOn()) return combatCompact();
+  return combatCompactOn() ? combatCompact() : combatLayout(false);
+}
+function combatLayout(compact, drawer = false) {
   const d = R.stats(state),
     v = Companions.vitals(state, d),
-    c = Combat.data(state),
-    on = c.active && c.onTurn;
-  const all = [...new Set(Classes.usable(state))].map(spellById).filter(Boolean),
-    spells = all
-      .filter(x => Combat.kind(x) === combatTab && (combatLevel === 'all' || x.level === Number(combatLevel)))
-      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-  const options = combatOptions.filter(o => o.kind === combatTab && combatOptionAllowed(o));
-  const magic = combatHasMagic(d, all);
-  return (
-    header(
-      'Tu próxima jugada.',
-      `${esc(state.name)} · ${MulticlassUI.label(state)}${Classes.id(state) === 'bard' && state.subclass === 'eloquence' && state.level >= 3 ? ' de Elocuencia' : ''} · Reglas 2014`,
-      (TableUI.link() ? button('Tablero', 'board-open', '') : '') +
-        button('Vista compacta', 'combat-compact', '') +
-        button('Descansar', 'rest') +
-        button('Tirar dados', 'dice') +
-        button('Dados y siglas', 'rules-help'),
-    ) +
-    // Primero lo que se mira en cada turno: PG, CA, iniciativa.
-    `<div class="metrics battle-metrics"><div class="metric"><strong>${v.hp ?? '—'}<small> / ${v.maxHP}</small></strong><span>PG actuales${state.wildShape ? ' de la bestia' : ''} ${state.temp ? ' · +' + state.temp + ' temporales' : ''}</span><button class="text-btn" data-action="combat-hp">Daño / curación</button></div><div class="metric"><strong>${v.ac}</strong><span>Clase de armadura</span>${state.heroicInspiration ? `<button class="text-btn heroic" data-action="heroic-toggle" title="Ventaja en una tirada; se gasta al usarla">${UIIcons.html('favorite')} Inspiración del DM</button>` : ''}</div>${magic ? `<div class="metric"><strong>${d.dc}</strong><span>CD de tus conjuros</span></div>` : ''}<div class="metric"><strong>${sign(d.initiative)}</strong><span>Iniciativa</span><button class="text-btn" data-action="roll" data-bonus="${d.initiative}" data-label="Iniciativa">Tirar d20</button></div><div class="metric"><strong>${R.passive(state, 'perception')}</strong><span>Percepción pasiva</span></div></div>
- ${deathControls(true)}${ritualControls()}` +
-    `${!state.hpConfirmed || state.hp === null || (Classes.id(state) === 'bard' && state.inspirationSpent === null) || d.slots.some((max, i) => max && state.slotsSpent[i] === null) || Classes.resources(state).some(r => Classes.spent(state, r) === null) ? `<div class="banner"><p><b>Recursos sin confirmar.</b> Ingresá lo que te queda después de la pelea.</p>${button('Ajustar recursos', 'resources')}</div>` : ''}` +
-    ammoBanner() +
-    `${pendingBanner()}<section class="turn-console card"><div class="card-header"><div><p class="eyebrow">${c.active ? (on ? 'ES TU TURNO' : 'TURNO AJENO') : 'SEGUIMIENTO DE COMBATE'}</p><h2>${c.active ? 'Turno propio ' + c.turn : '¿Qué vas a hacer?'}</h2></div><div class="actions">${button(c.active ? 'Mi turno' : 'Iniciar mi turno', 'turn', '')}${on ? button('Terminar turno', 'combat-end') : ''}${c.active ? button('Salir de combate', 'combat-finish') : ''}</div></div><p class="small">${c.active ? '«Mi turno» recupera acción, adicional y reacción. Terminar tu turno conserva la reacción gastada.' : 'Activá el seguimiento cuando empiece tu turno. Fuera de combate podés consultar opciones y registrar recursos sin limitar acciones por turno.'}</p><div class="turn-status">${[
-      ['action', 'Acción', c.action],
-      ['bonus', 'Adicional', c.bonus],
-      ['reaction', 'Reacción', state.reactionUsed ? 'Gastada' : null],
-    ]
-      .map(
-        ([k, label, used]) =>
-          `<button class="turn-token ${used ? 'used' : ''} ${combatTab === k ? 'current' : ''}" data-action="combat-tab" data-tab="${k}" aria-pressed="${combatTab === k}"><span>${label}</span><strong>${used ? esc(used) : k === 'reaction' ? 'Disponible' : !c.active ? 'Sin seguimiento' : on ? 'Disponible' : 'Esperando turno'}</strong></button>`,
-      )
-      .join(
-        '',
-      )}</div><div class="quick-resources" aria-label="Reservas disponibles">${d.slots.map((max, i) => (max ? `<button data-action="pool-edit" data-type="slot" data-index="${i}" title="Ajustar espacios"><span>Espacios Nv. ${i + 1}</span><b>${state.slotsSpent[i] === null ? '—' : max - state.slotsSpent[i]} / ${max}</b></button>` : '')).join('')}${Classes.id(state) === 'bard' ? `<button data-action="combat-help" data-topic="inspiration"><span>Inspiración · d${d.inspirationDie}</span><b>${state.inspirationSpent === null ? '—' : d.inspirationMax - state.inspirationSpent} / ${d.inspirationMax}</b></button>` : ''}</div>${state.concentration ? `<button class="concentration-link" data-action="combat-focus"><b>${c.checks.length ? `${UIIcons.html('warning')} Salvación de concentración pendiente` : 'Concentración'}</b> · ${esc(spellName(state.concentration))}${c.checks.length ? ' · CON CD ' + c.checks[0] : ''} →</button>` : ''}</section>
- ${typeof SubclassUI !== 'undefined' ? SubclassUI.statesCard() : ''}${typeof CompanionsUI !== 'undefined' ? CompanionsUI.combat() : ''}
- ${typeof Cannon !== 'undefined' ? Cannon.card() : ''}
- <div class="battle-layout"><section class="card battle-actions"><div class="card-header"><h2>Elegí qué hacer</h2><span class="tag">${combatLabels[combatTab]}</span></div><div class="battle-tabs" role="group" aria-label="Tipo de acción">${Object.entries(
-   combatLabels,
- )
-   .map(
-     ([k, l]) =>
-       `<button class="chip ${combatTab === k ? 'selected' : ''}" aria-pressed="${combatTab === k}" data-action="combat-tab" data-tab="${k}">${l}</button>`,
-   )
-   .join('')}</div>
- ${combatTab === 'reaction' ? '<p class="small">Necesitás el desencadenante de cada reacción. Tenés una hasta el inicio de tu próximo turno; no es una acción extra libre.</p>' : combatTab === 'bonus' ? '<p class="small">Elegí una sola acción adicional por turno entre las opciones de tus rasgos y conjuros.</p>' : `<p class="small">Podés moverte antes y después de actuar. Tu velocidad es ${combatSpeed()} pies${state.equipmentDefense && Equipment.defense(state).speedPenalty ? ' (penalización por armadura incluida)' : ''}; condiciones y terreno pueden reducirla.</p>`}
- ${combatTab === 'bonus' ? ongoingSpellActions() : ''}${
-   magic
-     ? `<h3 class="section-space">Tus conjuros</h3><div class="level-filters" role="group" aria-label="Nivel de conjuro">${[['all', 'Todos'], [0, '0 · Trucos'], ...[...new Set([...d.slots.flatMap((max, i) => (max ? [i + 1] : [])), ...all.filter(x => x.level > 0).map(x => x.level)])].sort((a, b) => a - b).map(l => [l, 'Nivel ' + l])].map(([k, l]) => `<button class="chip ${String(k) === combatLevel ? 'selected' : ''}" data-action="combat-level" data-level="${k}" aria-pressed="${String(k) === combatLevel}">${l}</button>`).join('')}</div><p class="small">El filtro indica el nivel del conjuro. Al lanzarlo elegís qué nivel de espacio gastar.</p><div class="battle-choices">${spells.length ? spells.map(combatSpell).join('') : '<p class="empty">No conocés conjuros de este nivel que usen ' + combatLabels[combatTab].toLowerCase() + '.</p>'}</div>
- <details class="battle-rule"><summary>Conjuros de acción adicional · regla de 2014</summary><p>Si lanzás un conjuro de acción adicional, los otros conjuros de ese mismo turno solo pueden ser trucos de una acción. En el turno de otra criatura podés volver a lanzar una reacción si te queda disponible. Inspirar y Palabras perturbadoras son rasgos, no conjuros.</p></details>`
-     : ''
- }
- <h3 class="section-space">${combatTab === 'bonus' ? 'Tus habilidades' : combatTab === 'reaction' ? 'Otras reacciones' : 'Armas y otras acciones'}</h3><div class="battle-choices">${AttackUI.choices(combatTab)}${PartyUI.combatAbilities(combatTab)}${options
-   .filter(o => combatTab !== 'action' || o.weapon)
-   .map(combatChoice)
-   .join('')}</div>${
-   combatTab === 'action'
-     ? `<details class="battle-rule"><summary>Otras acciones: Esquivar, Destrabarse, Ayudar…</summary><div class="battle-choices section-space">${options
-         .filter(o => !o.weapon)
-         .map(combatChoice)
-         .join('')}</div></details>`
-     : ''
- }
- <div class="actions section-space">${button('Otra opción del DM', 'combat-custom')}${magic ? button('Gestionar conjuros', 'spell-manage') : ''}</div></section>
- <aside class="stack"><section class="card"><div class="card-header"><h2>Tus recursos</h2>${button('Ajustar', 'resources')}</div>${d.slots.map((max, i) => (max ? pool((Classes.id(state) === 'warlock' ? 'Pacto · ' : '') + 'Espacios de nivel ' + (i + 1), 'slot', i) : '')).join('')}<p class="small">Los trucos (nivel 0) no gastan espacios.</p>${Classes.id(state) === 'bard' ? pool('Inspiración bárdica · d' + d.inspirationDie, 'inspiration', '', state.level >= 5 ? 'Recuperás usos con descanso corto o largo.' : 'Recuperás usos con descanso largo.') + `<button class="text-btn" data-action="combat-help" data-topic="inspiration">¿Cómo uso la Inspiración?</button>` : ''}${PartyUI.resourceCards()}${pool('Dados de Golpe · ' + d.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + '), 'hd')}${d.pact ? pool('Pacto mágico · espacios de nivel ' + d.pact.level, 'pact', '', 'Se recuperan con descanso corto o largo.') : ''}<button class="text-btn" data-action="combat-help" data-topic="hd">¿Para qué sirven los Dados de Golpe?</button>${state.level >= 6 && state.subclass === 'eloquence' ? pool('Discurso universal', 'universal') : ''}${state.level >= 14 && state.subclass === 'eloquence' ? pool('Inspiración contagiosa', 'infectious') : ''}${state.extraResources.map(x => pool(esc(x.name), 'extra', x.id)).join('')}<p class="small section-space">Los símbolos ajustan recursos manualmente; no ejecutan acciones. «Elegir» o «Lanzar» registra ambos juntos.</p></section>
- <section class="card" id="combat-ongoing"><h2>En curso</h2><h3>Concentración</h3><p>${state.concentration ? esc(spellName(state.concentration)) : 'Ningún conjuro activo.'}</p>${state.concentration ? button('Terminar concentración', 'concentration-end') : ''}${ongoingSpellActions()}${c.checks.length && state.concentration ? `<div class="concentration-alert"><b>Salvación pendiente: CON ${sign(R.saveBonus(state, 'con'))} contra CD ${c.checks[0]}</b><p class="small">Una salvación por cada fuente de daño. Pendientes: ${c.checks.length}. No gasta reacción.</p>${button('Tirar salvación', 'concentration-roll', '')}${button('La superé', 'combat-concentration-pass', 'secondary')}${button('Fallé', 'combat-concentration-fail', 'danger')}</div>` : ''}${(state.bonusDice || []).length ? `<h3 class="section-space">Dados del DM</h3>${state.bonusDice.map(b => `<div class="effect-note"><b>d${b.die}${b.reason ? ' · ' + esc(b.reason) : ''}</b><p>Para ${esc(RollUI.bonusScope(b))}. Se ofrece al tirar.</p>${button('Descartar', 'bonus-discard', 'secondary', `data-id="${esc(b.id)}"`)}</div>`).join('')}` : ''}<div class="card-header section-space"><h3>Efectos con duración</h3>${button('Agregar', 'effect-new', 'text-btn')}</div>${
-   Effects.list(state).length
-     ? Effects.list(state)
-         .map(
-           x =>
-             `<div class="effect-note"><b>${esc(x.name)}</b><p>${esc(Effects.remaining(x))}${x.concentration ? ' · concentración' : ''}${x.from === 'dm' ? ' · del DM' : ''}</p>${button(x.spell === 'shillelagh' ? 'Soltar arma' : 'Terminar', 'effect-end', 'secondary', `data-id="${esc(x.id)}"`)}</div>`,
-         )
-         .join('')
-     : '<p class="small">Los conjuros con duración se anotan al lanzarlos y descuentan una ronda al empezar tu turno.</p>'
- }<h3 class="section-space">Efectos que recordar</h3>${c.effects.length ? c.effects.map(x => `<div class="effect-note"><b>${esc(x.target)}</b><p>${x.kind === 'inspired' ? 'Inspiración: d' + x.value + ' · 10 minutos' : x.kind === 'unsettling' ? 'Resta ' + x.value + ' a la próxima salvación · hasta tu próximo turno' : x.kind === 'advantage' ? 'Silvery Barbs: ventaja en la próxima prueba, ataque o salvación · 1 minuto' : 'Acción preparada · hasta tu próximo turno'}</p>${button('Usado / terminado', 'combat-effect-remove', 'secondary', `data-id="${esc(x.id)}"`)}</div>`).join('') : '<p class="small">Al inspirar o usar Palabras perturbadoras, el objetivo aparece acá. Las duraciones en minutos se controlan en mesa.</p>'}
- <details class="battle-rule"><summary>Condiciones ${state.conditions.length + (R.exhaustion(state) ? 1 : 0) ? '(' + (state.conditions.length + (R.exhaustion(state) ? 1 : 0)) + ')' : ''}</summary><div class="chips section-space">${['Derribado', 'Asustado', 'Hechizado', 'Envenenado', 'Incapacitado', 'Inconsciente', 'Agarrado', 'Restringido', 'Cegado', 'Ensordecido', 'Paralizado', 'Aturdido', 'Invisible', 'Petrificado'].map(c => `<button class="chip ${state.conditions.includes(c) ? 'selected' : ''}" data-action="condition" data-condition="${c}" aria-pressed="${state.conditions.includes(c)}">${c}</button>`).join('')}</div>${exhaustionControl()}</details>${state.conditions.length ? `<p class="small">${state.conditions.map(esc).join(' · ')}</p>` : ''}</section></aside></div>`
-  );
+    c = Combat.data(state);
+  const spells = [...new Set(Classes.usable(state))].map(spellById).filter(Boolean);
+  const magic = combatHasMagic(d, spells);
+  const companions = CompanionsUI.combat();
+  const needsConfirmation =
+    !state.hpConfirmed ||
+    state.hp === null ||
+    (Classes.id(state) === 'bard' && state.inspirationSpent === null) ||
+    d.slots.some((max, i) => max && state.slotsSpent[i] === null) ||
+    Classes.resources(state).some(r => Classes.spent(state, r) === null);
+  return `<div class="sheet-combat${compact ? ' sheet-combat-compact' : ''}${drawer ? ' sheet-combat-drawer' : ''}">
+    <div class="sheet-view-head"><h1 class="ui-heading">${drawer ? 'Combate de ' + esc(state.name) : 'Combate'}</h1><small class="sheet-phase sheet-meta" role="status" data-active="${c.active}">${c.active ? (c.onTurn ? 'Tu turno' : 'Turno ajeno') + ' · ' + c.turn : 'Fuera de combate'}</small></div>
+    <div class="sheet-columns">
+      <div class="sheet-primary">
+        ${combatVitals(d, v, magic)}${combatContext(c)}
+        ${deathControls(true)}${ritualControls()}${ammoBanner()}
+        ${needsConfirmation ? `<div class="sheet-pending"><p class="sheet-meta">Recursos sin confirmar.</p>${sheetButton('Ajustar recursos', 'resources')}</div>` : ''}
+        ${state.wildShape ? `<div class="sheet-combat-cards stack">${companions}</div>` : ''}
+        <section class="ui-section sheet-section" aria-label="Acciones">
+          <h2 class="ui-heading">Acciones</h2>${combatTurnBar(c)}${combatActions(spells, compact)}
+          <div class="sheet-cluster sheet-action-links">${sheetButton('Otra opción del DM', 'combat-custom')}${magic ? sheetButton('Gestionar conjuros', 'spell-manage') : ''}</div>
+        </section>
+        <div class="sheet-combat-cards stack">${SubclassUI.statesCard()}${state.wildShape ? '' : companions}${Cannon.card()}</div>
+      </div>
+      <aside class="sheet-side" aria-label="Recursos y atajos">
+        <section class="ui-section sheet-section sheet-section-first" aria-label="Recursos">
+          <div class="sheet-section-head"><h2 class="ui-heading">Recursos</h2>${sheetButton('Ajustar', 'resources')}</div>
+          <div class="sheet-resource-list">${combatResources(d)}</div>
+          <div class="sheet-cluster sheet-quick">${sheetButton(UIIcons.html('rest') + ' Descanso corto', 'short-rest')}${sheetButton(UIIcons.html('moon') + ' Descanso largo', 'long-rest')}</div>
+        </section>
+        <section class="ui-section sheet-section" aria-label="Tiradas">
+          <h2 class="ui-heading">Tiradas</h2><div class="sheet-quick">${drawer ? '' : sheetButton(UIIcons.html('table') + ' Pruebas y salvaciones', 'board-check', 'quiet', 'aria-label="Tiradas · Pruebas y salvaciones"')}${sheetButton(UIIcons.html('dice') + ' Tirar dados', 'dice')}</div>
+        </section>
+        ${pendingBanner()}
+        ${combatOngoing(c)}
+        <details class="sheet-extra" data-combat-detail="options"><summary>Opciones de combate</summary>
+          ${magic ? '<p>Los trucos no gastan espacios. El filtro indica el nivel del conjuro. Al lanzarlo elegís qué nivel de espacio gastar.</p><p>Si lanzás un conjuro de acción adicional, los otros conjuros de ese turno solo pueden ser trucos de una acción. En el turno de otra criatura podés volver a lanzar una reacción si te queda disponible.</p>' : ''}
+          <p>Los pips ajustan recursos manualmente. «Elegir» y «Lanzar» registran el uso de la acción y su recurso.</p>
+          <div class="sheet-cluster">${sheetButton('Dados y siglas', 'rules-help')}${sheetButton('Descansar', 'rest')}${drawer ? '' : sheetButton(compact ? 'Vista completa' : 'Vista compacta', 'combat-compact')}${c.onTurn && c.active ? sheetButton('Reiniciar turno', 'turn') : ''}${c.active ? sheetButton('Salir de combate', 'combat-finish') : ''}</div>
+        </details>
+        ${typeof Metamagic !== 'undefined' ? Metamagic.panel(state) : ''}
+        ${combatResourceActions()}
+      </aside>
+    </div>
+  </div>`;
+}
+function combatResourceActions() {
+  const resources = Classes.resources(state).filter(r => r.action === 'manual' || r.action === 'free');
+  if (!resources.length) return '';
+  return `<details class="sheet-extra" data-combat-detail="resource-actions"><summary>Usos de recursos</summary><div class="sheet-cluster">${resources.map(r => (r.id === 'cannon' ? sheetButton('Crear cañón', 'cannon-create') : sheetButton(esc(r.name), 'class-resource', 'secondary', `data-id="${esc(r.id)}"`))).join('')}</div></details>`;
 }
 function combatHelp(topic) {
   const d = R.stats(state);
@@ -500,14 +593,52 @@ function combatOption(id) {
     'Registrar uso',
   );
 }
-function combatHp() {
+function combatPopover(source, title, content, kind = '') {
+  const popover = $('#sheet-combat-popover');
+  if (popover.matches(':popover-open')) popover.hidePopover();
+  popover.dataset.content = kind;
+  $('#sheet-combat-popover-title').textContent = title;
+  $('#sheet-combat-popover-body').innerHTML = content;
+  popover.showPopover({ source });
+}
+function refreshCombatPopover() {
+  const popover = $('#sheet-combat-popover');
+  if (!popover.matches(':popover-open')) return;
+  const kind = popover.dataset.content;
+  if (kind !== 'conditions' && kind !== 'concentration') return;
+  const focus = document.activeElement?.dataset;
+  const content = $('#sheet-combat-popover-body');
+  content.innerHTML =
+    kind === 'conditions'
+      ? combatConditions()
+      : concentrationActions(Combat.data(state)) || '<p>Ningún conjuro activo.</p>';
+  [...content.querySelectorAll('button')]
+    .find(
+      button =>
+        button.dataset.action === focus?.action &&
+        button.dataset.condition === focus.condition &&
+        button.dataset.delta === focus.delta,
+    )
+    ?.focus({ preventScroll: true });
+}
+function combatHp(source) {
   const v = Companions.vitals(state);
-  modal(
-    'Puntos de golpe',
-    `<p>Actuales: <b>${v.hp ?? 'sin confirmar'} / ${v.maxHP}${state.wildShape ? ' PG bestia' : ''}</b> · Temporales: ${state.temp}</p><div class="hp-controls"><label class="visually-hidden" for="hp-amount">Cantidad</label><input class="control" id="hp-amount" type="number" min="1" max="9999" value="1"><label class="visually-hidden" for="hp-type">Tipo de daño</label><select class="control" id="hp-type"><option value="">Sin tipo</option>${Defenses.TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>${button('Daño', 'damage', 'danger')}${button('Curar', 'heal')}</div><label class="check"><input id="hp-critical" type="checkbox">Daño de un golpe crítico</label><p class="small section-space">Ingresá el daño recibido; si elegís el tipo, se aplican tus resistencias, inmunidades y vulnerabilidades. Los PG temporales se descuentan primero. Si concentrás, se recuerda la salvación.</p><div class="actions">${button('PG temporales', 'temp')}${button('Ajustar todos los recursos', 'resources')}</div>`,
+  combatPopover(
+    source,
+    'Daño / Curación',
+    `<p>Actuales: <b>${v.hp ?? 'sin confirmar'} / ${v.maxHP}${state.wildShape ? ' PG bestia' : ''}</b> · Temporales: ${state.temp}</p>
+    <div class="sheet-hp-fields"><label class="ui-field">Cantidad<input class="ui-control" id="hp-amount" type="number" min="1" max="9999" value="1" autofocus></label><label class="ui-field">Tipo de daño<select class="ui-control" id="hp-type"><option value="">Sin tipo</option>${Defenses.TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
+    <label class="check"><input class="ui-check" id="hp-critical" type="checkbox">Daño de un golpe crítico</label>
+    <div class="sheet-cluster">${sheetButton('Daño', 'damage', 'danger')}${sheetButton('Curar', 'heal', 'primary')}</div>
+    <p class="sheet-meta">Si elegís el tipo, se aplican tus resistencias, inmunidades y vulnerabilidades. Los PG temporales se descuentan primero. Si concentrás, se recuerda la salvación.</p>
+    <div class="sheet-cluster">${sheetButton('PG temporales', 'temp')}${sheetButton('Ajustar recursos', 'resources')}</div>`,
   );
 }
 function installCombatActions() {
+  combatViewport?.addEventListener('change', () => {
+    const layout = document.querySelector('#main .sheet-combat');
+    if (layout && layout.classList.contains('sheet-combat-compact') !== combatCompactOn()) render();
+  });
   Object.assign(actions, {
     'effect-repeat-heat': () => {
       const reason = Effects.repeatBlock(state);
@@ -557,13 +688,39 @@ function installCombatActions() {
       render();
     },
     'combat-option': e => combatOption(e.dataset.id),
-    'combat-focus': () =>
-      document.getElementById('combat-ongoing').scrollIntoView({ block: 'start', behavior: 'smooth' }),
+    'combat-focus': e =>
+      combatPopover(
+        e,
+        'Concentración',
+        concentrationActions(Combat.data(state)) || '<p>Ningún conjuro activo.</p>',
+        'concentration',
+      ),
+    'combat-conditions': e => combatPopover(e, 'Condiciones', combatConditions(), 'conditions'),
+    'combat-rule': e =>
+      combatPopover(e, e.dataset.name, e.closest('.ui-action-row').querySelector('template').innerHTML),
+    'combat-class-pip': e => {
+      const r = Classes.resources(state).find(x => x.id === e.dataset.id);
+      if (!r) throw Error('Recurso no disponible.');
+      const used = Classes.spent(state, r);
+      if (used == null) return actions['class-resource-edit'](e);
+      const restore = Number(e.dataset.pip) < used;
+      commit((restore ? 'Uso recuperado: ' : 'Uso gastado: ') + r.name, s => {
+        if (restore) s.classSpent[r.id] = used - 1;
+        else Classes.spend(s, r.id, 1);
+      });
+    },
     'combat-hp': combatHp,
     'combat-help': e => combatHelp(e.dataset.topic),
     'combat-spell-info': e => {
       const sp = spellById(e.dataset.id);
-      modal(sp.name, spellDetailHTML(sp) + button('Lanzar', 'cast', '', `data-id="${esc(sp.id)}"`));
+      const attrs = `data-id="${esc(sp.id)}"`;
+      combatPopover(
+        e,
+        sp.name,
+        PartyUI.spellGrantBadge(state, sp.id) +
+          spellDetailHTML(sp) +
+          `<div class="sheet-cluster">${sheetButton(sp.level ? 'Lanzar' : 'Usar truco', 'cast', 'primary', attrs)}${RollUI.rollable(sp) ? sheetButton('Solo tirar', 'spell-roll', 'secondary', attrs) : ''}</div>`,
+      );
     },
     turn: () => {
       const start = () => {
@@ -657,7 +814,7 @@ function installCombatActions() {
     'combat-custom': () =>
       modal(
         'Otra opción del DM',
-        `<p class="small">Para rasgos, objetos o decisiones de tu mesa que no figuran arriba. Los recursos especiales se ajustan aparte.</p>${field('Qué hacés', 'nombre', '', 'text', 'required maxlength="150"')}${select('Qué consume', 'tipo', Object.entries(combatLabels), combatTab)}`,
+        `<p class="small">Para rasgos, objetos o decisiones de tu mesa que no figuran arriba. Los recursos especiales se ajustan aparte.</p>${field('Qué hacés', 'nombre', '', 'text', 'required maxlength="150"')}${select('Qué consume', 'tipo', Object.entries(combatLabels), combatTab === 'all' ? 'action' : combatTab)}`,
         fd =>
           commit('Acción de mesa: ' + fd.get('nombre'), s =>
             Combat.use(s, fd.get('tipo'), String(fd.get('nombre')).trim()),

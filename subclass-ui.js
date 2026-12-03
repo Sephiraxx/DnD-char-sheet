@@ -222,8 +222,8 @@ const SubclassUI = (() => {
     const dc = F().dc(r);
     return `<article class="battle-choice"><h3>${esc(r.name)}</h3><p>${esc(r.u.text)}${dc ? ' CD ' + dc + '.' : ''}</p><p class="small muted">${r.u.shared ? 'Gasta ' + esc(sharedName(r)) : 'Sin límite de usos'}.</p>${button('Usar rasgo', 'sfx-use', 'secondary', `data-id="${esc(r.id)}"`)}</article>`;
   }
-  function combat(kind) {
-    if (!F()) return '';
+  function combat(kind, row) {
+    if (!F()) return [];
     return F()
       .actions(state)
       .filter(
@@ -231,8 +231,16 @@ const SubclassUI = (() => {
           (r.u.action || 'manual') === kind ||
           (kind === 'action' && ['free', 'manual'].includes(r.u.action || 'manual')),
       )
-      .map(cardOf)
-      .join('');
+      .map(r => {
+        const dc = F().dc(r);
+        return row({
+          name: r.name,
+          meta: 'Rasgo de subclase',
+          impact: dc ? 'CD ' + dc : '',
+          rule: `<p>${esc(r.u.text)}</p><p>${r.u.shared ? 'Gasta ' + esc(sharedName(r)) : 'Sin límite de usos'}.</p>`,
+          action: ['Usar rasgo', 'sfx-use', `data-id="${esc(r.id)}"`],
+        });
+      });
   }
   function panel() {
     const list = F()?.actions(state) || [];

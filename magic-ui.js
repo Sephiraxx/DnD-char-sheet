@@ -157,12 +157,14 @@ const MagicUI = (() => {
       on ? `${x.name} sintonizado (requiere un descanso corto con el objeto).` : `${x.name} ya no está sintonizado.`,
     );
   }
-  function pip(id, i) {
+  function pip(id, i, single = false) {
     const x = find(id),
       c = x.magic.charges;
+    const restore = i < c.spent;
+    const spent = single ? c.spent + (restore ? -1 : 1) : restore ? i : i + 1;
     commit(`${x.name}: cargas`, s => {
       const cc = s.inventory.find(r => r.id === id).magic.charges;
-      cc.spent = i < c.spent ? i : i + 1;
+      cc.spent = spent;
     });
   }
   function charges(id) {
@@ -266,13 +268,19 @@ const MagicUI = (() => {
     );
   }
 
-  // Cargas como fichas en la vista compacta de combate.
-  function pills() {
+  function pills(row) {
     return M.active(state)
       .filter(x => x.magic.charges)
-      .map(
-        x =>
-          `<button type="button" class="cc-pill ${x.magic.charges.spent >= x.magic.charges.max ? 'empty' : ''}" data-action="magic-charges" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${x.magic.charges.max - x.magic.charges.spent}/${x.magic.charges.max}</b></button>`,
+      .map(x =>
+        row(
+          x.name,
+          x.magic.charges.max,
+          x.magic.charges.spent,
+          'magic-pip',
+          'magic-charges',
+          `data-id="${esc(x.id)}" data-single-use`,
+          'Cargas',
+        ),
       )
       .join('');
   }
@@ -283,7 +291,7 @@ const MagicUI = (() => {
       'magic-pick': e => pick(e.dataset.id),
       'magic-custom': custom,
       'magic-attune': e => attune(e.dataset.id),
-      'magic-pip': e => pip(e.dataset.id, Number(e.dataset.pip)),
+      'magic-pip': e => pip(e.dataset.id, Number(e.dataset.pip), e.hasAttribute('data-single-use')),
       'magic-charges': e => charges(e.dataset.id),
       'magic-drink': e => drink(e.dataset.id),
       'magic-use': e => use(e.dataset.id),

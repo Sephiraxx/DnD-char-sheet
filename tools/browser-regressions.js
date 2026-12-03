@@ -333,7 +333,7 @@ async function entryPages(browser, base, errors) {
   await page.goto(base + '?portada');
   await page.locator('#hero-title').waitFor();
   check('Portada: quien ya usa la app va directo al inicio (y «?portada» muestra la portada)', true);
-  // Con personajes: seguir con el último, abrir otro y volver al inicio desde el logo.
+  // Con personajes: seguir con el último, abrir otro y volver al inicio desde el encabezado.
   await page.goto(base + 'app.html');
   await page.evaluate(s => {
     const a = CharacterStorage.add(Rules.validate(s));
@@ -349,7 +349,7 @@ async function entryPages(browser, base, errors) {
     'Inicio: «Continuar» abre la ficha del último personaje',
     continueName === fixture.name && (await page.locator('#active-character-name').innerText()) === fixture.name,
   );
-  await page.locator('.brand').click();
+  await page.locator('#active-character-name').click();
   await page.locator('#home-characters').waitFor();
   await page.locator('#home-characters [data-action=party-open]').click();
   await page.waitForFunction(() => location.hash === '#combat' && document.title.startsWith('Bram'));
@@ -1172,9 +1172,11 @@ async function main() {
       [...document.querySelectorAll('.roll-card .roll-mini b')].map(b => b.textContent).join(','),
     );
     check('Tiradas: un daño con varios dados los muestra uno por uno', minis === '8,8,6,6' && miniValues === '5,7,2,4');
-    await page.click('[data-sound-toggle]');
+    await page.getByRole('button', { name: 'Más opciones de la ficha' }).click();
+    await page.click('#sheet-menu [data-sound-toggle]');
     const mutedNow = await page.evaluate(() => Sound.muted() && localStorage.getItem('dnd-sound') === 'off');
-    await page.click('[data-sound-toggle]');
+    await page.click('#sheet-menu [data-sound-toggle]');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => Sound.ambient('tavern'));
     await page.waitForFunction(() => Sound.playing() === 'tavern', { timeout: 3000 }).catch(() => {});
     const ambientOn = await page.evaluate(() => Sound.playing());
@@ -2079,6 +2081,7 @@ async function main() {
     await require('./browser-hud')(browser, base, check, errors);
     await require('./browser-ui-foundation')(browser, base, check, errors);
     await require('./browser-dm-screen')(browser, base, check, errors);
+    await require('./browser-sheet').regressions(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

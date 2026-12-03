@@ -29,10 +29,10 @@ const AttackUI = (() => {
     return Combat.blocked(state, mode);
   }
 
-  function choices(tab) {
+  function choices(tab, row) {
     const n = A.attacksPerAction(state),
       why = reason(tab);
-    return A.options(state)
+    const list = A.options(state)
       .filter(x => eligible(x, tab))
       .map(item => {
         const p = A.profile(state, item, { mode: tab });
@@ -42,9 +42,24 @@ const AttackUI = (() => {
           w.versatile ? 'Versátil ' + w.versatile : '',
           ...(w.props || []).filter(x => !['Versátil', 'Arrojadiza', 'Alcance'].includes(x) && x),
         ].filter(Boolean);
+        if (row)
+          return row({
+            name: item.name,
+            meta: MODES[tab] + (tab === 'action' && n > 1 ? ' · ' + n + ' ataques' : ''),
+            impact: sign(p.toHit),
+            effect: dmgText(p),
+            reason: why,
+            rule: `<p>Impacto ${sign(p.toHit)} · ${dmgText(p)}.</p>${[meta, p.notes]
+              .filter(x => x.length)
+              .map(x => `<p>${esc(x.join(' · '))}</p>`)
+              .join(
+                '',
+              )}${item.unarmed ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}`,
+            action: ['Atacar', 'attack-open', `data-id="${esc(item.id)}" data-mode="${tab}"`],
+          });
         return `<article class="battle-choice attack-choice"><div><span class="eyebrow">${MODES[tab]}${tab === 'action' && n > 1 ? ' · ' + n + ' ataques' : ''}</span><h3>${esc(item.name)}</h3><div class="attack-stats"><span><small>Impacto</small><b>${sign(p.toHit)}</b></span><span><small>Daño</small><b>${dmgDice(p)}</b><em>${esc(p.type)}${p.extra ? ' + ' + esc(p.extra) : ''}${p.bonus ? ' + ' + esc(p.bonus.dice) + ' necrótico' : ''}</em></span></div>${meta.length ? `<p class="small">${esc(meta.join(' · '))}</p>` : ''}${p.notes.length ? `<p class="small muted">${esc(p.notes.join(' · '))}</p>` : ''}</div><div class="choice-bottom">${why ? `<p class="choice-reason">${esc(why)}</p>` : ''}<div class="actions">${item.unarmed ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}${button('Atacar', 'attack-open', '', `data-id="${esc(item.id)}" data-mode="${tab}" ${why ? 'disabled' : ''}`)}</div></div></article>`;
-      })
-      .join('');
+      });
+    return row ? list : list.join('');
   }
 
   function current() {

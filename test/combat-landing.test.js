@@ -14,6 +14,7 @@ function combat({ phone = false, saved = null } = {}) {
   g.R = g.Rules;
   g.esc = x => String(x ?? '');
   g.button = (label, action) => `[${label}|${action}]`;
+  g.UIIcons = { html: () => '' };
   g.state = g.Rules.validate(fixture('wizard-3.json'));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../combat-ui.js'), 'utf8'), g);
   return g;
@@ -29,18 +30,17 @@ test('sin preferencia, compacto en el celular y completo en la computadora; la p
 test('las elecciones pendientes se nombran, no un aviso genérico', () => {
   const g = combat();
   const html = vm.runInContext('pendingBanner()', g);
-  assert.match(html, /Faltan 3 elecciones:/);
+  assert.match(html, /Faltan 3 elecciones/);
   assert.match(html, /Elegí 3 truco\(s\)/);
   assert.doesNotMatch(html, /Revisá los conjuros y rasgos/);
-  assert.match(vm.runInContext('pendingBanner(true)', g), /cc-pending/);
+  assert.match(html, /sheet-pending.*Completar ficha/);
 });
 
-test('un guerrero sin conjuros no ve CD ni secciones de conjuros', () => {
+test('la ficha distingue personajes sin conjuros, lanzadores y Pacto mágico', () => {
   const g = combat();
   const noMagic = { slots: [0, 0, 0], pact: null };
   assert.equal(vm.runInContext('combatHasMagic', g)(noMagic, []), false);
   assert.equal(vm.runInContext('combatHasMagic', g)({ slots: [2], pact: null }, []), true);
   assert.equal(vm.runInContext('combatHasMagic', g)(noMagic, [{ id: 'x' }]), true);
-  const src = fs.readFileSync(path.join(__dirname, '../combat-ui.js'), 'utf8');
-  assert.match(src, /magic\s*\?\s*`<h3 class="section-space">Tus conjuros<\/h3>/);
+  assert.equal(vm.runInContext('combatHasMagic', g)({ slots: [0], pact: { max: 2, level: 1 } }, []), true);
 });

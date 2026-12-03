@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <script src="./ui-style.js"></script>
     <script src="./icons.js" defer></script>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#10252a" />
     <meta
       name="description"
@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="./polish.css" />
     <link rel="stylesheet" href="./creature-fx.css" />
     <link rel="stylesheet" href="./creator.css" />
+    <link rel="stylesheet" href="./sheet.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./catalog.js" defer></script>
     <script src="./class-data.js" defer></script>
@@ -109,48 +110,53 @@
     <script src="./levelup.js" defer></script>
     <script src="./updates.js" defer></script>
   </head>
-  <body class="no-character">
+  <body class="sheet-page no-character">
     <a class="skip" href="#main">Ir a la ficha</a>
-    <aside class="sidebar">
-      <a class="brand" href="./app.html" title="Inicio"
-        ><span class="monogram">20</span><span>CUADERNO<br />DE VIAJE</span></a
-      >
-      <div class="portrait" hidden><img alt="" width="768" height="1152" /><span></span></div>
-      <nav aria-label="Secciones de la ficha" id="nav"></nav>
-      <div class="sidebar-foot">
-        <span class="eyebrow">REGLAS DE 2014</span>
-        <p></p>
-        <button class="text-btn" data-action="backup">Exportar copia</button>
-      </div>
-    </aside>
     <div class="workspace">
-      <header class="topbar">
-        <div>
-          <span class="eyebrow" id="active-character-name">CUADERNO DE AVENTURA</span>
-          <div id="breadcrumb">Empezá tu ficha</div>
-        </div>
-        <div class="top-actions">
-          <a
-            class="icon-btn"
-            href="./compendium.html"
-            aria-label="Libros y catálogo"
-            title="Libros y catálogo"
-            data-ui-icon="library"
-          ></a
-          ><button class="icon-btn" type="button" data-sound-toggle aria-label="Sonido" title="Sonido"></button>
-          <button class="button secondary" data-action="party">Personajes</button
-          ><span id="save-status" role="status">Sin personaje abierto</span
-          ><button
-            class="icon-btn"
-            data-action="undo"
-            aria-label="Deshacer último cambio"
-            title="Deshacer último cambio"
-          >
-            ↶</button
-          ><button class="button secondary" data-action="settings">Mi ficha</button>
+      <header class="sheet-masthead">
+        <div class="sheet-wrap">
+          <div class="sheet-identity">
+            <a id="active-character-name" href="./app.html" title="Volver a Personajes">CUADERNO DE AVENTURA</a>
+            <p class="sheet-meta" id="breadcrumb">Empezá tu ficha</p>
+          </div>
+          <div class="sheet-mast-actions">
+            <small class="sheet-meta sheet-save" id="save-status" role="status">Sin personaje abierto</small>
+            <button
+              type="button"
+              class="ui-button ui-quiet ui-icon-button"
+              id="sheet-undo"
+              data-action="undo"
+              aria-label="Deshacer último cambio"
+              title="Deshacer último cambio"
+              disabled
+              data-ui-icon="return"
+            ></button>
+            <button
+              type="button"
+              class="ui-button ui-secondary"
+              id="sheet-board"
+              data-action="board-open"
+              aria-label="Tablero"
+              title="Tablero"
+              hidden
+            >
+              <span data-ui-icon="tv"></span><span>Tablero</span>
+            </button>
+            <button
+              type="button"
+              class="ui-button ui-quiet ui-icon-button"
+              popovertarget="sheet-menu"
+              aria-label="Más opciones de la ficha"
+              title="Más opciones"
+              data-ui-icon="more"
+            ></button>
+          </div>
         </div>
       </header>
-      <main id="main" tabindex="-1"></main>
+      <div class="sheet-wrap sheet-frame">
+        <nav id="nav" class="sheet-nav" aria-label="Secciones de la ficha"></nav>
+        <main id="main" class="sheet-main" tabindex="-1"></main>
+      </div>
       <footer class="page-footer">
         <a href="./compendium.html">Libros y catálogo</a> ·
         <span id="copy-footer">Tus fichas se guardan en este dispositivo.</span>
@@ -159,6 +165,40 @@
         <button class="text-btn" data-action="backup">Exportar</button> ·
         <button class="text-btn" data-action="sources">Reglas y créditos</button>
       </footer>
+    </div>
+    <div id="sheet-menu" class="ui-drawer sheet-popover" popover aria-label="Opciones de la ficha">
+      <button type="button" class="ui-button ui-quiet" data-action="party">
+        <span data-ui-icon="tokens"></span>Personajes
+      </button>
+      <a class="ui-button ui-quiet" href="./compendium.html"><span data-ui-icon="library"></span>Biblioteca</a>
+      <button type="button" class="ui-button ui-quiet" data-sound-toggle></button>
+      <div id="sheet-style"></div>
+      <button type="button" class="ui-button ui-quiet" data-action="backup">
+        <span data-ui-icon="journal"></span>Exportar copia
+      </button>
+      <button type="button" class="ui-button ui-quiet" data-action="settings">
+        <span data-ui-icon="gear"></span>Mi ficha
+      </button>
+    </div>
+    <div
+      id="sheet-combat-popover"
+      class="ui-drawer sheet-popover"
+      popover
+      role="dialog"
+      aria-labelledby="sheet-combat-popover-title"
+    >
+      <header class="sheet-section-head">
+        <h2 id="sheet-combat-popover-title"></h2>
+        <button
+          type="button"
+          class="ui-button ui-quiet ui-icon-button"
+          popovertarget="sheet-combat-popover"
+          popovertargetaction="hide"
+          aria-label="Cerrar"
+          data-ui-icon="close"
+        ></button>
+      </header>
+      <div id="sheet-combat-popover-body"></div>
     </div>
     <dialog id="modal" aria-labelledby="dialog-title"><div id="modal-content"></div></dialog>
     <div id="toast" hidden role="status" aria-live="polite"></div>

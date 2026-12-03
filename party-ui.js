@@ -1330,28 +1330,32 @@ const PartyUI = (() => {
       );
     return list;
   }
-  function combatAbilities(kind) {
+  function combatAbilities(kind, row) {
     const res = C.resources(state).filter(
       r =>
         r.action === kind ||
         (kind === 'action' && (r.id === 'action-surge' || (r.fx && ['free', 'manual'].includes(r.action)))),
     );
     const feats = featureOptions().filter(f => f.kind === kind || (kind === 'action' && f.kind === 'free'));
-    return (
-      res
-        .map(
-          r =>
-            `<article class="battle-choice"><h3>${esc(r.name)}</h3><p>${esc(r.text)}</p>${button('Usar rasgo', 'class-resource', 'secondary', `data-id="${r.id}"`)}</article>`,
-        )
-        .join('') +
-      (typeof SubclassUI !== 'undefined' ? SubclassUI.combat(kind) : '') +
-      feats
-        .map(
-          f =>
-            `<article class="battle-choice"><h3>${f.name}</h3><p>${f.text}</p>${button('Elegir', 'party-feature', 'secondary', `data-id="${f.id}"`)}</article>`,
-        )
-        .join('')
-    );
+    return [
+      ...res.map(r =>
+        row({
+          name: r.name,
+          meta: 'Rasgo de clase',
+          rule: `<p>${esc(r.text)}</p>`,
+          action: ['Usar rasgo', 'class-resource', `data-id="${r.id}"`],
+        }),
+      ),
+      ...SubclassUI.combat(kind, row),
+      ...feats.map(f =>
+        row({
+          name: f.name,
+          meta: 'Rasgo',
+          rule: `<p>${f.text}</p>`,
+          action: ['Elegir', 'party-feature', `data-id="${f.id}"`],
+        }),
+      ),
+    ];
   }
   function useFeature(id) {
     const f = featureOptions().find(x => x.id === id);
