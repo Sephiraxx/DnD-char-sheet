@@ -97,6 +97,11 @@
     spider: { normal: ['Araña', 'tiny', 'spider'] },
     bat: { giant: ['Murciélago gigante', 'large', 'giant bat'] },
     ooze: { 'black-pudding': ['Pudín negro', 'large', 'black pudding', 'pudín negro gigante'] },
+    auril: {
+      form1: ['Auril (primera forma)', 'medium', 'Auril (First Form)'],
+      form2: ['Auril (segunda forma)', 'large', 'Auril (Second Form)'],
+      form3: ['Auril (tercera forma)', 'small', 'Auril (Third Form)'],
+    },
   };
   for (const name of ['esqueleto', 'skeleton', 'humanoid skeleton']) known.set(name, 'skeleton');
   for (const name of ['esqueleto de minotauro', 'minotaur skeleton']) known.set(name, 'bull-skeleton');

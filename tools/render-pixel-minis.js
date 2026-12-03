@@ -19,6 +19,7 @@ for (const file of [
   'monster-miniatures-aberrations',
   'monster-miniatures-monstrosities',
   'monster-miniatures-celestials',
+  'monster-miniatures-elementals',
   'creature-miniatures',
 ])
   require('../' + file);
@@ -103,9 +104,13 @@ const sourceModels = new Set(source.map(modelKey));
 const extra = Object.keys(CreatureMiniatures.options)
   .filter(id => id !== 'sigil' && !sourceModels.has(id))
   .flatMap(id => {
-    const forms = CreatureMiniatures.forms(id).filter(form => form.age);
-    if (!forms.length) return [CreatureMiniatures.metadata(id)];
-    return forms.map(form => ({ ...CreatureMiniatures.metadata(id, form), id: id + '-' + form.age }));
+    const forms = CreatureMiniatures.forms(id);
+    const records = forms.map(form => ({
+      ...CreatureMiniatures.metadata(id, form),
+      id: id + '-' + (form.age || form.variant),
+    }));
+    if (!forms.some(form => form.age)) records.unshift(CreatureMiniatures.metadata(id));
+    return records;
   });
 const indexFile = path.join(out, 'index.json');
 const existing = only.size && fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : [];

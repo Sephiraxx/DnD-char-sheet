@@ -853,7 +853,8 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'lazav','hertilod','nightmare-beast','borthak','muiral',
     'loup-garou','peryton-monstrous','maw-of-sekolah','thousand-teeth',
     'solar','empyrean','aurelia','archaic','archon-of-the-triumvirate','ki-rin',
-    'alyxian-callous','unicorn','vampiric-jade-statue','trostani','riverine','sea-fury'
+    'alyxian-callous','unicorn','vampiric-jade-statue','trostani','riverine','sea-fury',
+    'maegera','elder-tempest','zaratan','leviathan','phoenix','auril','borborygmos','storm-giant-quintessent'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.

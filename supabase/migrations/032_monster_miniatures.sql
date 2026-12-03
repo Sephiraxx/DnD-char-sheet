@@ -41,7 +41,17 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'lazav', 'hertilod', 'nightmare-beast', 'borthak', 'muiral',
     'loup-garou', 'peryton-monstrous', 'maw-of-sekolah', 'thousand-teeth',
     'solar', 'empyrean', 'aurelia', 'archaic', 'archon-of-the-triumvirate', 'ki-rin',
-    'alyxian-callous', 'unicorn', 'vampiric-jade-statue', 'trostani', 'riverine', 'sea-fury'
+    'alyxian-callous', 'unicorn', 'vampiric-jade-statue', 'trostani', 'riverine', 'sea-fury',
+    'maegera', 'elder-tempest', 'zaratan', 'leviathan', 'phoenix', 'auril', 'borborygmos', 'storm-giant-quintessent'
   )));
+alter table public.map_tokens drop constraint if exists map_tokens_board_miniature_fields;
+alter table public.map_tokens add constraint map_tokens_board_miniature_fields check (
+  (model_form is null or (kind in ('monster','npc') and model_form in (
+    '', 'wyrmling', 'young', 'adult', 'ancient', 'giant', 'black', 'frog',
+    'poisonous', 'constrictor', 'normal', 'black-pudding',
+    'form1', 'form2', 'form3'
+  ))) and (not show_hp or kind = 'monster')
+  and (hp_fraction is null or (show_hp and hp_fraction between 0 and 1))
+);
 notify pgrst, 'reload schema';
 commit;
