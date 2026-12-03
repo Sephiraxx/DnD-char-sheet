@@ -331,6 +331,7 @@ module.exports.exposeBoard = exposeBoard;
 
 // Wait for the real renderers and every requested asset before the first retained frame.
 async function ready(page, board = false) {
+  await page.waitForFunction(() => document.documentElement.dataset.uiStyle === 'clean');
   await page.evaluate(() => document.fonts.ready);
   if (board) {
     await page.waitForFunction(() => window.Board?._state().mapId === 'map');
@@ -359,6 +360,16 @@ async function ready(page, board = false) {
   });
   await page.waitForTimeout(350);
 }
+function recordingContext(browser, base, options) {
+  return browser.newContext({
+    ...options,
+    serviceWorkers: 'block',
+    storageState: {
+      cookies: [],
+      origins: [{ origin: new URL(base).origin, localStorage: [{ name: 'dnd-ui-style', value: 'clean' }] }],
+    },
+  });
+}
 async function at(page, x, y) {
   return page.evaluate(
     ([x, y]) => {
@@ -381,5 +392,6 @@ async function drag(page, from, to) {
   await page.waitForTimeout(400);
 }
 module.exports.ready = ready;
+module.exports.recordingContext = recordingContext;
 module.exports.at = at;
 module.exports.drag = drag;

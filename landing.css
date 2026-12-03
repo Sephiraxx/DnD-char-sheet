@@ -1,4 +1,4 @@
-/* Portada: liviana a propósito (no carga los estilos de la app). Mismos colores y tipografía. */
+/* La portada usa el kit Limpio. Acá quedan su tipografía local y su composición. */
 @font-face {
   font-family: 'Alegreya';
   font-style: normal;
@@ -8,17 +8,6 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #0b171c;
-  --bg2: #0f2026;
-  --panel: #13252b;
-  --line: #2b4147;
-  --text: #f1f1e8;
-  --muted: #aabcc0;
-  --gold: #e0be80;
-  --gold-deep: #c99d55;
-  --teal: #83c8bd;
-  --display: 'Alegreya', Georgia, 'Times New Roman', serif;
-  --radius: 16px;
   --gutter: clamp(16px, 4vw, 48px);
 }
 * {
@@ -34,8 +23,8 @@ html {
 }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--ui-page);
+  color: var(--ui-text);
   font-family:
     system-ui,
     -apple-system,
@@ -47,20 +36,20 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a {
-  color: var(--teal);
+  color: var(--ui-hp-fill);
 }
 h1,
 h2,
 h3 {
-  font-family: var(--display);
+  font-family: var(--ui-display);
   font-weight: 700;
   line-height: 1.05;
   margin: 0;
 }
 .eyebrow {
   margin: 0 0 10px;
-  color: var(--gold);
-  font-family: var(--display);
+  color: var(--ui-gold);
+  font-family: var(--ui-display);
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -72,62 +61,31 @@ h3 {
   top: -60px;
   z-index: 20;
   padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--gold);
-  color: #1a1206;
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-gold);
+  color: var(--ui-ink);
 }
 .skip:focus {
   top: 12px;
 }
 :focus-visible {
-  outline: 3px solid var(--gold);
+  outline: 2px solid var(--ui-gold);
   outline-offset: 3px;
 }
 
 /* ---------- Botones ---------- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0 22px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 1rem;
+[data-ui-style] :is(.ui-button, .ui-chip) {
+  --ui-target: 40px;
   text-decoration: none;
-  transition:
-    transform 0.15s ease,
-    background 0.15s ease,
-    border-color 0.15s ease;
+  cursor: pointer;
 }
-.btn:hover {
-  transform: translateY(-1px);
+[data-ui-style] .ctas .ui-button {
+  --ui-target: 48px;
+  padding-inline: 22px;
+  font-size: 1rem;
 }
-.btn-primary {
-  background: linear-gradient(180deg, #ecd09a, var(--gold-deep));
-  color: #1a1206;
-  box-shadow: 0 8px 24px rgba(201, 157, 85, 0.28);
-}
-.btn-secondary {
-  background: rgba(19, 37, 43, 0.82);
-  border-color: #3d5a61;
-  color: var(--text);
-  backdrop-filter: blur(6px);
-}
-.btn-secondary:hover {
-  border-color: var(--gold);
-}
-.btn-ghost {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: rgba(224, 190, 128, 0.6);
-}
-.btn-small {
-  min-height: 40px;
-  padding: 0 16px;
-  font-size: 0.95rem;
+#video-toggle[hidden] {
+  display: none;
 }
 
 /* ---------- Barra superior ---------- */
@@ -145,8 +103,9 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--text);
-  font-family: var(--display);
+  min-height: 40px;
+  color: var(--ui-text);
+  font-family: var(--ui-display);
   font-size: 1.15rem;
   font-weight: 700;
   text-decoration: none;
@@ -154,11 +113,11 @@ h3 {
 .monogram {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 2px solid var(--gold);
-  border-radius: 10px;
-  color: var(--gold);
+  width: 40px;
+  height: 40px;
+  /* theme.css draws the app's d20 logo with --accent; the landing has no class colour, so it is gold. */
+  --accent: var(--ui-gold);
+  color: #14201f;
   font-size: 1rem;
 }
 .site-nav nav {
@@ -167,12 +126,17 @@ h3 {
   gap: 6px 18px;
 }
 .nav-link {
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  color: var(--ui-text);
   text-decoration: none;
   font-weight: 600;
 }
 .nav-link:hover {
-  color: var(--gold);
+  color: var(--ui-gold);
 }
 
 /* ---------- Portada con video ---------- */
@@ -181,9 +145,7 @@ h3 {
   overflow: hidden;
   isolation: isolate;
   padding: clamp(104px, 12vw, 150px) var(--gutter) clamp(48px, 7vw, 88px);
-  background:
-    radial-gradient(ellipse 60% 70% at 78% 40%, rgba(224, 190, 128, 0.14), transparent 70%),
-    radial-gradient(ellipse 50% 60% at 10% 90%, rgba(131, 200, 189, 0.08), transparent 70%), #071014;
+  background: radial-gradient(ellipse 60% 70% at 78% 40%, var(--ui-selected-bg), transparent 70%), var(--ui-page);
 }
 /* Abajo se funde con la sección siguiente. */
 .hero::after {
@@ -192,7 +154,7 @@ h3 {
   inset: auto 0 0;
   z-index: -1;
   height: 140px;
-  background: linear-gradient(180deg, transparent, #071014);
+  background: linear-gradient(180deg, transparent, var(--ui-page));
 }
 /* El primer cuadro del video, muy desenfocado, como luz de fondo. */
 .hero-glow {
@@ -220,7 +182,7 @@ h3 {
 .pitch {
   margin: 14px 0 0;
   max-width: 30ch;
-  color: #dfe7e4;
+  color: var(--ui-text);
   font-size: clamp(1.15rem, 2vw, 1.4rem);
   line-height: 1.4;
   text-wrap: balance;
@@ -234,7 +196,7 @@ h3 {
 }
 .note {
   margin: 14px 0 0;
-  color: var(--muted);
+  color: var(--ui-muted);
   font-size: 0.92rem;
 }
 .showcase {
@@ -243,36 +205,28 @@ h3 {
 }
 .showcase-frame {
   overflow: hidden;
-  border: 1px solid #3d5a61;
-  border-radius: 16px;
-  background: #071014;
-  box-shadow:
-    0 0 0 1px rgba(224, 190, 128, 0.12),
-    0 30px 80px rgba(0, 0, 0, 0.55),
-    0 0 120px rgba(224, 190, 128, 0.08);
 }
 .showcase-bar {
   display: flex;
   gap: 7px;
   padding: 11px 14px;
-  border-bottom: 1px solid #22383e;
-  background: #0f2026;
+  border-bottom: 1px solid var(--ui-line);
 }
 .showcase-bar span {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #2b4147;
+  background: var(--ui-line);
 }
 .showcase-bar span:first-child {
-  background: #6b4c2a;
+  background: var(--ui-selected-border);
 }
 .showcase video {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background: #071014;
+  background: var(--ui-page);
 }
 .showcase-controls {
   display: flex;
@@ -289,43 +243,14 @@ h3 {
   padding: 0;
   list-style: none;
 }
-.chapters button {
-  padding: 7px 13px;
-  border: 1px solid rgba(170, 188, 192, 0.22);
-  border-radius: 999px;
-  background: rgba(19, 37, 43, 0.6);
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.86rem;
-  cursor: pointer;
-}
-.chapters button:hover {
-  color: var(--text);
-}
-.chapters button[aria-current='true'] {
-  border-color: var(--gold);
-  color: var(--text);
-  background: rgba(224, 190, 128, 0.1);
-}
-.video-toggle {
+#video-toggle {
   flex: none;
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgba(170, 188, 192, 0.3);
-  border-radius: 50%;
-  background: rgba(19, 37, 43, 0.6);
-  color: var(--text);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.video-toggle:hover {
-  border-color: var(--gold);
+  --ui-icon-size: 18px;
 }
 
 /* ---------- Funciones ---------- */
 .features {
   padding: clamp(56px, 9vw, 110px) var(--gutter);
-  background: linear-gradient(180deg, #071014, var(--bg) 160px);
 }
 .section-head {
   max-width: 760px;
@@ -343,11 +268,9 @@ h3 {
   max-width: 1200px;
   margin: 0 auto;
 }
-.feature {
+[data-ui-style] .feature {
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, var(--panel), #0f1f24);
+  padding: 0;
 }
 .feature img {
   display: block;
@@ -355,8 +278,8 @@ h3 {
   height: auto;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  background: #071014;
-  border-bottom: 1px solid var(--line);
+  background: var(--ui-page);
+  border-bottom: 1px solid var(--ui-line);
 }
 .feature h3 {
   margin: 18px 20px 6px;
@@ -364,34 +287,33 @@ h3 {
 }
 .feature p {
   margin: 0 20px 22px;
-  color: var(--muted);
+  color: var(--ui-muted);
 }
 
 /* ---------- Cierre ---------- */
-.cta-band {
+[data-ui-style] .cta-band {
   margin: 0 var(--gutter);
   padding: clamp(40px, 7vw, 72px) var(--gutter);
-  border: 1px solid #ab8a50;
-  border-radius: 24px;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(224, 190, 128, 0.18), transparent 70%),
-    linear-gradient(180deg, var(--panel), var(--bg2));
   text-align: center;
 }
 .cta-band h2 {
   font-size: clamp(1.9rem, 4.4vw, 2.8rem);
   text-wrap: balance;
 }
+.section-head .ui-heading::after,
+.cta-band .ui-heading::after {
+  margin-inline: auto;
+}
 .cta-band p {
   margin: 10px auto 0;
-  color: var(--muted);
+  color: var(--ui-muted);
 }
 .cta-band .ctas {
   justify-content: center;
 }
 .site-footer {
   padding: 40px var(--gutter) max(32px, env(safe-area-inset-bottom));
-  color: var(--muted);
+  color: var(--ui-muted);
   text-align: center;
 }
 .site-footer p {
@@ -417,11 +339,11 @@ h3 {
   .logo span:last-child {
     display: none;
   }
-  .ctas .btn-primary,
-  .ctas .btn-secondary {
+  .ctas .ui-primary,
+  .ctas .ui-secondary {
     flex: 1 1 100%;
   }
-  .ctas .btn-ghost {
+  .ctas .ui-quiet {
     margin: 0 auto;
   }
   .showcase-bar {
@@ -430,12 +352,9 @@ h3 {
   .showcase-controls {
     align-items: flex-start;
   }
-  .chapters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .chapters button {
-    white-space: nowrap;
+  .site-footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
 }

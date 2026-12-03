@@ -18,8 +18,17 @@
   function label() {
     const playing = !video.paused;
     toggle.setAttribute('aria-label', playing ? 'Pausar el video' : 'Reproducir el video');
-    toggle.firstElementChild.textContent = playing ? '❚❚' : '▶';
-    toggle.classList.toggle('paused', !playing);
+    toggle.replaceChildren(UIIcons.element(playing ? 'pause' : 'play'));
+  }
+  function markChapter() {
+    let at = 0;
+    starts.forEach((t, i) => {
+      if (video.currentTime >= t) at = i;
+    });
+    chapters.forEach((el, i) => {
+      el.setAttribute('aria-current', String(i === at));
+      el.classList.toggle('ui-selected', i === at);
+    });
   }
   function play() {
     const p = video.play();
@@ -34,13 +43,7 @@
   video.addEventListener('play', label);
   video.addEventListener('pause', label);
   // El capítulo que se está viendo, y saltar a otro.
-  video.addEventListener('timeupdate', () => {
-    let at = 0;
-    starts.forEach((t, i) => {
-      if (video.currentTime >= t) at = i;
-    });
-    chapters.forEach((el, i) => el.setAttribute('aria-current', i === at ? 'true' : 'false'));
-  });
+  video.addEventListener('timeupdate', markChapter);
   chapters.forEach((el, i) =>
     el.addEventListener('click', () => {
       video.currentTime = starts[i] || 0;

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-ui-style="clean">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -10,7 +10,7 @@
       name="description"
       content="Creá tu personaje de D&D 5e paso a paso, jugá con tu party en una mesa en vivo y llevá la partida a un tablero con conjuros y luz dinámica. Gratis, sin registrarte."
     />
-    <meta name="theme-color" content="#0b171c" />
+    <meta name="theme-color" content="#0a1317" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Cuaderno de aventura" />
     <meta
@@ -25,8 +25,10 @@
     />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preload" href="./fonts/alegreya-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./theme.css" />
     <link rel="stylesheet" href="./landing.css" />
     <script src="./config.js" defer></script>
+    <script src="./icons.js" defer></script>
     <script src="./landing.js" defer></script>
     <script src="./updates.js" defer></script>
   </head>
@@ -39,7 +41,7 @@
       <nav aria-label="Principal">
         <a class="nav-link" href="#funciones">Funciones</a>
         <a class="nav-link" href="./app.html?cuenta=entrar" data-account>Entrar</a>
-        <a class="btn btn-primary btn-small" href="./app.html">Probar gratis</a>
+        <a class="ui-button ui-primary" href="./app.html">Probar gratis</a>
       </nav>
     </header>
 
@@ -49,17 +51,17 @@
         <div class="hero-inner">
           <div class="hero-content">
             <p class="eyebrow">D&amp;D 5e · reglas 2014 · en español</p>
-            <h1 id="hero-title">Cuaderno de aventura</h1>
+            <h1 class="ui-heading" id="hero-title">Cuaderno de aventura</h1>
             <p class="pitch">Tu personaje, tu mesa y el tablero de juego, en vivo y en un solo lugar.</p>
             <div class="ctas">
-              <a class="btn btn-primary" href="./app.html">Probar gratis</a>
-              <a class="btn btn-secondary" href="./app.html?cuenta=crear" data-account>Crear cuenta</a>
-              <a class="btn btn-ghost" href="./app.html?cuenta=entrar" data-account>Entrar</a>
+              <a class="ui-button ui-primary" href="./app.html">Probar gratis</a>
+              <a class="ui-button ui-secondary" href="./app.html?cuenta=crear" data-account>Crear cuenta</a>
+              <a class="ui-button ui-quiet" href="./app.html?cuenta=entrar" data-account>Entrar</a>
             </div>
             <p class="note">Sin registrarte: tus fichas quedan en tu dispositivo. Con una cuenta, en todos.</p>
           </div>
           <figure class="showcase">
-            <div class="showcase-frame">
+            <div class="showcase-frame ui-surface">
               <div class="showcase-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               <video
                 id="showcase"
@@ -79,15 +81,19 @@
             </div>
             <figcaption class="showcase-controls">
               <ol class="chapters" aria-label="Qué se ve en el video">
-                <li><button type="button" data-chapter="0">Creador de personajes</button></li>
-                <li><button type="button" data-chapter="1">Miniaturas</button></li>
-                <li><button type="button" data-chapter="2">Mesa en vivo</button></li>
-                <li><button type="button" data-chapter="3">Conjuros</button></li>
-                <li><button type="button" data-chapter="4">Luz dinámica</button></li>
+                <li><button class="ui-chip" type="button" data-chapter="0">Creador de personajes</button></li>
+                <li><button class="ui-chip" type="button" data-chapter="1">Miniaturas</button></li>
+                <li><button class="ui-chip" type="button" data-chapter="2">Mesa en vivo</button></li>
+                <li><button class="ui-chip" type="button" data-chapter="3">Conjuros</button></li>
+                <li><button class="ui-chip" type="button" data-chapter="4">Luz dinámica</button></li>
               </ol>
-              <button type="button" class="video-toggle" id="video-toggle" aria-label="Pausar el video" hidden>
-                <span aria-hidden="true">❚❚</span>
-              </button>
+              <button
+                type="button"
+                class="ui-button ui-secondary ui-icon-button"
+                id="video-toggle"
+                aria-label="Pausar el video"
+                hidden
+              ></button>
             </figcaption>
           </figure>
         </div>
@@ -96,10 +102,10 @@
       <section class="features" id="funciones" aria-labelledby="features-title">
         <div class="section-head">
           <p class="eyebrow">Todo lo que necesita tu mesa</p>
-          <h2 id="features-title">De la ficha al tablero, sin papeles.</h2>
+          <h2 class="ui-heading" id="features-title">De la ficha al tablero, sin papeles.</h2>
         </div>
         <div class="feature-grid">
-          <article class="feature">
+          <article class="feature ui-card">
             <img
               src="./assets/landing-creator.webp"
               alt="El creador de personajes, eligiendo la clase entre tarjetas"
@@ -113,7 +119,7 @@
               150 razas y los libros de 2014 que elija tu mesa.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature ui-card">
             <img
               src="./assets/landing-minis.webp"
               alt="La miniatura pixelada de Lyra de frente, con controles de peinado, pintura y giro"
@@ -127,7 +133,7 @@
               acompaña en la ficha y juega en el tablero.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature ui-card">
             <img
               src="./assets/landing-table.webp"
               alt="La pantalla del DM con la party, sus puntos de golpe y la iniciativa"
@@ -141,7 +147,7 @@
               tirada y botín. Cada jugador edita solo su ficha.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature ui-card">
             <img
               src="./assets/landing-spells.webp"
               alt="Una bola de fuego pixelada estallando entre criaturas sobre el tablero"
@@ -155,7 +161,7 @@
               números, y efectos pixelados que ve toda la mesa. Teletransportate o dejá un área que siga en el mapa.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature ui-card">
             <img
               src="./assets/landing-lighting.webp"
               alt="Un mapa a oscuras iluminado por antorchas, con sombras que siguen las paredes"
@@ -172,12 +178,12 @@
         </div>
       </section>
 
-      <section class="cta-band" aria-labelledby="cta-title">
-        <h2 id="cta-title">Tu próxima sesión empieza acá.</h2>
+      <section class="cta-band ui-card" aria-labelledby="cta-title">
+        <h2 class="ui-heading" id="cta-title">Tu próxima sesión empieza acá.</h2>
         <p>Creá tu personaje en minutos o armá la mesa para tu grupo.</p>
         <div class="ctas">
-          <a class="btn btn-primary" href="./app.html">Probar gratis</a>
-          <a class="btn btn-secondary" href="./app.html?cuenta=crear" data-account>Crear cuenta</a>
+          <a class="ui-button ui-primary" href="./app.html">Probar gratis</a>
+          <a class="ui-button ui-secondary" href="./app.html?cuenta=crear" data-account>Crear cuenta</a>
         </div>
       </section>
     </main>

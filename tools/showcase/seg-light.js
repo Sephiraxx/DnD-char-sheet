@@ -1,10 +1,9 @@
-// Segmento 4: luz dinámica desde la pantalla de un jugador (mapa a oscuras, antorcha, puerta).
+// Luz dinámica desde la pantalla de un jugador (mapa a oscuras, antorcha, puerta).
 const { chromium } = require('playwright');
 const L = require('./lib.js');
 module.exports = async function record(browser, base, out, shots = false) {
-  const ctx = await browser.newContext({
+  const ctx = await L.recordingContext(browser, base, {
     viewport: { width: 1280, height: 720 },
-    serviceWorkers: 'block',
     recordVideo: shots ? undefined : { dir: out, size: { width: 1280, height: 720 } },
   });
   const t0 = Date.now();
@@ -12,13 +11,13 @@ module.exports = async function record(browser, base, out, shots = false) {
     'dungeon',
     3,
     'small',
-    [{ id: 't1', kind: 'pc', character_id: 'c1', name: 'Lyra', x: 12, y: 10 }],
+    [{ id: 't1', kind: 'pc', character_id: 'c1', name: 'Lyra', x: 10, y: 9 }],
     {
       grid: { vision: { los: true, dark: true, light: 40 } },
       terrain: {
         lights: [
-          [3.5, 6, 30],
-          [16.5, 6, 20],
+          [9.5, 1.5, 30],
+          [4.5, 7.5, 20],
         ],
       },
     },
@@ -42,22 +41,8 @@ module.exports = async function record(browser, base, out, shots = false) {
   await page.goto(base + 'board.html#camp');
   await page.waitForFunction(() => window.Board?._state().mapId === 'map');
   await L.ready(page, true);
-  // Más cerca, sobre el recorrido de Lyra, sin salirse del mapa (como encuadra la vista del jugador).
-  await page.evaluate(() => {
-    const S = Board._state(),
-      c = Miniatures.boardCell,
-      r = document.querySelector('#board').getBoundingClientRect(),
-      s = 1.4;
-    const w = S.grid.cols * c * s,
-      h = S.grid.rows * c * s;
-    S.view = {
-      s,
-      x: Math.min(0, Math.max(r.width - w, r.width / 2 - 8.5 * c * s)),
-      y: Math.min(0, Math.max(r.height - h, r.height / 2 - 7.2 * c * s)),
-    };
-    S.touched = true;
-    S.dirty = true;
-  });
+  // El recorrido queda entre las barras flotantes, incluida la sala al norte de la puerta.
+  await L.camera(page, [3, 0, 16, 11], { left: 70, top: 65, width: 1140, height: 570 });
   await page.waitForTimeout(300);
   const at = (x, y) =>
     page.evaluate(
@@ -108,32 +93,33 @@ module.exports = async function record(browser, base, out, shots = false) {
       { timeout: 3000 },
     );
   await settle();
-  const a0 = await at(12.5, 10.5);
+  const a0 = await at(10.5, 9.5);
   await page.mouse.move(a0.x + 120, a0.y + 60);
   const start = Date.now();
   await page.waitForTimeout(700);
-  await drag([12.5, 10.5], [9.5, 8.5]);
-  await tokenAt(9, 8);
+  await drag([10.5, 9.5], [8.5, 7.5]);
+  await tokenAt(8, 7);
   await page.waitForTimeout(1000);
-  await drag([9.5, 8.5], [9.5, 5.5], 26);
-  await tokenAt(9, 5);
+  await drag([8.5, 7.5], [8.5, 5.5], 26);
+  await tokenAt(8, 5);
   await page.waitForTimeout(700);
   if (shots) await page.screenshot({ path: __dirname + '/s4a.png' });
-  // Abre la puerta del oeste: la pantalla del DM la guarda y el mapa llega a todos.
+  // Abre la puerta del norte: la pantalla del DM la guarda y el mapa llega a todos.
   await page.keyboard.press('Escape');
   await settle();
-  const door = await at(8.5, 5.5);
+  const door = await at(8.5, 4.5);
   await page.mouse.move(door.x, door.y, { steps: 14 });
   await page.waitForTimeout(250);
   await page.mouse.click(door.x, door.y);
   const m = board.maps[0],
-    i = 5 * 20 + 8;
+    i = 4 * board.maps[0].grid.cols + 8;
+  if (m.terrain.cells[i] !== 'D') throw new Error('Falta la puerta de la mazmorra');
   m.terrain = { ...m.terrain, cells: m.terrain.cells.slice(0, i) + 'O' + m.terrain.cells.slice(i + 1) };
   await page.evaluate(row => window.boardChanged('maps', { eventType: 'UPDATE', new: row }), m);
   await page.waitForTimeout(1100);
-  await drag([9.5, 5.5], [5.5, 6.5], 30);
-  await tokenAt(5, 6);
-  const away = await at(9, 9.5);
+  await drag([8.5, 5.5], [8.5, 2.5], 30);
+  await tokenAt(8, 2);
+  const away = await at(10, 5.5);
   await page.mouse.move(away.x, away.y, { steps: 12 });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1300);

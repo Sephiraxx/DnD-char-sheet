@@ -11,20 +11,26 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / '.tmp-test' / 'showcase'
 ASSETS = ROOT / 'assets'
-ORDER = [('creator', 1.0), ('minis', 1.35), ('table', .9), ('spells', .85), ('light', 1.4)]
+# Match the five chapter starts in index.html and the original 37.733 s loop.
+ORDER = [('creator', 0), ('minis', 123), ('table', 450), ('spells', 645), ('light', 879)]
+TOTAL_FRAMES = 1132
 FADE = .5
 FPS = 30
 
 
 def plan():
     segments = json.loads((WORK / 'segments' / 'segments.json').read_text())
-    clips, start = [], 0
-    for name, speed in ORDER:
-        source = segments[name]
-        frames = round((source['to'] - source['from']) / speed * FPS)
-        clips.append(dict(name=name, speed=speed, start=start, frames=frames, **source))
-        start += frames - round(FADE * FPS)
-    total_frames = start + round(FADE * FPS)
+    clips = []
+    for i, (name, start) in enumerate(ORDER):
+        end = ORDER[i + 1][1] + round(FADE * FPS) if i + 1 < len(ORDER) else TOTAL_FRAMES
+        frames = end - start
+        parts = segments[name].get('parts', [segments[name]])
+        # The table cuts from the DM to the player without keeping either page's load.
+        part_frames = [96, frames - 96] if name == 'table' else [frames]
+        clips.append(dict(name=name, start=start, frames=frames, parts=[
+            dict(source, frames=count, speed=(source['to'] - source['from']) * FPS / count)
+            for source, count in zip(parts, part_frames, strict=True)
+        ]))
     starts = [c['start'] / FPS for c in clips]
     fire = starts[3] + 2.0
     shots = [
@@ -32,26 +38,39 @@ def plan():
         (starts[1] + 7.9, 'landing-minis.webp', (0, 0, 1280, 720)),
         (starts[2] + 1, 'landing-table.webp', (0, 0, 1280, 720)),
         (fire, 'landing-spells.webp', (0, 0, 1280, 720)),
-        (total_frames / FPS - 1.6, 'landing-lighting.webp', (0, 0, 1280, 720)),
+        (TOTAL_FRAMES / FPS - 1.6, 'landing-lighting.webp', (0, 0, 1280, 720)),
         (fire, 'showcase-poster.webp', None),
     ]
-    return dict(clips=clips, frames=total_frames, fps=FPS, fade=FADE, shots=shots)
+    return dict(clips=clips, frames=TOTAL_FRAMES, fps=FPS, fade=FADE, shots=shots)
 
 
 def ffmpeg_render(p, ffmpeg):
     inputs, filters = [], []
-    for i, c in enumerate(p['clips']):
-        if c['file'].endswith('.ffconcat'):
-            inputs += ['-safe', '0']
-        inputs += ['-i', c['file']]
-        filters.append(f"[{i}:v]trim=start={c['from']:.3f}:end={c['to']:.3f},setpts=(PTS-STARTPTS)/{c['speed']},fps={FPS},scale=1280:720,format=yuv420p,settb=AVTB[v{i}]")
-    last = 'v0'
+    n = 0
+    for i, clip in enumerate(p['clips']):
+        labels = []
+        for part in clip['parts']:
+            if part['file'].endswith('.ffconcat'):
+                inputs += ['-safe', '0']
+            inputs += ['-i', part['file']]
+            label = f'[v{i}]' if len(clip['parts']) == 1 else f'[part{n}]'
+            filters.append(
+                f"[{n}:v]trim=start={part['from']:.3f}:end={part['to']:.3f},"
+                f"setpts=(PTS-STARTPTS)/{part['speed']},fps={FPS},scale=1280:720,setsar=1,"
+                f"format=yuv420p,tpad=stop_mode=clone:stop_duration=0.1,"
+                f"trim=end_frame={part['frames']},settb=AVTB{label}"
+            )
+            labels.append(label)
+            n += 1
+        if len(labels) > 1:
+            filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0[v{i}]")
+    filters.append('[v0]split[creator][head0]')
+    last = 'creator'
     for i, c in enumerate(p['clips'][1:], 1):
         out = f'x{i}'
         filters.append(f"[{last}][v{i}]xfade=transition=fade:duration={FADE}:offset={c['start']/FPS:.6f}[{out}]")
         last = out
-    first = p['clips'][0]
-    filters.append(f"[0:v]trim=start={first['from']:.3f}:duration={FADE},setpts=PTS-STARTPTS,fps={FPS},format=yuv420p,settb=AVTB[head]")
+    filters.append(f"[head0]trim=duration={FADE},setpts=PTS-STARTPTS[head]")
     filters.append(f"[{last}][head]xfade=transition=fade:duration={FADE}:offset={p['frames']/FPS-FADE:.6f}[loop]")
     master = WORK / 'master.mp4'
     subprocess.run([ffmpeg, '-y', '-loglevel', 'error', *inputs, '-filter_complex', ';'.join(filters), '-map', '[loop]', '-an', '-frames:v', str(p['frames']), '-c:v', 'libx264', '-crf', '14', '-preset', 'medium', str(master)], check=True)
