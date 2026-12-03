@@ -255,14 +255,21 @@ const DmTools = (() => {
   async function treasureLoot() {
     const t = lastTreasure;
     if (!t) throw Error('Primero tirá un tesoro.');
+    const campaignId = current;
     const chest = TableExtras.cleanChest(new FormData($('#dialog-form')).get('chest'));
     const rows = [
       ...(Object.values(t.coins).some(Boolean) ? [{ name: 'Monedas: ' + coinsText(t.coins), qty: 1, notes: '' }] : []),
       ...t.valuables.map(v => ({ name: `${v.name} (${v.type}, ${v.value} po)`, qty: v.qty, notes: '' })),
       ...t.items.map(i => ({ name: i.name, qty: 1, notes: '', data: { ref: ItemRef.parse('magic:' + i.id) } })),
     ];
-    for (const row of rows)
-      await Cloud.addLoot(current, { ...row, hidden: true, ...(chest ? { data: { ...row.data, chest } } : {}) });
+    for (const row of rows) {
+      const saved = await Cloud.addLoot(campaignId, {
+        ...row,
+        hidden: true,
+        ...(chest ? { data: { ...row.data, chest } } : {}),
+      });
+      if (!saved?.legacy) TableExtras.setChestOpen(campaignId, chest);
+    }
     $('#modal').close();
     toast(
       `${rows.length} ${rows.length === 1 ? 'entrada en el botín, oculta hasta que la muestres.' : 'entradas en el botín, ocultas hasta que las muestres.'}`,

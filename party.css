@@ -1116,6 +1116,27 @@
 .dm-line .dm-actions {
   justify-content: end;
 }
+.dm-loot-chest-head {
+  flex-wrap: wrap;
+}
+.dm-loot-chest-head > :first-child {
+  flex: 1 1 10rem;
+}
+.dm-loot-chest-head .dm-actions {
+  margin-inline-start: auto;
+}
+.dm-loot-chest-head h3 .ui-button {
+  max-width: 100%;
+  justify-content: start;
+  white-space: normal;
+  text-align: start;
+}
+.dm-loot-chest-head h3 .ui-icon {
+  flex: none;
+}
+.dm-loot-chest-head [aria-expanded='false'] .ui-icon {
+  transform: rotate(-90deg);
+}
 .dm-table .ui-action-list.dm-init-list {
   --ui-action-columns: 28px minmax(0, 1fr) max-content;
 }
