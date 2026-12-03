@@ -292,6 +292,141 @@ async function wallsAndDoors(browser, base, errors) {
   await context.close();
 }
 
+async function hiddenLoot(browser, base, errors) {
+  const campaign = { id: 'botin-cripta', name: 'La cripta', code: 'CRIPTA', dm_id: 'dm', settings: {} };
+  const character = { id: 'lyra', owner_id: 'player', name: fixture.name, data: fixture };
+  const snapshot = {
+    campaign,
+    characters: [character],
+    members: [],
+    combatants: [],
+    secrets: [],
+    loot: [],
+    homebrew: [],
+  };
+  const updates = [];
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  try {
+    // Las dos pantallas reciben todas las filas para probar también el filtro de la ficha del propio DM.
+    await context.exposeFunction('readLootParty', () => snapshot);
+    await context.exposeFunction('insertTestLoot', (campaignId, item) => {
+      const row = { ...item, campaign_id: campaignId, id: String(snapshot.loot.length + 1) };
+      snapshot.loot.push(row);
+      return row;
+    });
+    await context.exposeFunction('updateTestLoot', (ids, hidden) => {
+      updates.push({ ids, hidden });
+      for (const row of snapshot.loot) if (ids.includes(row.id)) row.hidden = hidden;
+    });
+    await context.route('**/config.js', route =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+    );
+    await context.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+          `
+        Object.assign(Cloud, {
+          enabled: true, user: async () => ({ id: 'dm' }), party: readLootParty, events: async () => [],
+          addLoot: insertTestLoot, setLootHidden: updateTestLoot, preparedEncounters: async () => [],
+          reconcile: async () => ({ action: 'none' }), pendingCommands: async () => [],
+          subscribe: async (_, handler) => { window.lootChanged = handler; return () => {}; },
+        });`,
+      }),
+    );
+    const dm = await context.newPage();
+    dm.on('pageerror', e => errors.push('Botín (DM): ' + e.message));
+    await dm.goto(base + 'dm.html#' + campaign.id);
+    await dm.getByRole('tab', { name: 'Campaña' }).click();
+    const loot = dm
+      .locator('[data-dm-slot="extras"] .dm-section')
+      .filter({ has: dm.getByRole('heading', { name: 'Botín de la party' }) });
+    const chest = 'Cofre de la cripta';
+    const items = ['Llave de hueso', 'Carta sellada', 'Cuerda de cáñamo'];
+    const dialog = dm.getByRole('dialog');
+    for (const [index, name] of items.entries()) {
+      await loot.getByRole('button', { name: '+ Agregar botín' }).click();
+      await dialog.getByLabel('Objeto', { exact: true }).fill(name);
+      const visible = dialog.getByLabel('Mostrar ya a la mesa');
+      check('Botín nuevo: «' + name + '» se prepara oculto', !(await visible.isChecked()));
+      if (index === items.length - 1) await visible.check();
+      else await dialog.getByLabel('Cofre o lugar').fill('  ' + chest + '  ');
+      if (index === 1)
+        check(
+          'Botín: el formulario sugiere el cofre ya usado',
+          (await dialog.locator('#loot-chests option').getAttribute('value')) === chest,
+        );
+      await dialog.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await loot.getByText(name, { exact: true }).waitFor();
+    }
+    check(
+      'Botín: el cofre agrupa los dos objetos ocultos',
+      (await loot.getByText('2 objetos · 2 ocultos').count()) === 1,
+    );
+    for (const style of ['clean', 'pixel']) {
+      await dm.evaluate(style => UIStyle.set(style), style);
+      check(
+        `Botín: la lista del DM entra en 390 px (${style})`,
+        await loot.evaluate(el => document.documentElement.scrollWidth <= 390 && el.scrollWidth <= el.clientWidth),
+      );
+    }
+
+    const player = await context.newPage();
+    player.on('pageerror', e => errors.push('Botín (jugador): ' + e.message));
+    await player.goto(base + 'app.html');
+    await player.evaluate(
+      ({ character, campaign }) => {
+        const id = CharacterStorage.add(Rules.validate(character.data));
+        localStorage.setItem('dnd-party-active-v1', id);
+        Cloud.setLink(CharacterStorage.activeKey(), {
+          campaignId: campaign.id,
+          characterId: character.id,
+          campaignName: campaign.name,
+          code: campaign.code,
+        });
+      },
+      { character, campaign },
+    );
+    await player.goto(base + 'app.html?botin#table');
+    const shared = player
+      .locator('.sheet-table section')
+      .filter({ has: player.getByRole('heading', { name: 'Botín compartido' }) });
+    await shared.getByText(items[2], { exact: true }).waitFor();
+    await player.waitForFunction(() => !!window.lootChanged);
+    check(
+      'Botín: Mesa solo muestra el objeto suelto antes de revelar el cofre',
+      (await shared.locator('.sheet-line b').allTextContents()).join() === items[2],
+    );
+
+    await loot.getByRole('button', { name: 'Mostrar a la mesa', exact: true }).click();
+    await loot.getByText('2 objetos · 0 ocultos').waitFor();
+    await player.evaluate(() => window.lootChanged('loot'));
+    await shared.getByText(items[0], { exact: true }).waitFor();
+    check(
+      'Botín: mostrar el cofre actualiza los dos objetos juntos y aparecen en Mesa con su cofre',
+      updates.length === 1 &&
+        updates[0].ids.join() === '1,2' &&
+        updates[0].hidden === false &&
+        (await shared.locator('.sheet-line b').allTextContents()).join() === items.join() &&
+        (await shared.getByText(chest, { exact: true }).count()) === 2,
+    );
+
+    await dm.getByRole('tab', { name: 'Preparar' }).click();
+    await dm.getByRole('button', { name: 'Generar tesoro' }).click();
+    await dialog.getByRole('button', { name: 'Tirar', exact: true }).click();
+    await dialog.getByLabel('Cofre o lugar').fill('  Bajo el altar  ');
+    await dialog.getByRole('button', { name: 'Pasar al botín de la mesa' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    check(
+      'Botín: el tesoro generado queda oculto con su lugar',
+      snapshot.loot.length === 4 && snapshot.loot[3].hidden && snapshot.loot[3].data.chest === 'Bajo el altar',
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 // Portada, inicio de la app y enlaces directos (index.html → app.html).
 async function entryPages(browser, base, errors) {
   const fresh = async (opts = {}) => {
@@ -743,8 +878,9 @@ async function main() {
     base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
+    await hiddenLoot(browser, base, errors);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(base + 'app.html');
     check('Inicio: el tablero no se carga junto con la ficha', await page.evaluate(() => !window.Board));

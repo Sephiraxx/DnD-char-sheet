@@ -204,6 +204,7 @@ create table if not exists public.loot (
   claimed_name text check (claimed_name is null or char_length(claimed_name) <= 100),
   created_at timestamptz not null default now()
 );
+alter table public.loot add column if not exists hidden boolean not null default false;
 create index if not exists loot_campaign on public.loot (campaign_id);
 
 create table if not exists public.homebrew (
@@ -220,15 +221,16 @@ alter table public.loot enable row level security;
 alter table public.homebrew enable row level security;
 
 drop policy if exists loot_select on public.loot;
-create policy loot_select on public.loot for select using (public.is_member(campaign_id));
+create policy loot_select on public.loot for select
+  using (public.is_dm(campaign_id) or (public.is_member(campaign_id) and not hidden));
 drop policy if exists loot_insert on public.loot;
 create policy loot_insert on public.loot for insert with check (public.is_dm(campaign_id));
 drop policy if exists loot_delete on public.loot;
 create policy loot_delete on public.loot for delete using (public.is_dm(campaign_id));
--- Un jugador solo puede reclamar un objeto libre para una ficha propia.
+-- Un jugador solo puede reclamar un objeto libre y visible para una ficha propia.
 drop policy if exists loot_update on public.loot;
 create policy loot_update on public.loot for update
-  using (public.is_dm(campaign_id) or (public.is_member(campaign_id) and claimed_character is null))
+  using (public.is_dm(campaign_id) or (public.is_member(campaign_id) and claimed_character is null and not hidden))
   with check (public.is_dm(campaign_id) or public.owns_character(claimed_character));
 
 create or replace function public.loot_guard() returns trigger
@@ -240,6 +242,7 @@ begin
     new.qty := old.qty;
     new.notes := old.notes;
     new.data := old.data;
+    new.hidden := old.hidden;
     new.created_at := old.created_at;
     -- Reservado por el DM para una ficha: nadie más lo puede reclamar.
     if new.claimed_character is not null and coalesce(old.data->>'for', '') <> ''
@@ -1017,7 +1020,7 @@ declare
   delivery bigint;
 begin
   select * into item from loot where id = p_loot for update;
-  if not found or not is_member(item.campaign_id) then raise exception 'Ese objeto ya no está disponible.'; end if;
+  if not found or not is_member(item.campaign_id) or (item.hidden and not is_dm(item.campaign_id)) then raise exception 'Ese objeto ya no está disponible.'; end if;
   select * into recipient
     from characters c where c.id = p_character and c.owner_id = auth.uid() and c.campaign_id = item.campaign_id;
   if not found then raise exception 'Elegí una ficha propia de esta mesa.'; end if;
@@ -1026,8 +1029,9 @@ begin
     raise exception 'El objeto está reservado para otra ficha.';
   end if;
   update loot set claimed_character = p_character, claimed_name = recipient.name where id = p_loot;
-  insert into events (campaign_id, author_id, kind, target_character, payload)
-    values (item.campaign_id, auth.uid(), 'item', p_character, jsonb_build_object(
+  -- Si el DM lo toma para su propia ficha, un objeto oculto tampoco aparece en la actividad de la mesa.
+  insert into events (campaign_id, author_id, kind, target_character, visibility, payload)
+    values (item.campaign_id, auth.uid(), 'item', p_character, case when item.hidden then 'target' else 'all' end, jsonb_build_object(
       'name', item.name, 'qty', item.qty, 'notes', item.notes, 'ref', item.data->'ref', 'from', 'Botín'
     )) returning id into delivery;
   return delivery;
