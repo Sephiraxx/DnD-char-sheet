@@ -18560,5 +18560,845 @@
         }
       }
     }
+  },
+  {
+    "id": "solar",
+    "name": "Solar",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "solar_px_r000.png",
+    "anchor": {
+      "x": 116,
+      "y": 145
+    },
+    "rotations": {
+      "135": {
+        "image": "solar_px_r135.png",
+        "anchor": {
+          "x": 119,
+          "y": 105
+        }
+      },
+      "180": {
+        "image": "solar_px_r180.png",
+        "anchor": {
+          "x": 80,
+          "y": 96
+        }
+      },
+      "225": {
+        "image": "solar_px_r225.png",
+        "anchor": {
+          "x": 45,
+          "y": 134
+        }
+      },
+      "270": {
+        "image": "solar_px_r270.png",
+        "anchor": {
+          "x": 38,
+          "y": 167
+        }
+      },
+      "315": {
+        "image": "solar_px_r315.png",
+        "anchor": {
+          "x": 66,
+          "y": 153
+        }
+      },
+      "000": {
+        "image": "solar_px_r000.png",
+        "anchor": {
+          "x": 116,
+          "y": 145
+        }
+      },
+      "045": {
+        "image": "solar_px_r045.png",
+        "anchor": {
+          "x": 104,
+          "y": 169
+        }
+      },
+      "090": {
+        "image": "solar_px_r090.png",
+        "anchor": {
+          "x": 94,
+          "y": 144
+        }
+      }
+    }
+  },
+  {
+    "id": "empyrean",
+    "name": "Empíreo",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "empyrean_px_r000.png",
+    "anchor": {
+      "x": 58,
+      "y": 138
+    },
+    "rotations": {
+      "135": {
+        "image": "empyrean_px_r135.png",
+        "anchor": {
+          "x": 100,
+          "y": 178
+        }
+      },
+      "180": {
+        "image": "empyrean_px_r180.png",
+        "anchor": {
+          "x": 112,
+          "y": 134
+        }
+      },
+      "225": {
+        "image": "empyrean_px_r225.png",
+        "anchor": {
+          "x": 82,
+          "y": 137
+        }
+      },
+      "270": {
+        "image": "empyrean_px_r270.png",
+        "anchor": {
+          "x": 58,
+          "y": 130
+        }
+      },
+      "315": {
+        "image": "empyrean_px_r315.png",
+        "anchor": {
+          "x": 66,
+          "y": 130
+        }
+      },
+      "000": {
+        "image": "empyrean_px_r000.png",
+        "anchor": {
+          "x": 58,
+          "y": 138
+        }
+      },
+      "045": {
+        "image": "empyrean_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 193
+        }
+      },
+      "090": {
+        "image": "empyrean_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 207
+        }
+      }
+    }
+  },
+  {
+    "id": "aurelia",
+    "name": "Aurelia",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "aurelia_px_r000.png",
+    "anchor": {
+      "x": 41,
+      "y": 59
+    },
+    "rotations": {
+      "135": {
+        "image": "aurelia_px_r135.png",
+        "anchor": {
+          "x": 42,
+          "y": 61
+        }
+      },
+      "180": {
+        "image": "aurelia_px_r180.png",
+        "anchor": {
+          "x": 43,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "aurelia_px_r225.png",
+        "anchor": {
+          "x": 35,
+          "y": 54
+        }
+      },
+      "270": {
+        "image": "aurelia_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 66
+        }
+      },
+      "315": {
+        "image": "aurelia_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 62
+        }
+      },
+      "000": {
+        "image": "aurelia_px_r000.png",
+        "anchor": {
+          "x": 41,
+          "y": 59
+        }
+      },
+      "045": {
+        "image": "aurelia_px_r045.png",
+        "anchor": {
+          "x": 38,
+          "y": 67
+        }
+      },
+      "090": {
+        "image": "aurelia_px_r090.png",
+        "anchor": {
+          "x": 34,
+          "y": 68
+        }
+      }
+    }
+  },
+  {
+    "id": "archaic",
+    "name": "Arcaico",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "archaic_px_r000.png",
+    "anchor": {
+      "x": 132,
+      "y": 195
+    },
+    "rotations": {
+      "135": {
+        "image": "archaic_px_r135.png",
+        "anchor": {
+          "x": 138,
+          "y": 237
+        }
+      },
+      "180": {
+        "image": "archaic_px_r180.png",
+        "anchor": {
+          "x": 162,
+          "y": 210
+        }
+      },
+      "225": {
+        "image": "archaic_px_r225.png",
+        "anchor": {
+          "x": 107,
+          "y": 261
+        }
+      },
+      "270": {
+        "image": "archaic_px_r270.png",
+        "anchor": {
+          "x": 103,
+          "y": 246
+        }
+      },
+      "315": {
+        "image": "archaic_px_r315.png",
+        "anchor": {
+          "x": 153,
+          "y": 195
+        }
+      },
+      "000": {
+        "image": "archaic_px_r000.png",
+        "anchor": {
+          "x": 132,
+          "y": 195
+        }
+      },
+      "045": {
+        "image": "archaic_px_r045.png",
+        "anchor": {
+          "x": 68,
+          "y": 269
+        }
+      },
+      "090": {
+        "image": "archaic_px_r090.png",
+        "anchor": {
+          "x": 68,
+          "y": 286
+        }
+      }
+    }
+  },
+  {
+    "id": "archon-of-the-triumvirate",
+    "name": "Arconte del Triunvirato",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "archon-of-the-triumvirate_px_r000.png",
+    "anchor": {
+      "x": 43,
+      "y": 49
+    },
+    "rotations": {
+      "135": {
+        "image": "archon-of-the-triumvirate_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "archon-of-the-triumvirate_px_r180.png",
+        "anchor": {
+          "x": 29,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "archon-of-the-triumvirate_px_r225.png",
+        "anchor": {
+          "x": 30,
+          "y": 52
+        }
+      },
+      "270": {
+        "image": "archon-of-the-triumvirate_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 53
+        }
+      },
+      "315": {
+        "image": "archon-of-the-triumvirate_px_r315.png",
+        "anchor": {
+          "x": 39,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "archon-of-the-triumvirate_px_r000.png",
+        "anchor": {
+          "x": 43,
+          "y": 49
+        }
+      },
+      "045": {
+        "image": "archon-of-the-triumvirate_px_r045.png",
+        "anchor": {
+          "x": 33,
+          "y": 55
+        }
+      },
+      "090": {
+        "image": "archon-of-the-triumvirate_px_r090.png",
+        "anchor": {
+          "x": 39,
+          "y": 53
+        }
+      }
+    }
+  },
+  {
+    "id": "ki-rin",
+    "name": "Ki-rin",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ki-rin_px_r000.png",
+    "anchor": {
+      "x": 118,
+      "y": 107
+    },
+    "rotations": {
+      "135": {
+        "image": "ki-rin_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 152
+        }
+      },
+      "180": {
+        "image": "ki-rin_px_r180.png",
+        "anchor": {
+          "x": 77,
+          "y": 135
+        }
+      },
+      "225": {
+        "image": "ki-rin_px_r225.png",
+        "anchor": {
+          "x": 79,
+          "y": 131
+        }
+      },
+      "270": {
+        "image": "ki-rin_px_r270.png",
+        "anchor": {
+          "x": 60,
+          "y": 168
+        }
+      },
+      "315": {
+        "image": "ki-rin_px_r315.png",
+        "anchor": {
+          "x": 81,
+          "y": 150
+        }
+      },
+      "000": {
+        "image": "ki-rin_px_r000.png",
+        "anchor": {
+          "x": 118,
+          "y": 107
+        }
+      },
+      "045": {
+        "image": "ki-rin_px_r045.png",
+        "anchor": {
+          "x": 97,
+          "y": 116
+        }
+      },
+      "090": {
+        "image": "ki-rin_px_r090.png",
+        "anchor": {
+          "x": 60,
+          "y": 143
+        }
+      }
+    }
+  },
+  {
+    "id": "alyxian-callous",
+    "name": "Alyxian el Insensible",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "alyxian-callous_px_r000.png",
+    "anchor": {
+      "x": 107,
+      "y": 129
+    },
+    "rotations": {
+      "135": {
+        "image": "alyxian-callous_px_r135.png",
+        "anchor": {
+          "x": 108,
+          "y": 90
+        }
+      },
+      "180": {
+        "image": "alyxian-callous_px_r180.png",
+        "anchor": {
+          "x": 69,
+          "y": 79
+        }
+      },
+      "225": {
+        "image": "alyxian-callous_px_r225.png",
+        "anchor": {
+          "x": 61,
+          "y": 129
+        }
+      },
+      "270": {
+        "image": "alyxian-callous_px_r270.png",
+        "anchor": {
+          "x": 39,
+          "y": 158
+        }
+      },
+      "315": {
+        "image": "alyxian-callous_px_r315.png",
+        "anchor": {
+          "x": 65,
+          "y": 142
+        }
+      },
+      "000": {
+        "image": "alyxian-callous_px_r000.png",
+        "anchor": {
+          "x": 107,
+          "y": 129
+        }
+      },
+      "045": {
+        "image": "alyxian-callous_px_r045.png",
+        "anchor": {
+          "x": 91,
+          "y": 149
+        }
+      },
+      "090": {
+        "image": "alyxian-callous_px_r090.png",
+        "anchor": {
+          "x": 87,
+          "y": 125
+        }
+      }
+    }
+  },
+  {
+    "id": "unicorn",
+    "name": "Unicornio",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "unicorn_px_r000.png",
+    "anchor": {
+      "x": 47,
+      "y": 56
+    },
+    "rotations": {
+      "135": {
+        "image": "unicorn_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 105
+        }
+      },
+      "180": {
+        "image": "unicorn_px_r180.png",
+        "anchor": {
+          "x": 46,
+          "y": 88
+        }
+      },
+      "225": {
+        "image": "unicorn_px_r225.png",
+        "anchor": {
+          "x": 52,
+          "y": 60
+        }
+      },
+      "270": {
+        "image": "unicorn_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 61
+        }
+      },
+      "315": {
+        "image": "unicorn_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 69
+        }
+      },
+      "000": {
+        "image": "unicorn_px_r000.png",
+        "anchor": {
+          "x": 47,
+          "y": 56
+        }
+      },
+      "045": {
+        "image": "unicorn_px_r045.png",
+        "anchor": {
+          "x": 61,
+          "y": 75
+        }
+      },
+      "090": {
+        "image": "unicorn_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 100
+        }
+      }
+    }
+  },
+  {
+    "id": "vampiric-jade-statue",
+    "name": "Estatua de jade vampírica",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "vampiric-jade-statue_px_r000.png",
+    "anchor": {
+      "x": 39,
+      "y": 81
+    },
+    "rotations": {
+      "135": {
+        "image": "vampiric-jade-statue_px_r135.png",
+        "anchor": {
+          "x": 42,
+          "y": 74
+        }
+      },
+      "180": {
+        "image": "vampiric-jade-statue_px_r180.png",
+        "anchor": {
+          "x": 58,
+          "y": 93
+        }
+      },
+      "225": {
+        "image": "vampiric-jade-statue_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 97
+        }
+      },
+      "270": {
+        "image": "vampiric-jade-statue_px_r270.png",
+        "anchor": {
+          "x": 54,
+          "y": 80
+        }
+      },
+      "315": {
+        "image": "vampiric-jade-statue_px_r315.png",
+        "anchor": {
+          "x": 56,
+          "y": 81
+        }
+      },
+      "000": {
+        "image": "vampiric-jade-statue_px_r000.png",
+        "anchor": {
+          "x": 39,
+          "y": 81
+        }
+      },
+      "045": {
+        "image": "vampiric-jade-statue_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 78
+        }
+      },
+      "090": {
+        "image": "vampiric-jade-statue_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 83
+        }
+      }
+    }
+  },
+  {
+    "id": "trostani",
+    "name": "Trostani",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "trostani_px_r000.png",
+    "anchor": {
+      "x": 53,
+      "y": 94
+    },
+    "rotations": {
+      "135": {
+        "image": "trostani_px_r135.png",
+        "anchor": {
+          "x": 47,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "trostani_px_r180.png",
+        "anchor": {
+          "x": 63,
+          "y": 81
+        }
+      },
+      "225": {
+        "image": "trostani_px_r225.png",
+        "anchor": {
+          "x": 53,
+          "y": 100
+        }
+      },
+      "270": {
+        "image": "trostani_px_r270.png",
+        "anchor": {
+          "x": 43,
+          "y": 100
+        }
+      },
+      "315": {
+        "image": "trostani_px_r315.png",
+        "anchor": {
+          "x": 63,
+          "y": 93
+        }
+      },
+      "000": {
+        "image": "trostani_px_r000.png",
+        "anchor": {
+          "x": 53,
+          "y": 94
+        }
+      },
+      "045": {
+        "image": "trostani_px_r045.png",
+        "anchor": {
+          "x": 49,
+          "y": 98
+        }
+      },
+      "090": {
+        "image": "trostani_px_r090.png",
+        "anchor": {
+          "x": 43,
+          "y": 111
+        }
+      }
+    }
+  },
+  {
+    "id": "riverine",
+    "name": "Espíritu del río",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "riverine_px_r000.png",
+    "anchor": {
+      "x": 39,
+      "y": 89
+    },
+    "rotations": {
+      "135": {
+        "image": "riverine_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 90
+        }
+      },
+      "180": {
+        "image": "riverine_px_r180.png",
+        "anchor": {
+          "x": 63,
+          "y": 79
+        }
+      },
+      "225": {
+        "image": "riverine_px_r225.png",
+        "anchor": {
+          "x": 42,
+          "y": 85
+        }
+      },
+      "270": {
+        "image": "riverine_px_r270.png",
+        "anchor": {
+          "x": 54,
+          "y": 89
+        }
+      },
+      "315": {
+        "image": "riverine_px_r315.png",
+        "anchor": {
+          "x": 62,
+          "y": 89
+        }
+      },
+      "000": {
+        "image": "riverine_px_r000.png",
+        "anchor": {
+          "x": 39,
+          "y": 89
+        }
+      },
+      "045": {
+        "image": "riverine_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 98
+        }
+      },
+      "090": {
+        "image": "riverine_px_r090.png",
+        "anchor": {
+          "x": 37,
+          "y": 107
+        }
+      }
+    }
+  },
+  {
+    "id": "sea-fury",
+    "name": "Furia marina",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "sea-fury_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "sea-fury_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "sea-fury_px_r180.png",
+        "anchor": {
+          "x": 28,
+          "y": 39
+        }
+      },
+      "225": {
+        "image": "sea-fury_px_r225.png",
+        "anchor": {
+          "x": 28,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "sea-fury_px_r270.png",
+        "anchor": {
+          "x": 28,
+          "y": 44
+        }
+      },
+      "315": {
+        "image": "sea-fury_px_r315.png",
+        "anchor": {
+          "x": 28,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "sea-fury_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "sea-fury_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "090": {
+        "image": "sea-fury_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
   }
 ]

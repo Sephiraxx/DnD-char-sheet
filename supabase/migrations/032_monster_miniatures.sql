@@ -39,7 +39,9 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'tarrasque', 'kraken', 'kraken-juvenile', 'thessalkraken', 'thessalhydra',
     'astral-dreadnought', 'isperia', 'androsphinx', 'gynosphinx',
     'lazav', 'hertilod', 'nightmare-beast', 'borthak', 'muiral',
-    'loup-garou', 'peryton-monstrous', 'maw-of-sekolah', 'thousand-teeth'
+    'loup-garou', 'peryton-monstrous', 'maw-of-sekolah', 'thousand-teeth',
+    'solar', 'empyrean', 'aurelia', 'archaic', 'archon-of-the-triumvirate', 'ki-rin',
+    'alyxian-callous', 'unicorn', 'vampiric-jade-statue', 'trostani', 'riverine', 'sea-fury'
   )));
 notify pgrst, 'reload schema';
 commit;

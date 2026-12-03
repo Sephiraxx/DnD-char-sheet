@@ -16,6 +16,7 @@ function setup() {
     'monster-miniatures-undead.js',
     'monster-miniatures-aberrations.js',
     'monster-miniatures-monstrosities.js',
+    'monster-miniatures-celestials.js',
     'creature-miniatures.js',
     'party-view.js',
   ]);
