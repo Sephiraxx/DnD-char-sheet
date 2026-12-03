@@ -2082,6 +2082,7 @@ async function main() {
     await require('./browser-neighbours')(browser, base, check, errors);
     await require('./browser-hud')(browser, base, check, errors);
     await require('./browser-board-dialogs')(browser, base, check, errors);
+    await require('./browser-dungeon')(browser, base, check, errors);
     await require('./browser-ui-foundation')(browser, base, check, errors);
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);

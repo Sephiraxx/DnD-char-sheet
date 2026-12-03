@@ -1,14 +1,26 @@
 // Puertas: clientes reales con el guardado y el canal de la mesa en memoria.
 const fs = require('node:fs');
 const path = require('node:path');
+const B = require('../board-core');
 const ROOT = path.join(__dirname, '..');
 module.exports = async function doors(browser, base, check, errors, before = false) {
   const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/wizard-3.json'), 'utf8'));
   const generated = require('../board-gen').generate('dungeon', { cols: 16, rows: 12, seed: 42 });
   const cells = generated.terrain;
-  const idx = cells.indexOf('D'),
-    x = idx % 16,
-    y = Math.floor(idx / 16);
+  // La planta puede dejar puertas en ambos ejes. Usar las más cercanas al centro para que el editor no tape los toques.
+  const doors = [...cells]
+    .flatMap((code, i) => (code === 'D' ? [{ i, x: i % generated.cols, y: Math.floor(i / generated.cols) }] : []))
+    .sort((a, b) => Math.hypot(a.x - 8, a.y - 6) - Math.hypot(b.x - 8, b.y - 6));
+  const [{ i: idx, x, y }, { i: idx2, x: cx, y: cy }] = doors;
+  const approach = (x, y) =>
+    [
+      [x - 1, y],
+      [x, y - 1],
+      [x + 1, y],
+      [x, y + 1],
+    ].find(([px, py]) => B.seamWalkable(B.at(generated, cells, px, py)));
+  const [tx, ty] = approach(x, y),
+    horizontal = tx !== x;
   const store = {
     board: { campaign_id: 'doors', map_id: 'map' },
     maps: [
@@ -21,7 +33,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
         fog: { on: false },
       },
     ],
-    tokens: [{ id: 't1', map_id: 'map', kind: 'pc', character_id: 'c1', name: 'Lyra', x: x - 1, y, size: 1 }],
+    tokens: [{ id: 't1', map_id: 'map', kind: 'pc', character_id: 'c1', name: 'Lyra', x: tx, y: ty, size: 1 }],
   };
   const party = {
     campaign: { id: 'doors', name: 'Cripta', dm_id: 'dm', settings: {} },
@@ -116,7 +128,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
   await dm.locator('[data-action=bd-tool][data-tool=walls]').click();
   await dm.locator('[data-action=bd-wall-mode][data-v=door]').click();
   await tap(dm, x, y);
-  await tap(dm, x + 1, y);
+  await tap(dm, x + Number(horizontal), y + Number(!horizontal));
   await dm.locator('[data-action=bd-tool][data-tool=move]').click();
   await player.waitForFunction(() => Board._state().walls.length === 1);
   await dm.waitForTimeout(600);
@@ -126,8 +138,8 @@ module.exports = async function doors(browser, base, check, errors, before = fal
       await page.screenshot({ path: path.join(dir, `${phase}-${name}-${who === 'p1' ? 'player' : who}.png`) });
   };
   await captureCase('perpendicular');
-  // Same corridor, with the wall segment directly on the terrain door's vertical doorway.
-  store.maps[0].terrain.walls = [[x + 0.5, y, x + 0.5, y + 1, 1]];
+  // Same corridor, with the wall segment directly on the terrain doorway.
+  store.maps[0].terrain.walls = [horizontal ? [x + 0.5, y, x + 0.5, y + 1, 1] : [x, y + 0.5, x + 1, y + 0.5, 1]];
   for (const page of Object.values(pages))
     await page.evaluate(m => {
       Board._state().editedAt = -Infinity; // This fixture update is not an echo of the DM's previous edit.
@@ -262,9 +274,6 @@ module.exports = async function doors(browser, base, check, errors, before = fal
         Board._state().party.characters[0].data = data;
       }, data);
   };
-  const idx2 = cells.indexOf('D', idx + 1),
-    cx = idx2 % 16,
-    cy = Math.floor(idx2 / 16);
   await lockDoor(cx + 0.5, cy + 0.5, 15);
   await tap(dm, cx + 0.5, cy + 0.5);
   check(
@@ -273,7 +282,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
       (await dm.locator('[name=breakDC]').inputValue()) === '20',
   );
   await dm.getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await move(cx - 1, cy);
+  await move(...approach(cx, cy));
   await tap(player, cx + 0.5, cy + 0.5);
   check(
     'Puertas: sin herramientas solo se ofrece Derribarla',
@@ -318,7 +327,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
     store.maps[0].terrain.cells[idx2] === 'O',
   );
   await lockDoor(x + 0.5, y + 0.5, 12, 'Llave de hierro');
-  await move(x - 1, y);
+  await move(tx, ty);
   const keyed = structuredClone(fixture);
   keyed.inventory.push({ ...keyed.inventory[0], id: 'key', name: 'Llave de hierro', qty: 1, location: 'Mochila' });
   await character(keyed);
@@ -337,7 +346,7 @@ module.exports = async function doors(browser, base, check, errors, before = fal
       store.maps[0].terrain.locks[x + ',' + y].key === 'Llave de hierro',
   );
   await lockDoor(cx + 0.5, cy + 0.5, 15);
-  await move(cx - 1, cy);
+  await move(...approach(cx, cy));
   await character(fixture);
   await tap(player, cx + 0.5, cy + 0.5);
   await player.getByRole('button', { name: 'Derribarla', exact: true }).click();

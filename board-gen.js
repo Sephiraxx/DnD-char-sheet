@@ -267,6 +267,345 @@
       if (on(c) && m.noise(x, y, 4, k) * 0.7 + m.noise(x, y, 2, k + 1) * 0.3 > threshold) m.set(x, y, 't');
     });
   }
+  const DUNGEON_DIRS = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ];
+  const roomPort = (r, dx, dy, offset) => [
+    dx > 0 ? r.x + r.w : dx < 0 ? r.x - 1 : r.x + offset,
+    dy > 0 ? r.y + r.h : dy < 0 ? r.y - 1 : r.y + offset,
+  ];
+  const inRoom = (r, x, y) => r.x <= x && x < r.x + r.w && r.y <= y && y < r.y + r.h;
+
+  function dungeonLayout(m, length, span, start, steps, count, boss) {
+    const margin = span > 2 ? 1 : 0,
+      minX = start === 1 ? 1 : start + 1,
+      scale = Math.max(3, Math.min(16, Math.round(Math.sqrt((length * span) / count) * 0.6))),
+      occupied = new Uint8Array(length * span),
+      at = (x, y) => occupied[y * length + x],
+      inside = (x, y) => x >= minX && x < length - 1 && y >= margin && y < span - margin;
+
+    const fits = r => {
+      if (!inside(r.x, r.y) || !inside(r.x + r.w - 1, r.y + r.h - 1)) return false;
+      for (let y = Math.max(0, r.y - 1); y <= Math.min(span - 1, r.y + r.h); y++)
+        for (let x = r.x - 1; x <= r.x + r.w; x++) if (at(x, y)) return false;
+      return true;
+    };
+    const clear = (path, from, to) =>
+      path.every(([x, y], i) => {
+        if (!inside(x, y) || at(x, y)) return false;
+        return DUNGEON_DIRS.every(([dx, dy]) => {
+          const nx = x + dx,
+            ny = y + dy;
+          if (inRoom(from, nx, ny)) return i === 0;
+          if (inRoom(to, nx, ny)) return i === path.length - 1;
+          return !at(nx, ny);
+        });
+      });
+    const occupy = ({ r, path }, value) => {
+      for (let y = r.y; y < r.y + r.h; y++) occupied.fill(value, y * length + r.x, y * length + r.x + r.w);
+      for (const [x, y] of path) occupied[y * length + x] = value;
+    };
+
+    // Se priorizan los sectores que todavía quedan lejos del recorrido.
+    const samples = Array.from({ length: 16 }, (_, i) => [
+      start + (((i % 4) + 0.5) * (length - start)) / 4,
+      ((Math.floor(i / 4) + 0.5) * span) / 4,
+    ]);
+    const distance = (r, x, y) =>
+      Math.hypot(Math.max(0, r.x - x, x - (r.x + r.w - 1)), Math.max(0, r.y - y, y - (r.y + r.h - 1)));
+    const cover = (r, distances) => samples.map(([x, y], i) => Math.min(distances[i], distance(r, x, y)));
+
+    function extensions(sources, distances, main, compact, bossArea = 0) {
+      const candidates = new Map(),
+        tries = main ? 64 : Math.max(112, sources.length * 12),
+        roomSize = Math.max(3, scale - Number(compact));
+      const consider = (from, path, exit, w, h, offset) => {
+        const [endX, endY] = path.at(-1),
+          [ex, ey] = DUNGEON_DIRS[exit],
+          r = {
+            x: ex > 0 ? endX + 1 : ex < 0 ? endX - w : endX - offset,
+            y: ey > 0 ? endY + 1 : ey < 0 ? endY - h : endY - offset,
+            w,
+            h,
+            index: main ? from.index + 1 : from.index,
+            main,
+            boss: Boolean(bossArea),
+            dir: exit,
+          };
+        if (!fits(r) || !clear(path, from, r)) return;
+        const covered = cover(r, distances),
+          spread = distances.reduce((sum, d, i) => sum + d - covered[i], 0),
+          score = spread * (main ? 0.8 : 0.55) + w * h * 0.34 + (path.length === 1 ? 0 : 14) + m.R() * 24,
+          key = ((r.x + r.w / 2) >> 1) + ',' + ((r.y + r.h / 2) >> 1);
+        if ((candidates.get(key)?.score ?? -Infinity) < score) candidates.set(key, { r, path, from, score, covered });
+      };
+      for (let attempt = 0; attempt < tries; attempt++) {
+        const from = m.pick(sources),
+          dir = m.int(0, 3),
+          [dx, dy] = DUNGEON_DIRS[dir],
+          len = m.R() < (main ? 0.15 : 0.27) ? 1 : Math.min(m.int(4, 10), m.int(4, main ? 10 : 7)),
+          bend = len >= 4 && m.R() < 0.46,
+          exit = bend ? (dir + m.pick([1, 3])) % 4 : dir,
+          [ex, ey] = DUNGEON_DIRS[exit],
+          leg = bend ? m.int(2, len - 2) : len,
+          [x, y] = roomPort(from, dx, dy, m.int(0, (dx ? from.h : from.w) - 1)),
+          path = Array.from({ length: len }, (_, i) => [
+            x + dx * Math.min(i, leg - 1) + ex * Math.max(0, i - leg + 1),
+            y + dy * Math.min(i, leg - 1) + ey * Math.max(0, i - leg + 1),
+          ]),
+          [endX, endY] = path.at(-1);
+        if (!inside(x, y) || !inside(endX, endY)) continue;
+        const short = bossArea
+            ? m.int(roomSize - 1, roomSize + 1)
+            : m.int(main && !compact ? 3 : 2, main ? roomSize : compact ? 2 : 3),
+          long = bossArea
+            ? Math.max(short, Math.ceil(bossArea / short))
+            : m.int(short, main ? roomSize + 2 : compact ? 3 : 4),
+          swap = m.R() < 0.5,
+          w = swap ? short : long,
+          h = swap ? long : short;
+        consider(from, path, exit, w, h, m.int(0, (ex ? h : w) - 1));
+      }
+      // Si no salió un ramal al azar, todavía puede caber una sala chica contra una pared libre.
+      if (!main && !candidates.size)
+        for (const from of sources)
+          for (const [exit, [dx, dy]] of DUNGEON_DIRS.entries())
+            for (let i = 0; i < (dx ? from.h : from.w); i++) {
+              const [x, y] = roomPort(from, dx, dy, i);
+              for (const len of [1, 4]) {
+                const path = Array.from({ length: len }, (_, j) => [x + dx * j, y + dy * j]);
+                for (const offset of [0, 1]) consider(from, path, exit, 2, 2, offset);
+              }
+            }
+      return [...candidates.values()].sort((a, b) => b.score - a.score);
+    }
+
+    let best;
+    if (span >= 6 && length - start >= 8)
+      for (let trial = 0; trial < 14; trial++) {
+        occupied.fill(0);
+        const target = trial >= 10 && !best ? Math.max(3, count - Math.ceil((count * (trial - 9)) / 20)) : count,
+          compact = trial >= 5 || span <= 9,
+          minCorridors = span >= 10 && length - start >= 12 ? Math.floor((target - 1) / 2) + 1 : 0,
+          w = m.int(3, scale),
+          h = Math.min(span - 2 * margin, m.int(3, scale + 1)),
+          edge = steps.length ? m.pick(steps) : m.int(margin, span - 1 - margin),
+          entrance = {
+            x: start,
+            y: Math.max(margin, Math.min(span - margin - h, edge - (h >> 1))),
+            w,
+            h,
+            index: 0,
+            main: true,
+            boss: false,
+          },
+          main = [{ r: entrance, path: [] }],
+          side = [];
+        occupy(main[0], 1);
+        let remaining = count * 12;
+        // Si el extremo queda encerrado, se deshacen las últimas salas y se prueba otra dirección.
+        function route(distances, maxArea, corridors) {
+          if (corridors + target - main.length < minCorridors) return null;
+          if (main.length === target) return distances;
+          if (remaining-- <= 0) return null;
+          const bossArea =
+            boss && main.length === target - 1 ? Math.max(Math.min(20, (span - 2 * margin) * 3), maxArea + 1) : 0;
+          for (const next of extensions([main.at(-1).r], distances, true, compact, bossArea).slice(0, 5)) {
+            occupy(next, 1);
+            main.push(next);
+            const covered = route(
+              next.covered,
+              Math.max(maxArea, next.r.w * next.r.h),
+              corridors + Number(next.path.length > 1),
+            );
+            if (covered) return covered;
+            main.pop();
+            occupy(next, 0);
+          }
+          return null;
+        }
+        let distances = route(
+          cover(
+            entrance,
+            samples.map(() => Infinity),
+          ),
+          w * h,
+          0,
+        );
+        if (!distances) continue;
+        const sources = main.map(link => link.r).filter(r => !r.boss);
+        while (side.length < target) {
+          const [next] = extensions(sources, distances, false, compact);
+          if (!next) break;
+          occupy(next, 1);
+          distances = next.covered;
+          side.push(next);
+        }
+        const area = main.reduce((sum, { r, path }) => sum + r.w * r.h + path.length, 0),
+          corridors = [...main, ...side].filter(({ path }) => path.length > 1).length,
+          score = area - distances.reduce((a, b) => a + b) * 2 + side.length * 42 + corridors * 14;
+        if (!best || target > best.main.length || (target === best.main.length && score > best.score))
+          best = { main, side, score };
+        if (trial >= 3 && best.side.length >= count) break;
+      }
+    if (!best) {
+      // Una junta muy angosta admite una sola hilera, incluso con seis casillas de profundidad.
+      const target = Math.min(count, Math.floor((length - start) / 2)),
+        w = Math.floor((length - start - target) / target),
+        h = span - 2 * margin < 6 ? span - 2 * margin : Math.min(4, Math.floor(span / 2)),
+        y = Math.floor((span - h) / 2),
+        main = Array.from({ length: target }, (_, index) => {
+          const x = start + index * (w + 1),
+            isBoss = boss && index === target - 1;
+          return {
+            r: { x, y, w: w + Number(isBoss), h, index, main: true, boss: isBoss, dir: 0 },
+            path: index ? [[x - 1, y + (h >> 1)]] : [],
+          };
+        });
+      best = { main, side: [] };
+    }
+
+    let loop;
+    if (m.R() < 0.45) {
+      occupied.fill(0);
+      for (const link of [...best.main, ...best.side]) occupy(link, 1);
+      for (const { r, path, from } of best.side) {
+        const [dx, dy] = DUNGEON_DIRS[r.dir],
+          [x, y] = path[0],
+          [ex, ey] = path.at(-1);
+        if (dx * (ey - y) !== dy * (ex - x)) continue;
+        for (const offset of [2, -2, 3, -3]) {
+          const other = path.map(([x, y]) => [x + dy * offset, y - dx * offset]),
+            [ax, ay] = other[0],
+            [bx, by] = other.at(-1);
+          if (inRoom(from, ax - dx, ay - dy) && inRoom(r, bx + dx, by + dy) && clear(other, from, r)) {
+            loop = other;
+            break;
+          }
+        }
+        if (loop) break;
+      }
+    }
+    return { ...best, loop };
+  }
+
+  // La planta se dibuja desde el borde de entrada y luego se orienta sobre el tablero.
+  function dungeon(m, { branches, boss, seam }) {
+    const band = seam && BC.OPPOSITE[seam.side] && Array.isArray(seam.band) && seam.band[0],
+      edges = m.cols > m.rows * 2 ? ['w', 'e'] : m.rows > m.cols * 2 ? ['n', 's'] : ['n', 'e', 's', 'w'],
+      entrySide = band ? seam.side : m.pick(edges),
+      vertical = 'ns'.includes(entrySide),
+      length = vertical ? m.rows : m.cols,
+      span = vertical ? m.cols : m.rows,
+      start = band ? 4 : 1,
+      point = (x, y) => BC.edgeCell(m, entrySide, y, x),
+      get = (x, y) => m.get(...point(x, y)),
+      set = (x, y, code) => m.set(...point(x, y), code),
+      centerY = r => r.y + (r.h >> 1),
+      indexOf = (x, y) => y * m.cols + x,
+      depthAt = (x, y) => {
+        const depth = vertical ? y : x;
+        return 'se'.includes(entrySide) ? length - 1 - depth : depth;
+      };
+    if (band && (typeof band !== 'string' || band.length !== span))
+      throw Error('El borde vecino debe tener la misma cantidad de casillas.');
+
+    const steps = band ? [...band].flatMap((code, y) => (BC.seamWalkable(code) || 'DL'.includes(code) ? [y] : [])) : [],
+      area = length * span,
+      estimate = Math.round(Math.sqrt(area) * 0.4 - 2.6),
+      count = Math.max(3, estimate + (area < 280 ? 0 : estimate === 4 ? m.int(0, 1) : m.int(-1, 1))),
+      plan = dungeonLayout(m, length, span, start, steps, count, boss),
+      sideCount = branches === 'none' ? 0 : branches === 'many' ? plan.main.length : Math.round(plan.main.length / 3),
+      links = [...plan.main, ...plan.side.slice(0, sideCount)],
+      rooms = links.map(({ r }) => r);
+    const paintPath = path => path.forEach(([x, y], i) => set(x, y, i === 0 || i === path.length - 1 ? 'D' : 'f'));
+    for (const { r, path } of links) {
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) set(x, y, 'f');
+      paintPath(path);
+    }
+    if (branches === 'many' && plan.loop) paintPath(plan.loop);
+
+    const entrance = rooms[0];
+    if (band) {
+      // La galería del borde desemboca únicamente en la primera sala.
+      if (steps.length) {
+        const mid = centerY(entrance);
+        for (let y = Math.min(steps[0], mid); y <= Math.max(steps.at(-1), mid); y++) set(start - 1, y, 'f');
+      }
+    } else set(0, centerY(entrance), 'O');
+
+    const stairsY = Array.from({ length: entrance.h }, (_, i) => entrance.y + i).filter(
+      y => !m.near(...point(entrance.x, y), ['O', 'D'], 1),
+    );
+    set(entrance.x, stairsY.length ? m.pick(stairsY) : entrance.y, 'S');
+
+    const furnished = new Set();
+    for (const r of rooms) {
+      if (r.boss) {
+        const [dx, dy] = DUNGEON_DIRS[r.dir],
+          width = dx ? r.h : r.w,
+          offset = Math.floor((width - 1) / 2),
+          [x, y] = roomPort(r, dx, dy, offset),
+          [ax, ay] = point(x - dx, y - dy),
+          [bx, by] = point(x, y),
+          direction = DUNGEON_DIRS.findIndex(([nx, ny]) => nx === bx - ax && ny === by - ay),
+          rotation = (direction + 1) % 4,
+          id = width >= 4 && m.R() < 0.5 ? 'altar' : 'throne';
+        m.put(ax, ay, id, rotation);
+        const accent = m.pick(['brazier', 'pillar']);
+        for (const i of [0, width - 1]) {
+          const [px, py] = roomPort(r, dx, dy, i);
+          m.put(...point(px - 2 * dx, py - 2 * dy), accent);
+        }
+        continue;
+      }
+
+      // Esquinas quebradas y accidentes en el interior; se conserva el paso junto a las paredes.
+      if (r.w >= 4 && r.h >= 4)
+        for (const x of [r.x, r.x + r.w - 1])
+          for (const y of [r.y, r.y + r.h - 1])
+            if (m.R() < 0.3 && get(x, y) === 'f' && !m.near(...point(x, y), ['D', 'O', 'S'], 1)) set(x, y, '#');
+
+      const roll = m.R();
+      for (let y = r.y; y < r.y + r.h; y++)
+        for (let x = r.x; x < r.x + r.w; x++) {
+          furnished.add(indexOf(...point(x, y)));
+          if (r !== entrance && roll < 0.2 && get(x, y) === 'f') set(x, y, 'm');
+        }
+      if (r !== entrance && r.w >= 3 && r.h >= 3) {
+        const x = m.int(r.x + 1, r.x + r.w - 2),
+          y = m.int(r.y + 1, r.y + r.h - 2);
+        if (roll >= 0.2 && roll < 0.65) set(x, y, roll < 0.29 ? 'p' : roll < 0.38 ? 'w' : 'd');
+      }
+    }
+
+    if (band)
+      for (let y = 0; y < span; y++) {
+        const code = band[y];
+        for (let x = 0; x < start - 1; x++)
+          set(x, y, BC.seamWalkable(code) || 'DL'.includes(code) ? (code === 'w' ? 'w' : 'f') : code);
+      }
+    m.each((x, y, c) => {
+      if (c !== '.' || (band && depthAt(x, y) < start - 1)) return;
+      if (m.near(x, y, ['f', 'D', 'O', 'S', 'm', 'd', 'w', 'p'])) m.set(x, y, '#');
+    });
+    decor(m, DECOR.dungeon, (x, y) => furnished.has(indexOf(x, y)));
+
+    return rooms.map(({ x, y, w, h, index, main, boss }) => {
+      const [ax, ay] = point(x, y),
+        [bx, by] = point(x + w - 1, y + h - 1);
+      return {
+        index,
+        main,
+        boss,
+        bounds: { x: Math.min(ax, bx), y: Math.min(ay, by), w: vertical ? h : w, h: vertical ? w : h },
+      };
+    });
+  }
+
   const GEN = {
     trail(m) {
       m.fill('g');
@@ -446,80 +785,7 @@
         for (let y = 0; y < m.rows; y++) if (m.get(x, y) === 'l') m.set(x, y, 'd');
       }
     },
-    dungeon(m) {
-      const floor = new Uint8Array(m.cols * m.rows), // 1 = sala, 2 = pasillo
-        rooms = [],
-        F = (x, y) => (m.inside(x, y) ? floor[y * m.cols + x] : 0);
-      for (let tries = 0; tries < 400 && rooms.length < Math.max(5, Math.round((m.cols * m.rows) / 55)); tries++) {
-        const w = m.int(4, 8),
-          h = m.int(3, 6),
-          x = m.int(1, m.cols - w - 1),
-          y = m.int(1, m.rows - h - 1);
-        if (x < 1 || y < 1) continue;
-        // Entre dos salas queda al menos un muro.
-        if (rooms.some(r => x < r.x + r.w + 1 && x + w + 1 > r.x && y < r.y + r.h + 1 && y + h + 1 > r.y)) continue;
-        rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
-        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) floor[j * m.cols + i] = 1;
-      }
-      rooms.sort((a, b) => a.cx - b.cx);
-      const carve = (x, y) => {
-        if (m.inside(x, y) && !floor[y * m.cols + x]) floor[y * m.cols + x] = 2;
-      };
-      // Pasillos en L entre salas vecinas, y alguno de más para que haya vueltas.
-      const link = (a, b) => {
-        let x = a.cx,
-          y = a.cy;
-        const first = m.R() < 0.5;
-        const stepX = () => {
-          while (x !== b.cx) carve((x += Math.sign(b.cx - x)), y);
-        };
-        const stepY = () => {
-          while (y !== b.cy) carve(x, (y += Math.sign(b.cy - y)));
-        };
-        if (first) (stepX(), stepY());
-        else (stepY(), stepX());
-      };
-      for (let i = 1; i < rooms.length; i++) link(rooms[i - 1], rooms[i]);
-      if (rooms.length > 3) link(rooms[0], rooms[rooms.length - 1]);
-      m.each((x, y) => {
-        if (F(x, y)) return m.set(x, y, 'f');
-        let touch = false;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (F(x + dx, y + dy)) touch = true;
-        m.set(x, y, touch ? '#' : '.');
-      });
-      // Puertas: donde un pasillo entra a una sala, entre dos muros.
-      m.each((x, y) => {
-        if (F(x, y) !== 2) return;
-        const room = [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ].some(([dx, dy]) => F(x + dx, y + dy) === 1);
-        if (!room) return;
-        const wall = (dx, dy) => m.get(x + dx, y + dy) === '#';
-        if (((wall(0, -1) && wall(0, 1)) || (wall(-1, 0) && wall(1, 0))) && m.R() < 0.8) m.set(x, y, 'D');
-      });
-      // Detalles dentro de las salas.
-      rooms.forEach((r, i) => {
-        const roll = m.R(),
-          inner = (dx, dy) => [r.x + 1 + m.int(0, Math.max(0, r.w - 3)), r.y + 1 + m.int(0, Math.max(0, r.h - 3))];
-        if (i && roll < 0.2 && r.w >= 5 && r.h >= 4) {
-          const [px, py] = inner();
-          m.set(px, py, 'p');
-          if (m.get(px + 1, py) === 'f') m.set(px + 1, py, 'p');
-        } else if (roll < 0.3) {
-          const [px, py] = inner();
-          m.set(px, py, 'w');
-        } else if (roll < 0.45)
-          for (let j = r.y; j < r.y + r.h; j++)
-            for (let k = r.x; k < r.x + r.w; k++) if (m.get(k, j) === 'f') m.set(k, j, 'm');
-        for (let n = m.int(0, 2); n > 0; n--) {
-          const [px, py] = inner();
-          if (m.get(px, py) === 'f') m.set(px, py, 'd');
-        }
-      });
-    },
+    dungeon,
     ruins(m) {
       m.fill('g');
       forest(m, 0.6);
@@ -1345,7 +1611,7 @@
   };
   const ambient = type => AMBIENT[type] || '';
   // Mapas techados: una escalera contra una pared, para unirlos con el piso de arriba o de abajo.
-  const STAIRS = { dungeon: 'f', ship: 'm', cave: 'f' };
+  const STAIRS = { ship: 'm', cave: 'f' };
   function stairs(m, floor) {
     const spots = [];
     m.each((x, y, c) => {
@@ -1399,20 +1665,22 @@
     desert: { out: ['sa', ['boulder', 'bones', 'boulder']], outN: 0.9 },
     ice: { out: ['hg', ['boulder', 'log', 'bones']], outN: 0.8 },
   };
-  function decor(m, d) {
+  function decor(m, d, area = () => true) {
     if (!P) return;
     const solid = (x, y) => {
       const c = m.get(x, y);
       return c === '#' || c === 'r' || c === null;
     };
     if (d.floor) {
-      const is = (x, y) => d.floor.includes(m.get(x, y)),
+      const floorOnly = (c, x, y) => d.floor.includes(c) && area(x, y),
+        is = (x, y) => floorOnly(m.get(x, y), x, y),
         wall = [],
         open = [];
       let total = 0;
       m.each((x, y, c) => {
-        total += d.floor.includes(c) ? 1 : 0;
-        if (!d.floor.includes(c) || m.near(x, y, ['D', 'O', 'L', 'S'], 1)) return;
+        if (!floorOnly(c, x, y)) return;
+        total++;
+        if (m.near(x, y, ['D', 'O', 'L', 'S'], 1)) return;
         const sides = [solid(x, y - 1), solid(x + 1, y), solid(x, y + 1), solid(x - 1, y)],
           count = sides.filter(Boolean).length;
         // Contra una sola pared y con lugar enfrente: no tapa un pasillo de una casilla.
@@ -1431,8 +1699,7 @@
           if (all) open.push([x, y]);
         }
       });
-      const want = wall.length + open.length ? Math.round((total * d.n) / 100) : 0,
-        floorOnly = c => d.floor.includes(c);
+      const want = wall.length + open.length ? Math.round((total * d.n) / 100) : 0;
       for (let n = 0, tries = 0; n < want && tries < want * 12; tries++) {
         if (wall.length && (m.R() < 0.65 || !open.length)) {
           const [x, y, rot] = m.pick(wall),
@@ -1676,7 +1943,10 @@
       return true;
     });
   }
-  function generate(type, { size = 'medium', cols, rows, seed, floors, cellar, seam } = {}) {
+  function generate(
+    type,
+    { size = 'medium', cols, rows, seed, floors, cellar, seam, branches = 'few', boss = true } = {},
+  ) {
     const info = TYPES.find(t => t[0] === type);
     if (!info) throw Error('Ese tipo de mapa no existe.');
     const s = SIZES[size] || SIZES.medium,
@@ -1684,11 +1954,14 @@
       r = Math.max(seam && 'ew'.includes(seam.side) ? 1 : 10, Math.min(200, Math.trunc(rows) || s[2])),
       sd = (seed ?? Math.floor(Math.random() * 4294967296)) >>> 0,
       m = make(c, r, sd);
-    // Solo los edificios con pisos reciben opciones: los demás usan su segundo parámetro para otra cosa.
-    const built = MULTI[type] ? GEN[type](m, { floors, cellar, seed: sd }) : GEN[type](m);
-    if (STAIRS[type]) stairs(m, STAIRS[type]);
-    if (DECOR[type]) decor(m, DECOR[type]);
-    blendSeam(m, seam, type);
+    let rooms, built;
+    if (type === 'dungeon') rooms = GEN.dungeon(m, { branches, boss, seam });
+    else {
+      built = MULTI[type] ? GEN[type](m, { floors, cellar, seed: sd }) : GEN[type](m);
+      if (STAIRS[type]) stairs(m, STAIRS[type]);
+      if (DECOR[type]) decor(m, DECOR[type]);
+      blendSeam(m, seam, type);
+    }
     // Lo que haya quedado sobre un muro, una puerta, una escalera o el vacío se descarta.
     const bad = ch => ch === '.' || ch === '#' || ch === 'r' || 'DOLSpWl'.includes(ch),
       clean = k =>
@@ -1717,6 +1990,7 @@
       terrain: list[0].terrain,
       props: list[0].props,
       floors: list,
+      ...(rooms && { rooms }),
     };
   }
   const api = { TYPES, SIZES, MULTI, generate, rng, ambient };

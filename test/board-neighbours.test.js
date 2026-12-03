@@ -59,11 +59,11 @@ test('edges: unir, reemplazar, quitar y eliminar limpian ambos extremos y conser
 });
 
 // BFS independiente del generador y de su búsqueda de pasillos.
-function components(m) {
+function components(m, open = B.seamWalkable) {
   const seen = new Set(),
     list = [];
   for (let i = 0; i < m.terrain.length; i++) {
-    if (seen.has(i) || !B.seamWalkable(m.terrain[i])) continue;
+    if (seen.has(i) || !open(m.terrain[i])) continue;
     const area = [i];
     seen.add(i);
     for (let k = 0; k < area.length; k++) {
@@ -76,7 +76,7 @@ function components(m) {
         [x, y + 1],
       ]) {
         const j = yy * m.cols + xx;
-        if (xx < 0 || yy < 0 || xx >= m.cols || yy >= m.rows || seen.has(j) || !B.seamWalkable(m.terrain[j])) continue;
+        if (xx < 0 || yy < 0 || xx >= m.cols || yy >= m.rows || seen.has(j) || !open(m.terrain[j])) continue;
         seen.add(j);
         area.push(j);
       }
@@ -108,7 +108,8 @@ for (const [source, type, side] of [
         seam: { side: shared, band },
       };
       const b = G.generate(type, opts),
-        largest = components(b)[0];
+        // Las puertas interiores de una mazmorra se abren al recorrerla.
+        largest = components(b, type === 'dungeon' ? c => c === 'D' || B.seamWalkable(c) : undefined)[0];
       assert.deepEqual(b, G.generate(type, opts));
       assert.equal(B.edgeLength(a, side), B.edgeLength(b, shared));
       for (let i = 0; i < band[0].length; i++) {
