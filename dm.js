@@ -39,8 +39,9 @@ function toast(msg) {
     el.hidden = true;
   }, 4200);
 }
-const field = (label, name, value = '', type = 'text', extra = '') =>
-  `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+const field = (label, name, value = '', type = 'text', extra = '', styled = false) =>
+  `<label class="${styled ? 'ui-field' : 'field'}">${label}<input ${styled ? 'class="ui-control"' : ''}name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+const restField = (label, name, value, type, extra) => field(label, name, value, type, extra, true);
 const select = (label, name, options, value = '') =>
   `<label class="field">${label}<select name="${name}">${options.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 const button = (label, action, classes = 'secondary', data = '') =>
@@ -69,7 +70,7 @@ function settingsFields(st = Cloud.cleanSettings({})) {
   return `<fieldset class="campaign-sources"><legend>Libros habilitados para crear y subir personajes</legend><div class="source-grid">${Campaign.availableSources()
     .map(
       ([id, n]) =>
-        `<label class="check"><input type="checkbox" name="source" value="${id}" ${st.sources.includes(id) ? 'checked' : ''} ${id === 'PHB' ? 'disabled' : ''}>${esc(n)}</label>`,
+        `<label class="check rest-check"><input class="ui-check" type="checkbox" name="source" value="${id}" ${st.sources.includes(id) ? 'checked' : ''} ${id === 'PHB' ? 'disabled' : ''}>${esc(n)}</label>`,
     )
     .join(
       '',
@@ -81,11 +82,11 @@ function settingsFields(st = Cloud.cleanSettings({})) {
   ]
     .map(
       ([id, n]) =>
-        `<label class="check"><input type="checkbox" name="abilityMethod" value="${id}" ${st.abilities.methods.includes(id) ? 'checked' : ''}>${n}</label>`,
+        `<label class="check rest-check"><input class="ui-check" type="checkbox" name="abilityMethod" value="${id}" ${st.abilities.methods.includes(id) ? 'checked' : ''}>${n}</label>`,
     )
     .join(
       '',
-    )}</div><div class="form-grid">${field('Valores fijos para repartir', 'abilityArray', st.abilities.array.join(', '), 'text', 'maxlength="40" placeholder="15, 14, 13, 12, 10, 8"')}${field('Puntos para comprar', 'abilityPoints', st.abilities.points, 'number', 'min="1" max="60" required')}${field('Mínimo por puntuación al tirar (0 = sin mínimo)', 'abilityRollMin', st.abilities.rollMin, 'number', 'min="0" max="18" required')}</div><p class="small">Si una tirada queda por debajo del mínimo, cuenta como el mínimo. Sin ningún método marcado se permiten todos.</p></fieldset><div class="form-grid">${field('Nivel inicial de los personajes', 'startLevel', st.startLevel, 'number', 'min="1" max="20" required')}</div><label class="field">Reglas de la casa (opcional)<textarea name="rules" maxlength="2000" placeholder="Puntos de golpe máximos en nivel 1, sin dotes, compra de puntos…">${esc(st.rules)}</textarea></label><label class="check"><input type="checkbox" name="showEnemyAC" ${st.showEnemyAC ? 'checked' : ''}>Mostrar la CA enemiga en los resultados de ataque</label>`;
+    )}</div><div class="form-grid">${restField('Valores fijos para repartir', 'abilityArray', st.abilities.array.join(', '), 'text', 'maxlength="40" placeholder="15, 14, 13, 12, 10, 8"')}${restField('Puntos para comprar', 'abilityPoints', st.abilities.points, 'number', 'min="1" max="60" required')}${restField('Mínimo por puntuación al tirar (0 = sin mínimo)', 'abilityRollMin', st.abilities.rollMin, 'number', 'min="0" max="18" required')}</div><p class="small">Si una tirada queda por debajo del mínimo, cuenta como el mínimo. Sin ningún método marcado se permiten todos.</p></fieldset><div class="form-grid">${restField('Nivel inicial de los personajes', 'startLevel', st.startLevel, 'number', 'min="1" max="20" required')}</div><label class="ui-field">Reglas de la casa (opcional)<textarea class="ui-control" name="rules" maxlength="2000" placeholder="Puntos de golpe máximos en nivel 1, sin dotes, compra de puntos…">${esc(st.rules)}</textarea></label><label class="check rest-check"><input class="ui-check" type="checkbox" name="showEnemyAC" ${st.showEnemyAC ? 'checked' : ''}>Mostrar la CA enemiga en los resultados de ataque</label>`;
 }
 const readSettings = fd => ({
   sources: ['PHB', ...fd.getAll('source')],
@@ -298,25 +299,37 @@ const dmTopbar = $('.dm-workspace > .topbar');
 const dmSaveStatus = $('#save-status');
 function draw() {
   const main = $('#main');
-  const inTable = Boolean(Cloud.enabled && current && party);
+  const libraryView = new URLSearchParams(location.search).get('vista') === 'biblioteca';
+  const inTable = Boolean(Cloud.enabled && current && party && !libraryView);
   main.classList.toggle('dm-table', inTable);
   dmTopbar.hidden = inTable;
   if (!inTable && !dmTopbar.contains(dmSaveStatus)) {
     dmSaveStatus.textContent = '';
     dmTopbar.querySelector('.top-actions').append(dmSaveStatus);
   }
-  $('#breadcrumb').textContent = party?.campaign.name || 'Tus mesas';
+  $('#breadcrumb').textContent = party?.campaign.name || (libraryView ? 'Biblioteca' : 'Mis mesas');
   document.title = (party ? party.campaign.name + ' · ' : '') + 'Pantalla del DM';
   if (!Cloud.enabled) {
     $('#main').innerHTML =
       `<section class="card"><h1>Mesa compartida no configurada</h1><p>Para usar la pantalla del DM, quien publica la aplicación tiene que completar <code>config.js</code> con un proyecto de Supabase. Los pasos están en el README, sección «Mesa compartida».</p></section>${typeof EncounterGeneratorUI !== 'undefined' ? EncounterGeneratorUI.card() : ''}`;
     return;
   }
+  if (libraryView && (!current || party) && typeof LibraryUI !== 'undefined') {
+    if (!main.querySelector('.rest-library-view'))
+      main.innerHTML = '<div class="dm-wrap rest-library-view" data-dm-slot="library"></div>';
+    return dmSlot('library', LibraryUI.card({ workspace: true }));
+  }
   if (!current) return drawHome();
   if (!party)
     return ($('#main').innerHTML =
       `<section class="card"><p>${error ? esc(error) : 'Cargando la mesa…'}</p>${error ? button('Volver a mis mesas', 'home') : ''}</section>`);
 
+  const settings = Cloud.cleanSettings(party.campaign.settings);
+  Cloud.rememberDmTableSummary(current, {
+    players: (party.members || []).filter(row => row.role === 'player').length,
+    lastSession: settings.session?.start || settings.log.at(-1)?.start || null,
+    sources: settings.sources,
+  });
   if (main.firstElementChild?.dataset.dmTable !== current) {
     main.innerHTML = `<div class="dm-wrap" data-dm-table="${esc(current)}" data-dm-slot="header"></div>
       <div class="dm-tabs"><div class="dm-wrap ui-tabs" role="tablist" aria-label="Pantalla del DM">${dmTabs
@@ -598,21 +611,46 @@ function dmNotes() {
 
 function drawHome() {
   const tables = Cloud.dmTables();
-  // Primero las mesas existentes (lo más común); después crear una nueva con ajustes plegados.
   const list = tables.length
-    ? `<div class="dm-table-grid">${tables
-        .map(
-          x =>
-            `<section class="card dm-table-card"><p class="eyebrow">MESA</p><h2>${esc(x.name)}</h2><p class="small muted">Código <b class="table-code">${esc(x.code)}</b></p><div class="actions">${button('Abrir', 'open', '', `data-id="${x.id}"`)}${button('Olvidar', 'forget', 'text-btn', `data-id="${x.id}"`)}${button('Eliminar', 'delete-table', 'text-btn danger-text', `data-id="${x.id}" data-name="${esc(x.name)}"`)}</div></section>`,
-        )
-        .join('')}</div>`
-    : '<p class="muted">Tus mesas aparecen acá al entrar con tu acceso de DM.</p>';
-  $('#main').innerHTML =
-    `<div class="heading"><div><p class="eyebrow">PANTALLA DEL DM</p><h1>Tus mesas.</h1><p>Creá una mesa, compartí el código con la party y seguí sus fichas en vivo.</p></div></div>
-  ${list}
-  ${typeof EncounterGeneratorUI !== 'undefined' ? EncounterGeneratorUI.card() : ''}
-  <section class="card section-space dm-new"><h2>Nueva mesa</h2><form id="create-form" class="stack"><div class="form-grid">${field('Nombre de la campaña', 'name', '', 'text', 'required maxlength="100" placeholder="La maldición de Strahd"')}${field('Tu nombre', 'display', 'DM', 'text', 'maxlength="100"')}</div><details class="battle-rule"><summary>Libros, nivel inicial y reglas de la casa (opcional)</summary><div class="section-space">${settingsFields()}</div></details><div class="actions"><button class="button" type="submit">Crear mesa</button>${button('Restaurar copia de campaña', 'import-campaign')}</div><p class="form-error" id="create-error" role="alert">${esc(error)}</p></form></section>
-  <p class="small muted section-space">Tu acceso de DM queda guardado en este navegador. Guardalo con tu email para usarlo desde otro dispositivo.</p>${AccountUI.card('account')}`;
+    ? `<div class="ui-action-list rest-tables"><div class="ui-action-head" aria-hidden="true"><span>Mesa</span><span>Código</span><span>Jugadores</span><span>Última sesión</span><span></span></div>
+      <ul>${tables
+        .map(x => {
+          const summary = Cloud.dmTableSummary(x.id);
+          const players = summary?.players;
+          const last = summary?.lastSession;
+          const hasDate = last && Number.isFinite(Date.parse(last));
+          return `<li class="ui-action-row">
+          <div class="ui-action-name">${esc(x.name)}</div>
+          <div class="rest-cluster rest-table-code"><b class="table-code">${esc(x.code)}</b>${dmButton('Copiar', 'copy-code', 'quiet', `data-code="${esc(x.code)}" aria-label="Copiar código de ${esc(x.name)}"`)}</div>
+          <span class="rest-meta">${players == null ? 'Sin datos de jugadores' : players + (players === 1 ? ' jugador' : ' jugadores')}</span>
+          <span class="rest-meta">${hasDate ? `<time datetime="${esc(last)}">${new Date(last).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</time>` : summary ? 'Sin sesiones' : 'Sin datos de sesión'}</span>
+          ${dmButton('Abrir', 'open', 'secondary', `data-id="${esc(x.id)}" aria-label="Abrir ${esc(x.name)}"`)}
+          <details class="rest-table-options rest-fold"><summary>Opciones de la mesa</summary><div class="rest-cluster">
+            <a class="ui-button ui-quiet" href="./compendium.html?vista=libros&amp;mesa=${encodeURIComponent(x.id)}">Libros de la mesa</a>
+            ${dmButton('Olvidar', 'forget', 'quiet', `data-id="${esc(x.id)}"`)}
+            ${dmButton('Eliminar', 'delete-table', 'danger', `data-id="${esc(x.id)}" data-name="${esc(x.name)}"`)}
+          </div></details>
+        </li>`;
+        })
+        .join('')}</ul></div>`
+    : `<div class="rest-empty rest-compact">${UIIcons.html('table')}<h3>Todavía no dirigís ninguna mesa</h3><p class="rest-meta">Creá tu primera mesa y pasales el código a tus jugadores. Si ya dirigís una, entrá con tu acceso de DM.</p></div>`;
+  $('#main').innerHTML = `<div class="dm-wrap rest-dm-home">
+      <header class="rest-page-head rest-spread"><div><h1 class="ui-heading">Mis mesas</h1><p class="rest-meta">Entrá a tus campañas o armá una mesa para tu próxima partida.</p></div><a class="ui-button ui-quiet" href="./dm.html?vista=biblioteca">${UIIcons.html('library')} Biblioteca</a></header>
+      <div class="rest-columns rest-dm-columns">
+        <section class="ui-section rest-compact" aria-labelledby="campaign-list-title"><div class="rest-spread"><h2 id="campaign-list-title">Campañas</h2><span class="rest-meta">${tables.length} ${tables.length === 1 ? 'mesa' : 'mesas'}</span></div>${list}</section>
+        <section class="ui-card rest-card rest-stack dm-new" aria-labelledby="create-title"><h2 id="create-title">Crear mesa</h2>
+          <form id="create-form" class="rest-stack">
+            ${restField('Nombre de la campaña', 'name', '', 'text', 'required maxlength="100" placeholder="Ej. La ciudad bajo el lago"')}
+            ${restField('Tu nombre en la mesa', 'display', 'DM', 'text', 'maxlength="100"')}
+            <details class="rest-fold ui-section" id="create-settings"><summary>Ajustes de la mesa</summary><div class="rest-stack">${settingsFields()}</div></details>
+            <div class="rest-cluster"><button class="ui-button ui-primary" type="submit">Crear mesa</button>${dmButton('Restaurar copia de campaña', 'import-campaign', 'quiet')}</div>
+            <p class="form-error" id="create-error" role="alert">${esc(error)}</p>
+          </form>
+        </section>
+      </div>
+      ${typeof EncounterGeneratorUI !== 'undefined' ? EncounterGeneratorUI.card() : ''}
+      ${AccountUI.card('account')}
+    </div>`;
   focusNewTable();
   if (!merged) {
     merged = true;
@@ -993,7 +1031,7 @@ const actions = {
   settings: () =>
     modal(
       'Ajustes de la mesa',
-      `<p class="small muted">${settingsSummary(Cloud.cleanSettings(party.campaign.settings))}</p>` +
+      `<p class="small muted">${settingsSummary(Cloud.cleanSettings(party.campaign.settings))}</p><p><a href="./compendium.html?vista=libros&amp;mesa=${encodeURIComponent(current)}">Ver cobertura de los libros</a></p>` +
         settingsFields(Cloud.cleanSettings(party.campaign.settings)) +
         '<p class="small">Los cambios valen para personajes nuevos y para las fichas que se unan desde ahora. Las fichas ya unidas conservan sus elecciones.</p>',
       async fd => {
@@ -1670,6 +1708,14 @@ function focusNewTable() {
   form.scrollIntoView({ block: 'center' });
   name.focus({ preventScroll: true });
 }
+document.addEventListener(
+  'invalid',
+  e => {
+    const settings = e.target.closest('#create-settings');
+    if (settings) settings.open = true;
+  },
+  true,
+);
 window.addEventListener('hashchange', () => {
   const id = location.hash.includes('=') ? '' : location.hash.slice(1);
   if (id === 'nueva') newTable();
@@ -1686,7 +1732,8 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', syncPrepared);
 const hashId = location.hash.includes('=') ? '' : location.hash.slice(1);
-const start = hashId === 'nueva' ? '' : hashId || localStorage.getItem('dnd-dm-last');
+const libraryView = new URLSearchParams(location.search).get('vista') === 'biblioteca';
+const start = hashId === 'nueva' ? '' : hashId || (!libraryView && localStorage.getItem('dnd-dm-last'));
 if (hashId === 'nueva') newTable();
 else if (Cloud.enabled && start) open(start);
 else draw();

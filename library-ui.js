@@ -7,13 +7,14 @@ const LibraryUI = (() => {
   const LC = LibraryCore;
   const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
   const KINDS = [
-    ['monster', 'criaturas'],
-    ['spell', 'conjuros'],
-    ['item', 'objetos'],
-    ['feature', 'rasgos y opciones de clase'],
-    ['feat', 'dotes'],
+    ['monster', 'criaturas', 'criatura'],
+    ['spell', 'conjuros', 'conjuro'],
+    ['item', 'objetos', 'objeto'],
+    ['feature', 'rasgos y opciones de clase', 'rasgo u opción de clase'],
+    ['feat', 'dotes', 'dote'],
   ];
   let books = null, // libros de la cuenta (y los compartidos con sus mesas)
+    loading = null,
     loadError = '',
     myId = null,
     attached = null, // promesa: criaturas importadas ya sumadas al bestiario
@@ -33,39 +34,85 @@ const LibraryUI = (() => {
     return books;
   }
   const countText = c =>
-    KINDS.map(([k, label]) => (c?.[k] ? c[k] + ' ' + label : ''))
+    KINDS.map(([k, plural, singular]) => (c?.[k] ? c[k] + ' ' + (c[k] === 1 ? singular : plural) : ''))
       .filter(Boolean)
       .join(' · ') || 'vacío';
-  function card() {
-    if (books === null && !loadError) loadBooks().then(() => typeof draw === 'function' && draw());
-    const mine = (books || []).filter(b => !isShared(b));
-    const shared = (books || []).filter(isShared);
-    const body = `${loadError ? `<p class="small">${esc(loadError)}</p>` : ''}${
-      books === null
-        ? '<p class="muted small">Cargando…</p>'
-        : mine.length
-          ? `<div class="library-books">${mine
-              .map(
-                b =>
-                  `<div class="library-book"><div><b>${esc(b.title)}</b><p class="small muted">${b.lang === 'en' ? 'Inglés · ' : ''}${esc(countText(b.counts))}${b.shared_with && b.shared_with === current ? ' · compartido con esta mesa' : b.shared_with ? ' · compartido con una mesa' : ''}</p></div><div class="actions">${button('Ver', 'lib-browse', 'text-btn', `data-id="${b.id}"`)}${current ? button(b.shared_with === current ? 'Dejar de compartir' : 'Compartir con la mesa', 'lib-share', 'text-btn', `data-id="${b.id}" title="Los jugadores de esta mesa ven sus conjuros, objetos, rasgos de clase y dotes (nunca las criaturas)"`) : ''}${button('Eliminar', 'lib-delete', 'text-btn danger-text', `data-id="${b.id}"`)}</div></div>`,
-              )
-              .join('')}</div>`
-          : loadError
-            ? ''
-            : ''
-    }${shared.length ? `<p class="small muted section-space">Compartidos con vos: ${shared.map(b => esc(b.title)).join(', ')}</p>` : ''}`;
-    return dmSection('Biblioteca', body, {
-      classes: 'library-card',
-      meta: body ? '' : dmMeta('Sin PDFs importados.'),
-      actions:
-        dmHelp(
-          'library',
-          'Cómo funciona la biblioteca',
-          'Las criaturas de tus libros aparecen en el catálogo y en el tablero. Compartí el libro con la mesa para que los jugadores vean sus conjuros, rasgos, dotes y objetos. Se guarda el contenido en tu cuenta; el PDF queda en tu dispositivo.',
-        ) + dmButton('Importar PDF', 'lib-import', 'quiet', '', 'library'),
-    });
+  const sizeKey = id => 'dnd-library-pdf-size-' + id;
+  function pdfSize(id) {
+    let size;
+    try {
+      size = Number(localStorage.getItem(sizeKey(id)));
+    } catch {
+      return '';
+    }
+    if (!size) return '';
+    const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
+    return size >= 1024 ** 2
+      ? number.format(size / 1024 ** 2) + ' MB'
+      : number.format(Math.max(1, size / 1024)) + ' KB';
   }
   const isShared = b => b.owner_id && myId && b.owner_id !== myId;
+  function bookRow(b) {
+    const id = `data-id="${esc(b.id)}"`;
+    const shared = isShared(b);
+    const table = b.shared_with && Cloud.dmTables().find(row => row.id === b.shared_with);
+    const visibility = shared
+      ? 'Compartido con vos'
+      : !b.shared_with
+        ? 'Solo vos'
+        : b.shared_with === current
+          ? 'Compartido con esta mesa'
+          : 'Compartido con ' + (table?.name || 'una mesa');
+    const meta = [pdfSize(b.id), visibility, b.lang === 'en' ? 'Inglés' : '', countText(b.counts)];
+    return `<li class="ui-action-row"><div class="ui-action-name">${esc(b.title)}<small>${esc(meta.filter(Boolean).join(' · '))}</small></div>
+      ${dmButton('Abrir lector', 'lib-browse', 'secondary', `${id} aria-label="Abrir lector de ${esc(b.title)}"`)}
+      ${
+        shared
+          ? ''
+          : `<details class="rest-fold rest-row-options"><summary>Opciones del libro</summary><div class="rest-cluster">
+        ${current ? dmButton(b.shared_with === current ? 'Dejar de compartir' : 'Compartir con la mesa', 'lib-share', 'quiet', id) : ''}
+        ${dmButton('Eliminar', 'lib-delete', 'danger', id)}
+      </div></details>`
+      }
+    </li>`;
+  }
+  function card({ workspace = false } = {}) {
+    if (books === null && !loading) loading = loadBooks().then(() => draw());
+    const error = loadError ? `<p class="form-error" role="alert">${esc(loadError)}</p>` : '';
+    const waiting = books === null ? '<p class="rest-meta" role="status">Cargando…</p>' : '';
+    const list = books?.length ? `<ul class="ui-action-list rest-rows">${books.map(bookRow).join('')}</ul>` : '';
+    const importPdf = dmButton('Importar PDF', 'lib-import', workspace ? 'primary' : 'quiet', '', 'library');
+    if (!workspace) {
+      return dmSection('Biblioteca', error || waiting || list, {
+        classes: 'library-card',
+        meta: books && !books.length && !loadError ? dmMeta('Sin PDFs importados.') : '',
+        actions:
+          `<a class="ui-button ui-quiet" href="./dm.html?vista=biblioteca#${encodeURIComponent(current)}">Abrir biblioteca</a>` +
+          dmHelp(
+            'library',
+            'Cómo funciona la biblioteca',
+            'Las criaturas de tus libros aparecen en el catálogo y en el tablero. Compartí el libro con la mesa para que los jugadores vean sus conjuros, rasgos, dotes y objetos. Se guarda el contenido en tu cuenta; el PDF queda en tu dispositivo.',
+          ) +
+          importPdf,
+      });
+    }
+    return `<section class="rest-library rest-stack" aria-labelledby="library-title">
+      <header class="rest-page-head rest-spread"><div><h1 class="ui-heading" id="library-title">Biblioteca</h1><p class="rest-meta">Consultá el contenido de tus PDFs y los libros que compartieron con vos.</p></div>
+        ${importPdf}
+      </header>
+      <div class="rest-columns">
+        <section class="ui-section rest-compact" aria-labelledby="library-files-title">
+          <div class="rest-spread"><h2 id="library-files-title">Archivos PDF</h2>${books && !loadError ? `<span class="rest-meta">${books.length} ${books.length === 1 ? 'archivo' : 'archivos'}</span>` : ''}</div>
+          ${error || waiting || list || `<div class="rest-empty rest-compact">${UIIcons.html('library')}<h3>Todavía no hay PDFs importados</h3><p class="rest-meta">Importá un PDF para consultar sus criaturas, conjuros, objetos o reglas de personaje.</p></div>`}
+        </section>
+        <aside class="ui-drawer rest-card rest-stack"><h2>Quién ve tus libros</h2>
+          <p>Solo vos ves tus libros privados. Si compartís un libro con la mesa, los jugadores ven sus conjuros, objetos, rasgos de clase y dotes.</p>
+          <p class="rest-meta">La biblioteca guarda el contenido que extrae. El PDF queda en tu dispositivo.</p>
+          <div class="rest-cluster"><a class="ui-button ui-quiet" href="./compendium.html">Ir al catálogo</a>${current ? `<a class="ui-button ui-quiet" href="./dm.html#${encodeURIComponent(current)}">Volver a la mesa</a>` : '<a class="ui-button ui-quiet" href="./dm.html#nueva">Mis mesas</a>'}</div>
+        </aside>
+      </div>
+    </section>`;
+  }
 
   // ---------- Leer PDF en el navegador ----------
   let pdfjs = null;
@@ -159,6 +206,7 @@ const LibraryUI = (() => {
         .trim()
         .slice(0, 200),
       lang,
+      size: file.size,
       pages: pages.length,
       scanned: textChars < pages.length * 200, // casi sin texto: imagen escaneada sin reconocimiento
       unreadable: LC.unreadablePages(pages),
@@ -174,7 +222,7 @@ const LibraryUI = (() => {
     pending = [];
     modal(
       'Importar libros',
-      `<p class="small">Elegí uno o varios PDF de tus libros. Se leen en este dispositivo: el archivo no se sube. Se buscan los bloques de criaturas, conjuros y objetos mágicos, en español o en inglés.</p><label class="field">Archivos PDF<input type="file" id="lib-files" accept="application/pdf,.pdf" multiple></label><div id="lib-progress" class="library-progress" aria-live="polite"></div><div id="lib-results"></div>`,
+      `<div class="rest-stack"><p>Elegí uno o varios PDF de tus libros. Se leen en este dispositivo: el archivo no se sube. Se buscan los bloques de criaturas, conjuros y objetos mágicos, en español o en inglés.</p><label class="ui-field">Archivos PDF<input class="ui-control" type="file" id="lib-files" accept="application/pdf,.pdf" multiple></label><div id="lib-progress" class="library-progress" aria-live="polite"></div><div id="lib-results"></div></div>`,
       null,
     );
     const d = document.getElementById('modal');
@@ -266,6 +314,11 @@ const LibraryUI = (() => {
       await Cloud.addLibraryEntries(r.id, entries, (n, total) => {
         if (box) box.textContent = `Guardando «${title}»: ${n} de ${total}…`;
       });
+      try {
+        localStorage.setItem(sizeKey(r.id), String(r.size));
+      } catch {
+        // El contenido ya se guardó aunque el dispositivo no pueda conservar el tamaño del PDF.
+      }
       saved++;
     }
     pending = [];
@@ -319,7 +372,7 @@ const LibraryUI = (() => {
     await MonsterUI.load();
     modal(
       b.title,
-      `<div class="chips" role="group">${KINDS.map(([k, label]) => `<button type="button" class="chip" data-action="lib-tab" data-k="${k}" data-id="${id}">${label[0].toUpperCase() + label.slice(1)} (${b.counts?.[k] || 0})</button>`).join('')}</div>${field('Buscar', 'q', '', 'search', 'id="lib-q" autocomplete="off"')}<div id="lib-list" class="library-list"></div>`,
+      `<div class="rest-stack"><div class="rest-cluster" role="group" aria-label="Contenido del libro">${KINDS.map(([k, label]) => `<button type="button" class="ui-chip" data-action="lib-tab" data-k="${k}" data-id="${esc(id)}" aria-pressed="false">${label[0].toUpperCase() + label.slice(1)} (${b.counts?.[k] || 0})</button>`).join('')}</div><label class="ui-field">Buscar en el libro<input class="ui-control" name="q" type="search" id="lib-q" autocomplete="off"></label><div id="lib-list" class="library-list"></div></div>`,
       null,
     );
     browsing = { id, kind: (KINDS.find(([k]) => b.counts?.[k]) || KINDS[0])[0], rows: {} };
@@ -330,7 +383,7 @@ const LibraryUI = (() => {
     browsing.kind = kind;
     document
       .querySelectorAll('[data-action=lib-tab]')
-      .forEach(x => x.classList.toggle('selected', x.dataset.k === kind));
+      .forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === kind)));
     if (!browsing.rows[kind])
       browsing.rows[kind] = (await Cloud.libraryEntries(kind)).filter(r => r.book_id === browsing.id);
     drawList();

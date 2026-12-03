@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="./creature-fx.css" />
     <link rel="stylesheet" href="./board.css" />
     <link rel="stylesheet" href="./dialogs.css" />
+    <link rel="stylesheet" href="./app-rest.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./catalog.js" defer></script>
     <script src="./class-data.js" defer></script>
@@ -185,12 +186,18 @@
       <header class="topbar">
         <div>
           <span class="eyebrow">PANTALLA DEL DM</span>
-          <div id="breadcrumb">Tus mesas</div>
+          <div id="breadcrumb">Mis mesas</div>
         </div>
         <div class="top-actions">
-          <a class="button secondary" href="./app.html">Fichas</a
-          ><a class="button secondary" href="./compendium.html">Catálogo</a>
-          <button class="icon-btn" type="button" data-sound-toggle aria-label="Sonido" title="Sonido"></button>
+          <a class="ui-button ui-quiet" href="./app.html">Fichas</a
+          ><a class="ui-button ui-quiet" href="./compendium.html">Catálogo</a>
+          <button
+            class="ui-button ui-quiet ui-icon-button"
+            type="button"
+            data-sound-toggle
+            aria-label="Sonido"
+            title="Sonido"
+          ></button>
           <span id="save-status" role="status"></span>
         </div>
       </header>

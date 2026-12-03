@@ -321,6 +321,24 @@
   }
   function forgetDmTable(id) {
     localStorage.setItem(DM_TABLES, JSON.stringify(dmTables().filter(x => x.id !== id)));
+    localStorage.removeItem(DM_TABLES + '-summary-' + id);
+  }
+  // Datos ya leídos al abrir una mesa, para consultar su resumen sin otra petición.
+  function dmTableSummary(id) {
+    try {
+      return JSON.parse(localStorage.getItem(DM_TABLES + '-summary-' + id) || 'null');
+    } catch {
+      return null;
+    }
+  }
+  function rememberDmTableSummary(id, summary) {
+    const key = DM_TABLES + '-summary-' + id;
+    try {
+      const value = JSON.stringify(summary);
+      if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
+    } catch {
+      // Si el dispositivo no puede guardar el resumen, la mesa sigue funcionando.
+    }
   }
 
   async function createCampaign(name, display) {
@@ -1708,6 +1726,8 @@
     status: () => status,
     onStatus,
     dmTables,
+    dmTableSummary,
+    rememberDmTableSummary,
     rememberDmTable,
     forgetDmTable,
     createCampaign,
