@@ -1085,7 +1085,7 @@ const TableUI = (() => {
       'table-leave': () =>
         confirmAction(
           'Salir de la mesa',
-          'Tu ficha se quita de la mesa y deja de compartirse. La copia de este dispositivo se conserva.',
+          `¿Querés salir de ${link()?.campaignName ? '«' + link().campaignName + '»' : 'la mesa'}? Tu ficha se quita de la mesa y deja de compartirse. La copia de este dispositivo se conserva.`,
           () => {
             Cloud.leave(KEY)
               .then(() => {
@@ -1098,7 +1098,8 @@ const TableUI = (() => {
               })
               .catch(e => toast(e.message));
           },
-          'Salir',
+          'Salir de la mesa',
+          { danger: true },
         ),
       'table-answer': e => answer(e.dataset.id),
       'table-pending-cancel': () => {

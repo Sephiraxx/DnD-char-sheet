@@ -519,40 +519,44 @@ const MonsterUI = (() => {
           ? `${bp.name} está a ${bp.distance} pies: fuera del alcance de ${reach}`
           : '',
       ].filter(Boolean);
-    modal(
-      `${e.name}: ${a.n}`,
-      `<p class="small">${esc(a.d)}</p>${
-        ts.length
-          ? select(
-              'Objetivo',
-              'target',
-              ts.map(t => [t.id, `${t.name} · CA ${t.x.ac} · ${t.x.hp ?? '—'}/${t.x.maxHP} PG`]),
-              bp?.characterId || '',
-            )
-          : '<p class="muted">No hay fichas en la mesa.</p>'
-      }
-      ${notes.length && !noAttack ? `<p class="small condition-note">${esc(notes.join(' · '))}</p>` : ''}
-      ${
-        noAttack
-          ? ''
-          : `<fieldset class="attack-adv"><legend>Ataque ${sign(a.atk)}</legend>${[
-              ['', 'Normal'],
-              ['adv', 'Ventaja'],
-              ['dis', 'Desventaja'],
-            ]
-              .map(
-                ([v, l]) =>
-                  `<label class="check"><input type="radio" name="adv" value="${v}" ${mode === v ? 'checked' : ''}>${l}</label>`,
+    const form = modal(
+      noAttack ? 'Daño de criatura' : 'Ataque de criatura',
+      UIDialog.section(`<div class="dialog-spread"><div><h3>${esc(e.name)} · ${esc(a.n)}</h3>${UIDialog.note('Daño: ' + esc(dmgText))}</div>${noAttack ? '' : `<strong class="dialog-score">${sign(a.atk)}</strong>`}</div>
+        ${UIDialog.note(esc(a.d))}
+        ${
+          ts.length
+            ? select(
+                'Objetivo',
+                'target',
+                ts.map(t => [t.id, `${t.name} · CA ${t.x.ac} · ${t.x.hp ?? '—'}/${t.x.maxHP} PG`]),
+                bp?.characterId || '',
               )
-              .join('')}</fieldset>`
-      }
-      <p class="small">Daño: <b>${esc(dmgText)}</b></p>
-      <details class="physical-dice"><summary>Uso mis propios dados</summary><div class="form-grid">${noAttack ? '' : field('Mi d20', 'myD20', '', 'number', 'min="1" max="20"')}${field('Suma del daño', 'myDamage', '', 'number', 'min="0" max="999"')}</div></details>
-      <div class="actions">${noAttack ? '' : button('Tirar ataque', 'monster-roll-attack', '')}${button('Tirar daño', 'monster-roll-damage', noAttack ? '' : 'secondary')}</div>
-      <div class="attack-log" id="attack-log"></div>
-      <div class="form-grid apply-damage">${field('Daño a aplicar (podés ajustarlo)', 'applyAmount', '', 'number', 'min="0" max="9999" id="monster-amount" inputmode="numeric"')}<label class="check"><input type="checkbox" name="half">Mitad (salvación superada)</label></div><div class="actions">${button('Aplicar daño al objetivo', 'monster-apply', 'secondary', 'disabled id="monster-apply"')}</div><p class="small muted">Las tiradas del monstruo solo se ven en tu pantalla; la party ve el daño que aplicás.</p>`,
+            : '<p class="muted">No hay fichas en la mesa.</p>'
+        }`) +
+        UIDialog.section(`${
+          noAttack
+            ? ''
+            : UIDialog.segment(
+                'adv',
+                'Modo de ataque',
+                [
+                  ['', 'Normal'],
+                  ['adv', 'Ventaja'],
+                  ['dis', 'Desventaja'],
+                ],
+                mode,
+              )
+        }
+        ${notes.length && !noAttack ? UIDialog.note(esc(notes.join(' · '))) : ''}
+        <details class="physical-dice"><summary>Uso mis propios dados</summary><div class="form-grid">${noAttack ? '' : field('Mi d20', 'myD20', '', 'number', 'min="1" max="20"')}${field('Suma del daño', 'myDamage', '', 'number', 'min="0" max="999"')}</div></details>
+        <div class="dialog-cluster">${noAttack ? '' : button('Tirar ataque', 'monster-roll-attack', '')}${button('Tirar daño', 'monster-roll-damage', 'secondary')}</div>
+        <div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>`) +
+        UIDialog.section(`<div class="form-grid apply-damage">${field('Daño a aplicar (podés ajustarlo)', 'applyAmount', '', 'number', 'min="0" max="9999" id="monster-amount" inputmode="numeric"')}<label class="check"><input type="checkbox" name="half">Mitad (salvación superada)</label></div>
+      <div class="dialog-cluster">${button('Aplicar daño al objetivo', 'monster-apply', 'secondary', 'disabled id="monster-apply"')}</div>
+      ${UIDialog.note('Las tiradas del monstruo solo se ven en tu pantalla. La ficha objetivo aplica sus resistencias, inmunidades y vulnerabilidades.')}`),
       null,
     );
+    UIDialog.primary(form, noAttack ? '[data-action=monster-roll-damage]' : '[data-action=monster-roll-attack]');
   }
   const formData = () => new FormData(document.getElementById('dialog-form'));
   function logLine(html, cls = '') {

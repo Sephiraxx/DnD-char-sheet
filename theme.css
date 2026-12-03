@@ -397,7 +397,16 @@
   color: var(--ui-muted);
   font-size: 0.875rem;
 }
-[data-ui-style] .ui-control {
+[data-ui-style]
+  :is(
+    .ui-control,
+    .ui-dialog
+      :is(
+        input:not([type='hidden'], [type='checkbox'], [type='radio'], [type='range'], [type='color']),
+        select,
+        textarea
+      )
+  ) {
   width: 100%;
   min-width: 0;
   min-height: 40px;
@@ -408,14 +417,23 @@
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-control-radius);
 }
-[data-ui-style] .ui-control::placeholder {
+[data-ui-style]
+  :is(
+    .ui-control,
+    .ui-dialog
+      :is(
+        input:not([type='hidden'], [type='checkbox'], [type='radio'], [type='range'], [type='color']),
+        select,
+        textarea
+      )
+  )::placeholder {
   color: var(--ui-muted);
 }
-[data-ui-style] select.ui-control option {
+[data-ui-style] :is(select.ui-control, .ui-dialog select) option {
   color: var(--ui-text);
   background: var(--ui-page);
 }
-[data-ui-style] .ui-check {
+[data-ui-style] :is(.ui-check, .ui-dialog .check input[type='checkbox']) {
   appearance: none;
   margin: 0;
   display: inline-grid;
@@ -428,12 +446,12 @@
   border-radius: var(--ui-check-radius);
   vertical-align: middle;
 }
-[data-ui-style] .ui-check:checked {
+[data-ui-style] :is(.ui-check, .ui-dialog .check input[type='checkbox']):checked {
   background: var(--ui-selected-bg);
   border-color: var(--ui-selected-border);
   box-shadow: var(--ui-selected-shadow);
 }
-[data-ui-style] .ui-check:checked::before {
+[data-ui-style] :is(.ui-check, .ui-dialog .check input[type='checkbox']):checked::before {
   content: '';
   width: 9px;
   height: 5px;

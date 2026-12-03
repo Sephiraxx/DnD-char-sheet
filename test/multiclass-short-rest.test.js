@@ -14,6 +14,7 @@ test('one short rest spends two types of Hit Dice and applies Song of Rest and t
   g.sign = String;
   g.field = (label, key) => key;
   g.button = () => '';
+  g.toast = () => {};
   g.R = g.Rules;
   g.number = (fd, key, min, max) => {
     const n = Number(fd.get(key));

@@ -463,6 +463,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
     );
     await maps(dm);
     await dm.locator('[data-action=bd-map-delete][data-id="' + neighbour.id + '"]').click();
+    await dm.locator('#modal[data-danger] button[type=submit]').click();
     await dm.waitForFunction(id => !Board._state().maps.some(m => m.id === id), neighbour.id);
     check('Vecinos: eliminar un mapa limpia el extremo del mapa que queda', !castle.terrain.edges.s);
     await require('./neighbour-evidence')(browser, base);

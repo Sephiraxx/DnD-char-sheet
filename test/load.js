@@ -7,6 +7,7 @@ const ROOT = path.join(__dirname, '..');
 const LOGIC = [
   'dice.js',
   'icons.js',
+  'ui-dialog.js',
   'catalog.js',
   'class-data.js',
   'names-es.js',

@@ -87,7 +87,7 @@ async function openSheet(
     { data, style, beast: wild ? wolf : null, table, active },
   );
   await page.goto(base + 'app.html?abrir#combat');
-  await page.locator(baseline ? '.battle-metrics, .cc-stats' : '.sheet-hp').waitFor();
+  await page.locator(baseline ? '.battle-metrics, .cc-stats, .sheet-hp' : '.sheet-hp').waitFor();
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -264,27 +264,28 @@ async function regressions(browser, base, check, errors) {
   );
   const hp = page.locator('.sheet-hp');
   await hp.click();
-  await popup.getByLabel('Cantidad').fill('5');
-  await popup.getByRole('button', { name: 'Daño', exact: true }).click();
+  await dialog.getByLabel('Cantidad').fill('5');
+  await dialog.getByRole('button', { name: 'Aplicar PG' }).click();
   let saved = await snapshot();
   check(
-    'Combate: el popover descuenta primero los PG temporales',
-    saved.temp === 0 && saved.hp === 9 && (await popup.count()) === 0,
+    'Combate: el diálogo descuenta primero los PG temporales',
+    saved.temp === 0 && saved.hp === 9 && (await dialog.count()) === 0,
   );
   await page.locator('[data-action="combat-focus"]').click();
-  await popup.getByRole('button', { name: 'Tirar salvación' }).click();
+  await dialog.getByRole('button', { name: 'Tirar salvación' }).click();
   check(
     'Combate: el daño abre la tirada de concentración pendiente con CD 10',
     saved.c.checks[0] === 10 && /Salvación de concentración · CD 10/.test(await dialog.innerText()),
   );
   await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await hp.click();
-  await popup.getByLabel('Cantidad').fill('2');
-  await popup.getByRole('button', { name: 'Curar', exact: true }).click();
-  check('Combate: el popover registra curación', (await snapshot()).hp === 11);
+  await dialog.getByRole('radio', { name: 'Curación' }).check();
+  await dialog.getByLabel('Cantidad').fill('2');
+  await dialog.getByRole('button', { name: 'Aplicar PG' }).click();
+  check('Combate: el diálogo registra curación', (await snapshot()).hp === 11);
   await hp.click();
-  await popup.getByLabel('Cantidad').fill('11');
-  await popup.getByRole('button', { name: 'Daño', exact: true }).click();
+  await dialog.getByLabel('Cantidad').fill('11');
+  await dialog.getByRole('button', { name: 'Aplicar PG' }).click();
   await page.getByRole('button', { name: 'Tirar salvación de muerte' }).click();
   check(
     'Combate: a 0 PG se puede tirar salvación de muerte',
@@ -304,14 +305,14 @@ async function regressions(browser, base, check, errors) {
   );
   await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.getByRole('button', { name: 'Condiciones', exact: true }).click();
-  await popup.getByRole('button', { name: 'Envenenado' }).click();
-  await popup.getByRole('button', { name: 'Subir agotamiento' }).click();
+  await dialog.getByRole('button', { name: 'Envenenado', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Agotamiento 1', exact: true }).click();
   check(
     'Combate: Condiciones y Agotamiento se actualizan como chips',
     (await page.getByRole('button', { name: 'Quitar Envenenado' }).isVisible()) &&
-      (await page.getByRole('button', { name: 'Agotamiento 1' }).isVisible()),
+      (await page.locator('.sheet-context').getByRole('button', { name: 'Agotamiento 1' }).isVisible()),
   );
-  await popup.getByRole('button', { name: 'Cerrar' }).click();
+  await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
   const openMenu = page.getByRole('button', { name: 'Más opciones de la ficha' });
   const menu = page.locator('#sheet-menu:popover-open');
@@ -492,5 +493,5 @@ async function main() {
   }
 }
 
-module.exports = { regressions };
+module.exports = { regressions, openSheet, baselineFiles };
 if (require.main === module) main();

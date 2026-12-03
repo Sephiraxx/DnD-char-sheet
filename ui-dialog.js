@@ -1,0 +1,248 @@
+/* Marco compartido de los diálogos nativos. */
+const UIDialog = (() => {
+  const sessions = new WeakMap();
+  const focusable = 'button, input, select, textarea, a[href], summary, iframe, [tabindex]';
+  let clicked;
+  let rule;
+
+  const escape = value =>
+    String(value ?? '').replace(
+      /[&<>"']/g,
+      char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+    );
+  const focus = node => node?.focus?.({ preventScroll: true });
+  const visible = node => node?.isConnected && node.getClientRects().length && !node.closest('[inert], [hidden]');
+  const closeButton = (label = 'Cerrar', attrs = 'data-close') =>
+    `<button type="button" class="ui-button ui-quiet ui-icon-button dialog-close" ${attrs} aria-label="${label}">${UIIcons.html('close')}</button>`;
+  const section = html => `<section class="ui-section dialog-section">${html}</section>`;
+  const note = html => `<p class="dialog-note">${html}</p>`;
+  const help = (title, text) =>
+    closeButton(
+      'Regla de ' + escape(title),
+      `data-rule-title="${escape(title)}" data-rule-text="${escape(text)}" aria-expanded="false"`,
+    ).replace(UIIcons.html('close'), '<span aria-hidden="true">?</span>');
+
+  function segment(name, label, options, selected) {
+    return `<div class="ui-segment dialog-segment" role="group" aria-label="${escape(label)}">${options
+      .map(
+        ([value, text]) =>
+          `<label class="ui-button"><input type="radio" name="${name}" value="${escape(value)}" ${value === selected ? 'checked' : ''}><span>${escape(text)}</span></label>`,
+      )
+      .join('')}</div>`;
+  }
+
+  function setError(error, message, field) {
+    if (!error) return;
+    error.textContent = message;
+    if (field && message) {
+      field.setAttribute('aria-invalid', 'true');
+      const ids = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+      ids.add(error.id);
+      field.setAttribute('aria-describedby', [...ids].join(' '));
+      focus(field);
+    }
+    if (message) error.scrollIntoView({ block: 'nearest' });
+  }
+
+  function selectorFor(node) {
+    if (node?.id) return '#' + CSS.escape(node.id);
+    if (!node) return '';
+    const attrs = [...node.attributes].filter(a => a.name.startsWith('data-') || a.name === 'aria-label');
+    return attrs.length ? node.localName + attrs.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
+  }
+
+  function restore(session) {
+    const replacement = session.selector ? [...document.querySelectorAll(session.selector)].find(visible) : null;
+    const target = visible(session.opener) ? session.opener : replacement;
+    focus(target);
+  }
+
+  function open(dialog, opener, previous = sessions.get(dialog)) {
+    const current = opener || clicked || document.activeElement;
+    const source = dialog.contains(current) ? previous?.opener : current;
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby'));
+    const session = { opener: source, selector: selectorFor(source) };
+    if (!session.selector && previous && source === previous.opener) session.selector = previous.selector;
+    sessions.set(dialog, session);
+    dialog.classList.add('ui-surface', 'ui-dialog');
+    if (title) {
+      title.classList.add('ui-heading');
+      title.tabIndex = -1;
+    }
+    dialog.showModal();
+    if (!dialog.querySelector('[autofocus]')) focus(title);
+    dialog.querySelector('.ui-dialog-body')?.scrollTo(0, 0);
+    return dialog;
+  }
+
+  function show(title, html, submit, saveLabel = 'Guardar', options = {}) {
+    const dialog = document.getElementById('modal');
+    const previous = dialog.open ? sessions.get(dialog) : null;
+    const trigger = options.opener || clicked || document.activeElement;
+    const opener = dialog.contains(trigger) ? previous?.opener : trigger;
+    if (rule?.dialog === dialog) closeRule(false);
+    if (dialog.open) dialog.close();
+    dialog.classList.remove('learning-modal');
+    dialog.toggleAttribute('data-danger', Boolean(options.danger));
+    const controls = submit ? `<button class="ui-button ui-primary" type="submit">${escape(saveLabel)}</button>` : '';
+    const cancelLabel = options.done || (submit ? 'Cancelar' : 'Listo');
+    const head = `<header class="modal-head ui-dialog-head"><h2 id="dialog-title">${escape(title)}</h2>${closeButton()}</header>`;
+    const contents = `<div class="modal-body ui-dialog-body">${html}<p class="form-error" id="form-error" role="alert"></p></div><footer class="modal-actions ui-dialog-actions"><button type="button" class="ui-button ui-quiet" data-close>${cancelLabel}</button>${controls}</footer>`;
+    const container = document.getElementById('modal-content');
+    container.innerHTML = options.form === false ? head + contents : `<form id="dialog-form">${head}${contents}</form>`;
+    const form = container.querySelector('form#dialog-form');
+    const error = container.querySelector('#form-error');
+    form?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type=submit]');
+      if (!submit || !button || button.disabled) return;
+      let pending = false;
+      try {
+        const result = submit(new FormData(form));
+        if (result === false) return;
+        if (result && typeof result.then === 'function') {
+          button.disabled = pending = true;
+          if ((await result) === false) return;
+        }
+        if (form.isConnected && dialog.open) dialog.close();
+      } catch (err) {
+        if (dialog.open && form.isConnected)
+          setError(error, err.message, options.errorField ? form.elements.namedItem(options.errorField) : null);
+      } finally {
+        // Los formularios que se quedan abiertos controlan sus propios botones.
+        if (pending) button.disabled = false;
+      }
+    });
+    if (options.errorField) {
+      form.elements.namedItem(options.errorField)?.addEventListener('input', event => {
+        event.target.removeAttribute('aria-invalid');
+        error.textContent = '';
+      });
+    }
+    open(dialog, opener, previous);
+    const session = sessions.get(dialog);
+    session.onClose = options.onClose;
+    return form;
+  }
+
+  function primary(form, selector) {
+    const button = form.querySelector(selector);
+    if (!button) return;
+    button.classList.remove('button', 'secondary');
+    button.classList.add('ui-button', 'ui-primary');
+    form.querySelector('.ui-dialog-actions').append(button);
+  }
+
+  function closeRule(restoreFocus) {
+    if (!rule) return;
+    const { panel, source } = rule;
+    rule = null;
+    source.setAttribute('aria-expanded', 'false');
+    panel.remove();
+    if (restoreFocus) focus(source);
+  }
+
+  function positionRule() {
+    if (!rule) return;
+    const { panel, source } = rule;
+    const r = source.getBoundingClientRect();
+    const { width, height } = panel.getBoundingClientRect();
+    const x = Math.max(12, Math.min(r.right - width, innerWidth - width - 12));
+    const y = r.bottom + height + 18 <= innerHeight ? r.bottom + 6 : r.top - height - 6;
+    panel.style.left = x + 'px';
+    panel.style.top = Math.max(12, Math.min(y, innerHeight - height - 12)) + 'px';
+  }
+
+  function showRule(source) {
+    if (rule?.source === source) return closeRule(true);
+    closeRule(false);
+    const dialog = source.closest('dialog');
+    const panel = document.createElement('aside');
+    panel.className = 'ui-drawer ui-dialog-rule';
+    panel.setAttribute('popover', 'manual');
+    panel.setAttribute('aria-labelledby', 'dialog-rule-title');
+    panel.innerHTML = `<header class="ui-dialog-rule-head"><h3 id="dialog-rule-title">${escape(source.dataset.ruleTitle)}</h3>${closeButton('Cerrar regla', 'data-rule-close')}</header><p>${escape(source.dataset.ruleText)}</p>`;
+    (dialog || document.body).append(panel);
+    rule = { panel, source, dialog };
+    source.setAttribute('aria-expanded', 'true');
+    panel.showPopover();
+    positionRule();
+    focus(panel.querySelector('button'));
+  }
+
+  function notify(host, message, dismiss) {
+    const icon = UIIcons.element('check');
+    const body = document.createElement('span');
+    body.className = 'ui-toast-message';
+    body.append(...(Array.isArray(message) ? message : [message]));
+    host.classList.add('ui-toast');
+    host.replaceChildren(...(icon ? [icon] : []), body);
+    if (dismiss) {
+      host.insertAdjacentHTML('beforeend', closeButton('Cerrar aviso', 'data-toast-close'));
+      host.lastElementChild.addEventListener('click', dismiss);
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener(
+      'click',
+      event => {
+        clicked = event.target.closest('button, a, [tabindex]');
+        const trigger = clicked;
+        setTimeout(() => {
+          if (clicked === trigger) clicked = null;
+        });
+        const source = event.target.closest('[data-rule-title]');
+        if (source) showRule(source);
+        else if (event.target.closest('[data-rule-close]')) closeRule(true);
+        else if (rule && !rule.panel.contains(event.target)) closeRule(false);
+        const close = event.target.closest('[data-close]');
+        if (close?.closest('dialog.ui-dialog')) {
+          event.preventDefault();
+          event.stopPropagation();
+          close.closest('dialog').close();
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      'close',
+      event => {
+        const dialog = event.target;
+        if (dialog.open || !sessions.has(dialog)) return;
+        if (rule?.dialog === dialog) closeRule(false);
+        const session = sessions.get(dialog);
+        sessions.delete(dialog);
+        restore(session);
+        session.onClose?.();
+      },
+      true,
+    );
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && rule) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeRule(true);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const dialog = [...document.querySelectorAll('dialog.ui-dialog:modal')].at(-1);
+      if (!dialog) return;
+      const nodes = [...(rule?.dialog === dialog ? rule.panel : dialog).querySelectorAll(focusable)].filter(node => {
+        if (node.tabIndex < 0 || node.matches(':disabled') || !visible(node)) return false;
+        if (node.matches('input[type=radio]:not(:checked)') && node.name)
+          return ![...(node.form?.elements || [])].some(other => other.name === node.name && other.checked);
+        return true;
+      });
+      const current = document.activeElement;
+      if (!nodes.includes(current) || current === (event.shiftKey ? nodes[0] : nodes.at(-1))) {
+        event.preventDefault();
+        focus((event.shiftKey ? nodes.at(-1) : nodes[0]) || dialog.querySelector('.ui-heading'));
+      }
+    });
+    addEventListener('scroll', positionRule, true);
+    addEventListener('resize', positionRule);
+  }
+
+  return Object.freeze({ show, open, section, note, help, segment, setError, notify, primary });
+})();

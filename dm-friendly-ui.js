@@ -124,7 +124,7 @@ const DmFriendlyUI = (() => {
     }
     panel.querySelector('h2').textContent = row.name;
     frame.title = 'Ficha de ' + row.name;
-    panel.showModal();
+    UIDialog.open(panel);
   }
 
   async function addToTracker(id, hidden = false) {

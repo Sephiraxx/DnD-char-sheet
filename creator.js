@@ -462,7 +462,9 @@ const Creator = (() => {
     const mini = host.querySelector('.creator-mini canvas');
     if (mini) Miniatures.drawPixel(mini.getContext('2d'), Miniatures.initial(d), mini.width, { view: 'front' });
     const panel = host.querySelector('.creator-class-panel');
-    if (panel && phone.matches && ui.classSheet) panel.showModal();
+    if (panel && phone.matches && ui.classSheet) {
+      UIDialog.open(panel, host.querySelector('[data-cr=class][aria-pressed=true]'));
+    }
     if (focused && focused.cr !== 'go') {
       const scope = panel?.matches(':modal') ? panel : host;
       [...scope.querySelectorAll('[data-cr]')]
@@ -610,7 +612,7 @@ const Creator = (() => {
           return fs.length ? `<li><b>Nivel ${l}:</b> ${esc(fs.join(', '))}</li>` : '';
         })
         .join('');
-      detail = `<dialog class="creator-class-panel" aria-labelledby="creator-class-name" ${phone.matches ? '' : 'open'}><div class="creator-class-head"><h2 class="creator-choice-title" id="creator-class-name" tabindex="-1" autofocus>${sigil(c.id)}${esc(c.name)}</h2>${help('class-rules', 'Reglas y rasgos de ' + c.name, OfficialContent.entryHtml('class', c.id) + (d.subclass ? OfficialContent.entryHtml('subclass', d.subclass) : ''))}</div><p class="sheet-meta">${esc(CLASS_INFO[c.id]?.[0] || '')}</p><dl class="creator-facts"><div><dt>Dado de golpe</dt><dd>d${c.die}</dd></div><div><dt>Característica principal</dt><dd>${primary(
+      detail = `<dialog class="creator-class-panel" aria-labelledby="creator-class-name" ${phone.matches ? '' : 'open'}>${phone.matches ? '<div class="ui-dialog-layout">' : ''}<div class="creator-class-head ${phone.matches ? 'ui-dialog-head' : ''}"><h2 class="creator-choice-title" id="creator-class-name" tabindex="-1" autofocus>${sigil(c.id)}${esc(c.name)}</h2>${help('class-rules', 'Reglas y rasgos de ' + c.name, OfficialContent.entryHtml('class', c.id) + (d.subclass ? OfficialContent.entryHtml('subclass', d.subclass) : ''))}${phone.matches ? '<button type="button" class="ui-button ui-quiet ui-icon-button" data-cr="close-class-icon" aria-label="Cerrar">' + UIIcons.html('close') + '</button>' : ''}</div>${phone.matches ? '<div class="ui-dialog-body">' : ''}<p class="sheet-meta">${esc(CLASS_INFO[c.id]?.[0] || '')}</p><dl class="creator-facts"><div><dt>Dado de golpe</dt><dd>d${c.die}</dd></div><div><dt>Característica principal</dt><dd>${primary(
         c,
       )
         .map(k => R.attrs[k])
@@ -622,7 +624,7 @@ const Creator = (() => {
               .map(x => choiceRow(x.name, x.source, 'subclass', x.id, d.subclass === x.id))
               .join('')}</div>`
           : ''
-      }${phone.matches ? btn('Listo', 'close-class', 'secondary') : ''}</dialog>`;
+      }${phone.matches ? `</div><div class="ui-dialog-actions">${btn('Listo', 'close-class', 'primary')}</div></div>` : ''}</dialog>`;
     }
     return (
       searchBar(
@@ -1170,7 +1172,7 @@ const Creator = (() => {
     try {
       collect();
       if (a === 'close') return close();
-      if (a === 'close-class') return closeClassSheet();
+      if (a === 'close-class' || a === 'close-class-icon') return closeClassSheet();
       if (a === 'restart') {
         if (!confirm('¿Empezar de nuevo? Se descarta el borrador.')) return;
         restart();

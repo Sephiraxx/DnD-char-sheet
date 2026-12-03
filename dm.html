@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <script src="./ui-style.js"></script>
     <script src="./icons.js" defer></script>
+    <script src="./ui-dialog.js" defer></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#10252a" />
     <meta name="description" content="Pantalla del DM: party en vivo, iniciativa, daño, estados y pedidos de tirada." />
@@ -15,6 +16,7 @@
     <link rel="stylesheet" href="./polish.css" />
     <link rel="stylesheet" href="./creature-fx.css" />
     <link rel="stylesheet" href="./board.css" />
+    <link rel="stylesheet" href="./dialogs.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./catalog.js" defer></script>
     <script src="./class-data.js" defer></script>
@@ -196,11 +198,20 @@
     </div>
     <dialog id="modal" aria-labelledby="dialog-title"><div id="modal-content"></div></dialog>
     <dialog id="dm-ally-control" aria-labelledby="dm-ally-title">
-      <header class="modal-head">
-        <h2 id="dm-ally-title">PNJ aliado</h2>
-        <form method="dialog"><button class="icon-btn" aria-label="Cerrar ficha de aliado">×</button></form>
-      </header>
-      <iframe title="Ficha de PNJ aliado"></iframe>
+      <div class="ui-dialog-layout">
+        <header class="modal-head ui-dialog-head">
+          <h2 id="dm-ally-title">PNJ aliado</h2>
+          <form method="dialog">
+            <button class="ui-button ui-quiet ui-icon-button" data-ui-icon="close" aria-label="Cerrar ficha de aliado">
+              ×
+            </button>
+          </form>
+        </header>
+        <iframe class="ui-dialog-body" title="Ficha de PNJ aliado"></iframe>
+        <footer class="ui-dialog-actions">
+          <button class="ui-button ui-quiet" type="button" data-close>Listo</button>
+        </footer>
+      </div>
     </dialog>
     <div id="toast" hidden role="status" aria-live="polite"></div>
     <noscript>Activá JavaScript para usar la pantalla del DM.</noscript>
