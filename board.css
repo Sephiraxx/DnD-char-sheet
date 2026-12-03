@@ -1251,6 +1251,9 @@ html.board-open body {
 .board-edit-panel #gen-multi {
   margin-block-start: 8px;
 }
+.board-edit-panel #gen-dungeon {
+  margin-block: 8px;
+}
 .board-check {
   display: flex;
   align-items: center;

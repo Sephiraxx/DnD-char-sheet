@@ -9909,7 +9909,7 @@
       forms.map(f => option(f.age || f.variant, f.label, f.size)).join('')
     );
   }
-  async function placeEncounterDialog(encId) {
+  async function placeEncounterDialog(encId, destination) {
     const enc = prepared().find(e => e.id === encId);
     const prefix = `enc:${encId}:`;
     const here = new Set(groupTokens(encId).map(k => k.stage));
@@ -9921,7 +9921,7 @@
       })
       .filter(r => r.options);
     if (!selections.length) {
-      await placeEncounter(encId);
+      await placeEncounter(encId, undefined, destination);
       return ui();
     }
     modal(
@@ -9936,13 +9936,13 @@
           .join('') + UIDialog.note('Las criaturas se colocan ocultas para los jugadores.'),
       ),
       async fd => {
-        await placeEncounter(encId, fd);
+        await placeEncounter(encId, fd, destination);
         ui();
       },
       'Colocar',
     );
   }
-  async function placeEncounter(encId, variants = new FormData()) {
+  async function placeEncounter(encId, variants = new FormData(), destination) {
     const enc = prepared().find(e => e.id === encId);
     if (!enc?.monsters?.length) throw Error('Ese encuentro no tiene criaturas.');
     if (enc.monsters.some(m => !m.uid))
@@ -9950,8 +9950,20 @@
     // Si estaba en otro mapa, se trae (las fichas preparadas viven en un solo mapa).
     const away = S.tokens.filter(k => String(k.stage || '').startsWith('enc:' + encId + ':') && k.map_id !== S.mapId);
     const here = groupTokens(encId);
+    const room = destination?.bounds;
+    if (room && destination.mapId !== S.mapId) throw Error('Volvé al mapa generado para colocar el encuentro.');
     const r = canvas.getBoundingClientRect(),
-      center = toCell(toWorld(r.width / 2, r.height / 2));
+      origin = room || { x: 0, y: 0 },
+      grid = room ? { cols: room.w, rows: room.h } : S.grid,
+      center = room ? { x: (room.w - 1) / 2, y: (room.h - 1) / 2 } : toCell(toWorld(r.width / 2, r.height / 2));
+    let terrain = S.terrain;
+    if (room) {
+      const furniture = S.props.filter(([, , id]) => !BP.get(id).flat);
+      terrain = '';
+      for (let y = room.y; y < room.y + room.h; y++)
+        for (let x = room.x; x < room.x + room.w; x++)
+          terrain += BP.at(furniture, x, y) >= 0 ? '#' : BC.at(S.grid, S.terrain, x, y);
+    }
     // Numeración por nombre, como al lanzar: «Goblin 1», «Goblin 2»…
     const count = {},
       total = {};
@@ -9968,10 +9980,13 @@
       const modelForm = variants.get(m.uid) ?? prior?.model_form;
       const model = CreatureMiniatures.selection(name, prior?.creature_model, modelForm, prior?.size);
       const size = propSizes[model?.size] || 1;
-      const occupied = [...mapTokens(), ...planned].filter(k => k.kind !== 'object');
-      const p = BC.freeSpot(S.grid, occupied, center, S.terrain, size);
-      if (!BC.roomFor(S.grid, S.terrain, { ...p, size }, occupied))
-        throw Error('No hay lugar en el mapa para ' + name + '.');
+      const occupied = [...mapTokens(), ...planned]
+        .filter(k => k.kind !== 'object')
+        .map(k => ({ ...k, x: k.x - origin.x, y: k.y - origin.y }));
+      const spot = BC.freeSpot(grid, occupied, center, terrain, size);
+      if (!BC.roomFor(grid, terrain, { ...spot, size }, occupied))
+        throw Error(`No hay lugar ${room ? 'en la sala del jefe' : 'en el mapa'} para ${name}.`);
+      const p = { x: spot.x + origin.x, y: spot.y + origin.y };
       const row = tokenRow(
         {
           kind: 'monster',
@@ -10063,7 +10078,16 @@
 
   // ---------- Nuevos mapas ----------
   // Generador de mapas: elegir un tipo, ver la vista previa, volver a tirar y crear.
-  const genState = { type: 'trail', size: 'medium', map: null, floors: 2, cellar: false, view: 0 };
+  const genState = {
+    type: 'trail',
+    size: 'medium',
+    map: null,
+    floors: 2,
+    cellar: false,
+    branches: 'few',
+    boss: true,
+    view: 0,
+  };
   function genDialog() {
     let sourceId =
       S.maps.find(m => m.id === currentMap()?.terrain?.ground)?.id ||
@@ -10086,6 +10110,8 @@
           size: genState.size,
           floors: genState.floors,
           cellar: genState.cellar,
+          branches: genState.branches,
+          boss: genState.boss,
           ...(() => {
             if (!neighbour) return {};
             const src = S.maps.find(m => m.id === sourceId),
@@ -10105,7 +10131,7 @@
         })),
       chips = (name, list, cur) =>
         boardGroup(
-          { type: 'Tipo de lugar', size: 'Tamaño', floors: 'Pisos' }[name],
+          { type: 'Tipo de lugar', size: 'Tamaño', floors: 'Pisos', branches: 'Ramas' }[name],
           list
             .map(
               ([v, label, tip]) =>
@@ -10167,6 +10193,15 @@
           `<div class="dialog-spread"><h3>Vista previa</h3>${uiButton('Otra versión', 'gen-roll', 'secondary', '', 'rotate')}</div>` +
             boardPreview('gen-canvas', 'Vista previa del mapa generado', '<figcaption id="gen-caption"></figcaption>') +
             `<div class="ui-filters" id="gen-floor-tabs" hidden></div>` +
+            `<div id="gen-dungeon" hidden><h3>Ramas</h3>${chips(
+              'branches',
+              [
+                ['none', 'Ninguna'],
+                ['few', 'Pocas'],
+                ['many', 'Muchas'],
+              ],
+              genState.branches,
+            )}${boardCheck('Sala del jefe', 'id="gen-boss"', genState.boss)}</div>` +
             boardInput('Semilla', 'seed', '', 'number', 'min="0" max="4294967295" step="1" required'),
         )}
       </div></div>`,
@@ -10207,8 +10242,11 @@
           if (!activeId()) await goLive(made[0].id);
           const enc = String(fd.get('enc') || '');
           if (enc) {
+            const boss = m.rooms?.find(r => r.boss);
             closeWorkspace(false, true);
-            placeEncounterDialog(enc).catch(err => toast(err.message));
+            placeEncounterDialog(enc, boss && { mapId: made[0].id, bounds: boss.bounds }).catch(err =>
+              toast(err.message),
+            );
             toast('Mapa generado.');
           } else
             toast(
@@ -10241,8 +10279,33 @@
           tile,
         );
       BP?.paint(c2, floor.props, tile, fxPrefs.pixelTerrain);
+      if (m.rooms) {
+        c2.font = `700 ${Math.max(28, tile * 0.85)}px system-ui`;
+        c2.textAlign = 'center';
+        c2.textBaseline = 'middle';
+        for (const {
+          index,
+          main,
+          bounds: { x, y, w, h },
+        } of m.rooms) {
+          if (!main) continue;
+          const cx = (x + w / 2) * tile,
+            cy = (y + h / 2) * tile;
+          c2.fillStyle = '#17130f';
+          c2.strokeStyle = '#e7c785';
+          c2.lineWidth = 2;
+          c2.beginPath();
+          c2.arc(cx, cy, Math.max(18, tile * 0.6), 0, Math.PI * 2);
+          c2.fill();
+          c2.stroke();
+          c2.fillStyle = '#fff1d1';
+          c2.fillText(String(index + 1), cx, cy);
+        }
+      }
       $('#gen-multi').hidden = !multi;
+      $('#gen-dungeon').hidden = !m.rooms;
       $('#gen-cellar').checked = Boolean(genState.cellar);
+      $('#gen-boss').checked = genState.boss;
       form.querySelectorAll('[data-gen-floors]').forEach(b => {
         const on = Number(b.dataset.genFloors) === genState.floors;
         b.classList.toggle('selected', on);
@@ -10278,10 +10341,15 @@
         b.classList.toggle('selected', b.dataset.genSize === genState.size);
         b.setAttribute('aria-checked', b.dataset.genSize === genState.size);
       });
+      form.querySelectorAll('[data-gen-branches]').forEach(b => {
+        const on = b.dataset.genBranches === genState.branches;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-checked', on);
+      });
     };
     form.addEventListener('click', e => {
       const t = e.target.closest(
-        '[data-gen-type], [data-gen-size], [data-gen-floors], [data-gen-view], #gen-cellar, [data-action=bd-gen-roll]',
+        '[data-gen-type], [data-gen-size], [data-gen-floors], [data-gen-view], [data-gen-branches], #gen-cellar, [data-action=bd-gen-roll]',
       );
       if (!t) return;
       if (t.id === 'gen-cellar') {
@@ -10297,11 +10365,21 @@
         genState.view = Number(t.dataset.genView);
         return show();
       }
+      if (t.dataset.genBranches) {
+        genState.branches = t.dataset.genBranches;
+        roll(genState.map.seed);
+        return show();
+      }
       if (t.dataset.genType) genState.type = t.dataset.genType;
       if (t.dataset.genSize) genState.size = t.dataset.genSize;
       if (t.dataset.genFloors) genState.floors = Number(t.dataset.genFloors);
       genState.view = 0;
       roll();
+      show();
+    });
+    $('#gen-boss').addEventListener('change', e => {
+      genState.boss = e.target.checked;
+      roll(genState.map.seed);
       show();
     });
     form.elements.seed.addEventListener('change', () => {
