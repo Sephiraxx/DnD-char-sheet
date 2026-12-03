@@ -6,12 +6,14 @@ const vm = require('node:vm');
 const { load } = require('./load');
 
 function tableExtras() {
-  const g = load(['party-view.js', 'table-extras.js']);
+  const g = load(['icons.js', 'party-view.js', 'table-extras.js']);
   g.actions = {};
   g.button =
     g.dmButton =
     g.sheetButton =
-      (label, action, kind, attrs) => `<button data-action="${action}" ${attrs}>${label}</button>`;
+      (label, action, kind, attrs, icon) =>
+        `<button type="button" data-action="${action}" ${attrs}>${icon ? g.icon(icon) : ''}${label}</button>`;
+  g.icon = vm.runInContext('UIIcons.html', g);
   g.dmSection = (title, body) => `<section><h2>${title}</h2>${body}</section>`;
   g.dmMeta = text => `<small>${text}</small>`;
   g.dmHelp = () => '';
@@ -43,11 +45,15 @@ test('DM groups loot by chest and toggles only the relevant unclaimed rows', asy
     { id: 'ring', name: 'Anillo', data: { chest: 'Saco' }, claimed_character: 'c1', claimed_name: 'Ana' },
     { id: 'rope', name: 'Cuerda' },
   ];
-  const html = extras.dmHtml({ loot });
-  const [before, cripta] = html.split('<h3>Cofre de la cripta</h3>');
-  const [chest, altar] = cripta.split('<h3>Altar &amp; tumba</h3>');
-  const [visibleChest, claimedChest] = altar.split('<h3>Saco</h3>');
+  const html = extras.dmHtml({ campaign: { id: 'cripta' }, loot });
+  const [before, chest, visibleChest, claimedChest] = html.split('<div class="dm-line dm-loot-chest-head">');
   assert.match(before, /Cuerda.*data-id="rope" data-hidden="true">Ocultar/);
+  const toggle = chest.match(
+    /<h3><button type="button" data-action="loot-chest-toggle" data-chest="Cofre de la cripta" aria-expanded="false" aria-controls="([^"]+)">.*data-icon="chevron".*Cofre de la cripta<\/button><\/h3>/,
+  );
+  assert.ok(toggle);
+  assert.ok(chest.includes(`<div id="${toggle[1]}" hidden>`));
+  assert.match(chest, /data-action="loot-add" data-chest="Cofre de la cripta">\+ Agregar<\/button>/);
   assert.match(chest, /3 objetos · 2 ocultos.*data-chest="Cofre de la cripta" data-hidden="false">Mostrar a la mesa/);
   assert.match(chest, /Llave<\/b> <span class="tag">Oculto<.*data-id="key" data-hidden="false">Mostrar/);
   assert.match(chest, /Mapa.*data-id="map" data-hidden="true">Ocultar/);
@@ -61,6 +67,20 @@ test('DM groups loot by chest and toggles only the relevant unclaimed rows', asy
   await g.actions['loot-toggle']({ dataset: { chest: 'Cofre de la cripta', hidden: 'false' } });
   await g.actions['loot-toggle']({ dataset: { chest: 'Altar & tumba', hidden: 'true' } });
   assert.deepEqual(calls, [[['key', 'letter'], false], 'refresh', [['scroll'], true], 'refresh']);
+});
+
+test('DM restores open chests from storage per campaign', () => {
+  const { g, extras } = tableExtras();
+  const chest = 'Altar & tumba';
+  const loot = [{ name: 'Pergamino', data: { chest } }];
+  g.localStorage.setItem('dnd-loot-open-v1', JSON.stringify({ cripta: [chest] }));
+  const render = id => extras.dmHtml({ campaign: { id }, loot });
+  const restored = render('cripta');
+  const toggle = restored.match(/aria-expanded="true" aria-controls="([^"]+)"/);
+  assert.ok(toggle);
+  assert.ok(restored.includes(`<div id="${toggle[1]}">`));
+  assert.match(render('otra'), /aria-expanded="false"/);
+  assert.equal(render('cripta'), restored);
 });
 
 function lootCloud(...errors) {
