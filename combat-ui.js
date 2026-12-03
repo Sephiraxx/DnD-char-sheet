@@ -641,7 +641,23 @@ function combatPopover(source, title, content, kind = '') {
   popover.dataset.content = kind;
   $('#sheet-combat-popover-title').textContent = title;
   $('#sheet-combat-popover-body').innerHTML = content;
+  popover.removeAttribute('style');
   popover.showPopover({ source });
+  keepPopoverOnScreen(popover, source);
+}
+// Anchor positioning doesn't always flip (a "?" low on the screen opened downward, off screen): if any edge is out,
+// place it inside the viewport, above the button when there's no room below. Phones use a bottom sheet (CSS).
+function keepPopoverOnScreen(el, source) {
+  if (matchMedia('(max-width: 600px)').matches) return;
+  const gap = 8,
+    r = el.getBoundingClientRect();
+  if (r.top >= gap && r.left >= gap && r.bottom <= innerHeight - gap && r.right <= innerWidth - gap) return;
+  const anchor = source?.getBoundingClientRect();
+  let top = r.top;
+  if (r.bottom > innerHeight - gap) top = anchor ? anchor.top - r.height - 6 : innerHeight - r.height - gap;
+  top = Math.max(gap, Math.min(top, innerHeight - r.height - gap));
+  const left = Math.max(gap, Math.min(r.left, innerWidth - r.width - gap));
+  Object.assign(el.style, { positionArea: 'none', inset: 'auto', margin: '0', top: top + 'px', left: left + 'px' });
 }
 function refreshCombatDialog() {
   const body = $('#modal[open] .ui-dialog-body');

@@ -617,7 +617,8 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(365px, 100% - 24px);
+  /* vw, not %: with anchor positioning, % is the area beside the button, which squeezed it at the screen edge. */
+  width: min(365px, 100vw - 24px);
   max-height: 76dvh;
   overflow: auto;
   padding: 12px 14px;
@@ -634,10 +635,30 @@
       flip-block,
       flip-inline,
       flip-block flip-inline;
+    /* Open toward the side with the most room (a "?" low on the screen opens upward). */
+    position-try-order: most-height;
     margin-block: 6px;
   }
   [data-ui-style] #sheet-menu {
     position-area: block-end span-inline-start;
+  }
+}
+[data-ui-style] #sheet-menu {
+  width: min(270px, 100vw - 24px);
+}
+/* Phones: rule and detail popovers open as a full-width bottom sheet, like the dialogs. */
+@media (max-width: 600px) {
+  [data-ui-style] .sheet-page .sheet-popover:not(#sheet-menu) {
+    position-area: none;
+    position-try-fallbacks: none;
+    inset: auto 0 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 80dvh;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
   }
 }
 [data-ui-style] #sheet-menu .ui-button {
@@ -658,7 +679,7 @@
 }
 #sheet-combat-popover-body {
   padding-block-start: 10px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 #sheet-combat-popover-body > :first-child {
   margin-block-start: 0;

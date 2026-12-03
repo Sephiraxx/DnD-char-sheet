@@ -409,6 +409,28 @@ async function regressions(browser, base, check, errors) {
           `Ficha: Pixelado usa texto oscuro al seleccionar a ${viewport.width}px`,
           dimensions.selected === 'rgb(18, 28, 29)' && dimensions.selectedChip === dimensions.selected,
         );
+      // The "?" rule popover of a row at the right edge must stay wide and on screen (it was squeezed on phones).
+      await responsive
+        .locator('.sheet-combat')
+        .getByRole('button', { name: /^Regla de / })
+        .last()
+        .click();
+      const pop = await responsive.evaluate(() => {
+        const r = document.querySelector('#sheet-combat-popover:popover-open')?.getBoundingClientRect();
+        return r && { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
+      });
+      check(
+        `Ficha: la regla «?» queda ancha y dentro de la pantalla a ${viewport.width} × ${viewport.height} (${style})`,
+        pop &&
+          pop.left >= -1 &&
+          pop.right <= viewport.width + 1 &&
+          pop.top >= -1 &&
+          pop.bottom <= viewport.height + 1 &&
+          pop.width >= Math.min(300, viewport.width - 24) &&
+          (viewport !== phone || (pop.width >= viewport.width - 1 && Math.abs(pop.bottom - viewport.height) <= 1)),
+        JSON.stringify(pop),
+      );
+      await responsive.keyboard.press('Escape');
     }
   }
   await responsive.context().close();

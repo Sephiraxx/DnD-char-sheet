@@ -275,16 +275,14 @@ module.exports = async function neighbours(browser, base, check, errors) {
     await dm.getByRole('button', { name: 'Llevar la mesa ahora', exact: true }).click();
     await dm.waitForFunction(id => Board._state().mapId === id, castle.id);
     // El mapa cambia antes de que se acomoden las fichas: esperar a que lleguen.
-    await dm
-      .waitForFunction(
-        ([id, spots]) =>
-          spots.every(([c, x, y]) =>
-            Board._state().tokens.some(t => t.map_id === id && t.character_id === c && t.x === x && t.y === y),
-          ),
-        [castle.id, before.map(t => [t.character_id, t.x, t.y])],
-        { timeout: 5000 },
-      )
-      .catch(() => {});
+    // Wait on the simulated server's records (what the check reads), not the page's copy, which updates first.
+    const backHome = () =>
+      before.every(t =>
+        store.tokens.some(
+          k => k.map_id === castle.id && k.character_id === t.character_id && k.x === t.x && k.y === t.y,
+        ),
+      );
+    for (let waited = 0; !backHome() && waited < 5000; waited += 50) await new Promise(r => setTimeout(r, 50));
     check(
       'Vecinos: viajar de vuelta conserva las casillas',
       before.every(t =>
