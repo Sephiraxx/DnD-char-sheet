@@ -31,7 +31,7 @@ let current = null, // id de la mesa abierta
 function toast(msg) {
   const el = $('#toast');
   clearTimeout(toastTimer);
-  el.textContent = msg;
+  UIDialog.notify(el, msg);
   el.hidden = false;
   el.classList.add('visible');
   toastTimer = setTimeout(() => {
@@ -45,24 +45,8 @@ const select = (label, name, options, value = '') =>
   `<label class="field">${label}<select name="${name}">${options.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 const button = (label, action, classes = 'secondary', data = '') =>
   `<button type="button" class="button ${classes}" data-action="${action}" ${data}>${label}</button>`;
-function modal(title, html, submit, saveLabel = 'Enviar') {
-  const d = $('#modal');
-  if (d.open) d.close();
-  $('#modal-content').innerHTML =
-    `<div class="modal-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></div><form id="dialog-form"><div class="modal-body">${html}<p class="form-error" id="form-error" role="alert"></p>${submit ? `<div class="modal-actions"><button type="button" class="button secondary" data-close>Cancelar</button><button class="button" type="submit">${esc(saveLabel)}</button></div>` : ''}</div></form>`;
-  $('#dialog-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    if (!submit) return;
-    const btn = e.currentTarget.querySelector('button[type=submit]');
-    btn.disabled = true;
-    try {
-      if ((await submit(new FormData(e.currentTarget))) !== false) d.close();
-    } catch (err) {
-      $('#form-error').textContent = err.message;
-    }
-    btn.disabled = false;
-  });
-  d.showModal();
+function modal(title, html, submit, saveLabel = 'Enviar', options) {
+  return UIDialog.show(title, html, submit, saveLabel, options);
 }
 function int(fd, key, min, max, def) {
   const raw = fd.get(key);
@@ -1066,8 +1050,19 @@ const actions = {
   'delete-table': e => {
     const { id, name } = e.dataset;
     modal(
-      'Eliminar «' + name + '»',
-      `<p>Se borran para siempre la mesa, su código, las fichas compartidas en ella y todo el historial de tiradas y órdenes. <b>Las fichas siguen en los dispositivos de cada jugador</b> y pueden unirse a otra mesa.</p>${field('Escribí el nombre de la mesa para confirmar', 'confirm', '', 'text', 'required autocomplete="off"')}`,
+      'Eliminar mesa',
+      UIDialog.section(
+        `<p>Vas a eliminar <strong>${esc(name)}</strong>. Se borran para siempre la mesa, su código, las fichas compartidas en ella y todo el historial de tiradas y órdenes. <b>Las fichas siguen en los dispositivos de cada jugador</b> y pueden unirse a otra mesa.</p>`,
+      ) +
+        UIDialog.section(
+          field(
+            'Escribí el nombre de la mesa para confirmar',
+            'confirm',
+            '',
+            'text',
+            'required autocomplete="off" spellcheck="false"',
+          ),
+        ),
       async fd => {
         if (String(fd.get('confirm')).trim() !== name) throw Error('El nombre no coincide.');
         await Cloud.deleteCampaign(id);
@@ -1078,6 +1073,7 @@ const actions = {
         toast('Mesa eliminada.');
       },
       'Eliminar para siempre',
+      { danger: true, errorField: 'confirm' },
     );
   },
   forget: e => {
@@ -1136,39 +1132,36 @@ const actions = {
   },
   request: e => {
     const id = e.dataset.id || null;
-    const choose = e.dataset.targets === '1';
+    const choose = !id || e.dataset.targets === '1';
     const board = globalThis.Board?._state();
     const onMap = new Set(board?.tokens.filter(t => t.map_id === board.mapId).map(t => t.character_id));
     const roster = [...party.characters].sort((a, b) => Number(onMap.has(b.id)) - Number(onMap.has(a.id)));
-    const targetFields = choose
-      ? '<fieldset><legend>Personajes</legend>' +
-        roster
-          .map(
-            c =>
-              '<label class="check"><input type="checkbox" name="target" value="' +
-              esc(c.id) +
-              '" ' +
-              (!id || id === c.id ? 'checked' : '') +
-              '>' +
-              esc(c.name) +
-              '</label>',
-          )
-          .join('') +
-        '</fieldset>'
-      : '';
-    const opts = [
-      ['initiative:', 'Iniciativa'],
-      ...Rules.skills.map(([k, n]) => ['skill:' + k, n]),
-      ...Object.entries(Rules.attrs).map(([k, n]) => ['save:' + k, 'Salvación de ' + n]),
-      ...Object.entries(Rules.attrs).map(([k, n]) => ['ability:' + k, 'Prueba de ' + n]),
+    const targetFields =
+      choose && roster.length
+        ? `<fieldset><legend>Personajes</legend><label class="check"><input type="checkbox" data-all-targets> Toda la party</label>
+        <div class="dialog-fields">${roster.map(c => `<label class="check"><input type="checkbox" name="target" value="${esc(c.id)}" ${!id || id === c.id ? 'checked' : ''}>${esc(c.name)}</label>`).join('')}</div></fieldset>`
+        : UIDialog.note(id ? 'Personaje: ' + esc(targetName(id)) : 'Toda la party');
+    const groups = [
+      ['Iniciativa', [['initiative:', 'Iniciativa']]],
+      ['Habilidades', Rules.skills.map(([k, n]) => ['skill:' + k, n])],
+      ['Salvaciones', Object.entries(Rules.attrs).map(([k, n]) => ['save:' + k, 'Salvación de ' + n])],
+      ['Características', Object.entries(Rules.attrs).map(([k, n]) => ['ability:' + k, 'Prueba de ' + n])],
     ];
-    modal(
+    const opts = groups.flatMap(([, options]) => options);
+    const form = modal(
       'Pedir tirada a ' + targetName(id),
-      `${targetFields}${select('Tirada', 'what', opts, 'skill:perception')}<div class="form-grid">${field('CD (opcional)', 'dc', '', 'number', 'min="1" max="40"')}</div><label class="check"><input type="checkbox" name="showDc">Mostrar la CD a los jugadores</label><label class="check"><input type="checkbox" name="secret">Respuestas solo para el DM</label>`,
+      UIDialog.section(`<h3>Qué tirar</h3><label class="field">Buscar una tirada<input type="search" data-roll-search autocomplete="off" placeholder="Ej. Percepción, Destreza…"></label>
+        <label class="field">Tirada<select name="what" required></select></label>`) +
+        UIDialog.section(`<div class="dialog-spread"><div class="dialog-narrow">${field('CD (opcional)', 'dc', '', 'number', 'min="1" max="40"')}</div>${UIDialog.help('Clase de dificultad', 'La tirada supera la prueba si iguala o supera la CD. Podés mostrarla a los jugadores.')}</div>
+        <div class="dialog-cluster"><label class="check"><input type="checkbox" name="showDc">Mostrar la CD a los jugadores</label><label class="check"><input type="checkbox" name="secret">Respuestas solo para el DM</label></div>`) +
+        UIDialog.section(targetFields),
       fd => {
         const [type, key] = String(fd.get('what')).split(':'),
           label = opts.find(o => o[0] === fd.get('what'))[1];
-        const chosen = choose ? roster.filter(c => fd.getAll('target').includes(c.id)).map(c => c.id) : null;
+        const chosen =
+          choose && (roster.length || e.dataset.targets === '1')
+            ? roster.filter(c => fd.getAll('target').includes(c.id)).map(c => c.id)
+            : null;
         if (chosen && !chosen.length) throw Error('Elegí al menos un personaje.');
         return send(
           'roll-request',
@@ -1181,18 +1174,72 @@ const actions = {
             secret: fd.has('secret'),
             ...(chosen && chosen.length > 1 && chosen.length < roster.length ? { targets: chosen } : {}),
           },
-          chosen ? (chosen.length === 1 ? chosen[0] : null) : id,
+          chosen
+            ? chosen.length === 1 && (id || e.dataset.targets === '1' || roster.length > 1)
+              ? chosen[0]
+              : null
+            : id,
         );
       },
+      'Enviar pedido',
     );
+    const search = form.querySelector('[data-roll-search]');
+    const selectRoll = form.elements.what;
+    let selected = 'skill:perception';
+    const fillRolls = () => {
+      const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      const query = normalize(search.value.trim());
+      selectRoll.replaceChildren(
+        ...groups.flatMap(([title, options]) => {
+          const matches = options.filter(([, label]) => normalize(label).includes(query));
+          if (!matches.length) return [];
+          const group = document.createElement('optgroup');
+          group.label = title;
+          for (const [value, label] of matches) group.append(new Option(label, value));
+          return [group];
+        }),
+      );
+      if ([...selectRoll.options].some(o => o.value === selected)) selectRoll.value = selected;
+    };
+    search.addEventListener('input', fillRolls);
+    selectRoll.addEventListener('change', () => (selected = selectRoll.value));
+    fillRolls();
+    const all = form.querySelector('[data-all-targets]');
+    if (all) {
+      const targets = [...form.querySelectorAll('[name=target]')];
+      const update = () => {
+        all.checked = targets.every(target => target.checked);
+        all.indeterminate = !all.checked && targets.some(target => target.checked);
+      };
+      all.addEventListener('change', () => targets.forEach(target => (target.checked = all.checked)));
+      targets.forEach(target => target.addEventListener('change', update));
+      update();
+    }
   },
   give: e => {
     const id = e.dataset.id,
       x = PV.summarize(characterById(id).data),
       names = { pp: 'Platino', gp: 'Oro', ep: 'Electro', sp: 'Plata', cp: 'Cobre' };
     modal(
-      'Monedas y objetos · ' + targetName(id),
-      `<p class="small">Bolsa actual: <b>${esc(PV.goldText(x.gold))}</b></p><h3>Monedas</h3><div class="actions"><label class="check"><input type="radio" name="mode" value="give" checked>Dar</label><label class="check"><input type="radio" name="mode" value="take">Cobrar</label></div><div class="form-grid">${['pp', 'gp', 'ep', 'sp', 'cp'].map(k => field(names[k], k, '', 'number', 'min="0" max="999999"')).join('')}</div><p class="small">Al cobrar, la ficha paga con las monedas que tenga y recibe el cambio.</p><h3>Objeto para entregar</h3>${ItemRef.picker('item').replace(' required', '')}<div class="form-grid">${field('Cantidad', 'qty', 1, 'number', 'min="1" max="999"')}</div><label class="field">Notas<textarea name="notes" maxlength="2000"></textarea></label>`,
+      'Dar monedas u objetos',
+      UIDialog.section(
+        `<h3>${esc(targetName(id))}</h3>${UIDialog.note('Bolsa actual: <b>' + esc(PV.goldText(x.gold)) + '</b>')}` +
+          UIDialog.segment(
+            'mode',
+            'Movimiento',
+            [
+              ['give', 'Dar'],
+              ['take', 'Cobrar'],
+            ],
+            'give',
+          ),
+      ) +
+        UIDialog.section(
+          `<h3>Monedas</h3><div class="dialog-fields dialog-coins">${['pp', 'gp', 'ep', 'sp', 'cp'].map(k => field(names[k], k, '', 'number', 'min="0" max="999999"')).join('')}</div>${UIDialog.note('Al cobrar, la ficha paga con las monedas que tenga y recibe el cambio.')}`,
+        ) +
+        UIDialog.section(
+          `<h3>Objeto para entregar</h3>${ItemRef.picker('item').replace(' required', '')}<div class="dialog-narrow">${field('Cantidad', 'qty', 1, 'number', 'min="1" max="999"')}</div><label class="field">Notas<textarea name="notes" maxlength="2000"></textarea></label>`,
+        ),
       async fd => {
         const coins = Object.fromEntries(['pp', 'gp', 'ep', 'sp', 'cp'].map(k => [k, int(fd, k, 0, 999999, 0)]));
         const item = String(fd.get('item')).trim(),
@@ -1223,8 +1270,14 @@ const actions = {
     const id = e.dataset.id || null;
     modal(
       'Mensaje a ' + targetName(id),
-      `<label class="field">Texto<textarea name="text" maxlength="2000" required></textarea></label><p class="small">${id ? 'Solo lo ven ese jugador y vos.' : 'Lo ve toda la party.'}</p>`,
+      UIDialog.section(
+        `<h3>Destinatario</h3><p>${esc(targetName(id))}</p>${UIDialog.note(id ? 'Solo lo ven ese jugador y vos.' : 'Lo ve toda la party.')}`,
+      ) +
+        UIDialog.section(
+          '<label class="field">Texto<textarea name="text" rows="4" maxlength="2000" required></textarea></label>',
+        ),
       fd => send('note', { text: String(fd.get('text')).trim() }, id, id ? 'target' : 'all'),
+      'Enviar mensaje',
     );
   },
   more: e => toggleDmPopover(e),
@@ -1322,8 +1375,18 @@ const actions = {
       c = tracker().entries.find(x => x.id === e.dataset.target);
     if (!req || !t || !c) throw Error('Ese pedido ya no está.');
     modal(
-      `${t.name}: salvación (${req.payload.spell})`,
-      `<p>CD <b>${esc(req.payload.dc)}</b> · bono de la criatura <b>${sign(c.saves?.[req.payload.ability] ?? 0)}</b> · ${esc(req.payload.damage)} de daño${req.payload.half ? ' (mitad si salva)' : ''}.</p>${field('Mi d20 (opcional: si lo tiré en la mesa)', 'own', '', 'number', 'min="1" max="20" inputmode="numeric"')}<p class="small">Sin dado propio, la pantalla tira por la criatura.</p>`,
+      'Salvación de criatura',
+      UIDialog.section(`<div class="dialog-spread"><div><h3>${esc(t.name)} · ${esc(req.payload.spell)}</h3>
+        ${UIDialog.note('Salvación de ' + esc(Rules.attrs[req.payload.ability] || req.payload.ability) + ' · CD ' + esc(req.payload.dc) + ' · ' + esc(req.payload.damage) + ' de daño' + (req.payload.half ? ' (mitad si salva).' : '.'))}</div><strong class="dialog-score">${sign(c.saves?.[req.payload.ability] ?? 0)}</strong></div>`) +
+        UIDialog.section(
+          field(
+            'Mi d20 (opcional: si lo tiré en la mesa)',
+            'own',
+            '',
+            'number',
+            'min="1" max="20" inputmode="numeric"',
+          ) + UIDialog.note('Sin dado propio, la pantalla tira por la criatura.'),
+        ),
       async fd => {
         const own = fd.get('own') ? int(fd, 'own', 1, 20) : null;
         const r = await resolveSave(req, t.id, own);
@@ -1401,8 +1464,10 @@ const actions = {
   'init-set': e => {
     const entry = tracker().entries.find(x => x.id === e.dataset.entry);
     modal(
-      'Iniciativa de ' + entry.name,
-      field('Resultado', 'init', entry.init ?? '', 'number', 'min="-10" max="50" required autofocus'),
+      'Entrada de iniciativa',
+      UIDialog.section(
+        `<h3>${esc(entry.name)}</h3><div class="dialog-narrow">${field('Resultado de iniciativa', 'init', entry.init ?? '', 'number', 'min="-10" max="50" required autofocus')}</div>`,
+      ),
       fd =>
         encounterChange(() =>
           Cloud.updateCombatant(entry.id, {
@@ -1555,7 +1620,6 @@ document.addEventListener('click', async e => {
   if (tab) return selectDmTab(tab.id.slice('dm-tab-'.length), true);
   const trigger = e.target.closest('[data-dm-popover]');
   if (trigger && !trigger.dataset.action) return toggleDmPopover(trigger);
-  if (e.target.closest('[data-close]')) return $('#modal').close();
   const el = e.target.closest('[data-action]');
   const popover = e.target.closest('.dm-popover:popover-open');
   if (popover && (el || e.target.closest('a[href]'))) closeDmPopover(popover, true);

@@ -400,7 +400,15 @@ test('movement buttons reuse first-use economy for hand and telekinesis, and act
       g,
     );
     board.test.configure(g.BoardPlayer.testHooks);
-    g.document.querySelector = () => ({ addEventListener() {}, showModal() {}, close() {} });
+    g.document.getElementById = id =>
+      id && {
+        classList: { add() {}, remove() {} },
+        toggleAttribute() {},
+        contains: () => false,
+        getAttribute: () => null,
+        querySelector: () => null,
+        showModal() {},
+      };
     const tap = () => {
       board.test.beginEffect(id, id === 'telekinesis' ? 'enemy-token' : undefined);
       return board.test.effectTap({ x: id === 'telekinesis' ? 11 : id === 'bigbys-hand' ? 7 : 8, y: 5 });

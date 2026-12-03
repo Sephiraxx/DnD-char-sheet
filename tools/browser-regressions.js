@@ -2083,6 +2083,7 @@ async function main() {
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);
     await require('./browser-creator').regressions(browser, base, check, errors);
+    await require('./browser-dialogs')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

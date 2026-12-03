@@ -1,0 +1,360 @@
+[data-ui-style] dialog.ui-dialog:modal {
+  --dialog-gutter: clamp(14px, 3vw, 26px);
+  --dialog-limit: min(780px, calc(100dvh - 48px));
+  --dialog-target: 40px;
+  width: min(540px, calc(100% - 40px));
+  max-height: var(--dialog-limit);
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+[data-ui-style] dialog.ui-dialog::backdrop {
+  background: #02080dc2;
+  backdrop-filter: blur(4px);
+}
+[data-ui-style] dialog.ui-dialog[data-danger] {
+  --ui-gold: var(--ui-danger);
+  --ui-gold-border: #ffc2bf;
+  --ui-bevel: inset 0 1px #ffc2bf, inset 0 -2px #8d4743;
+  border-color: color-mix(in srgb, var(--ui-danger) 45%, var(--ui-border));
+}
+.ui-dialog #modal-content,
+.ui-dialog #dialog-form,
+.ui-dialog > form,
+.ui-dialog-layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(var(--dialog-limit) - 4px);
+}
+.ui-dialog .ui-dialog-head,
+.ui-dialog .ui-dialog-actions {
+  flex: none;
+  margin: 0;
+  padding: 10px var(--dialog-gutter);
+}
+.ui-dialog .ui-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  border-block-end: 1px solid var(--ui-line);
+}
+.ui-dialog .ui-dialog-head h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.08;
+}
+.ui-dialog .ui-dialog-head h2:focus {
+  outline: none;
+}
+.ui-dialog .ui-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  border-block-start: 1px solid var(--ui-line);
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+.ui-dialog .ui-dialog-body {
+  min-height: 0;
+  min-width: 0;
+  max-height: none;
+  padding: 12px var(--dialog-gutter);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.ui-dialog-body > .dialog-section + .dialog-section {
+  margin-top: 3px;
+}
+[data-ui-style] .dialog-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 12px;
+}
+.dialog-section > * {
+  min-width: 0;
+}
+.dialog-section :is(p, h3, fieldset, ul, dl, dd) {
+  margin: 0;
+}
+.ui-dialog-body > .dialog-section:first-child {
+  border-block-start: 0;
+  padding-block-start: 2px;
+}
+.dialog-note {
+  color: var(--ui-muted);
+  font-size: 0.86rem;
+}
+.dialog-result {
+  color: var(--ui-gold);
+  font-weight: 650;
+}
+.dialog-score {
+  color: var(--ui-gold);
+  font: 700 1.65rem/1 var(--ui-display);
+}
+.dialog-spread,
+.dialog-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog-spread {
+  justify-content: space-between;
+}
+.dialog-cluster {
+  flex-wrap: wrap;
+}
+.dialog-fields,
+.dialog-conditions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.dialog-coins {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.dialog-coins input {
+  padding-inline: 5px;
+}
+.dialog-narrow {
+  max-width: 15rem;
+}
+.ui-dialog-body fieldset {
+  min-width: 0;
+}
+.ui-dialog-body .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ui-dialog-body .form-error {
+  color: var(--ui-danger);
+  margin: 8px 0 0;
+}
+.ui-dialog-body .form-error:empty,
+.ui-dialog-body .dialog-note:empty {
+  display: none;
+}
+.ui-dialog-body [aria-invalid='true'] {
+  border-color: var(--ui-danger);
+}
+[data-ui-style] .ui-dialog :is(.ui-button, .ui-chip),
+[data-ui-style] .ui-dialog-rule .ui-button {
+  --ui-target: var(--dialog-target, 40px);
+  white-space: normal;
+}
+[data-ui-style] .ui-dialog .dialog-segment .ui-button {
+  --ui-target: 40px;
+}
+[data-ui-style] .dialog-segment {
+  width: fit-content;
+}
+[data-ui-style] :is(.dialog-segment, .dialog-chip-check) label,
+[data-ui-style] label.dialog-chip-check {
+  position: relative;
+  cursor: pointer;
+}
+:is(.dialog-segment, .dialog-chip-check) input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+[data-ui-style] :is(.dialog-segment > label, label.dialog-chip-check):has(input:checked) {
+  color: var(--ui-selected-color);
+  background: var(--ui-selected-bg);
+  border-color: var(--ui-selected-border);
+  box-shadow: var(--ui-selected-shadow);
+}
+[data-ui-style] :is(.dialog-segment > label, label.dialog-chip-check):has(input:focus-visible) {
+  outline: 2px solid var(--ui-gold);
+  outline-offset: 2px;
+}
+.dialog-conditions {
+  gap: 2px 12px;
+}
+.dialog-conditions .dialog-spread {
+  gap: 0;
+}
+.dialog-conditions .dialog-close {
+  flex: 0 0 40px;
+}
+[data-ui-style] .dialog-pip {
+  align-content: center;
+  gap: 4px;
+  font-size: 0.75rem;
+}
+[data-ui-style] .dialog-pip[aria-current='true'] {
+  color: var(--ui-selected-color);
+  background: var(--ui-selected-bg);
+  box-shadow: var(--ui-selected-shadow);
+}
+[data-ui-style] .dialog-pip[data-filled]::before {
+  background: currentColor;
+  border-color: currentColor;
+}
+[data-ui-style] .dialog-pip[aria-current='true']::before {
+  border-color: currentColor;
+}
+.ui-dialog-body .physical-dice summary,
+.ui-dialog-body .dialog-disclosure {
+  min-height: 40px;
+  align-content: center;
+}
+.ui-dialog-body :is(a.button, button.button) {
+  max-width: 100%;
+  white-space: normal;
+}
+[data-ui-style] .ui-dialog-rule:popover-open {
+  position: fixed;
+  inset: 0 auto auto 0;
+  margin: 0;
+  width: min(320px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.ui-dialog-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ui-dialog-rule :is(h3, p) {
+  margin: 0;
+}
+.ui-dialog-rule > p {
+  margin-block-start: 8px;
+}
+[data-ui-style] #toast.ui-toast:not([hidden]) {
+  overflow-wrap: anywhere;
+  width: max-content;
+  max-width: min(480px, calc(100% - 24px));
+}
+.ui-toast-message {
+  min-width: 0;
+}
+.ui-toast > .ui-icon {
+  color: var(--ui-gold);
+}
+[data-ui-style] .ui-toast .dialog-close {
+  --ui-target: 40px;
+}
+@media (max-width: 599px) {
+  [data-ui-style] dialog.ui-dialog:modal,
+  [data-ui-style] #modal.ui-dialog:modal.board-side {
+    --dialog-limit: min(92dvh, 780px);
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .ui-dialog-body :is(label.check, a.button, button, summary) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.ui-dialog:modal {
+      animation: dialog-slide-up 160ms ease-out;
+    }
+    @keyframes dialog-slide-up {
+      from {
+        transform: translateY(24px);
+        opacity: 0;
+      }
+    }
+  }
+}
+@media (max-width: 365px) {
+  .dialog-conditions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dialog-coins {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ui-dialog [hidden] {
+  display: none !important;
+}
+.ui-dialog .dialog-close {
+  flex-shrink: 0;
+  --ui-icon-size: 18px;
+}
+.ui-dialog-body .bonus-die {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ui-dialog-body .bonus-die > label:first-child {
+  min-width: 0;
+}
+.ui-dialog-body .bonus-die > .physical-die {
+  flex: 0 0 70px;
+}
+.dialog-summary {
+  padding: 0;
+  list-style: none;
+}
+.dialog-summary > * + * {
+  border-top: 1px solid var(--ui-line);
+}
+.dialog-summary > * {
+  padding-block: 6px;
+}
+.dialog-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialog-summary dd {
+  text-align: end;
+  color: var(--ui-muted);
+}
+#dm-ally-control.ui-dialog iframe {
+  max-height: calc(var(--dialog-limit) - 75px);
+  padding: 0;
+}
+#compendium-detail.ui-dialog:modal,
+#homebrew-editor.ui-dialog:modal {
+  width: min(920px, calc(100% - 40px));
+}
+.ui-dialog-body .form-grid > * {
+  min-width: 0;
+}
+@media (max-width: 599px) {
+  [data-ui-style] :is(#modal, #dm-ally-control, #compendium-detail, #homebrew-editor).ui-dialog:modal {
+    width: 100%;
+    max-height: var(--dialog-limit);
+  }
+}
+
+[data-ui-style] .ui-dialog .ui-dialog-body :is(.field, .check) {
+  color: var(--ui-muted);
+}
+[data-ui-style] .ui-dialog .ui-dialog-body input[type='radio'] {
+  accent-color: var(--ui-gold);
+}
+
+.ui-dialog .dialog-section fieldset:not(.bonus-dice) {
+  padding: 0;
+  border: 0;
+}
+.ui-dialog .dialog-section .field {
+  margin: 0;
+}
+.ui-dialog .dialog-section .check {
+  align-items: center;
+  margin: 0;
+  min-height: 40px;
+}
+.ui-dialog .dialog-section .check input[type='checkbox'] {
+  margin-top: 0;
+}

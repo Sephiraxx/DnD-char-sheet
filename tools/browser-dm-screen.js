@@ -115,7 +115,7 @@ function fixtures() {
 
 async function screenContext(
   browser,
-  { viewport, style = 'clean', evidence = false, errors = [], player = false, source } = {},
+  { viewport, style = 'clean', evidence = false, errors = [], player = false, source, boardFixture } = {},
 ) {
   const { empty, filled, characters } = fixtures();
   const partyFor = id => (id === EMPTY ? empty : filled);
@@ -207,7 +207,7 @@ async function screenContext(
             handler('presence', [{characterId:'pc-1'}, {characterId:'pc-2'}]);
             return () => {};
           },
-          board: async () => ({board: null, maps: [], tokens: []}),
+          board: async () => (${JSON.stringify(boardFixture || { board: null, maps: [], tokens: [] })}),
           addTokens: async () => [], subscribeBoard: async () => ({send() {}, close() {}}),
           preparedEncounters: screenPrepared, applyUnloadedEnemyDamage: async () => false,
           libraryBooks: async () => ${JSON.stringify(evidence ? [{ id: 'book', title: 'Manual del jugador.pdf', lang: 'es', counts: { monster: 3 } }] : [])},
@@ -397,7 +397,7 @@ async function regression(browser, base, check, errors) {
     const board = page.getByRole('button', { name: 'Tablero', exact: true });
     const ask = page.getByRole('button', { name: 'Pedir tirada a todos', exact: true });
     await ask.click();
-    const asked = (await dialog.getByRole('heading').innerText()).includes('toda la party');
+    const asked = (await dialog.getByRole('heading', { level: 2 }).innerText()).includes('toda la party');
     await closeDialog();
     await board.click();
     await page.getByRole('button', { name: 'Cerrar el tablero' }).waitFor();

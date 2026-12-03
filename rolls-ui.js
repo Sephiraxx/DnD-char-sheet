@@ -105,9 +105,10 @@ const RollUI = (() => {
       ? `<fieldset class="bonus-dice"><legend>Dados del DM</legend>${list
           .map(
             b =>
-              `<div class="bonus-die"><label class="check"><input type="checkbox" name="bonusDie" value="${htmlEsc(b.id)}">Sumar d${b.die}${b.reason ? ' · ' + htmlEsc(b.reason) : ''}</label><label class="physical-die"><span class="visually-hidden">Mi d${b.die}</span><input type="number" name="bonusOwn-${htmlEsc(b.id)}" min="1" max="${b.die}" inputmode="numeric" placeholder="d${b.die}" title="Si lo tiraste en la mesa"></label></div>`,
+              `<div class="bonus-die"><label class="ui-chip dialog-chip-check"><input type="checkbox" name="bonusDie" value="${htmlEsc(b.id)}">Sumar d${b.die}${b.reason ? ' · ' + htmlEsc(b.reason) : ''}</label><label class="physical-die"><span class="visually-hidden">Mi d${b.die}</span><input type="number" name="bonusOwn-${htmlEsc(b.id)}" min="1" max="${b.die}" inputmode="numeric" placeholder="d${b.die}" title="Si lo tiraste en la mesa"></label></div>`,
           )
-          .join('')}<p class="small">Se gasta al usarlo. Si tiraste el dado en la mesa, anotalo al lado.</p></fieldset>`
+          .join('')}
+          ${UIDialog.note('Se gasta al usarlo. Si tiraste el dado en la mesa, anotalo al lado.')}</fieldset>`
       : '';
   }
   // Suma los dados del DM marcados. Devuelve { total, text, ids }.
@@ -138,18 +139,28 @@ const RollUI = (() => {
   // Bloque reutilizable: ventaja, Inspiración del DM, dados del DM y dado físico.
   function d20Fields(mods, extra = '', ctx = {}) {
     const actor = ctx.actor || state;
-    return `${mods.notes.length ? `<p class="small condition-note">${htmlEsc(mods.notes.join(' · '))}</p>` : ''}<fieldset class="attack-adv"><legend>Tirada</legend>${[
-      ['', 'Normal'],
-      ['adv', 'Con ventaja'],
-      ['dis', 'Con desventaja'],
-    ]
-      .map(
-        ([v, l]) =>
-          `<label class="check"><input type="radio" name="adv" value="${v}" ${mods.mode === v ? 'checked' : ''}>${l}</label>`,
-      )
-      .join(
-        '',
-      )}</fieldset>${actor.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}${ctx.kind ? bonusFields(ctx.kind, ctx.skill, ctx.subject || state) : ''}${extra}<details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.</p>${inputField('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`;
+    return (
+      UIDialog.section(`<h3>Modo de tirada</h3>
+      ${UIDialog.segment(
+        'adv',
+        'Modo de tirada',
+        [
+          ['', 'Normal'],
+          ['adv', 'Ventaja'],
+          ['dis', 'Desventaja'],
+        ],
+        mods.mode,
+      )}
+      ${mods.notes.length ? `<div class="dialog-spread">${UIDialog.note(htmlEsc(mods.notes.join(' · ')))}${UIDialog.help('Ventaja y desventaja', 'Con ventaja conservás el mayor de dos d20. Con desventaja conservás el menor. Si aplican ambas, tirás un solo d20.')}</div>` : ''}
+      ${actor.heroicInspiration ? '<label class="check"><input type="checkbox" name="heroic">Usar mi Inspiración del DM (ventaja; se gasta)</label>' : ''}`) +
+      UIDialog.section(`${ctx.kind ? bonusFields(ctx.kind, ctx.skill, ctx.subject || state) : ''}${extra}
+        ${
+          ctx.physical === false
+            ? ''
+            : `<details class="physical-dice"><summary>Uso mis propios dados</summary>${UIDialog.note('Anotá el d20 que quedó (con ventaja o desventaja, el que conservás). La ficha suma tus bonos.')}
+        ${inputField('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}</details>`
+        }`)
+    );
   }
   // Resuelve el d20 según el formulario. Devuelve { rolls, kept, physical, heroic }.
   function readD20(fd, creature = false, environment = null) {
@@ -300,6 +311,7 @@ const RollUI = (() => {
     editableBonus = false,
     fields = '',
     environment = null,
+    context = '',
   }) {
     const subject = environment?.state || actor || state;
     const creature = !!actor,
@@ -317,9 +329,22 @@ const RollUI = (() => {
       mods.mode = mods.mode === 'dis' ? '' : 'adv';
       mods.notes.push('Ventaja por ' + advantage);
     }
-    render(
+    const form = render(
       title,
-      `<p>Bono: <b>${fmt(bonus)}</b>${shown !== fmt(bonus) ? ` <span class="muted">(${htmlEsc(shown)})</span>` : ''}${min ? ` · Lengua de plata: un d20 menor que ${min} cuenta como ${min}` : ''}</p>${d20Fields(mods, fields + (editableBonus ? inputField('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required') : ''), { kind: creature || kind === 'death' ? '' : kind, skill, actor: subject, subject })}${mods.autoFail ? '<p class="small">Podés registrar la falla sin tirar.</p>' : ''}`,
+      UIDialog.section(
+        `<div class="dialog-spread"><div><h3>${htmlEsc(label)}</h3>${shown !== fmt(bonus) ? UIDialog.note(htmlEsc(shown)) : ''}${context}</div><strong class="dialog-score" data-d20-bonus>${fmt(bonus)}</strong></div>`,
+      ) +
+        d20Fields(
+          mods,
+          fields +
+            (editableBonus
+              ? inputField('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required')
+              : ''),
+          { kind: creature || kind === 'death' ? '' : kind, skill, actor: subject, subject },
+        ) +
+        UIDialog.section(`${min ? `<div class="dialog-spread">${UIDialog.note('Lengua de plata: un d20 menor que ' + min + ' cuenta como ' + min)}${UIDialog.help('Lengua de plata', 'El mínimo se aplica al d20 que conservás, antes de sumar tus bonos.')}</div>` : ''}
+        ${mods.autoFail ? UIDialog.note('Podés registrar la falla sin tirar.') : ''}
+        ${UIDialog.note('Resultado')}<p class="dialog-result" data-d20-result aria-live="polite"></p>`),
       fd => {
         const r = readD20(fd, creature, environment),
           extra = creature ? { total: 0, text: '', ids: [] } : readBonus(fd, subject, environment?.die);
@@ -361,6 +386,24 @@ const RollUI = (() => {
       },
       'Tirar',
     );
+    if (!form?.elements) return;
+    const update = () => {
+      const fd = new FormData(form);
+      const score = editableBonus ? Number(fd.get('checkMod')) : bonus;
+      let mode = fd.get('adv');
+      if (fd.has('heroic')) mode = mode === 'dis' ? '' : 'adv';
+      const own = fd.get('myD20');
+      const dice = fd.getAll('bonusDie').map(id => {
+        const die = subject.bonusDice?.find(d => d.id === id)?.die;
+        return fd.get('bonusOwn-' + id) || 'd' + die;
+      });
+      form.querySelector('[data-d20-bonus]').textContent = fmt(score);
+      form.querySelector('[data-d20-result]').textContent =
+        `${own ? (min && Number(own) < min ? own + ' → ' + min : own) : mode === 'adv' ? 'Mayor de 2d20' : mode === 'dis' ? 'Menor de 2d20' : '1d20'} ${fmt(score)}${dice.length ? ' + ' + dice.join(' + ') : ''}`;
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
   }
 
   function concentration() {
@@ -370,6 +413,10 @@ const RollUI = (() => {
     d20({
       title: 'Salvación de concentración · CD ' + dc,
       label: 'Concentración (CD ' + dc + ')',
+      context: UIDialog.note(
+        htmlEsc(R.allSpells(state).find(sp => sp.id === state.concentration)?.name || 'Conjuro') +
+          ' · Salvación de Constitución',
+      ),
       bonus: R.saveBonus(state, 'con'),
       kind: 'save',
       ability: 'con',
@@ -784,20 +831,34 @@ const RollUI = (() => {
         ? `<label class="check"><input type="checkbox" name="mmEmpowered">Conjuro potenciado · 1 punto: repetí hasta ${Math.max(1, R.stats(state).mods.cha)} dado(s) bajos</label>`
         : '';
     // Conjuros de toque: ataque cuerpo a cuerpo (cuenta el flanqueo); el resto, a distancia.
+    const targets = targetFields(info, sp);
     const mods = boardMods(conditionMods(state, 'attack'), { ranged: !/toque|touch/i.test(sp.range || '') });
-    modal(
+    const form = modal(
       sp.name + (slot > sp.level ? ' · nivel ' + slot : ''),
-      `${mmNotes.length ? `<p class="banner">${esc(mmNotes.join(' '))}</p>` : ''}${targetFields(info, sp)}${!info.dice && !info.attack && !info.save ? `<p class="small">${esc(sp.brief || '')}</p><div class="actions">${button('Aplicar efecto', 'spell-apply-effect', '')}</div>` : ''}${info.attack ? `<h3>Ataque de conjuro ${sign(st.attack)}</h3>${d20Fields(mods, '', { kind: 'attack' })}<div class="actions">${button('Tirar ataque', 'spell-roll-attack', '')}</div>` : ''}
+      `${mmNotes.length ? `<p class="banner">${esc(mmNotes.join(' '))}</p>` : ''}${targets ? UIDialog.section(targets) : ''}${!info.dice && !info.attack && !info.save ? `<p class="small">${esc(sp.brief || '')}</p><div class="actions">${button('Aplicar efecto', 'spell-apply-effect', '')}</div>` : ''}${info.attack ? `<h3>Ataque de conjuro ${sign(st.attack)}</h3>${d20Fields(mods, '', { kind: 'attack' })}<div class="actions">${button('Tirar ataque', 'spell-roll-attack', '')}</div>` : ''}
       ${info.save ? `<p class="banner">Cada objetivo tira una salvación de <b>${esc(info.saveName)}</b> contra tu CD <b>${st.dc}</b>.${info.dice && halfOnSave(sp) ? ' Si la supera, suele recibir la mitad.' : ''}</p>` : ''}
       ${
         info.dice || info.attack
-          ? `<h3 class="section-space">${info.heal ? 'Curación' : 'Daño'}${info.types ? ' · ' + esc(info.types) : ''}</h3><div class="form-grid">${field(info.fixed ? 'Curación fija (PG)' : 'Dados', 'spellDice', info.dice, 'text', 'maxlength="20" placeholder="2d8"')}<label class="check"><input type="checkbox" name="spellMod" ${info.addMod ? 'checked' : ''}>Sumar modificador de lanzamiento (${sign(mod)})</label></div>${empower}${fxFields(fx)}${info.notes.length ? `<p class="small">${esc(info.notes.join(' '))}</p>` : ''}<details class="physical-dice"><summary>Uso mis propios dados</summary>${field('Suma de mis dados', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}</details><div class="actions">${button(info.heal ? 'Tirar curación' : 'Tirar daño', 'spell-roll-damage', info.attack ? 'secondary' : '')}</div>`
+          ? UIDialog.section(
+              `<h3>${info.heal ? 'Curación' : 'Daño'}${info.types ? ' · ' + esc(info.types) : ''}</h3><div class="form-grid">${field(info.fixed ? 'Curación fija (PG)' : 'Dados', 'spellDice', info.dice, 'text', 'maxlength="20" placeholder="2d8"')}<label class="check"><input type="checkbox" name="spellMod" ${info.addMod ? 'checked' : ''}>Sumar modificador de lanzamiento (${sign(mod)})</label></div>${empower}${fxFields(fx)}${info.notes.length ? `<p class="small">${esc(info.notes.join(' '))}</p>` : ''}<details class="physical-dice"><summary>Uso mis propios dados</summary>${field('Suma de mis dados', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}</details><div class="actions">${button(info.heal ? 'Tirar curación' : 'Tirar daño', 'spell-roll-damage', info.attack ? 'secondary' : '')}</div>${info.heal ? '' : UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades de cada objetivo.')}`,
+            )
           : info.save
             ? `<div class="actions">${button('Pedir salvaciones', 'spell-request-save', '')}</div>`
             : ''
       }
-      <div class="attack-log" id="attack-log" aria-live="polite"><p class="small muted">Revisá los dados: salen del texto del conjuro y podés corregirlos.</p></div>`,
+      <div class="attack-log dialog-result" id="attack-log" aria-live="polite"><p class="small muted">Revisá los dados: salen del texto del conjuro y podés corregirlos.</p></div>`,
       null,
+    );
+
+    UIDialog.primary(
+      form,
+      info.attack
+        ? '[data-action=spell-roll-attack]'
+        : info.dice
+          ? '[data-action=spell-roll-damage]'
+          : info.save
+            ? '[data-action=spell-request-save]'
+            : '[data-action=spell-apply-effect]',
     );
     lockSpell();
   }

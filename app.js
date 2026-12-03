@@ -70,15 +70,9 @@ function hideToast() {
   el.hidden = true;
 }
 function toast(msg) {
-  const el = $('#toast'),
-    close = document.createElement('button');
+  const el = $('#toast');
   clearTimeout(toastTimer);
-  close.type = 'button';
-  close.className = 'toast-close';
-  close.dataset.action = 'toast-dismiss';
-  close.setAttribute('aria-label', 'Cerrar aviso');
-  close.textContent = '×';
-  el.replaceChildren(...(Array.isArray(msg) ? msg : [msg]), close);
+  UIDialog.notify(el, msg, hideToast);
   el.hidden = false;
   el.classList.add('visible');
   toastTimer = setTimeout(hideToast, 4200);
@@ -190,31 +184,16 @@ function select(label, name, options, value) {
 function area(label, name, value) {
   return `<label class="field">${label}<textarea name="${name}">${esc(value)}</textarea></label>`;
 }
-function modal(title, html, submit, saveLabel = 'Guardar') {
+function modal(title, html, submit, saveLabel = 'Guardar', options) {
   hideToast();
   closeCombatPopover();
-  const d = $('#modal');
-  d.classList.remove('learning-modal');
-  if (d.open) d.close();
-  $('#modal-content').innerHTML =
-    `<div class="modal-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></div><form id="dialog-form"><div class="modal-body">${html}<p class="form-error" id="form-error" role="alert"></p>${submit ? `<div class="modal-actions"><button type="button" class="button secondary" data-close>Cancelar</button><button class="button" type="submit">${esc(saveLabel)}</button></div>` : ''}</div></form>`;
-  $('#dialog-form').addEventListener('submit', e => {
-    e.preventDefault();
-    if (!submit) return;
-    try {
-      const result = submit(new FormData(e.currentTarget));
-      if (result !== false) d.close();
-    } catch (err) {
-      $('#form-error').textContent = err.message;
-    }
-  });
-  d.showModal();
+  return UIDialog.show(title, html, submit, saveLabel, options);
 }
 function closeCombatPopover() {
   $('#sheet-combat-popover:popover-open')?.hidePopover();
 }
-function confirmAction(title, text, fn, label = 'Confirmar') {
-  modal(title, `<p>${esc(text)}</p>`, () => fn(), label);
+function confirmAction(title, text, fn, label = 'Confirmar', options) {
+  modal(title, UIDialog.section(`<p>${esc(text)}</p>`), () => fn(), label, options);
 }
 function header(title, subtitle, buttons = '') {
   return `<div class="heading"><div><p class="eyebrow">${view === 'combat' ? 'EN LA MESA' : 'CUADERNO DE PERSONAJE'}</p><h1>${title}</h1><p>${subtitle}</p></div><div class="actions">${buttons}</div></div>`;
@@ -566,7 +545,7 @@ function render() {
     }
   }
   globalThis.Board?.refresh();
-  refreshCombatPopover();
+  refreshCombatDialog();
 }
 // Sin sección en la dirección (app.html a secas), el inicio; con una (#combat, #journal…), esa parte de la ficha.
 // La ficha de un PNJ que abre el DM (?aliado=) nunca muestra el inicio.
@@ -991,14 +970,23 @@ function rest() {
 }
 function longRest() {
   if (state.hp === 0) throw Error('Para obtener los beneficios del descanso largo debés iniciarlo con al menos 1 PG.');
-  modal(
+  const recover = Math.max(1, Math.floor(R.totalLevel(state) / 2));
+  const max = R.stats(state).maxHP;
+  const exhausted = R.exhaustion(state);
+  const form = modal(
     'Descanso largo completado',
-    `<p>Recuperás todos tus PG, espacios y recursos de clase con recuperación por descanso. Recuperás hasta <b>${Math.max(1, Math.floor(R.totalLevel(state) / 2))} Dados de Golpe gastados</b>.</p>${state.hdSpent === null ? field('Dados de Golpe disponibles antes del descanso', 'dados', '', 'number', `min="0" max="${R.totalLevel(state)}" required`) : ''}<label class="check"><input name="completo" type="checkbox" required>Confirmo que completé un descanso válido y lo inicié con al menos 1 PG.</label>${state.exhaustion ? '<label class="check"><input name="ateAndDrank" type="checkbox">Comí y bebí durante el descanso. Reduce el agotamiento en un nivel.</label>' : ''}<p class="small">Se limpian PG temporales y concentración. Las condiciones se conservan para que revises su duración.</p>`,
+    UIDialog.section(`<div class="dialog-spread"><h3>${esc(state.name)}</h3>${UIDialog.help('Descanso largo', 'Completá al menos 8 horas de descanso. Solo podés beneficiarte una vez cada 24 horas y necesitás al menos 1 PG al empezar.')}</div>
+      <dl class="dialog-summary"><div><dt>Puntos de golpe</dt><dd>${state.hp ?? '—'} → ${max} PG</dd></div>
+      <div><dt>Dados de Golpe</dt><dd>Hasta ${recover} gastados</dd></div>
+      <div><dt>Espacios y recursos</dt><dd>Se recuperan los gastados</dd></div></dl>
+      ${state.hdSpent === null ? field('Dados de Golpe disponibles antes del descanso', 'dados', '', 'number', `min="0" max="${R.totalLevel(state)}" required`) : ''}`) +
+      UIDialog.section(`<label class="check"><input name="completo" type="checkbox" required>Confirmo que completé un descanso válido y lo inicié con al menos 1 PG.</label>${exhausted ? '<label class="check"><input name="ateAndDrank" type="checkbox">Comí y bebí durante el descanso. Reduce el agotamiento en un nivel.</label><p class="dialog-result" data-long-result aria-live="polite"></p>' : ''}
+      ${UIDialog.note('Se limpian PG temporales y concentración. Las condiciones se conservan para que revises su duración.')}`),
     fd => {
       let charged = [];
       commit('Descanso largo completado', s => {
         if (s.hdSpent === null) s.hdSpent = R.totalLevel(s) - number(fd, 'dados', 0, R.totalLevel(s));
-        Classes.recoverHitDice(s, Math.max(1, Math.floor(R.totalLevel(s) / 2)));
+        Classes.recoverHitDice(s, recover);
         s.temp = 0;
         s.inspirationSpent = 0;
         s.slotsSpent = Array(9).fill(0);
@@ -1018,10 +1006,23 @@ function longRest() {
         // Objetos mágicos: las cargas se recuperan «al amanecer».
         charged = MagicItems.dawn(s);
       });
-      if (charged.length) toast('Descanso largo. ' + charged.join(' · ') + '.');
+      toast(
+        charged.length
+          ? 'Descanso largo. ' + charged.join(' · ') + '.'
+          : `Descanso largo · ${state.hp} PG · Agotamiento ${state.exhaustion}.`,
+      );
     },
     'Aplicar descanso',
   );
+  if (exhausted) {
+    const update = () => {
+      const fed = form.elements.ateAndDrank.checked;
+      form.querySelector('[data-long-result]').textContent =
+        `Agotamiento ${exhausted} → ${exhausted - Number(fed)} · ${fed && exhausted === 4 ? R.stats({ ...state, exhaustion: 3 }).maxHP : max} PG al terminar.`;
+    };
+    form.addEventListener('change', update);
+    update();
+  }
 }
 function itemEdit(id) {
   const x = state.inventory.find(x => x.id === id);
@@ -1228,6 +1229,7 @@ const actions = {
       'Se borra este personaje de este dispositivo. Exportá una copia antes si querés conservarlo.',
       () => CharacterStorage.removeActive(),
       'Eliminar',
+      { danger: true },
     ),
   damage: () => {
     if (state.hp === null) throw Error('Confirmá primero tus PG actuales.');
@@ -1319,7 +1321,8 @@ const actions = {
       s.encumbranceVariant = e.checked;
     }),
   exhaustion: e => {
-    const next = Math.max(0, Math.min(6, R.exhaustion(state) + Number(e.dataset.delta)));
+    const next = Math.max(0, Math.min(6, Number(e.dataset.level ?? R.exhaustion(state) + Number(e.dataset.delta))));
+    if (next === R.exhaustion(state)) return;
     const apply = () =>
       commit(`Agotamiento ${next}`, s => {
         s.exhaustion = next;
@@ -1337,6 +1340,7 @@ const actions = {
         'El sexto nivel de agotamiento es la muerte: la ficha queda a 0 PG con tres salvaciones fallidas.',
         apply,
         'Aplicar',
+        { danger: true },
       );
     else apply();
   },
@@ -1441,6 +1445,7 @@ const actions = {
       'Se quitará esta entrada del inventario.',
       () => commit('Objeto eliminado', s => (s.inventory = s.inventory.filter(x => x.id !== e.dataset.id))),
       'Eliminar',
+      { danger: true },
     ),
   qty: e =>
     commit('Cantidad de ' + state.inventory.find(x => x.id === e.dataset.id).name + ' modificada', s => {
@@ -1533,10 +1538,6 @@ SporesUI.install();
 SubclassUI.install();
 InteropUI.install();
 document.addEventListener('click', e => {
-  if (e.target.closest('[data-close]')) {
-    $('#modal').close();
-    return;
-  }
   const el = e.target.closest('[data-action]');
   if (!el) return;
   try {

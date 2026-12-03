@@ -833,25 +833,6 @@ label.field.key-ability {
   #creator .creator-class-placeholder {
     display: none;
   }
-  #creator .creator-class-panel:modal {
-    width: 100%;
-    max-width: none;
-    max-height: 83dvh;
-    inset: auto 0 0;
-    margin: 0;
-    padding: 16px var(--creator-gutter) calc(16px + env(safe-area-inset-bottom));
-    color: var(--ui-text);
-    background: var(--ui-surface);
-    border: 2px solid var(--ui-border);
-    border-radius: var(--ui-panel-radius) var(--ui-panel-radius) 0 0;
-  }
-  #creator .creator-class-panel::backdrop {
-    background: color-mix(in srgb, var(--ui-page) 77%, transparent);
-  }
-  #creator .creator-class-panel > [data-cr='close-class'] {
-    width: 100%;
-    margin-block-start: 10px;
-  }
   .creator-side {
     border-inline-start: 0;
     border-block-start: 1px solid var(--ui-line);

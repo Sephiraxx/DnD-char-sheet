@@ -74,12 +74,9 @@ const PartyUI = (() => {
       return;
     }
     // Sin el formulario del diálogo: las tarjetas de cuenta traen sus propios formularios.
-    const d = document.getElementById('modal');
-    d.classList.remove('learning-modal');
-    if (d.open) d.close();
-    document.getElementById('modal-content').innerHTML =
-      `<div class="modal-head"><h2 id="dialog-title">Tu cuenta</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></div><div class="modal-body"><p class="small">${esc(storageHelp())}</p>${AccountUI.card('account')}</div>`;
-    d.showModal();
+    modal('Tu cuenta', `<p class="small">${esc(storageHelp())}</p>${AccountUI.card('account')}`, null, undefined, {
+      form: false,
+    });
   }
   // El índice guarda el nombre de cuando se creó la ficha; el actual está en la ficha misma.
   function savedName(x) {
@@ -1137,21 +1134,43 @@ const PartyUI = (() => {
     if (state.hdSpent === null || state.hp === null)
       throw Error('Confirmá tus PG y Dados de Golpe antes de descansar.');
     const dice = C.hitDiceLeft(state);
+    const con = R.stats(state).mods.con;
+    const recovered = [
+      ...C.resources(state)
+        .filter(r => r.reset === 'short' && C.spent(state, r) !== 0)
+        .map(r => r.name),
+      ...state.extraResources.filter(r => r.reset === 'short' && r.spent).map(r => r.name),
+      ...(C.pact(state) || C.id(state) === 'warlock' ? ['Espacios de magia de pacto'] : []),
+      ...(C.id(state) === 'bard' && state.level >= 5 ? ['Inspiración bárdica'] : []),
+    ];
     const fields = dice
-      .filter(x => x.left)
       .map(
-        x =>
-          `<fieldset><legend>d${x.die} · ${x.left} disponibles</legend>
+        x => `<fieldset><legend>d${x.die} · ${x.left} disponibles</legend>
+      <div class="ui-pips" role="group" aria-label="Dados d${x.die}">${Array.from(
+        { length: x.count },
+        (_, i) =>
+          `<button type="button" class="ui-pip dialog-pip" data-hit-die="${x.die}" aria-label="Gastar dado d${x.die} ${i + 1} de ${x.count}" aria-pressed="${i < x.left}" ${i < x.left ? '' : 'disabled'}>d${x.die}</button>`,
+      ).join('')}</div>
+      ${
+        x.left
+          ? `<details><summary class="dialog-disclosure">Anotar o tirar varios d${x.die}</summary>
       ${field('Dados a gastar', 'count-' + x.die, 0, 'number', `min="0" max="${x.left}" required`)}
       ${field('Resultados (separados por comas)', 'rolls-' + x.die, '', 'text', 'placeholder="3, 7"')}
-      ${button('Tirar d' + x.die, 'party-short-roll', 'secondary', `data-die="${x.die}"`)}</fieldset>`,
+      ${button('Tirar d' + x.die, 'party-short-roll', 'secondary', `data-die="${x.die}"`)}</details>`
+          : ''
+      }</fieldset>`,
       )
       .join('');
-    modal(
+    const form = modal(
       'Descanso corto completado',
-      `<p>Elegí qué Dados de Golpe gastar. Podés combinar tipos en el mismo descanso. Cada dado recupera su resultado + CON ${sign(R.stats(state).mods.con)} (mínimo 0).</p>${fields || '<p>No te quedan dados disponibles.</p>'}
-      ${field('Canción de descanso recibida (0 si no aplica)', 'song', 0, 'number', 'min="0" max="12" required')}
-      <p class="small">Sumá Canción una sola vez si gastaste dados y escuchaste al bardo. También recuperás los recursos marcados «corto» y los espacios de pacto.</p><label class="check"><input type="checkbox" required>Completé al menos una hora de descanso.</label>`,
+      UIDialog.section(`<div class="dialog-spread"><h3>Dados de Golpe</h3>${UIDialog.help('Descanso corto', 'Un descanso corto dura al menos una hora. Podés gastar Dados de Golpe y sumar tu modificador de Constitución a cada dado.')}</div>
+        ${fields || '<p>No te quedan dados disponibles.</p>'}${UIDialog.note('Tocá un dado disponible para tirarlo y sumar CON ' + sign(con) + ' (mínimo 0).')}
+        <p class="dialog-result" data-rest-result aria-live="polite"></p>`) +
+        UIDialog.section(`<h3>Recuperás al terminar</h3>
+        ${recovered.length ? `<ul class="dialog-summary">${recovered.map(name => '<li>' + esc(name) + '</li>').join('')}</ul>` : UIDialog.note('Los recursos marcados «corto» y los espacios de pacto se recuperan.')}
+        ${field('Canción de descanso recibida (0 si no aplica)', 'song', 0, 'number', 'min="0" max="12" required')}
+        ${UIDialog.note('Sumá Canción una sola vez si gastaste dados y escuchaste al bardo.')}
+        <label class="check"><input type="checkbox" required>Completé al menos una hora de descanso.</label>`),
       fd => {
         const spent = dice
           .filter(x => x.left)
@@ -1181,8 +1200,52 @@ const PartyUI = (() => {
           Combat.finish(s);
           s.combatState.effects = [];
         });
+        toast(`Descanso corto · ${count} dados · +${heal} PG.`);
       },
+      'Aplicar descanso',
     );
+    if (!form) return;
+    const faces = die =>
+      form.elements['rolls-' + die]?.value
+        .trim()
+        .split(/[,;\s]+/)
+        .filter(Boolean)
+        .map(Number) || [];
+    const update = () => {
+      let heal = 0;
+      const summaries = [];
+      for (const { die, left } of dice) {
+        const count = Number(form.elements['count-' + die]?.value || 0);
+        const rolls = faces(die);
+        if (rolls.length === count && rolls.every(n => Number.isInteger(n) && n >= 1 && n <= die)) {
+          heal += rolls.reduce((total, n) => total + Math.max(0, n + con), 0);
+          if (count) summaries.push(`d${die}: ${rolls.join(', ')} (CON ${sign(con)})`);
+        }
+        [...form.querySelectorAll(`[data-hit-die="${die}"]`)].forEach((pip, index) => {
+          pip.disabled = index < count || index >= left;
+          pip.setAttribute('aria-pressed', String(!pip.disabled));
+        });
+      }
+      if (summaries.length) heal += Number(form.elements.song.value || 0);
+      const preview = clone(state);
+      if (heal) Companions.heal(preview, heal);
+      form.querySelector('[data-rest-result]').textContent =
+        `${Companions.vitals(state).hp} → ${Companions.vitals(preview).hp} PG${summaries.length ? ' · ' + summaries.join(' · ') : ''}`;
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('click', event => {
+      const pip = event.target.closest('[data-hit-die]');
+      if (!pip || pip.disabled) return;
+      const die = Number(pip.dataset.hitDie);
+      const count = form.elements['count-' + die];
+      const n = Number(count.value);
+      if (!Number.isInteger(n) || n < 0 || n >= Number(count.max)) return;
+      count.value = n + 1;
+      form.elements['rolls-' + die].value = [...faces(die), roll(die)[0]].join(', ');
+      update();
+      (form.querySelector(`[data-hit-die="${die}"]:not(:disabled)`) || form.querySelector('[type=submit]')).focus();
+    });
+    update();
   }
   function statsEdit() {
     const d = R.stats(state);
@@ -1416,6 +1479,7 @@ const PartyUI = (() => {
             list();
           },
           'Eliminar',
+          { danger: true },
         ),
       'party-export': () => {
         flushNotes();
@@ -1470,7 +1534,9 @@ const PartyUI = (() => {
         const n = Number(form.elements.namedItem('count-' + die).value);
         const left = C.hitDiceLeft(state).find(x => x.die === die)?.left ?? 0;
         if (!Number.isInteger(n) || n < 0 || n > left) throw Error(`Te quedan ${left}d${die}.`);
-        form.elements.namedItem('rolls-' + die).value = n ? roll(die, n).join(', ') : '';
+        const results = form.elements.namedItem('rolls-' + die);
+        results.value = n ? roll(die, n).join(', ') : '';
+        results.dispatchEvent(new Event('input', { bubbles: true }));
       },
     });
   }

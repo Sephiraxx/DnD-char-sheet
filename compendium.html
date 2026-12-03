@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <script src="./ui-style.js"></script>
     <script src="./icons.js" defer></script>
+    <script src="./ui-dialog.js" defer></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#10252a" />
     <title>Libros y catálogo · Cuaderno de aventura</title>
@@ -11,6 +12,7 @@
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./party.css" />
     <link rel="stylesheet" href="./library.css" />
+    <link rel="stylesheet" href="./dialogs.css" />
     <link rel="stylesheet" href="./theme.css" />
     <script src="./catalog.js" defer></script>
     <script src="./class-data.js" defer></script>
@@ -121,21 +123,42 @@
       </main>
     </div>
     <dialog id="compendium-detail" aria-labelledby="compendium-detail-title">
-      <div class="modal-head">
-        <h2 id="compendium-detail-title"></h2>
-        <button class="icon-btn" id="compendium-close" aria-label="Cerrar detalles">×</button>
+      <div class="ui-dialog-layout">
+        <div class="modal-head ui-dialog-head">
+          <h2 id="compendium-detail-title"></h2>
+          <button
+            class="ui-button ui-quiet ui-icon-button"
+            data-ui-icon="close"
+            id="compendium-close"
+            aria-label="Cerrar detalles"
+          >
+            ×
+          </button>
+        </div>
+        <div class="library-reader-body ui-dialog-body" id="compendium-detail-body"></div>
+        <footer class="ui-dialog-actions">
+          <button class="ui-button ui-quiet" type="button" data-close>Listo</button>
+        </footer>
       </div>
-      <div class="library-reader-body" id="compendium-detail-body"></div>
     </dialog>
     <dialog id="homebrew-editor" class="homebrew-editor" aria-labelledby="homebrew-editor-title">
       <form id="homebrew-editor-form" novalidate>
-        <div class="modal-head">
+        <div class="modal-head ui-dialog-head">
           <h2 id="homebrew-editor-title">Homebrew</h2>
-          <button class="icon-btn" type="button" id="homebrew-editor-cancel" aria-label="Cerrar sin guardar">×</button>
+          <button
+            class="ui-button ui-quiet ui-icon-button"
+            data-ui-icon="close"
+            type="button"
+            id="homebrew-editor-cancel"
+            aria-label="Cerrar sin guardar"
+          >
+            ×
+          </button>
         </div>
-        <div class="library-reader-body" id="homebrew-editor-body"></div>
-        <div class="actions homebrew-editor-foot">
-          <button class="button" type="submit" id="homebrew-editor-save">Guardar</button>
+        <div class="library-reader-body ui-dialog-body" id="homebrew-editor-body"></div>
+        <div class="actions homebrew-editor-foot ui-dialog-actions">
+          <button class="ui-button ui-quiet" type="button" data-close>Cancelar</button>
+          <button class="ui-button ui-primary" type="submit" id="homebrew-editor-save">Guardar</button>
         </div>
       </form>
     </dialog>

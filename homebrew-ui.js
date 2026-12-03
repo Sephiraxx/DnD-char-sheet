@@ -482,7 +482,7 @@ const HomebrewUI = (() => {
         .join('')}</datalist>
       <datalist id="hb-types">${['aberración', 'bestia', 'celestial', 'constructo', 'dragón', 'elemental', 'feérico', 'infernal', 'gigante', 'humanoide', 'monstruosidad', 'cieno', 'planta', 'muerto viviente'].map(t => `<option value="${t}"></option>`).join('')}</datalist>
       <p class="small hb-error" id="homebrew-editor-error" role="alert"></p>`;
-    $('homebrew-editor').showModal();
+    UIDialog.open($('homebrew-editor'));
     $('homebrew-editor-body').querySelector('input[name="name"]')?.focus();
   }
 

@@ -116,7 +116,7 @@
   function toast(msg) {
     const el = $('#toast');
     clearTimeout(toastTimer);
-    el.textContent = msg;
+    UIDialog.notify(el, msg);
     el.hidden = false;
     el.classList.add('visible');
     toastTimer = setTimeout(() => {
@@ -128,29 +128,9 @@
     `<button type="button" class="button ${classes}" data-action="bd-${action}" ${data}>${label}</button>`;
   const field = (label, name, value = '', type = 'text', extra = '') =>
     `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
-  function modal(title, html, submit, saveLabel = 'Guardar') {
-    const d = $('#modal');
-    if (d.open) d.close();
-    $('#modal-content').innerHTML =
-      `<div class="modal-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></div><form id="dialog-form"><div class="modal-body">${html}<p class="form-error" id="form-error" role="alert"></p>${submit ? `<div class="modal-actions"><button type="button" class="button secondary" data-close>Cancelar</button><button class="button" type="submit">${esc(saveLabel)}</button></div>` : ''}</div></form>`;
-    $('#dialog-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      if (!submit) return;
-      const btn = e.currentTarget.querySelector('button[type=submit]');
-      btn.disabled = true;
-      try {
-        if ((await submit(new FormData(e.currentTarget))) !== false) d.close();
-      } catch (err) {
-        $('#form-error').textContent = err.message;
-      }
-      btn.disabled = false;
-    });
-    d.showModal();
+  function modal(title, html, submit, saveLabel = 'Guardar', options) {
+    return UIDialog.show(title, html, submit, saveLabel, options);
   }
-  if (STANDALONE)
-    document.addEventListener('click', e => {
-      if (e.target.closest('[data-close]')) $('#modal').close();
-    });
   function hint(text) {
     $('#board-hint').textContent = text || '';
   }
@@ -9002,8 +8982,17 @@
       if (a === 'cast-settings')
         return modal(
           'Ajustes del tablero',
-          `${UIStyle.field({ action: 'bd-hud-style', styled: false })}<label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label><label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label><label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label>`,
+          UIDialog.section(`<h3>Apariencia</h3>${UIStyle.field({ action: 'bd-hud-style' })}
+            <label class="check"><input type="checkbox" data-action="bd-fx-pixel" ${fxPrefs.pixelMinis ? 'checked' : ''}>Figuras pixeladas</label>
+            <label class="check"><input type="checkbox" data-action="bd-fx-pixel-terrain" ${fxPrefs.pixelTerrain ? 'checked' : ''}>Terreno y muebles pixelados</label>`) +
+            UIDialog.section(`<h3>Efectos</h3><label class="check"><input type="checkbox" data-action="bd-fx-reduced" ${fxPrefs.reduced ? 'checked' : ''}>Efectos reducidos</label>
+            <label class="check"><input type="checkbox" data-action="bd-fx-shake" ${fxPrefs.shake ? 'checked' : ''}>Vibración leve</label>`) +
+            UIDialog.section(
+              `<h3>Reacciones</h3><div class="dialog-narrow"><label class="field">Segundos para reaccionar<input type="number" min="3" max="60" data-action="bd-reaction-seconds" value="${reactionSeconds()}"></label></div>`,
+            ),
           null,
+          undefined,
+          { done: 'Listo' },
         );
       if (a === 'edit-toggle' && dmView()) {
         S.editOpen = !S.editOpen;
@@ -9201,13 +9190,28 @@
         return mapEditDialog(S.maps.find(m => m.id === el.dataset.id));
       } else if (a === 'map-delete') {
         const m = S.maps.find(x => x.id === el.dataset.id);
-        if (!confirm(`¿Eliminar el mapa «${m.name}»? Se borran su imagen, su niebla y sus fichas.`)) return;
-        await saveEdges(m.id);
-        await Cloud.deleteMap(m.id, m.image_path);
-        delete S.pending[m.id];
-        S.maps = S.maps.filter(x => x.id !== m.id);
-        if (S.mapId === m.id) await openMap(activeId());
-        return mapsDialog();
+        return modal(
+          'Eliminar mapa',
+          UIDialog.section(`<p>¿Eliminar el mapa «${esc(m.name)}»? Se borran su imagen, su niebla y sus fichas.</p>`),
+          async () => {
+            await saveEdges(m.id);
+            await Cloud.deleteMap(m.id, m.image_path);
+            delete S.pending[m.id];
+            S.maps = S.maps.filter(x => x.id !== m.id);
+            if (S.mapId === m.id) await openMap(activeId());
+            mapsDialog();
+          },
+          'Eliminar',
+          {
+            danger: true,
+            onClose: () => {
+              mapsDialog($('[data-action=bd-maps]'));
+              $('#modal')
+                .querySelector(`[data-action=bd-map-delete][data-id="${CSS.escape(m.id)}"]`)
+                ?.focus({ preventScroll: true });
+            },
+          },
+        );
       } else if (a === 'send-view') {
         const r = canvas.getBoundingClientRect(),
           a1 = toWorld(0, 0),
@@ -9282,7 +9286,7 @@
     toast('La mesa ya ve este mapa.');
   }
 
-  function mapsDialog() {
+  function mapsDialog(opener) {
     const live = activeId();
     modal(
       'Mapas de la mesa',
@@ -9294,6 +9298,9 @@
           )
           .join('') || '<p class="muted">Todavía no hay mapas.</p>'
       }</div><div class="actions">${button('+ Nuevo mapa', 'map-new', '')}${globalThis.BoardGen ? button('Generar mapa', 'map-gen', 'secondary') : ''}</div>`,
+      null,
+      undefined,
+      { opener },
     );
   }
   function tvDialog() {

@@ -444,7 +444,7 @@
     const homebrew = x.homebrew ? homebrewDetail(x) : '';
     $('compendium-detail-body').innerHTML =
       `${homebrew}<p class="small muted">${esc(sourceLabel(x))}${x.page || x.pdfPage ? (x.pdfPage || ['creature', 'item'].includes(x.kind) ? ' · PDF p. ' : ' · ed. inglesa p. ') + (x.pdfPage || x.page) : ''}</p>${spell}${creature}${features}${fullEntry}${rule}${item}${x.homebrew ? HomebrewUI.detailActions(x) : ''}${!homebrew && !spell && !creature && !features && !fullEntry && !rule && !item ? '<p>Esta opción está incluida en el creador al habilitar su fuente.</p>' : ''}`;
-    $('compendium-detail').showModal();
+    UIDialog.open($('compendium-detail'));
   });
   $('compendium-close').addEventListener('click', () => $('compendium-detail').close());
   addEventListener('homebrew-change', () => {

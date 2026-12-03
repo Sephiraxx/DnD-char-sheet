@@ -444,6 +444,7 @@ const GrantUI = (() => {
           setTimeout(() => after?.(), 0);
         }),
       'Quitar',
+      { danger: true },
     );
   }
   function changeASI() {

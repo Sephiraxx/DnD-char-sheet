@@ -132,7 +132,7 @@ test('Stonecunning button opens the normal roll dialog with its conditional +5 b
   vm.runInContext('RollUI.install()', g);
   g.actions['stonecunning-roll']();
   assert.equal(g.dialog.title, 'Afinidad con la piedra');
-  assert.match(g.dialog.html, /Bono: <b>\+5<\/b>/);
+  assert.match(g.dialog.html, /data-d20-bonus>\+5<\/strong>/);
 });
 
 test('rasgos con texto incluido en inglés se muestran con nombre y resumen en español', () => {

@@ -214,11 +214,6 @@ function combatSpeed() {
   return combatSpeedInfo().speed;
 }
 // Agotamiento: nivel 0–6 con − / + y lo que aplica cada nivel.
-function exhaustionControl() {
-  const n = R.exhaustion(state);
-  return `<div class="exhaustion-row ${n ? 'on' : ''}"><span>Agotamiento <b>${n}</b> / 6</span><div class="qty"><button type="button" class="icon-btn" data-action="exhaustion" data-delta="-1" aria-label="Bajar agotamiento" ${n ? '' : 'disabled'}>−</button><button type="button" class="icon-btn" data-action="exhaustion" data-delta="1" aria-label="Subir agotamiento" ${n >= 6 ? 'disabled' : ''}>+</button></div>${n ? `<p class="small">${esc(R.exhaustionEffects(state).join(' · '))}. Un descanso largo con comida y bebida baja un nivel.</p>` : ''}</div>`;
-}
-// Después del combate: recuperar la mitad de la munición gastada (un minuto de búsqueda).
 function ammoBanner() {
   if (Combat.data(state).active) return '';
   const r = Attacks.ammoRecovery(state);
@@ -341,12 +336,59 @@ function combatVitals(d, v, magic) {
     </dl>
   </div>${speed.notes.length ? `<p class="sheet-meta">Velocidad: ${esc(speed.notes.join(' · '))}.</p>` : ''}`;
 }
+const CONDITION_RULES = {
+  Derribado:
+    'Solo podés arrastrarte hasta que te levantes. Atacás con desventaja. Los ataques contra vos tienen ventaja a 5 pies o menos y desventaja desde más lejos.',
+  Asustado:
+    'Mientras veas la fuente del miedo, tenés desventaja en ataques y pruebas de característica. No podés acercarte voluntariamente.',
+  Hechizado:
+    'No podés atacar ni dañar a quien te hechizó. Esa criatura tiene ventaja en pruebas de interacción social con vos.',
+  Envenenado: 'Tenés desventaja en ataques y pruebas de característica.',
+  Incapacitado: 'No podés usar acciones ni reacciones. Perdés la concentración.',
+  Inconsciente:
+    'Quedás incapacitado, no te movés ni hablás y no percibís el entorno. Soltás lo que sostenés y caés derribado. Fallás salvaciones de FUE y DES. Los ataques contra vos tienen ventaja y los impactos desde 5 pies o menos son críticos.',
+  Agarrado: 'Tu velocidad es 0. Termina si quien te agarra queda incapacitado o si salís de su alcance.',
+  Restringido: 'Tu velocidad es 0. Atacás y salvás DES con desventaja. Los ataques contra vos tienen ventaja.',
+  Cegado:
+    'No podés ver y fallás pruebas que requieren la vista. Atacás con desventaja y los ataques contra vos tienen ventaja.',
+  Ensordecido: 'No podés oír y fallás las pruebas que requieren el oído.',
+  Paralizado:
+    'Quedás incapacitado, no te movés ni hablás y fallás salvaciones de FUE y DES. Los ataques contra vos tienen ventaja y los impactos desde 5 pies o menos son críticos.',
+  Aturdido:
+    'Quedás incapacitado, no te movés y apenas podés hablar. Fallás salvaciones de FUE y DES. Los ataques contra vos tienen ventaja.',
+  Invisible:
+    'No te pueden ver sin magia o un sentido especial. Podés ocultarte como si estuvieras en oscuridad densa. Atacás con ventaja y los ataques contra vos tienen desventaja.',
+  Petrificado:
+    'Te convertís en materia sólida, quedás incapacitado y fallás salvaciones de FUE y DES. Los ataques contra vos tienen ventaja. Resistís todo daño y sos inmune al veneno y a las enfermedades.',
+};
 function combatConditions() {
-  return `<div class="ui-filters">${CONDITIONS.map(x => `<button type="button" class="ui-chip" data-action="condition" data-condition="${x}" aria-pressed="${state.conditions.includes(x)}">${x}</button>`).join('')}</div>${exhaustionControl()}`;
+  const level = R.exhaustion(state);
+  return (
+    UIDialog.section(
+      `<h3>Condiciones</h3><div class="dialog-conditions">${CONDITIONS.map(
+        name =>
+          `<div class="dialog-spread"><button type="button" class="ui-chip" data-action="condition" data-condition="${name}" aria-pressed="${state.conditions.includes(name)}">${name}</button>${UIDialog.help(name, CONDITION_RULES[name])}</div>`,
+      ).join('')}</div>`,
+    ) +
+    UIDialog.section(`<div class="dialog-spread"><h3>Agotamiento</h3>${UIDialog.help('Agotamiento', 'Los efectos de cada nivel se acumulan. Un descanso largo con comida y bebida baja un nivel.')}</div>
+      <div class="ui-pips" role="group" aria-label="Nivel de agotamiento">${Array.from(
+        { length: 7 },
+        (_, n) =>
+          `<button type="button" class="ui-pip dialog-pip" data-action="exhaustion" data-level="${n}" aria-label="Agotamiento ${n}" ${n === level || (n > 0 && n < level) ? 'data-filled' : ''} aria-current="${n === level}">${n}</button>`,
+      ).join('')}</div>
+      <p class="dialog-result" aria-live="polite">Nivel ${level} · ${esc(R.exhaustionEffects(state).join(' · ') || 'Sin agotamiento')}</p>`)
+  );
 }
 function concentrationActions(c) {
-  if (!state.concentration) return '';
-  return `<p>${esc(spellName(state.concentration))}</p>${c.checks.length ? `<div class="concentration-alert"><b>Salvación pendiente: CON ${sign(R.saveBonus(state, 'con'))} contra CD ${c.checks[0]}</b><p class="small">Una salvación por cada fuente de daño. Pendientes: ${c.checks.length}. No gasta reacción.</p><div class="actions">${sheetButton('Tirar salvación', 'concentration-roll', 'primary')}${sheetButton('La superé', 'combat-concentration-pass')}${sheetButton('Fallé', 'combat-concentration-fail', 'danger')}</div></div>` : ''}${sheetButton('Terminar concentración', 'concentration-end', 'secondary')}`;
+  if (!state.concentration) return '<p>Ningún conjuro activo.</p>';
+  return `<div class="dialog-spread"><h3>${esc(spellName(state.concentration))}</h3>${UIDialog.help('Concentración', 'Cuando recibís daño, tirá una salvación de Constitución por cada fuente. La CD es 10 o la mitad del daño, lo que sea mayor. Si quedás incapacitado, perdés la concentración.')}</div>
+    ${
+      c.checks.length
+        ? `<div class="concentration-alert"><b>Salvación pendiente: CON ${sign(R.saveBonus(state, 'con'))} contra CD ${c.checks[0]}</b>${UIDialog.note('Una salvación por cada fuente de daño. Pendientes: ' + c.checks.length + '. No gasta reacción.')}
+      <div class="dialog-cluster">${sheetButton('Tirar salvación', 'concentration-roll', 'primary')}${sheetButton('La superé', 'combat-concentration-pass')}${sheetButton('Fallé', 'combat-concentration-fail', 'danger')}</div></div>`
+        : ''
+    }
+    <div>${sheetButton('Terminar concentración', 'concentration-end', 'secondary')}</div>`;
 }
 function combatContext(c) {
   const n = R.exhaustion(state);
@@ -601,38 +643,81 @@ function combatPopover(source, title, content, kind = '') {
   $('#sheet-combat-popover-body').innerHTML = content;
   popover.showPopover({ source });
 }
-function refreshCombatPopover() {
-  const popover = $('#sheet-combat-popover');
-  if (!popover.matches(':popover-open')) return;
-  const kind = popover.dataset.content;
-  if (kind !== 'conditions' && kind !== 'concentration') return;
-  const focus = document.activeElement?.dataset;
-  const content = $('#sheet-combat-popover-body');
+function refreshCombatDialog() {
+  const body = $('#modal[open] .ui-dialog-body');
+  const kind = body?.querySelector('[data-combat-dialog]')?.dataset.combatDialog;
+  if (!kind) return;
+  const content = body.querySelector('[data-combat-dialog]');
+  const active = document.activeElement;
+  const focused = [...content.querySelectorAll('button')].indexOf(active);
   content.innerHTML =
-    kind === 'conditions'
-      ? combatConditions()
-      : concentrationActions(Combat.data(state)) || '<p>Ningún conjuro activo.</p>';
-  [...content.querySelectorAll('button')]
-    .find(
-      button =>
-        button.dataset.action === focus?.action &&
-        button.dataset.condition === focus.condition &&
-        button.dataset.delta === focus.delta,
-    )
-    ?.focus({ preventScroll: true });
+    kind === 'conditions' ? combatConditions() : UIDialog.section(concentrationActions(Combat.data(state)));
+  if (kind === 'concentration') {
+    body.closest('form').querySelector('.ui-dialog-actions [data-action=concentration-roll]')?.remove();
+    UIDialog.primary(body.closest('form'), '[data-action=concentration-roll]');
+  }
+  if (focused >= 0) (content.querySelectorAll('button')[focused] || $('#dialog-title')).focus({ preventScroll: true });
 }
-function combatHp(source) {
+function combatHp() {
   const v = Companions.vitals(state);
-  combatPopover(
-    source,
-    'Daño / Curación',
-    `<p>Actuales: <b>${v.hp ?? 'sin confirmar'} / ${v.maxHP}${state.wildShape ? ' PG bestia' : ''}</b> · Temporales: ${state.temp}</p>
-    <div class="sheet-hp-fields"><label class="ui-field">Cantidad<input class="ui-control" id="hp-amount" type="number" min="1" max="9999" value="1" autofocus></label><label class="ui-field">Tipo de daño<select class="ui-control" id="hp-type"><option value="">Sin tipo</option>${Defenses.TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
-    <label class="check"><input class="ui-check" id="hp-critical" type="checkbox">Daño de un golpe crítico</label>
-    <div class="sheet-cluster">${sheetButton('Daño', 'damage', 'danger')}${sheetButton('Curar', 'heal', 'primary')}</div>
-    <p class="sheet-meta">Si elegís el tipo, se aplican tus resistencias, inmunidades y vulnerabilidades. Los PG temporales se descuentan primero. Si concentrás, se recuerda la salvación.</p>
-    <div class="sheet-cluster">${sheetButton('PG temporales', 'temp')}${sheetButton('Ajustar recursos', 'resources')}</div>`,
+  const form = modal(
+    'Puntos de golpe',
+    UIDialog.section(
+      `<div class="dialog-spread"><h3>${esc(state.name)}</h3><div><strong class="dialog-score">${v.hp ?? '—'} / ${v.maxHP}</strong> PG${state.wildShape ? ' bestia' : ''} · ${state.temp} temporales</div></div>` +
+        UIDialog.segment(
+          'hpMode',
+          'Ajuste de PG',
+          [
+            ['damage', 'Daño'],
+            ['heal', 'Curación'],
+            ['temp', 'Temporales'],
+          ],
+          'damage',
+        ),
+    ) +
+      UIDialog.section(`<div class="dialog-narrow"><label class="ui-field">Cantidad<input class="ui-control" id="hp-amount" type="number" min="1" max="9999" value="1"></label></div>
+      <div data-hp-damage><label class="ui-field">Tipo de daño<select class="ui-control" id="hp-type"><option value="">Sin tipo</option>${Defenses.TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="check"><input class="ui-check" id="hp-critical" type="checkbox">Daño de un golpe crítico</label>
+      <div class="dialog-spread">${UIDialog.note('Los PG temporales se descuentan primero. Si concentrás, se recuerda la salvación.')}${UIDialog.help('Resistencias', 'Al elegir el tipo se aplican tus resistencias, inmunidades y vulnerabilidades.')}</div></div>
+      <div data-hp-temp hidden>${field('Nuevo valor', 'temporales', state.temp, 'number', 'min="0" max="9999" required disabled')}
+      ${UIDialog.note('No se suman con otros PG temporales: elegí qué valor conservar.')}</div>`) +
+      UIDialog.section(`${UIDialog.note('Resultado')}<p class="dialog-result" data-hp-result aria-live="polite"></p>
+      ${sheetButton('Ajustar recursos', 'resources')}`),
+    fd => {
+      const mode = fd.get('hpMode');
+      if (mode === 'temp') commit('PG temporales ajustados', s => (s.temp = number(fd, 'temporales', 0, 9999)));
+      else actions[mode]();
+    },
+    'Aplicar PG',
   );
+  const update = () => {
+    const mode = form.elements.hpMode.value;
+    const damage = mode === 'damage';
+    const temp = mode === 'temp';
+    form.noValidate = !temp;
+    form.querySelector('[data-hp-damage]').hidden = !damage;
+    form.querySelector('[data-hp-temp]').hidden = !temp;
+    const amount = form.querySelector('#hp-amount');
+    amount.closest('label').hidden = amount.disabled = temp;
+    form.elements.temporales.disabled = !temp;
+    const preview = clone(state);
+    let detail = '';
+    if (temp) preview.temp = Number(form.elements.temporales.value);
+    else if (state.hp !== null && amount.value && amount.validity.valid) {
+      const points = Number(amount.value);
+      if (damage) {
+        const adjusted = Defenses.apply(preview, [{ amount: points, type: form.querySelector('#hp-type').value }]);
+        if (adjusted.total) Combat.takeDamage(preview, adjusted.total, form.querySelector('#hp-critical').checked);
+        detail = adjusted.notes.join(' · ');
+      } else Companions.heal(preview, points);
+    }
+    const next = Companions.vitals(preview);
+    form.querySelector('[data-hp-result]').textContent =
+      `${v.hp ?? '—'} → ${next.hp ?? '—'} PG · ${state.temp} → ${preview.temp} temporales${detail ? ' · ' + detail : ''}`;
+  };
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
 }
 function installCombatActions() {
   combatViewport?.addEventListener('change', () => {
@@ -688,14 +773,14 @@ function installCombatActions() {
       render();
     },
     'combat-option': e => combatOption(e.dataset.id),
-    'combat-focus': e =>
-      combatPopover(
-        e,
+    'combat-focus': () => {
+      const form = modal(
         'Concentración',
-        concentrationActions(Combat.data(state)) || '<p>Ningún conjuro activo.</p>',
-        'concentration',
-      ),
-    'combat-conditions': e => combatPopover(e, 'Condiciones', combatConditions(), 'conditions'),
+        `<div data-combat-dialog="concentration">${UIDialog.section(concentrationActions(Combat.data(state)))}</div>`,
+      );
+      UIDialog.primary(form, '[data-action=concentration-roll]');
+    },
+    'combat-conditions': () => modal('Estados', `<div data-combat-dialog="conditions">${combatConditions()}</div>`),
     'combat-rule': e =>
       combatPopover(e, e.dataset.name, e.closest('.ui-action-row').querySelector('template').innerHTML),
     'combat-class-pip': e => {
