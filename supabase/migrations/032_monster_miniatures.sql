@@ -35,7 +35,17 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'aboleth', 'alyxian-aboleth', 'alyxian-tormented', 'elder-brain', 'elder-brain-dragon',
     'dyrrn', 'belashyrra', 'ygorl',
     'star-spawn-emissary-greater', 'star-spawn-emissary-lesser', 'star-spawn-larva-mage',
-    'cosmic-horror', 'refraction-of-ilvaash', 'balhannoth'
+    'cosmic-horror', 'refraction-of-ilvaash', 'balhannoth',
+    'maegera', 'elder-tempest', 'zaratan', 'leviathan', 'phoenix', 'auril', 'borborygmos', 'storm-giant-quintessent'
   )));
+alter table public.map_tokens drop constraint if exists map_tokens_board_miniature_fields;
+alter table public.map_tokens add constraint map_tokens_board_miniature_fields check (
+  (model_form is null or (kind in ('monster','npc') and model_form in (
+    '', 'wyrmling', 'young', 'adult', 'ancient', 'giant', 'black', 'frog',
+    'poisonous', 'constrictor', 'normal', 'black-pudding',
+    'form1', 'form2', 'form3'
+  ))) and (not show_hp or kind = 'monster')
+  and (hp_fraction is null or (show_hp and hp_fraction between 0 and 1))
+);
 notify pgrst, 'reload schema';
 commit;

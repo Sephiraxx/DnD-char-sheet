@@ -847,8 +847,22 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'aboleth','alyxian-aboleth','alyxian-tormented','elder-brain','elder-brain-dragon',
     'dyrrn','belashyrra','ygorl',
     'star-spawn-emissary-greater','star-spawn-emissary-lesser','star-spawn-larva-mage',
-    'cosmic-horror','refraction-of-ilvaash','balhannoth'
+    'cosmic-horror','refraction-of-ilvaash','balhannoth',
+    'maegera','elder-tempest','zaratan','leviathan','phoenix','auril','borborygmos','storm-giant-quintessent'
   )));
+
+alter table public.map_tokens add column if not exists model_form text;
+alter table public.map_tokens add column if not exists show_hp boolean not null default false;
+alter table public.map_tokens add column if not exists hp_fraction real;
+alter table public.map_tokens drop constraint if exists map_tokens_board_miniature_fields;
+alter table public.map_tokens add constraint map_tokens_board_miniature_fields check (
+  (model_form is null or (kind in ('monster','npc') and model_form in (
+    '', 'wyrmling', 'young', 'adult', 'ancient', 'giant', 'black', 'frog',
+    'poisonous', 'constrictor', 'normal', 'black-pudding',
+    'form1', 'form2', 'form3'
+  ))) and (not show_hp or kind = 'monster')
+  and (hp_fraction is null or (show_hp and hp_fraction between 0 and 1))
+);
 
 -- Un jugador sigue moviendo solo x/y de su ficha.
 create or replace function public.map_tokens_guard() returns trigger
@@ -865,6 +879,9 @@ begin
     new.label := old.label;
     new.color := old.color;
     new.creature_model := old.creature_model;
+    new.model_form := old.model_form;
+    new.show_hp := old.show_hp;
+    new.hp_fraction := old.hp_fraction;
     new.size := old.size;
     new.hidden := old.hidden;
     -- El jugador puede prender o apagar la luz de su ficha («light:<pies>»), nada más.
@@ -1362,11 +1379,11 @@ begin
     )
   then raise exception 'La copia apunta a un mapa que no existe en esta mesa.'; end if;
 
-  insert into map_tokens (campaign_id, map_id, kind, name, label, color, x, y, size, hidden, stage, elev, creature_model)
-    select p_campaign, map_id, kind, name, label, color, x, y, size, hidden, stage, elev, creature_model
+  insert into map_tokens (campaign_id, map_id, kind, name, label, color, x, y, size, hidden, stage, elev, creature_model, model_form, show_hp)
+    select p_campaign, map_id, kind, name, label, color, x, y, size, hidden, stage, elev, creature_model, model_form, coalesce(show_hp, false)
     from jsonb_to_recordset(p_tokens) as t(
       map_id uuid, kind text, name text, label text, color text, x real, y real, size real,
-      hidden boolean, stage text, elev int, creature_model text
+      hidden boolean, stage text, elev int, creature_model text, model_form text, show_hp boolean
     );
   insert into homebrew (campaign_id, kind, name, data)
     select p_campaign, kind, name, data from jsonb_to_recordset(p_homebrew) as h(kind text, name text, data jsonb);

@@ -14,6 +14,7 @@ const g = load([
   'monster-miniatures-dragons.js',
   'monster-miniatures-undead.js',
   'monster-miniatures-aberrations.js',
+  'monster-miniatures-elementals.js',
   'creature-miniatures.js',
 ]);
 const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
@@ -142,3 +143,35 @@ test('las tres formas del vampiro resuelven la mini existente en ambos idiomas',
     assert.equal(CreatureMiniatures.identify(name + ' #2'), 'vampire', name);
   }
 });
+
+for (const [variant, size, label, english] of [
+  ['form1', 'medium', 'Auril (primera forma)', 'Auril (First Form)'],
+  ['form2', 'large', 'Auril (segunda forma)', 'Auril (Second Form)'],
+  ['form3', 'small', 'Auril (tercera forma)', 'Auril (Third Form)'],
+]) {
+  test(`Auril ${variant} selecciona su escultura y huella en ambos idiomas`, () => {
+    for (const name of [label, english]) {
+      assert.deepEqual({ ...CreatureMiniatures.resolve(name + ' #2') }, { id: 'auril', variant });
+      assert.deepEqual(
+        { ...CreatureMiniatures.selection(name) },
+        { id: 'auril', name: label, size, faction: 'enemy', variant },
+      );
+    }
+    const record = pack.find(row => row.id === 'auril-' + variant);
+    assert.equal(record.variant, variant);
+    assert.equal(record.size, size);
+    assert.equal(record.pixelsPerSquare, 32);
+    assert.equal(Object.keys(record.rotations).length, angles.length);
+    for (const angle of angles) {
+      const frame = record.rotations[String(angle).padStart(3, '0')];
+      assert.ok(fs.existsSync(path.join(__dirname, '../assets/minis-pixel', frame.image)), frame.image);
+      const { anchor } = render('auril', size, angle, undefined, { variant });
+      assert.deepEqual({ ...anchor }, frame.anchor, frame.image);
+      const { pixels } = render('auril', size, angle, 'figure', { variant });
+      assert.ok(
+        pixels.some((alpha, i) => i % 4 === 3 && alpha === 255),
+        frame.image,
+      );
+    }
+  });
+}

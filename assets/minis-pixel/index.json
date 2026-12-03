@@ -17300,5 +17300,778 @@
         }
       }
     }
+  },
+  {
+    "id": "maegera",
+    "name": "Maegera el titán del amanecer",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "maegera_px_r000.png",
+    "anchor": {
+      "x": 114,
+      "y": 223
+    },
+    "rotations": {
+      "135": {
+        "image": "maegera_px_r135.png",
+        "anchor": {
+          "x": 111,
+          "y": 220
+        }
+      },
+      "180": {
+        "image": "maegera_px_r180.png",
+        "anchor": {
+          "x": 147,
+          "y": 192
+        }
+      },
+      "225": {
+        "image": "maegera_px_r225.png",
+        "anchor": {
+          "x": 126,
+          "y": 231
+        }
+      },
+      "270": {
+        "image": "maegera_px_r270.png",
+        "anchor": {
+          "x": 113,
+          "y": 227
+        }
+      },
+      "315": {
+        "image": "maegera_px_r315.png",
+        "anchor": {
+          "x": 148,
+          "y": 218
+        }
+      },
+      "000": {
+        "image": "maegera_px_r000.png",
+        "anchor": {
+          "x": 114,
+          "y": 223
+        }
+      },
+      "045": {
+        "image": "maegera_px_r045.png",
+        "anchor": {
+          "x": 81,
+          "y": 240
+        }
+      },
+      "090": {
+        "image": "maegera_px_r090.png",
+        "anchor": {
+          "x": 73,
+          "y": 249
+        }
+      }
+    }
+  },
+  {
+    "id": "elder-tempest",
+    "name": "Tempestad anciana",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elder-tempest_px_r000.png",
+    "anchor": {
+      "x": 157,
+      "y": 198
+    },
+    "rotations": {
+      "135": {
+        "image": "elder-tempest_px_r135.png",
+        "anchor": {
+          "x": 176,
+          "y": 209
+        }
+      },
+      "180": {
+        "image": "elder-tempest_px_r180.png",
+        "anchor": {
+          "x": 130,
+          "y": 234
+        }
+      },
+      "225": {
+        "image": "elder-tempest_px_r225.png",
+        "anchor": {
+          "x": 109,
+          "y": 219
+        }
+      },
+      "270": {
+        "image": "elder-tempest_px_r270.png",
+        "anchor": {
+          "x": 124,
+          "y": 237
+        }
+      },
+      "315": {
+        "image": "elder-tempest_px_r315.png",
+        "anchor": {
+          "x": 138,
+          "y": 220
+        }
+      },
+      "000": {
+        "image": "elder-tempest_px_r000.png",
+        "anchor": {
+          "x": 157,
+          "y": 198
+        }
+      },
+      "045": {
+        "image": "elder-tempest_px_r045.png",
+        "anchor": {
+          "x": 134,
+          "y": 205
+        }
+      },
+      "090": {
+        "image": "elder-tempest_px_r090.png",
+        "anchor": {
+          "x": 147,
+          "y": 194
+        }
+      }
+    }
+  },
+  {
+    "id": "zaratan",
+    "name": "Zaratan",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "zaratan_px_r000.png",
+    "anchor": {
+      "x": 145,
+      "y": 172
+    },
+    "rotations": {
+      "135": {
+        "image": "zaratan_px_r135.png",
+        "anchor": {
+          "x": 135,
+          "y": 203
+        }
+      },
+      "180": {
+        "image": "zaratan_px_r180.png",
+        "anchor": {
+          "x": 161,
+          "y": 185
+        }
+      },
+      "225": {
+        "image": "zaratan_px_r225.png",
+        "anchor": {
+          "x": 187,
+          "y": 166
+        }
+      },
+      "270": {
+        "image": "zaratan_px_r270.png",
+        "anchor": {
+          "x": 165,
+          "y": 180
+        }
+      },
+      "315": {
+        "image": "zaratan_px_r315.png",
+        "anchor": {
+          "x": 143,
+          "y": 176
+        }
+      },
+      "000": {
+        "image": "zaratan_px_r000.png",
+        "anchor": {
+          "x": 145,
+          "y": 172
+        }
+      },
+      "045": {
+        "image": "zaratan_px_r045.png",
+        "anchor": {
+          "x": 148,
+          "y": 171
+        }
+      },
+      "090": {
+        "image": "zaratan_px_r090.png",
+        "anchor": {
+          "x": 172,
+          "y": 159
+        }
+      }
+    }
+  },
+  {
+    "id": "leviathan",
+    "name": "Leviatán",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "leviathan_px_r000.png",
+    "anchor": {
+      "x": 157,
+      "y": 198
+    },
+    "rotations": {
+      "135": {
+        "image": "leviathan_px_r135.png",
+        "anchor": {
+          "x": 115,
+          "y": 237
+        }
+      },
+      "180": {
+        "image": "leviathan_px_r180.png",
+        "anchor": {
+          "x": 119,
+          "y": 210
+        }
+      },
+      "225": {
+        "image": "leviathan_px_r225.png",
+        "anchor": {
+          "x": 150,
+          "y": 174
+        }
+      },
+      "270": {
+        "image": "leviathan_px_r270.png",
+        "anchor": {
+          "x": 117,
+          "y": 235
+        }
+      },
+      "315": {
+        "image": "leviathan_px_r315.png",
+        "anchor": {
+          "x": 113,
+          "y": 238
+        }
+      },
+      "000": {
+        "image": "leviathan_px_r000.png",
+        "anchor": {
+          "x": 157,
+          "y": 198
+        }
+      },
+      "045": {
+        "image": "leviathan_px_r045.png",
+        "anchor": {
+          "x": 167,
+          "y": 207
+        }
+      },
+      "090": {
+        "image": "leviathan_px_r090.png",
+        "anchor": {
+          "x": 126,
+          "y": 230
+        }
+      }
+    }
+  },
+  {
+    "id": "phoenix",
+    "name": "Fénix",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "phoenix_px_r000.png",
+    "anchor": {
+      "x": 236,
+      "y": 312
+    },
+    "rotations": {
+      "135": {
+        "image": "phoenix_px_r135.png",
+        "anchor": {
+          "x": 256,
+          "y": 191
+        }
+      },
+      "180": {
+        "image": "phoenix_px_r180.png",
+        "anchor": {
+          "x": 189,
+          "y": 200
+        }
+      },
+      "225": {
+        "image": "phoenix_px_r225.png",
+        "anchor": {
+          "x": 80,
+          "y": 218
+        }
+      },
+      "270": {
+        "image": "phoenix_px_r270.png",
+        "anchor": {
+          "x": 92,
+          "y": 330
+        }
+      },
+      "315": {
+        "image": "phoenix_px_r315.png",
+        "anchor": {
+          "x": 103,
+          "y": 331
+        }
+      },
+      "000": {
+        "image": "phoenix_px_r000.png",
+        "anchor": {
+          "x": 236,
+          "y": 312
+        }
+      },
+      "045": {
+        "image": "phoenix_px_r045.png",
+        "anchor": {
+          "x": 237,
+          "y": 377
+        }
+      },
+      "090": {
+        "image": "phoenix_px_r090.png",
+        "anchor": {
+          "x": 214,
+          "y": 322
+        }
+      }
+    }
+  },
+  {
+    "id": "auril",
+    "name": "Auril",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "auril_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "auril_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "auril_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "auril_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "auril_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "auril_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "auril_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "auril_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "090": {
+        "image": "auril_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "auril-form1",
+    "name": "Auril (primera forma)",
+    "size": "medium",
+    "faction": "enemy",
+    "variant": "form1",
+    "pixelsPerSquare": 32,
+    "image": "auril-form1_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "auril-form1_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "auril-form1_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "auril-form1_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "auril-form1_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "auril-form1_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "auril-form1_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "auril-form1_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "090": {
+        "image": "auril-form1_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "auril-form2",
+    "name": "Auril (segunda forma)",
+    "size": "large",
+    "faction": "enemy",
+    "variant": "form2",
+    "pixelsPerSquare": 32,
+    "image": "auril-form2_px_r000.png",
+    "anchor": {
+      "x": 42,
+      "y": 85
+    },
+    "rotations": {
+      "135": {
+        "image": "auril-form2_px_r135.png",
+        "anchor": {
+          "x": 41,
+          "y": 112
+        }
+      },
+      "180": {
+        "image": "auril-form2_px_r180.png",
+        "anchor": {
+          "x": 65,
+          "y": 88
+        }
+      },
+      "225": {
+        "image": "auril-form2_px_r225.png",
+        "anchor": {
+          "x": 61,
+          "y": 84
+        }
+      },
+      "270": {
+        "image": "auril-form2_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 93
+        }
+      },
+      "315": {
+        "image": "auril-form2_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 89
+        }
+      },
+      "000": {
+        "image": "auril-form2_px_r000.png",
+        "anchor": {
+          "x": 42,
+          "y": 85
+        }
+      },
+      "045": {
+        "image": "auril-form2_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 95
+        }
+      },
+      "090": {
+        "image": "auril-form2_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 117
+        }
+      }
+    }
+  },
+  {
+    "id": "auril-form3",
+    "name": "Auril (tercera forma)",
+    "size": "small",
+    "faction": "enemy",
+    "variant": "form3",
+    "pixelsPerSquare": 32,
+    "image": "auril-form3_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 28
+    },
+    "rotations": {
+      "135": {
+        "image": "auril-form3_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "180": {
+        "image": "auril-form3_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "225": {
+        "image": "auril-form3_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "270": {
+        "image": "auril-form3_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "315": {
+        "image": "auril-form3_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "000": {
+        "image": "auril-form3_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "045": {
+        "image": "auril-form3_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "090": {
+        "image": "auril-form3_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      }
+    }
+  },
+  {
+    "id": "borborygmos",
+    "name": "Borborygmos",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "borborygmos_px_r000.png",
+    "anchor": {
+      "x": 101,
+      "y": 171
+    },
+    "rotations": {
+      "135": {
+        "image": "borborygmos_px_r135.png",
+        "anchor": {
+          "x": 69,
+          "y": 144
+        }
+      },
+      "180": {
+        "image": "borborygmos_px_r180.png",
+        "anchor": {
+          "x": 99,
+          "y": 150
+        }
+      },
+      "225": {
+        "image": "borborygmos_px_r225.png",
+        "anchor": {
+          "x": 96,
+          "y": 184
+        }
+      },
+      "270": {
+        "image": "borborygmos_px_r270.png",
+        "anchor": {
+          "x": 86,
+          "y": 165
+        }
+      },
+      "315": {
+        "image": "borborygmos_px_r315.png",
+        "anchor": {
+          "x": 127,
+          "y": 182
+        }
+      },
+      "000": {
+        "image": "borborygmos_px_r000.png",
+        "anchor": {
+          "x": 101,
+          "y": 171
+        }
+      },
+      "045": {
+        "image": "borborygmos_px_r045.png",
+        "anchor": {
+          "x": 81,
+          "y": 153
+        }
+      },
+      "090": {
+        "image": "borborygmos_px_r090.png",
+        "anchor": {
+          "x": 61,
+          "y": 146
+        }
+      }
+    }
+  },
+  {
+    "id": "storm-giant-quintessent",
+    "name": "Gigante de las tormentas quintaesencia",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "storm-giant-quintessent_px_r000.png",
+    "anchor": {
+      "x": 88,
+      "y": 175
+    },
+    "rotations": {
+      "135": {
+        "image": "storm-giant-quintessent_px_r135.png",
+        "anchor": {
+          "x": 97,
+          "y": 208
+        }
+      },
+      "180": {
+        "image": "storm-giant-quintessent_px_r180.png",
+        "anchor": {
+          "x": 124,
+          "y": 146
+        }
+      },
+      "225": {
+        "image": "storm-giant-quintessent_px_r225.png",
+        "anchor": {
+          "x": 107,
+          "y": 153
+        }
+      },
+      "270": {
+        "image": "storm-giant-quintessent_px_r270.png",
+        "anchor": {
+          "x": 74,
+          "y": 182
+        }
+      },
+      "315": {
+        "image": "storm-giant-quintessent_px_r315.png",
+        "anchor": {
+          "x": 99,
+          "y": 176
+        }
+      },
+      "000": {
+        "image": "storm-giant-quintessent_px_r000.png",
+        "anchor": {
+          "x": 88,
+          "y": 175
+        }
+      },
+      "045": {
+        "image": "storm-giant-quintessent_px_r045.png",
+        "anchor": {
+          "x": 90,
+          "y": 185
+        }
+      },
+      "090": {
+        "image": "storm-giant-quintessent_px_r090.png",
+        "anchor": {
+          "x": 94,
+          "y": 221
+        }
+      }
+    }
   }
 ]
