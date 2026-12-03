@@ -305,10 +305,14 @@ async function hiddenLoot(browser, base, errors) {
     homebrew: [],
   };
   const updates = [];
+  let lootReads = 0;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   try {
     // Las dos pantallas reciben todas las filas para probar también el filtro de la ficha del propio DM.
-    await context.exposeFunction('readLootParty', () => snapshot);
+    await context.exposeFunction('readLootParty', () => {
+      lootReads++;
+      return snapshot;
+    });
     await context.exposeFunction('insertTestLoot', (campaignId, item) => {
       const row = { ...item, campaign_id: campaignId, id: String(snapshot.loot.length + 1) };
       snapshot.loot.push(row);
@@ -329,7 +333,12 @@ async function hiddenLoot(browser, base, errors) {
           `
         Object.assign(Cloud, {
           enabled: true, user: async () => ({ id: 'dm' }), party: readLootParty, events: async () => [],
-          addLoot: insertTestLoot, setLootHidden: updateTestLoot, preparedEncounters: async () => [],
+          addLoot: async (...args) => {
+            const row = await insertTestLoot(...args);
+            await window.lootChanged?.('loot', { eventType: 'INSERT', new: row });
+            return row;
+          },
+          setLootHidden: updateTestLoot, preparedEncounters: async () => [],
           reconcile: async () => ({ action: 'none' }), pendingCommands: async () => [],
           subscribe: async (_, handler) => { window.lootChanged = handler; return () => {}; },
         });`,
@@ -343,34 +352,158 @@ async function hiddenLoot(browser, base, errors) {
       .locator('[data-dm-slot="extras"] .dm-section')
       .filter({ has: dm.getByRole('heading', { name: 'Botín de la party' }) });
     const chest = 'Cofre de la cripta';
-    const items = ['Llave de hueso', 'Carta sellada', 'Cuerda de cáñamo'];
+    const items = ['Llave de hueso', 'Poción de curación', 'Carta sellada'];
+    const loose = 'Cuerda de cáñamo';
     const dialog = dm.getByRole('dialog');
-    for (const [index, name] of items.entries()) {
-      await loot.getByRole('button', { name: '+ Agregar botín' }).click();
-      await dialog.getByLabel('Objeto', { exact: true }).fill(name);
-      const visible = dialog.getByLabel('Mostrar ya a la mesa');
-      check('Botín nuevo: «' + name + '» se prepara oculto', !(await visible.isChecked()));
-      if (index === items.length - 1) await visible.check();
-      else await dialog.getByLabel('Cofre o lugar').fill('  ' + chest + '  ');
-      if (index === 1)
-        check(
-          'Botín: el formulario sugiere el cofre ya usado',
-          (await dialog.locator('#loot-chests option').getAttribute('value')) === chest,
-        );
-      await dialog.getByRole('button', { name: 'Agregar', exact: true }).click();
-      await loot.getByText(name, { exact: true }).waitFor();
-    }
+    const object = dialog.getByLabel('Objeto', { exact: true });
+    const qty = dialog.getByLabel('Cantidad');
+    const notes = dialog.getByLabel('Notas');
+    const recipient = dialog.locator('select[name=for]');
+    const place = dialog.getByLabel('Cofre o lugar');
+    const visible = dialog.getByLabel('Mostrar ya a la mesa');
+    const again = dialog.getByRole('button', { name: 'Agregar otro', exact: true });
+    const save = dialog.getByRole('button', { name: 'Agregar', exact: true });
+    const cancel = dialog.getByRole('button', { name: 'Cancelar', exact: true });
+    const progress = dialog.locator('[aria-live="polite"][data-loot-added]');
+    const addLoot = loot.getByRole('button', { name: '+ Agregar botín', exact: true });
+    const toggle = dm.getByRole('button', { name: chest, exact: true });
+    await dm.waitForFunction(() => !!window.lootChanged);
+    const readsBeforeBatch = lootReads;
+    await addLoot.click();
+    const chestInput = '  ' + chest + '  ';
+    await place.fill(chestInput);
+    await recipient.selectOption(character.id);
+    await object.fill(items[0]);
+    await notes.fill('Encontrada bajo una piedra.');
+    check('Botín nuevo: se prepara oculto', !(await visible.isChecked()));
+    await again.click();
+    await progress.getByText('Agregados: ' + items[0], { exact: true }).waitFor();
     check(
-      'Botín: el cofre agrupa los dos objetos ocultos',
-      (await loot.getByText('2 objetos · 2 ocultos').count()) === 1,
+      'Botín: Agregar otro limpia el objeto y las notas, conserva el destino y devuelve el foco',
+      (await object.inputValue()) === '' &&
+        (await notes.inputValue()) === '' &&
+        (await object.evaluate(el => el === document.activeElement)) &&
+        (await recipient.inputValue()) === character.id &&
+        (await place.inputValue()) === chestInput &&
+        !(await visible.isChecked()),
     );
+    await object.fill(items[1]);
+    const potion = dialog.getByRole('option').filter({ has: dm.getByText(items[1], { exact: true }) });
+    await potion.waitFor();
+    await object.press('Enter');
+    check(
+      'Botín: Enter en Objeto conserva los resultados abiertos y no guarda',
+      (await potion.isVisible()) && snapshot.loot.length === 1,
+    );
+    await potion.focus();
+    await potion.press('Enter');
+    check(
+      'Botín: se puede elegir un resultado con el teclado',
+      (await dialog.locator('[name=ref]').inputValue()).startsWith('magic:') &&
+        (await dialog.locator('.item-ref-extra').textContent()) !== '',
+    );
+    await qty.fill('2');
+    await notes.fill('Dos frascos.');
+    await again.click();
+    await progress.getByText(`Agregados: ${items[0]}, 2 × ${items[1]}`, { exact: true }).waitFor();
+    check(
+      'Botín: Agregar otro reinicia la cantidad y limpia la referencia, los detalles y los resultados',
+      (await object.inputValue()) === '' &&
+        (await qty.inputValue()) === '1' &&
+        (await notes.inputValue()) === '' &&
+        (await dialog.locator('[name=ref]').inputValue()) === '' &&
+        (await dialog.locator('.item-ref-extra, .item-ref-results').allTextContents()).join('') === '',
+    );
+    check('Botín: durante la tanda no se vuelve a consultar la mesa', lootReads === readsBeforeBatch);
+    await object.fill(items[2]);
+    await save.click();
+    await dialog.waitFor({ state: 'hidden' });
+    await loot.getByText('3 objetos · 3 ocultos').waitFor();
+    check(
+      'Botín: una sola actualización al cerrar muestra el cofre abierto con los tres objetos',
+      lootReads === readsBeforeBatch + 1 &&
+        (await toggle.getAttribute('aria-expanded')) === 'true' &&
+        (await loot.getByText(items[2], { exact: true }).isVisible()) &&
+        snapshot.loot.map(row => row.name).join() === items.join() &&
+        snapshot.loot.every(row => row.hidden && row.data.chest === chest && row.data.for === character.id) &&
+        snapshot.loot[1].qty === 2 &&
+        snapshot.loot[1].data.ref?.kind === 'magic' &&
+        snapshot.loot[2].notes === '',
+    );
+
+    await dm.evaluate(() => localStorage.removeItem('dnd-loot-open-v1'));
+    await dm.reload();
+    await toggle.waitFor();
+    const rows = dm.locator('#' + (await toggle.getAttribute('aria-controls')));
+    const chestHeader = loot.locator('.dm-loot-chest-head').filter({ has: toggle });
+    const showChest = chestHeader.getByRole('button', { name: 'Mostrar a la mesa', exact: true });
+    const addToChest = chestHeader.getByRole('button', { name: '+ Agregar', exact: true });
+    check(
+      'Botín: sin estado guardado el cofre carga cerrado con el resumen y las acciones visibles',
+      (await toggle.getAttribute('aria-expanded')) === 'false' &&
+        (await rows.getAttribute('hidden')) !== null &&
+        (await chestHeader.getByText('3 objetos · 3 ocultos').isVisible()) &&
+        (await showChest.isVisible()) &&
+        (await addToChest.isVisible()),
+    );
+    const readsBeforeToggle = lootReads;
+    await toggle.click();
+    check(
+      'Botín: el cofre abre y muestra sus filas',
+      (await toggle.getAttribute('aria-expanded')) === 'true' && (await rows.isVisible()),
+    );
+    await toggle.click();
+    check(
+      'Botín: el cofre cierra y el control no vuelve a consultar la mesa',
+      (await toggle.getAttribute('aria-expanded')) === 'false' &&
+        !(await rows.isVisible()) &&
+        lootReads === readsBeforeToggle,
+    );
+    await toggle.click();
+    await dm.waitForFunction(() => !!window.lootChanged);
+    await dm.evaluate(() => window.lootChanged('loot'));
+    await dm.reload();
+    await rows.waitFor();
+    check(
+      'Botín: el cofre conserva su estado abierto después de refrescar',
+      (await toggle.getAttribute('aria-expanded')) === 'true',
+    );
+    await toggle.click();
+
     for (const style of ['clean', 'pixel']) {
       await dm.evaluate(style => UIStyle.set(style), style);
       check(
         `Botín: la lista del DM entra en 390 px (${style})`,
-        await loot.evaluate(el => document.documentElement.scrollWidth <= 390 && el.scrollWidth <= el.clientWidth),
+        (await loot.evaluate(el => document.documentElement.scrollWidth <= 390 && el.scrollWidth <= el.clientWidth)) &&
+          (await chestHeader.evaluate(el => el.scrollWidth <= el.clientWidth)),
       );
+      await addToChest.click();
+      check(
+        `Botín: + Agregar completa el cofre y el diálogo entra en 390 px (${style})`,
+        (await place.inputValue()) === chest &&
+          (await dialog.locator('#loot-chests option').getAttribute('value')) === chest &&
+          (await dialog.evaluate(el =>
+            [el, ...el.querySelectorAll('.ui-dialog-body, .ui-dialog-actions')].every(
+              part => part.scrollWidth <= part.clientWidth,
+            ),
+          )),
+      );
+      await object.fill('Objeto sin guardar');
+      await cancel.click();
+      await dialog.waitFor({ state: 'hidden' });
     }
+    check('Botín: Cancelar descarta el objeto pendiente', snapshot.loot.length === 3);
+
+    await addLoot.click();
+    await object.fill(loose);
+    await visible.check();
+    await again.click();
+    await progress.getByText('Agregados: ' + loose, { exact: true }).waitFor();
+    check('Botín: Agregar otro conserva la opción de mostrar activada', await visible.isChecked());
+    await save.click();
+    await dialog.waitFor({ state: 'hidden' });
+    await loot.getByText(loose, { exact: true }).waitFor();
+    check('Botín: Agregar con el objeto vacío cierra sin otra alta', snapshot.loot.length === 4);
 
     const player = await context.newPage();
     player.on('pageerror', e => errors.push('Botín (jugador): ' + e.message));
@@ -392,24 +525,26 @@ async function hiddenLoot(browser, base, errors) {
     const shared = player
       .locator('.sheet-table section')
       .filter({ has: player.getByRole('heading', { name: 'Botín compartido' }) });
-    await shared.getByText(items[2], { exact: true }).waitFor();
+    await shared.getByText(loose, { exact: true }).waitFor();
     await player.waitForFunction(() => !!window.lootChanged);
     check(
       'Botín: Mesa solo muestra el objeto suelto antes de revelar el cofre',
-      (await shared.locator('.sheet-line b').allTextContents()).join() === items[2],
+      (await shared.locator('.sheet-line b').allTextContents()).join() === loose,
     );
 
-    await loot.getByRole('button', { name: 'Mostrar a la mesa', exact: true }).click();
-    await loot.getByText('2 objetos · 0 ocultos').waitFor();
+    await showChest.click();
+    await loot.getByText('3 objetos · 0 ocultos').waitFor();
     await player.evaluate(() => window.lootChanged('loot'));
     await shared.getByText(items[0], { exact: true }).waitFor();
     check(
-      'Botín: mostrar el cofre actualiza los dos objetos juntos y aparecen en Mesa con su cofre',
+      'Botín: mostrar el cofre cerrado actualiza los tres objetos juntos y aparecen en Mesa con su cofre',
       updates.length === 1 &&
-        updates[0].ids.join() === '1,2' &&
+        updates[0].ids.join() === '1,2,3' &&
         updates[0].hidden === false &&
-        (await shared.locator('.sheet-line b').allTextContents()).join() === items.join() &&
-        (await shared.getByText(chest, { exact: true }).count()) === 2,
+        (await shared.locator('.sheet-line b').allTextContents()).join() ===
+          [items[0], '2 × ' + items[1], items[2], loose].join() &&
+        (await shared.getByText(chest, { exact: true }).count()) === 3 &&
+        (await toggle.getAttribute('aria-expanded')) === 'false',
     );
 
     await dm.getByRole('tab', { name: 'Preparar' }).click();
@@ -420,10 +555,13 @@ async function hiddenLoot(browser, base, errors) {
     await dialog.waitFor({ state: 'hidden' });
     check(
       'Botín: el tesoro generado queda oculto con su lugar',
-      snapshot.loot.length === 4 && snapshot.loot[3].hidden && snapshot.loot[3].data.chest === 'Bajo el altar',
+      snapshot.loot.length === 5 && snapshot.loot[4].hidden && snapshot.loot[4].data.chest === 'Bajo el altar',
     );
-
     await dm.getByRole('tab', { name: 'Campaña' }).click();
+    const altar = loot.getByRole('button', { name: 'Bajo el altar', exact: true });
+    await altar.waitFor();
+    check('Botín: el cofre del tesoro generado queda abierto', (await altar.getAttribute('aria-expanded')) === 'true');
+
     await loot.getByRole('button', { name: '+ Agregar botín' }).click();
     const itemSearch = dialog.getByLabel('Objeto', { exact: true });
     const resistance = dialog.locator('select[name="refResist"]');

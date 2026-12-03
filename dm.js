@@ -291,7 +291,7 @@ function onChange(table, payload) {
       if (ev.kind === 'roll-request' && waitingForRoll(ev).length) toast('Tirada pendiente: ' + ev.payload.label);
     }
     draw();
-  } else refresh();
+  } else if (table !== 'loot' || !TableExtras.deferLootRefresh(current)) refresh();
 }
 
 // ---------- Vistas ----------
