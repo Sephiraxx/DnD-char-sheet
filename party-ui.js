@@ -64,9 +64,10 @@ const PartyUI = (() => {
     if (here) {
       const open = document.getElementById('modal');
       if (open?.open) open.close();
+      here.closest('.home-account').open = true;
       const login = here.querySelector('form[data-account="login"]');
       login?.closest('details')?.setAttribute('open', '');
-      here.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      here.scrollIntoView({ block: 'start' });
       const target = (login || here).querySelector('input') || here.querySelector('h2');
       if (target?.tagName === 'H2') target.tabIndex = -1;
       target?.focus({ preventScroll: true });
@@ -107,7 +108,7 @@ const PartyUI = (() => {
   }
   function home() {
     document.title = 'Inicio · Cuaderno de aventura';
-    document.getElementById('active-character-name').textContent = 'CUADERNO DE AVENTURA';
+    document.getElementById('active-character-name').innerHTML = UIIcons.html('dice') + 'Cuaderno de aventura';
     document.getElementById('breadcrumb').textContent = 'Inicio';
     document.getElementById('save-status').textContent = state
       ? 'Guardado en este dispositivo'
@@ -122,43 +123,49 @@ const PartyUI = (() => {
       storageIssue = e.message;
     }
     const cloud = typeof Cloud !== 'undefined' && Cloud.enabled;
+    const accountOpen = document.querySelector('.home-account')?.open;
     const active = state && items.find(x => x.key === KEY);
-    const others = items.filter(x => x !== active);
+    const draft = Creator.hasDraft();
+    const homeButton = (label, action, variant = 'quiet', attrs = '') =>
+      `<button type="button" class="ui-button ui-${variant}" data-action="${action}" ${attrs}>${label}</button>`;
     const row = x => {
       const sheet = savedSheet(x),
         name = sheet?.name || savedName(x),
         label = sheetLabel(sheet);
-      return `<div class="list-row home-character"><div class="party-person">${Portrait.savedThumb(x.key, name)}<div><b>${esc(name)}</b>${label ? `<p class="small muted">${esc(label)}</p>` : ''}${copyTag(x.key)}</div></div>${button('Abrir', 'party-open', 'secondary', `data-id="${esc(x.id)}"`)}</div>`;
+      return `<li class="ui-action-row"><div class="ui-action-name"><b>${esc(name)}</b><small>${x === active ? 'Último personaje' : esc(label)}</small>${copyTag(x.key)}</div>${homeButton('Abrir', 'party-open', 'quiet', `data-id="${esc(x.id)}" aria-label="Abrir ficha de ${esc(name)}"`)}</li>`;
     };
     const tables = cloud ? Cloud.dmTables() : [];
+    const hp = active ? R.stats(state).maxHP : 0;
     const continueCard = active
-      ? `<section class="card home-continue"><div class="party-person">${Portrait.savedThumb(KEY, state.name)}<div><p class="eyebrow">SEGUIR DONDE QUEDASTE</p><h2>${esc(state.name)}</h2><p class="small muted">${esc(sheetLabel(state))}</p>${copyTag(KEY)}</div></div><a class="button" href="#combat" data-home-continue>Continuar</a></section>`
+      ? `<section class="ui-card home-continue" aria-label="Último personaje"><div class="home-mini"><canvas width="80" height="80" role="img" aria-label="Mini de ${esc(state.name)}"></canvas></div><div><p class="home-kicker">Último personaje</p><h2>${esc(state.name)}</h2><p class="sheet-meta">${esc(sheetLabel(state))}</p><div class="home-health">${state.hp == null ? '<span class="sheet-meta">PG actuales pendientes</span>' : `<span><b>${state.hp}</b> / ${hp} PG</span><meter class="ui-hp-bar" min="0" max="${hp}" value="${state.hp}" aria-label="Puntos de golpe"></meter>`}</div></div><a class="ui-button ui-primary" href="#combat" data-home-continue>${UIIcons.html('play')}Seguir con ${esc(state.name)}</a></section>`
       : '';
     document.getElementById('main').innerHTML =
-      `<section class="home-head"><div><p class="eyebrow">D&D 5E · REGLAS 2014</p><h1>${items.length ? 'Tu mesa te espera.' : 'Empezá tu aventura.'}</h1><p>${items.length ? 'Seguí con tu personaje, creá otro, dirigí tu mesa o sumate a la de tu DM.' : 'Creá tu primer personaje, sumate a la mesa de tu DM o armá la tuya.'}</p></div>${accountReady() ? '<div class="home-account"><button type="button" class="button secondary" data-action="account">Tu cuenta</button></div>' : ''}</section>
+      `<div class="app-home"><header class="home-title"><p class="home-kicker">D&amp;D 5e · Reglas 2014</p><h1 class="ui-heading">Inicio</h1></header>
       ${continueCard}
-      <section class="card home-characters" id="home-characters"><div class="card-header"><h2>Mis personajes</h2><div class="actions">${button('Crear personaje', 'party-create', '')}${button('Importar ficha', 'party-import')}${button('De D&D Beyond', 'interop-import')}</div></div>${
-        items.length
-          ? others.length
-            ? `<div class="party-list saved-list">${others.map(row).join('')}</div>`
-            : '<p class="small muted">Es tu único personaje en este dispositivo.</p>'
-          : `<p class="muted">Todavía no tenés personajes en este dispositivo. Clase, raza, trasfondo, conjuros y equipo, paso a paso${accountReady() ? '; con una cuenta se guardan también en la nube' : ''}.</p>`
-      }</section>
-      <div class="paths home-paths">
-        <section class="card path-card" id="home-dm"><span class="path-icon" aria-hidden="true">${UIIcons.html('flag')}</span><h2>Dirigí la partida</h2>${
+      <div class="home-grid home-start">
+        <section class="ui-section home-stack" id="home-create"><h2>${UIIcons.html('class')}Crear personaje</h2>${draft ? '<p class="sheet-meta">Tenés un borrador guardado en este dispositivo.</p>' : ''}${homeButton(draft ? 'Retomar borrador' : 'Crear personaje', 'party-create', active ? 'secondary' : 'primary')}</section>
+        ${TableUI.welcomeCard()}
+      </div>
+      <div class="home-grid home-lists">
+        ${items.length ? `<section class="ui-section home-stack" id="home-characters"><h2 class="ui-heading">Mis personajes</h2><ul class="ui-action-list">${[...(active ? [active] : []), ...items.filter(x => x !== active)].map(row).join('')}</ul><div class="sheet-cluster">${homeButton(UIIcons.html('journal') + 'Importar ficha', 'party-import')}${homeButton('Gestionar fichas', 'party')}</div></section>` : ''}
+        <section class="ui-section home-stack" id="home-dm"><h2 class="ui-heading">Dirigí la partida</h2>${
           tables.length
-            ? `<div class="party-list home-tables">${tables
+            ? `<ul class="ui-action-list">${tables
                 .map(
                   t =>
-                    `<div class="list-row"><div><b>${esc(t.name)}</b><p class="small muted">Código <b class="table-code">${esc(t.code)}</b></p></div><a class="button secondary" href="./dm.html#${encodeURIComponent(t.id)}">Abrir</a></div>`,
+                    `<li class="ui-action-row"><div class="ui-action-name"><b>${esc(t.name)}</b><small>Código <code>${esc(t.code)}</code></small></div><a class="ui-button ui-quiet" aria-label="Abrir mesa ${esc(t.name)}" href="./dm.html#${encodeURIComponent(t.id)}">Abrir</a></li>`,
                 )
-                .join('')}</div>`
-            : '<p>Creá una mesa, compartí el código y seguí a la party: PG, iniciativa, monstruos, botín y pedidos de tirada.</p>'
-        }<div class="actions"><a class="button ${tables.length ? 'secondary' : ''}" href="./dm.html#nueva">Crear mesa</a>${tables.length ? '<a class="button secondary" href="./dm.html">Pantalla del DM</a>' : ''}</div></section>
-        ${cloud ? TableUI.welcomeCard() : ''}
+                .join('')}</ul>`
+            : '<p class="sheet-meta">Creá una mesa y compartí su código con tu party.</p>'
+        }<div class="sheet-cluster"><a class="ui-button ui-secondary" href="./dm.html#nueva">${UIIcons.html('flag')}Crear mesa</a>${tables.length ? '<a class="ui-button ui-quiet" href="./dm.html">Pantalla del DM</a>' : ''}</div></section>
       </div>
-      ${cloud ? AccountUI.card('restore') : ''}
-      ${storageIssue ? `<div class="banner"><p>${esc(storageIssue)}</p>${rawBroken ? button('Descargar datos guardados', 'raw-backup') : ''}</div>` : ''}`;
+      ${cloud ? `<details class="home-account" ${accountOpen ? 'open' : ''}><summary>Tu cuenta</summary>${AccountUI.card('restore')}</details>` : ''}
+      ${storageIssue ? `<div class="banner"><p>${esc(storageIssue)}</p>${rawBroken ? button('Descargar datos guardados', 'raw-backup') : ''}</div>` : ''}</div>`;
+    const mini = document.querySelector('.home-mini canvas');
+    if (mini) {
+      const model = Miniatures.boardAppearance(state.miniature || Miniatures.initial(state));
+      Miniatures.drawPixel(mini.getContext('2d'), model, mini.width, { view: 'front' });
+    }
     // Las mesas de DM de tu cuenta (de otros dispositivos) se suman al llegar.
     if (cloud && !home.merging) {
       home.merging = true;
@@ -188,6 +195,7 @@ const PartyUI = (() => {
       }
       const fold = form.closest('details');
       if (fold) fold.open = true;
+      card.closest('.home-account').open = true;
       card.scrollIntoView({ block: 'start' });
       form.querySelector('input[name=email]')?.focus({ preventScroll: true });
     })();

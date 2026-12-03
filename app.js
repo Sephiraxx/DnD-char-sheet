@@ -1546,6 +1546,7 @@ document.addEventListener('click', e => {
         'party',
         'party-create',
         'party-import',
+        'interop-import',
         'party-export',
         'party-open',
         'account',

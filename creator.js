@@ -98,7 +98,27 @@ const Creator = (() => {
     );
   const canon = v => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const btn = (label, cr, cls = '', attrs = '') =>
-    `<button type="button" class="button ${cls}" data-cr="${cr}" ${attrs}>${label}</button>`;
+    `<button type="button" class="ui-button ui-${cls || 'primary'}" data-cr="${cr}" ${attrs}>${label}</button>`;
+  const phone = matchMedia('(max-width: 700px)');
+  const sigil = id => `<span class="creator-sigil" data-cls="${esc(id)}" aria-hidden="true"></span>`;
+  const help = (id, label, content) =>
+    `<button type="button" class="ui-button ui-quiet ui-icon-button creator-help" popovertarget="help-${id}" aria-label="${esc(label)}">?</button><div class="ui-drawer creator-help-panel" id="help-${id}" popover role="region" aria-label="${esc(label)}"><header><strong>${esc(label)}</strong><button type="button" class="ui-button ui-quiet ui-icon-button" popovertarget="help-${id}" popovertargetaction="hide" aria-label="Cerrar ayuda">${UIIcons.html('close')}</button></header>${content}</div>`;
+  const stepHelp = {
+    background:
+      'Tu trasfondo aporta competencias y otros rasgos. Si el tuyo es personalizado, elegí sus competencias en el paso Habilidades.',
+    race: 'Elegí una raza o linaje y, si corresponde, su variante. Podés revisar sus rasgos junto a la opción elegida.',
+    abilities:
+      'Repartí, comprá, tirá o escribí los valores según los métodos habilitados por tu DM. Revisá los aumentos de raza antes de seguir.',
+    skills:
+      'Las habilidades concedidas por tu origen figuran aparte. Completá las elecciones de clase y de origen en sus grupos.',
+    spells:
+      'Elegí tus trucos y conjuros según los límites de tu clase y nivel. Podés completar las elecciones pendientes en la ficha.',
+    equipment: 'Elegí el equipo inicial o las monedas según tu clase, tu trasfondo y lo acordado con tu DM.',
+    details:
+      'Al nivel 1 los PG sugeridos usan el máximo del dado de golpe más Constitución. La ficha suma los PG adicionales de rasgos como Dureza enana.',
+    review:
+      'Revisá los valores y las elecciones antes de crear la ficha. La ficha te va a recordar lo que quede pendiente.',
+  };
   const mod = n => Math.floor((Number(n) - 10) / 2);
   // Sin personaje abierto no hay conjuros propios: se busca directo en el catálogo.
   const spellName = id => Catalog.spells.find(x => x.id === id)?.name || '';
@@ -129,6 +149,7 @@ const Creator = (() => {
       level: t?.settings.startLevel || 1,
       campaignSources: t ? t.settings.sources.slice() : Campaign.selected(state).slice(),
       tableName: t?.name || '',
+      tableId: t?.campaignId || '',
       raceId: '',
       backgroundId: '',
       race: '',
@@ -203,24 +224,30 @@ const Creator = (() => {
       s.languages = d.languages;
       if (raceChanged && Number(d.speed) >= 0) s.speed = Number(d.speed);
     });
-    host.hidden = true;
-    document.body.classList.remove('creator-open');
+    hide();
     toast('Origen actualizado. Si cambiaron competencias o puntuaciones, ajustalas en Personaje.');
   }
   function originsStep() {
     return `<div class="form-grid">${field('Nombre del personaje', 'name', d.name, 'text', 'maxlength="100" autocomplete="off"')}${field('Idiomas', 'languages', d.languages, 'text', 'maxlength="500" placeholder="Común, Élfico"')}</div>${languageHint()}<p class="small">Las puntuaciones, habilidades y competencias no se recalculan solas: si la raza o el trasfondo nuevos dan otras, ajustalas en Personaje.</p>`;
   }
+  function readDraft() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DRAFT) || 'null');
+      return saved?.d?.abilities ? saved : null;
+    } catch {
+      return null;
+    }
+  }
   function start() {
     editing = false;
-    let saved = null;
-    try {
-      saved = JSON.parse(localStorage.getItem(DRAFT) || 'null');
-    } catch {}
-    if (saved?.d?.abilities) {
+    const saved = readDraft();
+    if (saved) {
       d = { ...fresh(), ...saved.d };
-      step = Math.min(saved.step || 0, STEPS.length - 1);
+      const t = table();
+      if (t && (saved.d.tableId ? saved.d.tableId !== t.campaignId : saved.d.tableName !== t.name)) applyTable(t);
+      step = Math.min(saved.step || 0, steps().length - 1);
       seen = Math.max(step, saved.seen || 0);
-      ui.resumed = true;
+      ui = { q: '', filter: 'all', family: '', resumed: true };
     } else restart();
     open();
   }
@@ -254,7 +281,17 @@ const Creator = (() => {
       host.addEventListener('input', onInput);
       host.addEventListener('submit', e => e.preventDefault());
       host.addEventListener('keydown', e => {
-        if (e.key === 'Escape') close();
+        if (e.key !== 'Escape' || host.querySelector(':popover-open')) return;
+        if (host.querySelector('.creator-class-panel:modal')) {
+          e.preventDefault();
+          closeClassSheet();
+        } else close();
+      });
+      phone.addEventListener('change', () => {
+        if (host.hidden || current() !== 'class') return;
+        collect();
+        ui.classSheet = false;
+        draw();
       });
     }
     const m = document.getElementById('modal');
@@ -265,7 +302,22 @@ const Creator = (() => {
     globalThis.OverlayFocus?.open(host);
   }
   function close() {
+    collect();
     save();
+    hide();
+    if (document.body.classList.contains('no-character')) {
+      const create = document.querySelector('#home-create [data-action=party-create]');
+      if (create && !editing) {
+        create.textContent = 'Retomar borrador';
+        if (!document.querySelector('#home-create .sheet-meta'))
+          create.insertAdjacentHTML(
+            'beforebegin',
+            '<p class="sheet-meta">Tenés un borrador guardado en este dispositivo.</p>',
+          );
+      }
+    }
+  }
+  function hide() {
     host.hidden = true;
     document.body.classList.remove('creator-open');
     globalThis.OverlayFocus?.close(host);
@@ -384,13 +436,39 @@ const Creator = (() => {
       id = current();
     const rail = list
       .map(([sid, label], i) => {
-        const state = i === step ? 'cur' : i <= seen ? 'done' : '';
-        return `<button type="button" class="creator-step ${state}" data-cr="go" data-i="${i}" ${i > seen ? 'disabled' : ''}>${i < step || (i <= seen && i !== step) ? `${UIIcons.html('check', { label: 'Completado' })} ` : i + 1 + ' · '}${esc(stepLabel(sid, label))}</button>`;
+        const selected = stepLabel(sid, label);
+        return `<li><button type="button" class="ui-button ui-quiet creator-step" data-cr="go" data-i="${i}" ${i > seen ? 'disabled' : ''} ${i === step ? 'aria-current="step"' : ''}><span>${esc(label)}${selected !== label ? `<small>${esc(selected)}</small>` : ''}</span><span>${i <= seen && i !== step ? UIIcons.html('check', { label: 'Visitado' }) : i + 1}</span></button></li>`;
       })
       .join('');
-    host.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">${editing ? 'CAMBIAR ORIGEN' : 'CREAR PERSONAJE'} · PASO ${step + 1} DE ${list.length}</p><h1>${esc(title(id))}</h1></div><div class="actions">${editing ? '' : btn('Empezar de nuevo', 'restart', 'secondary')}${btn('Salir', 'close', 'secondary')}</div></header><nav class="creator-rail" aria-label="Pasos">${rail}</nav><form class="creator-body" id="creator-form" novalidate>${ui.resumed ? '<div class="banner"><p>Retomaste tu borrador guardado en este dispositivo.</p></div>' : ''}${ui.imported ? importedBanner() : ''}${step === 0 && !editing ? tablePanel() : ''}<div id="creator-error" class="creator-error" role="alert"></div>${body(id)}</form><footer class="creator-foot"><p class="creator-summary">${summary()}</p><div class="actions">${step ? btn('Atrás', 'back', 'secondary') : ''}${btn(id === 'review' ? 'Crear personaje' : id === 'origins' ? 'Guardar cambios' : 'Siguiente', 'next')}</div></footer></div>`;
+    const focused = document.activeElement?.closest('#creator [data-cr]')?.dataset;
+    host.innerHTML = `<div class="creator-shell">
+      <header class="creator-mast"><span>${UIIcons.html('dice')}Cuaderno de aventura</span><div class="sheet-cluster">${editing ? '' : `<button type="button" class="ui-button ui-quiet ui-icon-button" popovertarget="creator-options" aria-label="Opciones del creador">${UIIcons.html('more')}</button><div class="ui-drawer creator-options" id="creator-options" popover>${UIStyle.field()}${btn('Empezar de nuevo', 'restart', 'quiet')}</div>`}${btn('Salir', 'close', 'quiet')}</div></header>
+      <div class="creator-progress"><button type="button" class="ui-button ui-quiet creator-progress-trigger" popovertarget="creator-steps"><span><strong>${esc(list[step][1])}</strong><span class="sheet-meta">${step + 1} de ${list.length} ${UIIcons.html('chevron')}</span></span><progress class="creator-track" max="${list.length}" value="${step + 1}" aria-hidden="true"></progress></button><nav class="ui-drawer creator-step-menu" id="creator-steps" aria-label="Pasos del creador" popover><ol>${rail}</ol></nav></div>
+      <form class="creator-body" id="creator-form" novalidate><div class="creator-content">
+        ${step === 0 && !editing ? tablePanel() : ''}
+        ${ui.resumed ? '<p class="sheet-meta creator-resumed" role="status">Retomaste tu borrador guardado en este dispositivo.</p>' : ''}
+        ${ui.imported ? importedBanner() : ''}
+        <header class="creator-heading"><h1 class="ui-heading" tabindex="-1">${esc(title(id))}</h1>${stepHelp[id] ? help(id, 'Ayuda sobre ' + list[step][1].toLowerCase(), `<p>${stepHelp[id]}</p>`) : ''}</header>
+        <div id="creator-error" class="creator-error" role="alert"></div>${body(id)}
+      </div></form>
+      <footer class="creator-foot"><p class="creator-summary">${summary()}</p><div class="actions">${btn('Atrás', 'back', 'secondary', step ? '' : 'disabled')}${btn(id === 'review' ? 'Crear personaje' : id === 'origins' ? 'Guardar cambios' : 'Siguiente', 'next')}</div></footer>
+    </div>`;
     const b = host.querySelector('.creator-body');
-    if (b) b.scrollTop = top;
+    b.scrollTop = top;
+    for (const el of b.querySelectorAll('input:not([type=checkbox], [type=radio]), select, textarea'))
+      el.classList.add('ui-control');
+    for (const el of b.querySelectorAll('label.field')) el.classList.add('ui-field');
+    for (const el of b.querySelectorAll('label.check input[type=checkbox]')) el.classList.add('ui-check');
+    const mini = host.querySelector('.creator-mini canvas');
+    if (mini) Miniatures.drawPixel(mini.getContext('2d'), Miniatures.initial(d), mini.width, { view: 'front' });
+    const panel = host.querySelector('.creator-class-panel');
+    if (panel && phone.matches && ui.classSheet) panel.showModal();
+    if (focused && focused.cr !== 'go') {
+      const scope = panel?.matches(':modal') ? panel : host;
+      [...scope.querySelectorAll('[data-cr]')]
+        .find(el => Object.entries(focused).every(([key, value]) => el.dataset[key] === value))
+        ?.focus({ preventScroll: true });
+    }
   }
   function stepLabel(id, label) {
     if (id === 'class' && d.classId) return D.classes[d.classId].name;
@@ -433,7 +511,7 @@ const Creator = (() => {
     return parts.length ? '<b>Tu personaje:</b> ' + esc(parts.join(' · ')) : 'Elegí una clase para empezar.';
   }
   function searchBar(placeholder, chips = []) {
-    return `<div class="creator-search"><input type="search" name="q" value="${esc(ui.q)}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">${chips.map(([v, l]) => `<button type="button" class="chip ${ui.filter === v ? 'selected' : ''}" data-cr="filter" data-v="${v}" aria-pressed="${ui.filter === v}">${esc(l)}</button>`).join('')}</div>`;
+    return `<div class="creator-search"><input type="search" name="q" value="${esc(ui.q)}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">${chips.length ? `<div class="ui-filters creator-filters" role="group" aria-label="Filtrar clases">${chips.map(([v, l]) => `<button type="button" class="ui-chip" data-cr="filter" data-v="${v}" aria-pressed="${ui.filter === v}">${esc(l)}</button>`).join('')}</div>` : ''}</div>`;
   }
   function body(id) {
     return {
@@ -455,19 +533,30 @@ const Creator = (() => {
     const t = table(),
       cloud = !!window.Cloud?.enabled,
       mine = cloud && typeof KEY !== 'undefined' && KEY ? window.Cloud.link(KEY) : null;
-    if (t)
-      return `<section class="card creator-table"><div class="card-header"><h2>Mesa «${esc(t.name)}»</h2>${btn('Crear sin mesa', 'leave-table', 'secondary')}</div><p class="small">Al terminar, la ficha se suma a esta mesa. Libros del DM: ${t.settings.sources.length >= Object.keys(CampaignData.sources).length ? 'todos' : t.settings.sources.length > 8 ? t.settings.sources.length + ' libros' : esc(t.settings.sources.join(', '))} · nivel inicial ${t.settings.startLevel}.${t.settings.rules ? ' Reglas de la casa: ' + esc(t.settings.rules) : ''}</p></section>`;
-    const books = Campaign.availableSources()
+    const label = t
+      ? `En la mesa ${esc(t.name)} · Libros habilitados`
+      : cloud
+        ? '¿Te invitaron a una mesa? Ingresá el código'
+        : 'Libros habilitados';
+    const list = Campaign.availableSources();
+    const books = list
       .map(
         ([id, n]) =>
           `<label class="check"><input type="checkbox" name="source" value="${id}" ${d.campaignSources.includes(id) ? 'checked' : ''} ${id === 'PHB' ? 'disabled' : ''}>${esc(n)}</label>`,
       )
       .join('');
-    return `<section class="card creator-table">${
-      cloud
-        ? `<h2>¿Es para una mesa?</h2><p class="small">Con el código del DM, el personaje usa sus libros, su nivel inicial y sus reglas de características, y al terminar queda en la mesa.</p><div class="creator-join">${field('Código de la mesa', 'tableCode', ui.code || '', 'text', 'maxlength="6" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"')}${field('Tu nombre (jugador)', 'tableDisplay', ui.display || '', 'text', 'maxlength="100" placeholder="Opcional"')}${btn('Unirme', 'join')}</div>${mine?.code ? `<div class="actions">${btn('Usar la mesa de ' + esc(state?.name || 'tu personaje') + ': «' + esc(mine.campaignName || mine.code) + '»', 'join-current', 'secondary')}</div>` : ''}`
-        : ''
-    }<details class="creator-books" ${!cloud || ui.booksOpen ? 'open' : ''}><summary>Libros habilitados: ${Campaign.availableSources().filter(([id]) => d.campaignSources.includes(id)).length} de ${Campaign.availableSources().length}${cloud ? ' (sin mesa)' : ''}</summary><p class="small">Marcá los que permite tu DM. Filtran las clases, razas, trasfondos y conjuros que ves.</p><div class="source-grid">${books}</div></details></section>`;
+    return `<details class="creator-table" ${(ui.inviteOpen ?? !!t) ? 'open' : ''}><summary>${UIIcons.html(t ? 'check' : cloud ? 'table' : 'library')}<span>${label}</span>${UIIcons.html('chevron')}</summary>${
+      t
+        ? `<div class="creator-table-info"><p>La ficha se suma a esta mesa al terminar. Nivel inicial ${t.settings.startLevel}.</p><p class="sheet-meta"><b>Libros del DM</b> · ${esc(
+            list
+              .filter(([id]) => t.settings.sources.includes(id))
+              .map(([, name]) => name)
+              .join(' · '),
+          )}</p>${t.settings.rules ? help('house-rules', 'Reglas de la casa', `<p>${esc(t.settings.rules)}</p>`) : ''}${btn('Crear sin mesa', 'leave-table', 'secondary')}</div>`
+        : cloud
+          ? `<div class="creator-join">${field('Código de la mesa', 'tableCode', ui.code || '', 'text', 'maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Ej. BRUMA7"')}${field('Tu nombre (jugador)', 'tableDisplay', ui.display || '', 'text', 'maxlength="100" placeholder="Opcional"')}${btn('Unirme', 'join', 'secondary')}</div>${mine?.code ? `<div class="actions">${btn('Usar la mesa de ' + esc(state?.name || 'tu personaje') + ' · ' + esc(mine.campaignName || mine.code), 'join-current', 'secondary')}</div>` : ''}`
+          : ''
+    }${t ? '' : `<details class="creator-books" ${!cloud || ui.booksOpen ? 'open' : ''}><summary>Libros habilitados · ${list.filter(([id]) => d.campaignSources.includes(id)).length} de ${list.length}${cloud ? ' (sin mesa)' : ''}</summary><p class="small">Marcá los libros que permite tu DM para filtrar las opciones del creador.</p><div class="source-grid">${books}</div></details>`}</details>`;
   }
   async function join(code) {
     const err = host.querySelector('#creator-error');
@@ -477,11 +566,16 @@ const Creator = (() => {
     if (!/^[A-Z0-9]{6}$/.test(code)) throw Error('El código de la mesa tiene 6 letras o números.');
     if (err) err.textContent = 'Conectando con la mesa…';
     const t = await window.Cloud.joinOnly(code, ui.display || '');
-    d.campaignSources = t.settings.sources.slice();
-    d.level = t.settings.startLevel;
+    applyTable(t);
     ui.code = '';
     save();
     draw();
+  }
+  function applyTable(t) {
+    d.campaignSources = t.settings.sources.slice();
+    d.level = t.settings.startLevel;
+    d.tableName = t.name;
+    d.tableId = t.campaignId;
   }
 
   // ---------- 1. Clase ----------
@@ -492,14 +586,14 @@ const Creator = (() => {
       .filter(c => ui.filter === 'all' || CLASS_INFO[c.id]?.[1].includes(ui.filter))
       .map(c => {
         const [, roles, cx] = CLASS_INFO[c.id] || ['', [], 2];
-        return `<button type="button" class="creator-card ${d.classId === c.id ? 'selected' : ''}" data-cr="class" data-id="${c.id}" aria-pressed="${d.classId === c.id}"><span class="creator-card-title">${esc(c.name)}</span><span class="creator-meta">d${c.die} · ${esc(
+        return `<button type="button" class="ui-button ui-secondary creator-choice" data-cr="class" data-id="${c.id}" aria-pressed="${d.classId === c.id}" ${phone.matches ? 'aria-haspopup="dialog"' : ''}><span class="creator-choice-title">${sigil(c.id)}<span class="creator-card-title">${esc(c.name)}</span>${d.classId === c.id ? UIIcons.html('check', { label: 'Elegida' }) : ''}</span><span class="creator-brief">${esc(CLASS_INFO[c.id]?.[0] || '')}</span><span class="creator-meta">d${c.die} · ${esc(
           primary(c)
             .map(k => R.attrs[k])
             .join(' o '),
-        )}</span><span class="creator-tags">${roles
-          .filter(r => r !== 'starter')
-          .map(r => `<span class="tag">${ROLES[r]}</span>`)
-          .join('')}<span class="tag cx-${cx}">${COMPLEXITY[cx]}</span></span></button>`;
+        )}</span><span class="creator-meta">${[
+          ...roles.filter(r => r !== 'starter').map(r => ROLES[r]),
+          COMPLEXITY[cx],
+        ].join(' · ')}</span></button>`;
       })
       .join('');
     let detail = '';
@@ -516,23 +610,39 @@ const Creator = (() => {
           return fs.length ? `<li><b>Nivel ${l}:</b> ${esc(fs.join(', '))}</li>` : '';
         })
         .join('');
-      detail = `<section class="card creator-detail"><h2>${esc(c.name)}</h2><p>${esc(CLASS_INFO[c.id]?.[0] || '')}</p><p class="small">Dado de golpe d${c.die} · Salvaciones: ${c.saves.map(s => R.attrs[s]).join(', ')} · Armadura: ${armor.length ? esc(armor.join(', ')) : 'ninguna'}${c.caster ? ' · Lanza conjuros' : ''}</p><ul class="creator-list">${feats}</ul><p class="small">Subclase en nivel ${c.subclassLevel}: ${subs.length} opciones en tus libros.</p><div class="form-grid">${field('Nivel inicial', 'level', d.level, 'number', 'min="1" max="20" inputmode="numeric"')}</div>${
+      detail = `<dialog class="creator-class-panel" aria-labelledby="creator-class-name" ${phone.matches ? '' : 'open'}><div class="creator-class-head"><h2 class="creator-choice-title" id="creator-class-name" tabindex="-1" autofocus>${sigil(c.id)}${esc(c.name)}</h2>${help('class-rules', 'Reglas y rasgos de ' + c.name, OfficialContent.entryHtml('class', c.id) + (d.subclass ? OfficialContent.entryHtml('subclass', d.subclass) : ''))}</div><p class="sheet-meta">${esc(CLASS_INFO[c.id]?.[0] || '')}</p><dl class="creator-facts"><div><dt>Dado de golpe</dt><dd>d${c.die}</dd></div><div><dt>Característica principal</dt><dd>${primary(
+        c,
+      )
+        .map(k => R.attrs[k])
+        .join(
+          ' / ',
+        )}</dd></div><div><dt>Salvaciones y armadura</dt><dd>${c.saves.map(s => R.attrs[s]).join(', ')} · ${armor.length ? esc(armor.join(', ')) : 'sin armadura'}</dd></div></dl><ul class="creator-list">${feats}</ul><p class="small">Subclase en nivel ${c.subclassLevel} · ${subs.length} opciones en tus libros.</p>${field('Nivel inicial', 'level', d.level, 'number', 'min="1" max="20" inputmode="numeric"')}${
         d.level >= c.subclassLevel
-          ? `<h3>Subclase</h3><div class="creator-grid small-cards">${subs
-              .map(
-                x =>
-                  `<button type="button" class="creator-card ${d.subclass === x.id ? 'selected' : ''}" data-cr="subclass" data-id="${x.id}" aria-pressed="${d.subclass === x.id}"><span class="creator-card-title">${esc(x.name)}</span><span class="creator-meta">${esc(x.source)}</span></button>`,
-              )
+          ? `<h3>Subclase</h3><div class="creator-rows">${subs
+              .map(x => choiceRow(x.name, x.source, 'subclass', x.id, d.subclass === x.id))
               .join('')}</div>`
           : ''
-      }</section>`;
-      detail += `<section class="card creator-detail">${OfficialContent.entryHtml('class', c.id)}${d.subclass ? OfficialContent.entryHtml('subclass', d.subclass) : ''}</section>`;
+      }${phone.matches ? btn('Listo', 'close-class', 'secondary') : ''}</dialog>`;
     }
     return (
       searchBar(
         'Buscar clase',
         [['all', 'Todas'], ...Object.entries(ROLES)].map(([k, v]) => [k, v]),
-      ) + `<div class="creator-grid">${cards || '<p class="muted">Ninguna clase coincide.</p>'}</div>${detail}`
+      ) +
+      `<div class="creator-class-layout"><div class="creator-class-grid" role="group" aria-label="Clases">${cards || '<p class="muted">Ninguna clase coincide.</p>'}</div>${detail || '<aside class="creator-class-placeholder"><h2>Detalle de clase</h2><p class="sheet-meta">Elegí una clase para ver sus rasgos.</p></aside>'}</div>`
+    );
+  }
+  function closeClassSheet() {
+    ui.classSheet = false;
+    host.querySelector('.creator-class-panel')?.close();
+    host.querySelector('[data-cr=class][aria-pressed=true]')?.focus({ preventScroll: true });
+  }
+  function choiceRow(label, meta, action, id, selected, attrs = '', end = '') {
+    return btn(
+      `<span><strong>${esc(label)}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span>${end || (selected ? UIIcons.html('check', { label: 'Elegida' }) : '')}`,
+      action,
+      'quiet creator-row',
+      `data-id="${esc(id)}" ${attrs || `aria-pressed="${selected}"`}`,
     );
   }
 
@@ -554,22 +664,20 @@ const Creator = (() => {
       .filter(b => Campaign.enabled(d, b) || b.id === d.backgroundId)
       .filter(b => !q || canon(b.name + ' ' + b.english).includes(q))
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    const cards = rows
-      .map(
-        b =>
-          `<button type="button" class="creator-card ${d.backgroundId === b.id ? 'selected' : ''}" data-cr="background" data-id="${b.id}" aria-pressed="${d.backgroundId === b.id}"><span class="creator-card-title">${esc(b.name)}</span><span class="creator-meta">${esc(skillNames(b))}</span><span class="creator-meta">${esc(b.sources.join(' / '))}</span></button>`,
-      )
-      .join('');
-    const custom = `<button type="button" class="creator-card ${d.customBackground ? 'selected' : ''}" data-cr="background" data-id="" aria-pressed="${d.customBackground}"><span class="creator-card-title">Personalizado</span><span class="creator-meta">Uno que acordaste con el DM</span></button>`;
-    const row = Campaign.background(d);
+    const custom = choiceRow('Personalizado', 'Uno que acordaste con el DM', 'background', '', d.customBackground);
     const detail = d.customBackground
-      ? `<section class="card creator-detail">${field('Nombre del trasfondo', 'background', d.background, 'text', 'maxlength="200"')}<p class="small">Sus habilidades se marcan en el paso de habilidades, en «Otras competencias».</p></section>`
-      : row
-        ? `<section class="card creator-detail"><h2>${esc(row.name)}</h2>${Campaign.originInfo(row, 'background')}</section>`
-        : '';
+      ? `<div class="creator-variants">${field('Nombre del trasfondo', 'background', d.background, 'text', 'maxlength="200"')}<p class="small">Sus habilidades se marcan en «Otras competencias».</p></div>`
+      : '';
+    const cards = rows
+      .map(b => {
+        const picked = d.backgroundId === b.id;
+        const meta = [skillNames(b), b.sources.join(' / ')].filter(Boolean).join(' · ');
+        return `<div class="creator-with-help">${choiceRow(b.name, meta, 'background', b.id, picked)}${picked ? help('background-traits', 'Rasgos de ' + b.name, Campaign.originInfo(b, 'background')) : ''}</div>`;
+      })
+      .join('');
     return (
       searchBar('Buscar trasfondo') +
-      `<p class="small">${rows.length} trasfondos en los libros habilitados.</p><div class="creator-grid">${custom}${cards}</div>${detail}`
+      `<p class="sheet-meta">${rows.length} trasfondos en los libros habilitados.</p><div class="creator-rows">${custom}${detail}${cards}</div>`
     );
   }
 
@@ -592,30 +700,49 @@ const Creator = (() => {
   }
   function raceStep() {
     const q = canon(ui.q),
-      all = families(),
       chosen = Campaign.race(d),
-      chosenFam = chosen?.name.split(' · ')[0];
-    const fam = ui.family || chosenFam || '';
-    const list = all.filter(
+      fam = ui.family === null ? '' : ui.family || chosen?.name.split(' · ')[0] || '';
+    const list = families().filter(
       ([f, vs]) => !q || canon(f + ' ' + vs.map(v => v.row.english + ' ' + v.label).join(' ')).includes(q),
     );
     const cards = list
-      .map(([f, vs]) => {
+      .map(([f, vs], i) => {
+        const expanded = fam === f;
         const sources = [...new Set(vs.map(v => v.row.source))];
-        return `<button type="button" class="creator-card ${fam === f ? 'selected' : ''}" data-cr="family" data-id="${esc(f)}" aria-pressed="${fam === f}"><span class="creator-card-title">${esc(f)}</span><span class="creator-meta">${vs.length > 1 ? vs.length + ' variantes' : 'Sin variantes'}</span><span class="creator-meta">${esc(sources.join(', '))}</span></button>`;
+        const meta = [vs.length > 1 ? vs.length + ' variantes' : '', sources.join(', ')].filter(Boolean).join(' · ');
+        const variants = expanded
+          ? vs
+              .map(v => {
+                const picked = v.row.id === d.raceId;
+                const label = v.label.startsWith('base ·') ? 'Base · ' + v.row.source : v.label;
+                if (vs.length === 1)
+                  return picked
+                    ? help('race-traits', 'Rasgos de ' + chosen.name, Campaign.originInfo(chosen, 'race'))
+                    : '';
+                return `<div class="creator-with-help">${choiceRow(label, '', 'race', v.row.id, picked)}${picked ? help('race-traits', 'Rasgos de ' + chosen.name, Campaign.originInfo(chosen, 'race')) : ''}</div>`;
+              })
+              .join('')
+          : '';
+        return (
+          choiceRow(
+            f,
+            meta,
+            'family',
+            f,
+            expanded,
+            `aria-expanded="${expanded}" aria-controls="creator-variants-${i}"`,
+            UIIcons.html('chevron'),
+          ) + `<div class="creator-variants" id="creator-variants-${i}" ${expanded ? '' : 'hidden'}>${variants}</div>`
+        );
       })
       .join('');
-    const custom = `<button type="button" class="creator-card ${d.customRace ? 'selected' : ''}" data-cr="family" data-id="" aria-pressed="${d.customRace}"><span class="creator-card-title">Personalizada</span><span class="creator-meta">Escribís el nombre</span></button>`;
-    let detail = '';
-    if (d.customRace)
-      detail = `<section class="card creator-detail">${field('Nombre de la raza o linaje', 'race', d.race, 'text', 'maxlength="150"')}<p class="small">Sus aumentos y competencias se registran a mano en los pasos siguientes.</p></section>`;
-    else if (fam) {
-      const vs = all.find(([f]) => f === fam)?.[1] || [];
-      detail = `<section class="card creator-detail"><h2>${esc(fam)}</h2>${vs.length > 1 ? `<p class="small">Elegí una variante:</p><div class="chips">${vs.map(v => `<button type="button" class="chip ${d.raceId === v.row.id ? 'selected' : ''}" data-cr="race" data-id="${v.row.id}" aria-pressed="${d.raceId === v.row.id}">${esc(v.label)}</button>`).join('')}</div>` : ''}${chosen && chosen.name.split(' · ')[0] === fam ? Campaign.originInfo(chosen, 'race') : vs.length === 1 ? '' : '<p class="small">Tocá una variante para ver sus rasgos.</p>'}</section>`;
-    }
+    const custom = choiceRow('Personalizada', 'Escribí el nombre', 'family', '', d.customRace);
+    const detail = d.customRace
+      ? `<div class="creator-variants">${field('Nombre de la raza o linaje', 'race', d.race, 'text', 'maxlength="150"')}<p class="small">Registrá sus aumentos y competencias en los pasos siguientes.</p></div>`
+      : '';
     return (
       searchBar('Buscar raza o variante') +
-      `<p class="small">${list.length} razas y linajes en los libros habilitados.</p><div class="creator-grid">${custom}${cards}</div>${detail}`
+      `<p class="sheet-meta">${list.length} razas y linajes en los libros habilitados.</p><div class="creator-rows">${custom}${detail}${cards}</div>`
     );
   }
   function pickRace(id) {
@@ -633,28 +760,29 @@ const Creator = (() => {
   }
 
   // ---------- 4. Características ----------
+  function assignSelects(pool, c) {
+    return `<div class="creator-abilities">${ABIL.map(k => {
+      const taken = new Set(
+        ABIL.filter(o => o !== k && d.assign[o] !== undefined && d.assign[o] !== '').map(o => String(d.assign[o])),
+      );
+      return `<label class="field ui-field ${isKey(c, k) ? 'key-ability' : ''}">${R.attrs[k]}<select class="ui-control" name="assign:${k}"><option value="">—</option>${pool
+        .map((v, i) =>
+          taken.has(String(i))
+            ? ''
+            : `<option value="${i}" ${String(d.assign[k]) === String(i) ? 'selected' : ''}>${v}</option>`,
+        )
+        .join('')}</select></label>`;
+    }).join('')}</div>`;
+  }
   function abilityStep() {
     const r = rules(),
       c = d.classId ? cls() : null,
       methods = ['array', 'pointbuy', 'roll', 'manual'].filter(m => r.methods.includes(m));
     if (!methods.includes(d.method)) d.method = methods[0];
-    const tabs = `<div class="chips creator-methods">${methods.map(m => `<button type="button" class="chip ${d.method === m ? 'selected' : ''}" data-cr="method" data-v="${m}" aria-pressed="${d.method === m}">${METHODS[m]}</button>`).join('')}</div>`;
+    const tabs = `<div class="ui-segment creator-methods" role="group" aria-label="Método de características">${methods.map(m => `<button type="button" class="ui-button" data-cr="method" data-v="${m}" aria-pressed="${d.method === m}">${METHODS[m]}</button>`).join('')}</div>`;
     let input = '';
-    const assignSelects = pool =>
-      `<div class="creator-abilities">${ABIL.map(k => {
-        const taken = new Set(
-          ABIL.filter(o => o !== k && d.assign[o] !== undefined && d.assign[o] !== '').map(o => String(d.assign[o])),
-        );
-        return `<label class="field ${isKey(c, k) ? 'key-ability' : ''}">${R.attrs[k]}<select name="assign:${k}"><option value="">—</option>${pool
-          .map((v, i) =>
-            taken.has(String(i))
-              ? ''
-              : `<option value="${i}" ${String(d.assign[k]) === String(i) ? 'selected' : ''}>${v}</option>`,
-          )
-          .join('')}</select></label>`;
-      }).join('')}</div>`;
     if (d.method === 'array')
-      input = `<p class="small">Repartí estos valores${table() ? ' del DM' : ''}: <b>${r.array.join(', ')}</b>. Cada uno se usa una vez.</p>${assignSelects(r.array)}`;
+      input = `<p class="small">Repartí estos valores${table() ? ' del DM' : ''}: <b>${r.array.join(', ')}</b>. Cada uno se usa una vez.</p>${assignSelects(r.array, c)}`;
     if (d.method === 'pointbuy') {
       const spent = ABIL.reduce((t, k) => t + COST[d.base[k]], 0);
       input = `<p class="small">Cada puntuación va de 8 a 15. Puntos: <b>${spent} de ${r.points}</b>.</p><div class="creator-abilities">${ABIL.map(
@@ -668,11 +796,18 @@ const Creator = (() => {
         d.physicalRolls
           ? `<div class="creator-abilities">${[0, 1, 2, 3, 4, 5].map(i => field('Tirada ' + (i + 1), 'roll:' + i, d.rolls[i]?.raw ?? '', 'number', 'min="3" max="18" inputmode="numeric"')).join('')}</div>`
           : `<div class="actions">${btn(rolled ? 'Volver a tirar' : 'Tirar las seis', 'roll', rolled ? 'secondary' : '')}</div>${rolled ? `<div class="chips">${d.rolls.map(x => `<span class="chip" title="${x.dice?.join(' ') || ''}">${x.total}${x.dice ? ' <small>(' + x.dice.join(' ') + ')</small>' : ''}</span>`).join('')}</div>` : ''}`
-      }${d.rollCount > 1 ? `<p class="small">Tiradas hechas: ${d.rollCount}. El DM lo ve en la revisión.</p>` : ''}${rolled ? assignSelects(d.rolls.map(x => x.total)) : ''}`;
+      }${d.rollCount > 1 ? `<p class="small">Tiradas hechas: ${d.rollCount}. El DM lo ve en la revisión.</p>` : ''}<div class="creator-assignments">${
+        rolled
+          ? assignSelects(
+              d.rolls.map(x => x.total),
+              c,
+            )
+          : ''
+      }</div>`;
     }
     if (d.method === 'manual')
       input = `<p class="small">Escribí tus puntuaciones (por ejemplo, si tiraste en la mesa).</p><div class="creator-abilities">${ABIL.map(k => `<label class="field ${isKey(c, k) ? 'key-ability' : ''}">${R.attrs[k]}<input type="number" name="base:${k}" value="${esc(d.base[k] || '')}" min="1" max="30" inputmode="numeric"></label>`).join('')}</div><label class="check"><input type="checkbox" name="applyRacial" ${d.applyRacial ? 'checked' : ''}>Sumar los aumentos de mi raza (desmarcalo si ya los incluiste)</label>`;
-    return tabs + input + racialPanel() + abilityTable();
+    return `${tabs}<div class="creator-split"><div>${input}${racialPanel()}</div><aside class="creator-side"><h2>Puntuaciones finales</h2>${abilityTable()}</aside></div>`;
   }
   function racialPanel() {
     if (d.method === 'manual' && !d.applyRacial) return '';
@@ -716,10 +851,10 @@ const Creator = (() => {
     const base = baseScores(),
       bonus = d.method === 'manual' && !d.applyRacial ? {} : racialBonus(),
       c = d.classId ? cls() : null;
-    return `<div class="creator-scores">${ABIL.map(k => {
+    return `<dl class="ui-medals creator-scores">${ABIL.map(k => {
       const total = base[k] ? base[k] + (bonus[k] || 0) : 0;
-      return `<div class="creator-score ${isKey(c, k) ? 'key-ability' : ''}"><span>${ABIL_SHORT[k]}</span><b>${total || '—'}</b><small>${total ? sign(mod(total)) : ''}${bonus[k] ? ' · ' + sign(bonus[k]) + ' raza' : ''}</small></div>`;
-    }).join('')}</div>${
+      return `<div class="ui-medal ${isKey(c, k) ? 'key-ability' : ''}"><dt title="${R.attrs[k]}">${ABIL_SHORT[k]}</dt><dd class="ui-medal-face"><b>${total || '—'}</b></dd><dd><small>${total ? sign(mod(total)) : ''}${bonus[k] ? ' · ' + sign(bonus[k]) + ' raza' : ''}</small></dd></div>`;
+    }).join('')}</dl>${
       c
         ? `<p class="small">Resaltadas: lo que más usa ${esc(c.name)} (${esc(
             primary(c)
@@ -782,10 +917,10 @@ const Creator = (() => {
       const shown = list.filter(
         sp => !q || canon(sp.name + ' ' + (sp.english || '')).includes(q) || mine.includes(sp.id),
       );
-      return `<section class="creator-spells"><div class="card-header"><h2>${label}</h2><span class="tag ${mine.length > max ? 'warn' : ''}">${mine.length} de ${max}</span></div>${hint ? `<p class="small">${hint}</p>` : ''}<div class="creator-grid small-cards">${shown
+      return `<section class="ui-section creator-spells"><div class="creator-class-head"><h2>${label}</h2><span class="ui-count">${mine.length} de ${max}</span></div>${hint ? `<p class="small">${hint}</p>` : ''}<div class="creator-rows">${shown
         .map(
           sp =>
-            `<button type="button" class="creator-card ${mine.includes(sp.id) ? 'selected' : ''}" data-cr="spell" data-kind="${kind}" data-id="${sp.id}" aria-pressed="${mine.includes(sp.id)}"><span class="creator-card-title">${esc(sp.name)}</span><span class="creator-meta">${sp.level ? 'Nivel ' + sp.level : 'Truco'} · ${esc(sp.school || '')} · ${esc(sp.time)}</span><span class="creator-brief">${esc(sp.brief || '')}</span></button>`,
+            `<div class="creator-with-help">${choiceRow(sp.name, [sp.level ? 'Nivel ' + sp.level : 'Truco', sp.school, sp.time].filter(Boolean).join(' · '), 'spell', sp.id, mine.includes(sp.id), `data-kind="${kind}" aria-pressed="${mine.includes(sp.id)}"`)}${sp.brief ? help('spell-' + kind + '-' + esc(sp.id), sp.name, `<p>${esc(sp.brief)}</p>`) : ''}</div>`,
         )
         .join('')}</div></section>`;
     };
@@ -821,7 +956,7 @@ const Creator = (() => {
 
   // ---------- 7. Equipo ----------
   function equipmentStep() {
-    return `<div id="creation-equipment">${EquipmentUI.creationFields(d)}</div>`;
+    return `<div id="creation-equipment">${EquipmentUI.creationFields(d, help)}</div>`;
   }
 
   // ---------- 8. Detalles ----------
@@ -847,7 +982,7 @@ const Creator = (() => {
     finalAbilities();
     const hp = suggestedHp();
     if (!d.hp) d.hp = hp;
-    return `<div class="form-grid">${field('Nombre del personaje', 'name', d.name, 'text', 'maxlength="100" autocomplete="off"')}${field('Idiomas', 'languages', d.languages, 'text', 'maxlength="500" placeholder="Común, Élfico"')}</div>${languageHint()}<h3 class="section-space">Puntos de golpe y velocidad</h3><p class="small">Sugeridos: ${hp} (máximo del dado en nivel 1${d.level > 1 ? ' y el promedio en los siguientes' : ''}, más Constitución). Si tu mesa tira los PG, escribí el resultado. La Dureza enana y la Resistencia dracónica no van acá: la ficha las suma sola.</p><div class="form-grid">${field('PG máximos', 'hp', d.hp, 'number', 'min="1" max="2000" inputmode="numeric"')}${field('Velocidad (pies)', 'speed', d.speed, 'number', 'min="0" max="500" inputmode="numeric"')}</div><label class="check"><input type="checkbox" name="full" ${d.full ? 'checked' : ''}>Empezar con PG, espacios y recursos completos</label>${Persona.creatorFields(d)}`;
+    return `<div class="creator-details"><div class="home-mini creator-mini"><canvas width="80" height="80" role="img" aria-label="Mini de referencia"></canvas></div><div><div class="form-grid">${field('Nombre del personaje', 'name', d.name, 'text', 'maxlength="100" autocomplete="off"')}${field('Idiomas', 'languages', d.languages, 'text', 'maxlength="500" placeholder="Común, Élfico"')}</div>${languageHint()}<section class="ui-section"><div class="creator-class-head"><h2>Puntos de golpe y velocidad</h2>${help('hp', 'Cómo se calculan los PG', `<p>Usá el máximo del dado en nivel 1${d.level > 1 ? ' y el promedio en los siguientes' : ''}, más Constitución. Si tu mesa tira los PG, escribí el resultado. La ficha suma la Dureza enana y la Resistencia dracónica.</p>`)}</div><div class="form-grid">${field('PG máximos', 'hp', d.hp, 'number', 'min="1" max="2000" inputmode="numeric"')}${field('Velocidad (pies)', 'speed', d.speed, 'number', 'min="0" max="500" inputmode="numeric"')}</div><p class="small">PG sugeridos · ${hp}</p><label class="check"><input type="checkbox" name="full" ${d.full ? 'checked' : ''}>Empezar con PG, espacios y recursos completos</label></section>${Persona.creatorFields(d)}</div></div>`;
   }
 
   // ---------- 9. Revisión ----------
@@ -855,12 +990,27 @@ const Creator = (() => {
     finalAbilities();
     const c = cls(),
       sub = D.subclasses.find(x => x.id === d.subclass),
-      sp = [...d.spellPicks.cantrips, ...d.spellPicks.known].map(id => spellName(id)).filter(Boolean);
-    return `<section class="card"><h2>${esc(d.name || 'Sin nombre')}</h2><p>${esc(c.name)} ${d.level}${sub ? ' · ' + esc(sub.name) : ''} · ${esc(Campaign.race(d)?.name || d.race)} · ${esc(Campaign.background(d)?.name || d.background)}</p><div class="creator-scores">${ABIL.map(k => `<div class="creator-score"><span>${ABIL_SHORT[k]}</span><b>${d.abilities[k]}</b><small>${sign(mod(d.abilities[k]))}</small></div>`).join('')}</div><p class="small">Método: ${METHODS[d.method]}${d.method === 'roll' ? ' · tiradas: ' + d.rolls.map(r => r.total).join(', ') + (d.rollCount > 1 ? ' · se tiró ' + d.rollCount + ' veces' : '') : ''}${d.racial.tasha ? ' · aumentos reubicados (Tasha)' : ''}.</p><p><b>Habilidades:</b> ${
-      CreationSkills.total(d)
-        .map(k => esc(CreationSkills.label(k)))
-        .join(', ') || 'ninguna'
-    }.</p>${sp.length ? `<p><b>Conjuros:</b> ${esc(sp.join(', '))}.</p>` : ''}<p><b>PG máximos:</b> ${esc(d.hp)} · <b>Velocidad:</b> ${esc(d.speed)} pies${d.languages ? ' · <b>Idiomas:</b> ' + esc(d.languages) : ''}.</p></section>${EquipmentUI.review(d)}<p class="small">La ficha te recuerda lo que falte: estilos, invocaciones, Pericias y otras elecciones de clase.</p>`;
+      sp = [...d.spellPicks.cantrips, ...d.spellPicks.known].map(spellName).filter(Boolean);
+    const s = provisional();
+    if (s) applySpellPicks(s);
+    const pg = s ? R.stats(s).maxHP : d.hp;
+    const facts = [
+      ['Clase', [c?.name, sub?.name].filter(Boolean).join(' · ')],
+      ['Trasfondo', Campaign.background(d)?.name || d.background],
+      ['Raza', Campaign.race(d)?.name || d.race],
+      ['Alineamiento', d.persona?.alignment],
+      [
+        'Habilidades',
+        CreationSkills.total(d)
+          .map(k => CreationSkills.label(k))
+          .join(', ') || 'Ninguna',
+      ],
+      ...(casts() ? [['Conjuros', sp.join(', ') || 'Pendientes']] : []),
+      ['Velocidad', d.speed + ' pies'],
+      ['Idiomas', d.languages],
+    ];
+    const pending = s ? C.tasks(s) : [];
+    return `<div class="creator-split"><section class="creator-review" aria-label="Resumen del personaje"><div class="creator-choice-title">${c ? sigil(c.id) : ''}<h2>${esc(d.name || 'Sin nombre')}</h2><span class="sheet-meta">Nivel ${d.level}</span></div><dl class="ui-medals creator-scores">${ABIL.map(k => `<div class="ui-medal"><dt title="${R.attrs[k]}">${ABIL_SHORT[k]}</dt><dd class="ui-medal-face"><b>${d.abilities[k] || '—'}</b></dd><dd><small>${d.abilities[k] ? sign(mod(d.abilities[k])) : ''}</small></dd></div>`).join('')}</dl><div class="ui-hp creator-review-hp"><strong>PG máximos</strong><b>${esc(pg)}</b><meter class="ui-hp-bar" min="0" max="${pg || 1}" value="${d.full ? pg : 0}" aria-label="Puntos de golpe al empezar"></meter></div><dl class="creator-facts creator-review-facts">${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value || '—')}</dd></div>`).join('')}</dl><p class="sheet-meta">Método · ${METHODS[d.method]}${d.method === 'roll' ? ' · tiradas ' + d.rolls.map(r => r.total).join(', ') + (d.rollCount > 1 ? ' · se tiró ' + d.rollCount + ' veces' : '') : ''}${d.racial.tasha ? ' · aumentos reubicados (Tasha)' : ''}</p>${EquipmentUI.review(d)}</section><aside class="creator-side"><h2>Pendientes ${pending.length ? `<span class="ui-count">${pending.length}</span>` : ''}</h2>${pending.length ? `<ul class="creator-list">${pending.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="sheet-meta">Podés completar estas elecciones en la ficha.</p>` : '<p class="sheet-meta">Revisá las elecciones de rasgos en la ficha.</p>'}</aside></div>`;
   }
 
   // ---------- Validación por paso ----------
@@ -913,10 +1063,8 @@ const Creator = (() => {
       if (!(Number(d.speed) >= 0)) throw Error('Revisá la velocidad.');
     }
   }
-  function finish() {
-    finalAbilities();
-    const s = PartyUI.makeCharacter(d),
-      L = spellLimits(s),
+  function applySpellPicks(s) {
+    const L = spellLimits(s),
       picks = d.spellPicks;
     s.known = [...new Set([...picks.cantrips, ...picks.known])];
     s.prepared =
@@ -925,6 +1073,11 @@ const Creator = (() => {
         : L.type === 'prepared'
           ? picks.known.slice()
           : [];
+  }
+  function finish() {
+    finalAbilities();
+    const s = PartyUI.makeCharacter(d);
+    applySpellPicks(s);
     // Magia de linaje fija (Taumaturgia del tiefling…): entra como extra desde el principio.
     if (typeof SheetStatus !== 'undefined') SheetStatus.addRaceSpells(s);
     R.validate(s);
@@ -933,8 +1086,7 @@ const Creator = (() => {
     try {
       localStorage.removeItem(DRAFT);
     } catch {}
-    host.hidden = true;
-    document.body.classList.remove('creator-open');
+    hide();
     CharacterStorage.activate(id);
   }
 
@@ -951,6 +1103,8 @@ const Creator = (() => {
     if (!f) return;
     const fd = new FormData(f),
       id = current();
+    const invite = host.querySelector('.creator-table');
+    if (invite) ui.inviteOpen = invite.open;
     if (id === 'class' && fd.has('level')) d.level = Number(fd.get('level'));
     if (id === 'class' && host.querySelector('[name=source]')) {
       d.campaignSources = ['PHB', ...fd.getAll('source')];
@@ -1016,6 +1170,7 @@ const Creator = (() => {
     try {
       collect();
       if (a === 'close') return close();
+      if (a === 'close-class') return closeClassSheet();
       if (a === 'restart') {
         if (!confirm('¿Empezar de nuevo? Se descarta el borrador.')) return;
         restart();
@@ -1046,6 +1201,7 @@ const Creator = (() => {
       }
       if (a === 'filter') ui.filter = t.dataset.v;
       if (a === 'class') {
+        ui.classSheet = phone.matches;
         if (d.classId !== t.dataset.id) {
           d.classId = t.dataset.id;
           d.subclass = '';
@@ -1063,6 +1219,10 @@ const Creator = (() => {
         CreationSkills.reconcile(d);
       }
       if (a === 'family') {
+        if (t.dataset.id && t.getAttribute('aria-expanded') === 'true') {
+          ui.family = null;
+          return draw();
+        }
         ui.family = t.dataset.id;
         if (!t.dataset.id) {
           d.raceId = '';
@@ -1119,6 +1279,7 @@ const Creator = (() => {
     }
   }
   function onChange(e) {
+    if (!e.target.closest('#creator-form')) return;
     const n = e.target.name || '';
     if (n === 'q') return;
     try {
@@ -1128,6 +1289,19 @@ const Creator = (() => {
         d.gold = 0;
       }
       save();
+      if (n.startsWith('base:') || n.startsWith('roll:')) {
+        const side = host.querySelector('.creator-side');
+        side.innerHTML = '<h2>Puntuaciones finales</h2>' + abilityTable();
+        host.querySelector('.creator-summary').innerHTML = summary();
+        if (n.startsWith('roll:')) {
+          const assignments = host.querySelector('.creator-assignments');
+          assignments.innerHTML = assignSelects(
+            d.rolls.map(x => x.total),
+            cls(),
+          );
+        }
+        return;
+      }
       // Redibujar solo cuando cambia la estructura (los textos se guardan sin perder el foco).
       if (
         ![
@@ -1161,5 +1335,5 @@ const Creator = (() => {
     q?.setSelectionRange(pos, pos);
   }
 
-  return { start, startWith, close, editOrigins };
+  return { start, startWith, close, editOrigins, hasDraft: () => !!readDraft() };
 })();

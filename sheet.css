@@ -129,6 +129,189 @@
   max-width: min(1252px, 100% - 2 * var(--sheet-gutter));
   margin-inline: auto;
 }
+
+/* Inicio de la app */
+.sheet-page.no-character {
+  --sheet-gutter: clamp(16px, 4vw, 48px);
+}
+.no-character :is(.sheet-wrap, .page-footer) {
+  width: min(1136px, 100% - 2 * var(--sheet-gutter));
+}
+.no-character .sheet-masthead > div {
+  min-height: 61px;
+  padding-block: 7px;
+}
+.no-character #active-character-name {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 40px;
+  color: var(--ui-gold);
+  font-size: 1.07rem;
+}
+.no-character :is(#breadcrumb, #save-status, #sheet-board),
+.sheet-page:not(.no-character) #sheet-menu > .home-menu-item {
+  display: none;
+}
+.sheet-page.no-character .sheet-main {
+  padding-block-start: 0;
+}
+.app-home {
+  overflow-wrap: anywhere;
+}
+.app-home :is(h1, h2, p, ul) {
+  margin: 0;
+}
+.app-home ul {
+  padding: 0;
+  list-style: none;
+}
+.home-title {
+  padding-block: 26px 20px;
+}
+.home-kicker {
+  color: var(--ui-gold);
+}
+.app-home .home-title h1 {
+  font-size: clamp(2.2rem, 4.4vw, 3rem);
+}
+.app-home .ui-card.home-continue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 18px 25px;
+  padding: clamp(16px, 2.4vw, 30px);
+  margin-block-end: 20px;
+}
+.home-continue h2 {
+  font-size: clamp(1.85rem, 4vw, 2.75rem);
+  line-height: 1.05;
+  margin-block: 4px;
+}
+.app-home .home-continue [data-home-continue] {
+  min-height: 44px;
+  max-width: 290px;
+  justify-self: end;
+  white-space: normal;
+}
+.home-mini {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  aspect-ratio: 1;
+  background: var(--ui-inset);
+  border-radius: var(--ui-control-radius);
+}
+.home-mini canvas {
+  width: 80px;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.home-health {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 185px);
+  margin-block-start: 9px;
+  font-size: 0.84rem;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(22px, 5vw, 68px);
+}
+.home-stack {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.app-home .home-start .ui-section {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+.home-start h2 > .ui-icon {
+  margin-inline-end: 7px;
+  color: var(--ui-gold);
+}
+.home-join {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  width: 100%;
+}
+.home-join input {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.home-join .form-error {
+  grid-column: 1 / -1;
+}
+.home-join .form-error:empty {
+  display: none;
+}
+.app-home .ui-action-list {
+  --ui-action-columns: minmax(0, 1fr) auto;
+  width: 100%;
+}
+.app-home .ui-action-list .ui-action-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.app-home .ui-action-list .ui-action-name {
+  grid-column: auto;
+}
+.app-home .ui-action-name small {
+  font-size: 0.84rem;
+}
+.app-home a.ui-button {
+  text-decoration: none;
+}
+.app-home summary {
+  min-height: 40px;
+  padding-block: 9px;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+.home-account {
+  border-block-start: 1px solid var(--ui-line);
+}
+@media (max-width: 700px) {
+  .app-home :is(.ui-button, input) {
+    min-height: 40px;
+  }
+  .app-home input {
+    font-size: 1rem;
+  }
+  .no-character .sheet-masthead > div {
+    min-height: 55px;
+  }
+  .home-title {
+    padding-block: 20px 16px;
+  }
+  .app-home .ui-card.home-continue {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 11px 14px;
+  }
+  .app-home .home-continue [data-home-continue] {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    max-width: none;
+  }
+  .home-mini {
+    width: 78px;
+  }
+  .home-mini canvas {
+    width: 60px;
+  }
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-home .ui-section {
+    padding-block: 15px;
+  }
+}
 .sheet-combat .sheet-view-head {
   margin-block-end: 16px;
   justify-content: space-between;
