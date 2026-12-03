@@ -133,6 +133,8 @@ module.exports = async function neighbours(browser, base, check, errors) {
   };
   const maps = page => page.locator('[data-action=bd-maps]').click();
   const submit = page => page.locator('#dialog-form button[type=submit]').click();
+  const selected = (page, id) => page.locator(`[data-action=bd-map-select][data-id="${id}"]`).click();
+  const generate = page => page.locator('#board-panel-form button[type=submit]').click();
   try {
     const dm = await open('dm');
     await dm.waitForFunction(() => Board._state().tokens.filter(t => t.kind === 'pc').length === 2);
@@ -141,8 +143,8 @@ module.exports = async function neighbours(browser, base, check, errors) {
     await dm.locator('[data-gen-type=castle]').click();
     await dm.locator('[data-gen-floors="2"]').click();
     await dm.locator('[name=name]').fill('Castillo');
-    await submit(dm);
-    await dm.locator('#modal').waitFor({ state: 'hidden' });
+    await generate(dm);
+    await dm.locator('#gen-canvas').waitFor({ state: 'hidden' });
     const castle = store.maps.find(m => m.name.startsWith('Castillo'));
     await dm.locator('[data-action=bd-go-live]').click();
     await dm.waitForFunction(
@@ -155,6 +157,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
       store.maps.find(m => m.name === 'Castillo · Piso 1') ||
       store.maps.find(m => m.name.startsWith('Castillo') && m.id !== castle.id);
     await maps(dm);
+    await selected(dm, upper.id);
     await dm.locator(`[data-action=bd-map-open][data-id="${upper.id}"]`).click();
     await maps(dm);
     await dm.locator('[data-action=bd-map-gen]').click();
@@ -175,8 +178,8 @@ module.exports = async function neighbours(browser, base, check, errors) {
         (await dm.locator('#gen-canvas').evaluate(c => c.width)) > 0,
     );
     await dm.locator('[name=name]').fill('Camino al castillo');
-    await submit(dm);
-    await dm.locator('#modal').waitFor({ state: 'hidden' });
+    await generate(dm);
+    await dm.locator('#gen-canvas').waitFor({ state: 'hidden' });
     const neighbour = store.maps.find(m => m.name === 'Camino al castillo');
     check(
       'Vecinos: generación une sur/norte en ambos mapas y conserva ancho',
@@ -186,6 +189,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
         neighbour.grid.rows === 28,
     );
     await maps(dm);
+    await selected(dm, castle.id);
     await dm.locator(`[data-action=bd-map-open][data-id="${castle.id}"]`).click();
     await dm.locator('[data-action=bd-edge][data-side=s]').waitFor();
     check(
@@ -414,8 +418,10 @@ module.exports = async function neighbours(browser, base, check, errors) {
       castle.terrain.edges.s.map === neighbour.id && neighbour.terrain.edges.n.map === castle.id,
     );
     await maps(dm);
+    await selected(dm, 'hand-a');
+    await dm.locator('#board-panel summary').click();
     await dm.locator('[data-action=bd-map-join][data-id=hand-a]').click();
-    await dm.locator('[name=side]').selectOption('s');
+    await dm.locator('[name=side][value=s]').check();
     await dm.locator('[name=to]').selectOption('hand-b');
     check(
       'Vecinos: unión manual propone el desfase centrado',
@@ -430,6 +436,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
         store.maps[1].terrain.edges.n.offset === -5,
     );
     await maps(dm);
+    await selected(dm, 'hand-a');
     await dm.locator('[data-action=bd-map-open][data-id=hand-a]').click();
     await dm.locator('[data-action=bd-tool][data-tool=move]').click();
     const handPC = store.tokens.find(t => t.map_id === 'hand-a' && t.kind === 'pc');
@@ -460,6 +467,8 @@ module.exports = async function neighbours(browser, base, check, errors) {
       !store.maps[0].terrain.edges.s && !store.maps[1].terrain.edges.n,
     );
     await maps(dm);
+    await selected(dm, neighbour.id);
+    await dm.locator('#board-panel summary').click();
     await dm.locator('[data-action=bd-map-delete][data-id="' + neighbour.id + '"]').click();
     await dm.locator('#modal[data-danger] button[type=submit]').click();
     await dm.waitForFunction(id => !Board._state().maps.some(m => m.id === id), neighbour.id);
