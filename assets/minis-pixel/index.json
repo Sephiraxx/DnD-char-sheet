@@ -17300,5 +17300,1055 @@
         }
       }
     }
+  },
+  {
+    "id": "elemental-fire",
+    "name": "Elemental de fuego",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elemental-fire_px_r000.png",
+    "anchor": {
+      "x": 61,
+      "y": 96
+    },
+    "rotations": {
+      "135": {
+        "image": "elemental-fire_px_r135.png",
+        "anchor": {
+          "x": 48,
+          "y": 110
+        }
+      },
+      "180": {
+        "image": "elemental-fire_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 86
+        }
+      },
+      "225": {
+        "image": "elemental-fire_px_r225.png",
+        "anchor": {
+          "x": 60,
+          "y": 105
+        }
+      },
+      "270": {
+        "image": "elemental-fire_px_r270.png",
+        "anchor": {
+          "x": 45,
+          "y": 99
+        }
+      },
+      "315": {
+        "image": "elemental-fire_px_r315.png",
+        "anchor": {
+          "x": 70,
+          "y": 92
+        }
+      },
+      "000": {
+        "image": "elemental-fire_px_r000.png",
+        "anchor": {
+          "x": 61,
+          "y": 96
+        }
+      },
+      "045": {
+        "image": "elemental-fire_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 103
+        }
+      },
+      "090": {
+        "image": "elemental-fire_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 120
+        }
+      }
+    }
+  },
+  {
+    "id": "elemental-water",
+    "name": "Elemental de agua",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elemental-water_px_r000.png",
+    "anchor": {
+      "x": 59,
+      "y": 76
+    },
+    "rotations": {
+      "135": {
+        "image": "elemental-water_px_r135.png",
+        "anchor": {
+          "x": 51,
+          "y": 96
+        }
+      },
+      "180": {
+        "image": "elemental-water_px_r180.png",
+        "anchor": {
+          "x": 71,
+          "y": 91
+        }
+      },
+      "225": {
+        "image": "elemental-water_px_r225.png",
+        "anchor": {
+          "x": 60,
+          "y": 97
+        }
+      },
+      "270": {
+        "image": "elemental-water_px_r270.png",
+        "anchor": {
+          "x": 50,
+          "y": 100
+        }
+      },
+      "315": {
+        "image": "elemental-water_px_r315.png",
+        "anchor": {
+          "x": 71,
+          "y": 87
+        }
+      },
+      "000": {
+        "image": "elemental-water_px_r000.png",
+        "anchor": {
+          "x": 59,
+          "y": 76
+        }
+      },
+      "045": {
+        "image": "elemental-water_px_r045.png",
+        "anchor": {
+          "x": 45,
+          "y": 85
+        }
+      },
+      "090": {
+        "image": "elemental-water_px_r090.png",
+        "anchor": {
+          "x": 45,
+          "y": 105
+        }
+      }
+    }
+  },
+  {
+    "id": "elemental-air",
+    "name": "Elemental de aire",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elemental-air_px_r000.png",
+    "anchor": {
+      "x": 52,
+      "y": 103
+    },
+    "rotations": {
+      "135": {
+        "image": "elemental-air_px_r135.png",
+        "anchor": {
+          "x": 53,
+          "y": 101
+        }
+      },
+      "180": {
+        "image": "elemental-air_px_r180.png",
+        "anchor": {
+          "x": 54,
+          "y": 99
+        }
+      },
+      "225": {
+        "image": "elemental-air_px_r225.png",
+        "anchor": {
+          "x": 48,
+          "y": 95
+        }
+      },
+      "270": {
+        "image": "elemental-air_px_r270.png",
+        "anchor": {
+          "x": 44,
+          "y": 95
+        }
+      },
+      "315": {
+        "image": "elemental-air_px_r315.png",
+        "anchor": {
+          "x": 53,
+          "y": 101
+        }
+      },
+      "000": {
+        "image": "elemental-air_px_r000.png",
+        "anchor": {
+          "x": 52,
+          "y": 103
+        }
+      },
+      "045": {
+        "image": "elemental-air_px_r045.png",
+        "anchor": {
+          "x": 48,
+          "y": 95
+        }
+      },
+      "090": {
+        "image": "elemental-air_px_r090.png",
+        "anchor": {
+          "x": 47,
+          "y": 97
+        }
+      }
+    }
+  },
+  {
+    "id": "elemental-earth",
+    "name": "Elemental de tierra",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elemental-earth_px_r000.png",
+    "anchor": {
+      "x": 61,
+      "y": 94
+    },
+    "rotations": {
+      "135": {
+        "image": "elemental-earth_px_r135.png",
+        "anchor": {
+          "x": 56,
+          "y": 89
+        }
+      },
+      "180": {
+        "image": "elemental-earth_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 84
+        }
+      },
+      "225": {
+        "image": "elemental-earth_px_r225.png",
+        "anchor": {
+          "x": 63,
+          "y": 84
+        }
+      },
+      "270": {
+        "image": "elemental-earth_px_r270.png",
+        "anchor": {
+          "x": 48,
+          "y": 98
+        }
+      },
+      "315": {
+        "image": "elemental-earth_px_r315.png",
+        "anchor": {
+          "x": 68,
+          "y": 89
+        }
+      },
+      "000": {
+        "image": "elemental-earth_px_r000.png",
+        "anchor": {
+          "x": 61,
+          "y": 94
+        }
+      },
+      "045": {
+        "image": "elemental-earth_px_r045.png",
+        "anchor": {
+          "x": 44,
+          "y": 107
+        }
+      },
+      "090": {
+        "image": "elemental-earth_px_r090.png",
+        "anchor": {
+          "x": 39,
+          "y": 98
+        }
+      }
+    }
+  },
+  {
+    "id": "mephit",
+    "name": "Mefit",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "mephit_px_r000.png",
+    "anchor": {
+      "x": 31,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "mephit_px_r135.png",
+        "anchor": {
+          "x": 31,
+          "y": 31
+        }
+      },
+      "180": {
+        "image": "mephit_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "mephit_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "mephit_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "315": {
+        "image": "mephit_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "mephit_px_r000.png",
+        "anchor": {
+          "x": 31,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "mephit_px_r045.png",
+        "anchor": {
+          "x": 26,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "mephit_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 42
+        }
+      }
+    }
+  },
+  {
+    "id": "genie",
+    "name": "Genio",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "genie_px_r000.png",
+    "anchor": {
+      "x": 46,
+      "y": 82
+    },
+    "rotations": {
+      "135": {
+        "image": "genie_px_r135.png",
+        "anchor": {
+          "x": 56,
+          "y": 137
+        }
+      },
+      "180": {
+        "image": "genie_px_r180.png",
+        "anchor": {
+          "x": 87,
+          "y": 95
+        }
+      },
+      "225": {
+        "image": "genie_px_r225.png",
+        "anchor": {
+          "x": 69,
+          "y": 92
+        }
+      },
+      "270": {
+        "image": "genie_px_r270.png",
+        "anchor": {
+          "x": 43,
+          "y": 83
+        }
+      },
+      "315": {
+        "image": "genie_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 79
+        }
+      },
+      "000": {
+        "image": "genie_px_r000.png",
+        "anchor": {
+          "x": 46,
+          "y": 82
+        }
+      },
+      "045": {
+        "image": "genie_px_r045.png",
+        "anchor": {
+          "x": 40,
+          "y": 127
+        }
+      },
+      "090": {
+        "image": "genie_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 152
+        }
+      }
+    }
+  },
+  {
+    "id": "golem",
+    "name": "Gólem",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "golem_px_r000.png",
+    "anchor": {
+      "x": 46,
+      "y": 77
+    },
+    "rotations": {
+      "135": {
+        "image": "golem_px_r135.png",
+        "anchor": {
+          "x": 44,
+          "y": 80
+        }
+      },
+      "180": {
+        "image": "golem_px_r180.png",
+        "anchor": {
+          "x": 55,
+          "y": 79
+        }
+      },
+      "225": {
+        "image": "golem_px_r225.png",
+        "anchor": {
+          "x": 51,
+          "y": 88
+        }
+      },
+      "270": {
+        "image": "golem_px_r270.png",
+        "anchor": {
+          "x": 37,
+          "y": 88
+        }
+      },
+      "315": {
+        "image": "golem_px_r315.png",
+        "anchor": {
+          "x": 50,
+          "y": 80
+        }
+      },
+      "000": {
+        "image": "golem_px_r000.png",
+        "anchor": {
+          "x": 46,
+          "y": 77
+        }
+      },
+      "045": {
+        "image": "golem_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 88
+        }
+      },
+      "090": {
+        "image": "golem_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 88
+        }
+      }
+    }
+  },
+  {
+    "id": "modron",
+    "name": "Modrón",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "modron_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 37
+    },
+    "rotations": {
+      "135": {
+        "image": "modron_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "modron_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "modron_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 36
+        }
+      },
+      "270": {
+        "image": "modron_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "modron_px_r315.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "modron_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 37
+        }
+      },
+      "045": {
+        "image": "modron_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "modron_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      }
+    }
+  },
+  {
+    "id": "clockwork",
+    "name": "Constructo mecánico",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "clockwork_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 32
+    },
+    "rotations": {
+      "135": {
+        "image": "clockwork_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "180": {
+        "image": "clockwork_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 24
+        }
+      },
+      "225": {
+        "image": "clockwork_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 24
+        }
+      },
+      "270": {
+        "image": "clockwork_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 27
+        }
+      },
+      "315": {
+        "image": "clockwork_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "clockwork_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      },
+      "045": {
+        "image": "clockwork_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 32
+        }
+      },
+      "090": {
+        "image": "clockwork_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "warforged",
+    "name": "Forjado",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "warforged_px_r000.png",
+    "anchor": {
+      "x": 30,
+      "y": 34
+    },
+    "rotations": {
+      "135": {
+        "image": "warforged_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 60
+        }
+      },
+      "180": {
+        "image": "warforged_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 55
+        }
+      },
+      "225": {
+        "image": "warforged_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 45
+        }
+      },
+      "270": {
+        "image": "warforged_px_r270.png",
+        "anchor": {
+          "x": 31,
+          "y": 46
+        }
+      },
+      "315": {
+        "image": "warforged_px_r315.png",
+        "anchor": {
+          "x": 28,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "warforged_px_r000.png",
+        "anchor": {
+          "x": 30,
+          "y": 34
+        }
+      },
+      "045": {
+        "image": "warforged_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 34
+        }
+      },
+      "090": {
+        "image": "warforged_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-frost",
+    "name": "Gigante de escarcha",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-frost_px_r000.png",
+    "anchor": {
+      "x": 65,
+      "y": 126
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-frost_px_r135.png",
+        "anchor": {
+          "x": 88,
+          "y": 178
+        }
+      },
+      "180": {
+        "image": "giant-frost_px_r180.png",
+        "anchor": {
+          "x": 123,
+          "y": 124
+        }
+      },
+      "225": {
+        "image": "giant-frost_px_r225.png",
+        "anchor": {
+          "x": 89,
+          "y": 126
+        }
+      },
+      "270": {
+        "image": "giant-frost_px_r270.png",
+        "anchor": {
+          "x": 52,
+          "y": 134
+        }
+      },
+      "315": {
+        "image": "giant-frost_px_r315.png",
+        "anchor": {
+          "x": 71,
+          "y": 126
+        }
+      },
+      "000": {
+        "image": "giant-frost_px_r000.png",
+        "anchor": {
+          "x": 65,
+          "y": 126
+        }
+      },
+      "045": {
+        "image": "giant-frost_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 179
+        }
+      },
+      "090": {
+        "image": "giant-frost_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 206
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-fire",
+    "name": "Gigante de fuego",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-fire_px_r000.png",
+    "anchor": {
+      "x": 146,
+      "y": 132
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-fire_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 131
+        }
+      },
+      "180": {
+        "image": "giant-fire_px_r180.png",
+        "anchor": {
+          "x": 74,
+          "y": 150
+        }
+      },
+      "225": {
+        "image": "giant-fire_px_r225.png",
+        "anchor": {
+          "x": 76,
+          "y": 225
+        }
+      },
+      "270": {
+        "image": "giant-fire_px_r270.png",
+        "anchor": {
+          "x": 52,
+          "y": 241
+        }
+      },
+      "315": {
+        "image": "giant-fire_px_r315.png",
+        "anchor": {
+          "x": 126,
+          "y": 190
+        }
+      },
+      "000": {
+        "image": "giant-fire_px_r000.png",
+        "anchor": {
+          "x": 146,
+          "y": 132
+        }
+      },
+      "045": {
+        "image": "giant-fire_px_r045.png",
+        "anchor": {
+          "x": 83,
+          "y": 132
+        }
+      },
+      "090": {
+        "image": "giant-fire_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 133
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-stone",
+    "name": "Gigante de piedra",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-stone_px_r000.png",
+    "anchor": {
+      "x": 81,
+      "y": 156
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-stone_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 130
+        }
+      },
+      "180": {
+        "image": "giant-stone_px_r180.png",
+        "anchor": {
+          "x": 55,
+          "y": 145
+        }
+      },
+      "225": {
+        "image": "giant-stone_px_r225.png",
+        "anchor": {
+          "x": 72,
+          "y": 177
+        }
+      },
+      "270": {
+        "image": "giant-stone_px_r270.png",
+        "anchor": {
+          "x": 57,
+          "y": 193
+        }
+      },
+      "315": {
+        "image": "giant-stone_px_r315.png",
+        "anchor": {
+          "x": 60,
+          "y": 182
+        }
+      },
+      "000": {
+        "image": "giant-stone_px_r000.png",
+        "anchor": {
+          "x": 81,
+          "y": 156
+        }
+      },
+      "045": {
+        "image": "giant-stone_px_r045.png",
+        "anchor": {
+          "x": 73,
+          "y": 130
+        }
+      },
+      "090": {
+        "image": "giant-stone_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 124
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-cloud",
+    "name": "Gigante de las nubes",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-cloud_px_r000.png",
+    "anchor": {
+      "x": 63,
+      "y": 138
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-cloud_px_r135.png",
+        "anchor": {
+          "x": 76,
+          "y": 180
+        }
+      },
+      "180": {
+        "image": "giant-cloud_px_r180.png",
+        "anchor": {
+          "x": 101,
+          "y": 139
+        }
+      },
+      "225": {
+        "image": "giant-cloud_px_r225.png",
+        "anchor": {
+          "x": 79,
+          "y": 144
+        }
+      },
+      "270": {
+        "image": "giant-cloud_px_r270.png",
+        "anchor": {
+          "x": 64,
+          "y": 133
+        }
+      },
+      "315": {
+        "image": "giant-cloud_px_r315.png",
+        "anchor": {
+          "x": 83,
+          "y": 132
+        }
+      },
+      "000": {
+        "image": "giant-cloud_px_r000.png",
+        "anchor": {
+          "x": 63,
+          "y": 138
+        }
+      },
+      "045": {
+        "image": "giant-cloud_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 177
+        }
+      },
+      "090": {
+        "image": "giant-cloud_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 198
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-storm",
+    "name": "Gigante de las tormentas",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-storm_px_r000.png",
+    "anchor": {
+      "x": 71,
+      "y": 136
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-storm_px_r135.png",
+        "anchor": {
+          "x": 73,
+          "y": 196
+        }
+      },
+      "180": {
+        "image": "giant-storm_px_r180.png",
+        "anchor": {
+          "x": 109,
+          "y": 141
+        }
+      },
+      "225": {
+        "image": "giant-storm_px_r225.png",
+        "anchor": {
+          "x": 86,
+          "y": 153
+        }
+      },
+      "270": {
+        "image": "giant-storm_px_r270.png",
+        "anchor": {
+          "x": 57,
+          "y": 141
+        }
+      },
+      "315": {
+        "image": "giant-storm_px_r315.png",
+        "anchor": {
+          "x": 85,
+          "y": 129
+        }
+      },
+      "000": {
+        "image": "giant-storm_px_r000.png",
+        "anchor": {
+          "x": 71,
+          "y": 136
+        }
+      },
+      "045": {
+        "image": "giant-storm_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 187
+        }
+      },
+      "090": {
+        "image": "giant-storm_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 216
+        }
+      }
+    }
   }
 ]
