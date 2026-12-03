@@ -88,7 +88,9 @@ test('new magic items can be added and saved through the existing inventory rule
   const added = g.MagicItems.ITEMS.filter(x => x.id.startsWith('official-'));
   assert.ok(added.length > 200);
   for (const item of added) {
-    const s = { inventory: [{ name: item.name, qty: 1, magic: g.MagicItems.fromCatalog(item.id) }] };
+    const s = {
+      inventory: [{ name: item.name, qty: 1, magic: g.MagicItems.fromCatalog(item.id, { resist: 'fire' }) }],
+    };
     assert.doesNotThrow(() => g.MagicItems.validate(s), item.name);
     assert.ok(g.OfficialContent.itemTexts.has(item.id));
   }

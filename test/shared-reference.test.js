@@ -36,8 +36,14 @@ test('every supported official character option has an exact-source complete sha
   }
   for (const [kind, rows] of Object.entries({ ...groups, spell: g.Catalog.spells, item: g.MagicItems.ITEMS })) {
     assert.equal(new Set(rows.map(r => r.id)).size, rows.length, kind + ' IDs');
-    if (kind !== 'race')
-      assert.equal(new Set(rows.map(r => (r.english || r.name).toLowerCase())).size, rows.length, kind + ' names');
+    if (kind !== 'race') {
+      // Official items reprinted in different books can share an English name.
+      const names = rows.map(r => {
+        const name = (r.english || r.name).toLowerCase();
+        return kind === 'item' ? `${r.bookId || r.sourceKey || r.source || ''}:${name}` : name;
+      });
+      assert.equal(new Set(names).size, rows.length, kind + ' names');
+    }
   }
   for (const field of ['entries', 'features']) {
     const data = g.SharedReferenceData[field];
@@ -129,10 +135,14 @@ test('ambiguous magic-item IDs migrate by the saved item name and keep inventory
     assert.deepEqual({ ...row.magic, id: correct.id }, structuredClone(magic), fix.name);
     assert.ok(g.OfficialContent.itemTexts.get(correct.id)?.text.length > 70, fix.name);
   }
-  const claws = g.MagicItems.ITEMS.find(r => r.english === 'Claws of the Umber Hulk');
+  const claws = g.MagicItems.byId('official-070b4cff1b7b2fae-extra-life-2019-infernal-machine-rebuild');
+  const translatedClaws = g.MagicItems.byId('official-f94062ac0ffc3832-garras-de-la-masa-sombria');
   const machine = g.MagicItems.ITEMS.find(r => r.english === 'The Infernal Machine of Lum the Mad');
+  assert.equal(claws.english, 'Claws of the Umber Hulk');
+  assert.equal(translatedClaws.english, claws.english);
   assert.notEqual(claws.id, machine.id);
   assert.match(g.OfficialContent.itemTexts.get(claws.id).text, /burrowing speed/);
+  assert.match(g.OfficialContent.itemTexts.get(translatedClaws.id).text, /velocidad cavando/);
   assert.match(g.OfficialContent.itemTexts.get(machine.id).text, /Lum/);
   assert.equal(g.ContentIndex.inventoryId(claws.id, claws.name), claws.id);
 });

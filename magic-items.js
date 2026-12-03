@@ -618,24 +618,28 @@
   const active = s => rows(s).filter(x => !x.magic.attune || x.magic.attuned);
   const sum = (s, k) => active(s).reduce((a, x) => a + (Number(x.magic[k]) || 0), 0);
   const attunedCount = s => (s.inventory || []).filter(x => x.magic?.attune && x.magic.attuned).length;
+  const resistanceTypes = it =>
+    (root.Defenses?.TYPES || []).filter(([t]) => !it.resistTypes || it.resistTypes.includes(t));
 
   // Datos que se copian a la fila del inventario.
   function fromCatalog(id, picks = {}) {
     const it = byId(id);
     if (!it) throw Error('Objeto mágico desconocido.');
     const m = { id: it.id, rarity: it.rarity, attune: it.attune || false, attuned: false };
+    if (it.note) m.note = it.note;
     for (const k of NUM) if (it[k]) m[k] = it[k];
     if (it.set) m.set = { ...it.set };
     if (it.resist === 'choose') {
       if (!picks.resist) throw Error('Elegí el tipo de daño de la resistencia.');
-      m.resist = [picks.resist];
+      if (it.resistDuration)
+        m.note = `Al tomarla, ganás resistencia al daño de ${root.Defenses?.label(picks.resist) || picks.resist} durante ${it.resistDuration}.`;
+      else m.resist = [picks.resist];
     } else if (it.resist) m.resist = it.resist.slice();
     if (it.immune) m.immune = it.immune.slice();
     if (it.conditionImmune) m.conditionImmune = it.conditionImmune.slice();
     if (it.charges) m.charges = { ...it.charges, spent: 0 };
     if (it.heal) m.heal = it.heal;
     if (it.consumable) m.consumable = true;
-    if (it.note) m.note = it.note;
     if (it.extra) m.extra = it.extra;
     const sp = it.scroll && scrollSpell(picks.spell);
     if (sp) {
@@ -833,7 +837,7 @@
           : `${it.name} (${usable.name})`;
     const row = {
       id: uid || 'magic-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      name,
+      name: it.resist === 'choose' && resist ? `${name} (${root.Defenses?.label(resist) || resist})` : name,
       qty: Math.max(1, Math.min(99, Math.trunc(Number(qty)) || 1)),
       category: usable ? usable.category : it.consumable || it.heal ? 'Consumibles' : 'Tesoro',
       notes: String(notes || '').slice(0, 2000),
@@ -975,6 +979,7 @@
     scroll,
     scrollSpell,
     inventoryRow,
+    resistanceTypes,
     rows,
     active,
     attunedCount,
