@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load } = require('./load');
+const pack = require('../assets/minis-pixel/index.json');
+
+const g = load([
+  'miniature-mesh.js',
+  'campaign-mini-models.js',
+  'monster-mini-models.js',
+  'campaign-miniatures.js',
+  'monster-miniatures-fiends.js',
+  'creature-miniatures.js',
+]);
+const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
+const angles = Array.from({ length: 8 }, (_, i) => i * 45);
+
+function render(id, size, rotation, layer) {
+  const canvas = {};
+  const ctx = {
+    canvas,
+    miniBoard: true,
+    miniPixel: 32,
+    miniRotation: rotation,
+    miniLayer: layer,
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: image => (canvas.pixels = image.data),
+  };
+  CreatureMiniatures.draw(ctx, id, g.MiniatureMesh.pixelsPerSquare * CreatureMiniatures.footprints[size]);
+  return canvas;
+}
+
+for (const model of MonsterMiniModels) {
+  const { id, label, group, size, aliases } = model;
+  test(`${id} se registra por nombre, tamaño y grupo`, () => {
+    assert.equal(typeof MonsterSculptures[id], 'function');
+    assert.ok(Object.hasOwn(CreatureMiniatures.footprints, size));
+    assert.ok(CreatureMiniatures.groups[group].includes(id));
+    const metadata = CreatureMiniatures.metadata(id);
+    assert.deepEqual({ ...metadata }, { id, name: label, size, faction: 'enemy' });
+    for (const name of [label, ...aliases]) assert.equal(CreatureMiniatures.identify(name + ' #2'), id, name);
+  });
+
+  test(`${id} tiene figura y anclaje en los ocho giros`, () => {
+    const record = pack.find(row => row.id === id);
+    assert.ok(record);
+    assert.equal(record.name, label);
+    assert.equal(record.size, size);
+    assert.equal(record.faction, 'enemy');
+    assert.equal(record.pixelsPerSquare, 32);
+    assert.equal(Object.keys(record.rotations).length, angles.length);
+    for (const angle of angles) {
+      const key = String(angle).padStart(3, '0');
+      const frame = record.rotations[key];
+      assert.ok(frame, key);
+      assert.ok(fs.existsSync(path.join(__dirname, '../assets/minis-pixel', frame.image)), frame.image);
+      const { anchor, width, height } = render(id, size, angle);
+      assert.ok(anchor.x > 0 && anchor.x < width && anchor.y > 0 && anchor.y < height, key);
+      assert.deepEqual({ ...anchor }, frame.anchor, key);
+      const { pixels } = render(id, size, angle, 'figure');
+      assert.ok(
+        pixels.some((alpha, i) => i % 4 === 3 && alpha === 255),
+        key,
+      );
+    }
+  });
+}
+
+test('los cuatro infernales tienen nombres propios en castellano y aliases de encuentro', () => {
+  for (const [id, label, ...aliases] of [
+    ['merregon', 'Merregón', 'Merregon'],
+    ['cambion', 'Cambion', 'Cambión'],
+    ['spined-devil', 'Diablo espinoso', 'Spined Devil'],
+    ['imp', 'Diablillo', 'Imp'],
+  ]) {
+    assert.equal(CreatureMiniatures.options[id], label);
+    for (const name of [label, ...aliases]) assert.equal(CreatureMiniatures.identify(name), id, name);
+  }
+});

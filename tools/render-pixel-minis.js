@@ -11,7 +11,9 @@ for (const file of [
   'miniature-wardrobe',
   'miniatures',
   'campaign-mini-models',
+  'monster-mini-models',
   'campaign-miniatures',
+  'monster-miniatures-fiends',
   'creature-miniatures',
 ])
   require('../' + file);
@@ -91,8 +93,16 @@ function render(record, angle) {
 }
 
 fs.mkdirSync(out, { recursive: true });
-const index = [];
-for (const record of source) {
+// A default model may already have a source under a form key, e.g. dragon-red-young.
+const sourceModels = new Set(source.map(modelKey));
+const extra = Object.keys(CreatureMiniatures.options)
+  .filter(id => id !== 'sigil' && !sourceModels.has(id))
+  .map(id => CreatureMiniatures.metadata(id));
+const indexFile = path.join(out, 'index.json');
+const existing = only.size && fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : [];
+const index = new Map(existing.map(record => [record.id, record]));
+let rendered = 0;
+for (const record of [...source, ...extra]) {
   if (only.size && !only.has(record.id)) continue;
   const rotations = {};
   for (const angle of ANGLES) {
@@ -108,13 +118,14 @@ for (const record of source) {
     continue;
   }
   const { appearance, rotations: _, image, anchor, ...meta } = record;
-  index.push({
+  index.set(record.id, {
     ...meta,
     ...(appearance ? { appearance } : {}),
     pixelsPerSquare: density,
     ...rotations['000'],
     rotations,
   });
+  rendered++;
 }
-fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify(index, null, 2) + '\n');
-console.log(`${index.length} figuras a ${density} px por casilla → ${path.relative(ROOT, out)}`);
+fs.writeFileSync(indexFile, JSON.stringify([...index.values()], null, 2) + '\n');
+console.log(`${rendered} figuras a ${density} px por casilla → ${path.relative(ROOT, out)}`);

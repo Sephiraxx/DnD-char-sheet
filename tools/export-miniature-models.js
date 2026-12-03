@@ -7,7 +7,9 @@ for (const file of [
   'miniature-wardrobe',
   'miniatures',
   'campaign-mini-models',
+  'monster-mini-models',
   'campaign-miniatures',
+  'monster-miniatures-fiends',
   'creature-miniatures',
 ])
   require('../' + file);

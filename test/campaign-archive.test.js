@@ -27,7 +27,12 @@ test('campaign archive build preserves both edge ends and offsets', async () => 
 });
 
 test('campaign restore preserves map links, copies the image, and cleans up on failure', async () => {
-  const g = load(['campaign-mini-models.js', 'creature-miniatures.js', 'campaign-archive.js']);
+  const g = load([
+    'campaign-mini-models.js',
+    'monster-mini-models.js',
+    'creature-miniatures.js',
+    'campaign-archive.js',
+  ]);
   Object.assign(g, { atob, Blob });
   const map = { name: 'Mapa', grid: {}, fog: {}, sort: 0 };
   const archive = {

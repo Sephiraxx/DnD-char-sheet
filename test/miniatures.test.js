@@ -230,10 +230,17 @@ test('el catálogo de miniaturas y la migración admiten las mismas elecciones p
   );
   for (const model of g.CampaignMiniModels)
     for (const name of [model.label, ...model.aliases]) assert.equal(C.identify(name + ' #3'), model.id, name);
-  const sql = require('fs').readFileSync(
-    require('path').join(__dirname, '../supabase/migrations/026_campaign_miniatures.sql'),
-    'utf8',
-  );
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const sql = fs
+    .readdirSync(migrations)
+    .filter(file => file.endsWith('.sql'))
+    .sort()
+    .reverse()
+    .map(file => fs.readFileSync(path.join(migrations, file), 'utf8'))
+    .find(sql => sql.includes('add constraint map_tokens_creature_model_allowed'));
+  assert.ok(sql, 'migración con la lista de modelos permitidos');
   const list = sql.split('and creature_model in (')[1].split(')')[0];
   assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(), keys.sort());
   for (const name of ['Caballero dragón', 'Bandit Hunter', 'El hombre de la capa'])

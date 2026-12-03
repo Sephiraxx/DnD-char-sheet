@@ -706,15 +706,15 @@
   function draw(ctx, key, size, descriptor) {
     const record = metadata(key, descriptor);
     const color = key.startsWith('dragon-') ? key.slice('dragon-'.length) : '';
+    const model = campaign.get(key);
     ctx.miniFigureScale = color
       ? dragonAges[record.age].figureScale
       : record.size === 'small'
-        ? 0.74
+        ? (model?.figureScale ?? 0.74)
         : record.size === 'tiny'
-          ? (tinyFigureScale[key] ?? 1)
+          ? (model?.figureScale ?? tinyFigureScale[key] ?? 1)
           : ({ bugbear: 1.36, gnoll: 1.4, cyclops: 1.045 }[key] ?? 1);
     ctx.miniRim = ['dragon-black', 'wraith', 'spider', 'raven-swarm', 'ooze'].includes(key) ? 65 : 31;
-    const model = campaign.get(key);
     if (model) return root.CampaignMiniatures.draw(ctx, model, size, record.variant);
     const palette = scales[color];
     const facing = key === 'horse-skeleton' ? 54 : palette ? (ctx.miniBoard ? 14 : 11) : 22;

@@ -5352,6 +5352,7 @@
     'wisp',
     'beholder',
     'flying-sword',
+    ...MonsterMiniModels.filter(model => model.stand).map(model => model.id),
   ]);
   const boardSpriteUrl = filename =>
     pixelMinis() ? `./assets/minis-pixel/${filename}` : `./assets/minis/${filename}?px=${CELL}`;

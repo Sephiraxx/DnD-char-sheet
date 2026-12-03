@@ -1,0 +1,22 @@
+-- Aplicar después de 031_hidden_loot.sql.
+begin;
+alter table public.map_tokens drop constraint if exists map_tokens_creature_model_allowed;
+alter table public.map_tokens add constraint map_tokens_creature_model_allowed check (creature_model is null or (kind in ('npc','monster') and creature_model in (
+    'sigil', 'goblin', 'skeleton', 'bull-skeleton', 'horse-skeleton',
+    'dragon-red', 'dragon-blue', 'dragon-green', 'dragon-black', 'dragon-white',
+    'dragon-brass', 'dragon-bronze', 'dragon-copper', 'dragon-gold', 'dragon-silver',
+    'bandit', 'scout', 'guard', 'cultist', 'druid', 'mage',
+    'priest', 'berserker', 'orc', 'hobgoblin', 'kobold', 'winged-kobold', 'gnoll',
+    'bugbear', 'ogre', 'troll', 'cyclops', 'lizardfolk', 'sahuagin', 'zombie',
+    'ogre-zombie', 'ghoul', 'wight', 'mummy', 'vampire', 'ghost', 'wraith',
+    'wisp', 'wolf', 'hyena', 'bear', 'boar', 'rat', 'cat',
+    'elk', 'goat', 'owlbear', 'lizard', 'crocodile', 'toad', 'snake',
+    'spider', 'phase-spider', 'scorpion', 'centipede', 'rust-monster', 'bat', 'hawk',
+    'owl', 'stirge', 'wasp', 'rat-swarm', 'bat-swarm', 'raven-swarm', 'insect-swarm',
+    'mimic', 'cube', 'ooze', 'flying-sword', 'armor', 'grick', 'nothic',
+    'grell', 'claw', 'minotaur', 'hill-giant', 'ettin', 'griffon', 'hippogriff',
+    'manticore', 'beholder', 'mind-flayer', 'lich',
+    'merregon', 'cambion', 'spined-devil', 'imp'
+  )));
+notify pgrst, 'reload schema';
+commit;

@@ -2037,6 +2037,25 @@
     }
   }
   const shapes = { brute, spirit, beast, serpent, arthropod, winged, swarm, dungeon, hybrid };
+  const kit = {
+    trail,
+    spike,
+    eyes,
+    stand,
+    bone,
+    dark,
+    steel,
+    leather,
+    amber,
+    metal,
+    glow,
+    brute,
+    beast,
+    winged,
+    hybrid,
+    serpent,
+    arthropod,
+  };
   const facing = {
     brute: 25,
     spirit: 20,
@@ -2050,10 +2069,13 @@
   };
   function draw(ctx, model, size, variant) {
     if (model.shape === 'person') return person(ctx, model.id, size);
-    const mesh = root.MiniatureMesh.create(model.id === 'wolf' ? 32 : facing[model.shape], ctx);
+    const monster = model.shape === 'monster';
+    const angle = monster ? (model.facing ?? 25) : model.id === 'wolf' ? 32 : facing[model.shape];
+    const mesh = root.MiniatureMesh.create(angle, ctx);
     mesh.base('#bd9b60');
-    shapes[model.shape](mesh, model.id, variant);
+    if (monster) root.MonsterSculptures[model.id](mesh, kit, variant);
+    else shapes[model.shape](mesh, model.id, variant);
     mesh.paint(ctx, size, 0.376);
   }
-  root.CampaignMiniatures = { draw };
+  root.CampaignMiniatures = { draw, kit };
 })(globalThis);

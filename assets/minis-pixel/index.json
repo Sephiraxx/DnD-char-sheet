@@ -9284,5 +9284,285 @@
         }
       }
     }
+  },
+  {
+    "id": "merregon",
+    "name": "Merregón",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "merregon_px_r000.png",
+    "anchor": {
+      "x": 24,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "merregon_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 57
+        }
+      },
+      "180": {
+        "image": "merregon_px_r180.png",
+        "anchor": {
+          "x": 31,
+          "y": 45
+        }
+      },
+      "225": {
+        "image": "merregon_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 40
+        }
+      },
+      "270": {
+        "image": "merregon_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "merregon_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "merregon_px_r000.png",
+        "anchor": {
+          "x": 24,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "merregon_px_r045.png",
+        "anchor": {
+          "x": 26,
+          "y": 51
+        }
+      },
+      "090": {
+        "image": "merregon_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 60
+        }
+      }
+    }
+  },
+  {
+    "id": "cambion",
+    "name": "Cambion",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "cambion_px_r000.png",
+    "anchor": {
+      "x": 32,
+      "y": 50
+    },
+    "rotations": {
+      "135": {
+        "image": "cambion_px_r135.png",
+        "anchor": {
+          "x": 34,
+          "y": 51
+        }
+      },
+      "180": {
+        "image": "cambion_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "cambion_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 46
+        }
+      },
+      "270": {
+        "image": "cambion_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 56
+        }
+      },
+      "315": {
+        "image": "cambion_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 55
+        }
+      },
+      "000": {
+        "image": "cambion_px_r000.png",
+        "anchor": {
+          "x": 32,
+          "y": 50
+        }
+      },
+      "045": {
+        "image": "cambion_px_r045.png",
+        "anchor": {
+          "x": 32,
+          "y": 57
+        }
+      },
+      "090": {
+        "image": "cambion_px_r090.png",
+        "anchor": {
+          "x": 26,
+          "y": 55
+        }
+      }
+    }
+  },
+  {
+    "id": "spined-devil",
+    "name": "Diablo espinoso",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "spined-devil_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "spined-devil_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "spined-devil_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "spined-devil_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "270": {
+        "image": "spined-devil_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "spined-devil_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "spined-devil_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "spined-devil_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "spined-devil_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "imp",
+    "name": "Diablillo",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "imp_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 22
+    },
+    "rotations": {
+      "135": {
+        "image": "imp_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 24
+        }
+      },
+      "180": {
+        "image": "imp_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 20
+        }
+      },
+      "225": {
+        "image": "imp_px_r225.png",
+        "anchor": {
+          "x": 18,
+          "y": 28
+        }
+      },
+      "270": {
+        "image": "imp_px_r270.png",
+        "anchor": {
+          "x": 14,
+          "y": 30
+        }
+      },
+      "315": {
+        "image": "imp_px_r315.png",
+        "anchor": {
+          "x": 18,
+          "y": 25
+        }
+      },
+      "000": {
+        "image": "imp_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 22
+        }
+      },
+      "045": {
+        "image": "imp_px_r045.png",
+        "anchor": {
+          "x": 17,
+          "y": 30
+        }
+      },
+      "090": {
+        "image": "imp_px_r090.png",
+        "anchor": {
+          "x": 14,
+          "y": 30
+        }
+      }
+    }
   }
 ]

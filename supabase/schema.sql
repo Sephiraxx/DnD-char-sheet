@@ -827,7 +827,8 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'owl','stirge','wasp','rat-swarm','bat-swarm','raven-swarm','insect-swarm',
     'mimic','cube','ooze','flying-sword','armor','grick','nothic',
     'grell','claw','minotaur','hill-giant','ettin','griffon','hippogriff',
-    'manticore','beholder','mind-flayer','lich'
+    'manticore','beholder','mind-flayer','lich',
+    'merregon','cambion','spined-devil','imp'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.
