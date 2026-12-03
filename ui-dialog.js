@@ -83,6 +83,7 @@ const UIDialog = (() => {
     if (rule?.dialog === dialog) closeRule(false);
     if (dialog.open) dialog.close();
     dialog.classList.remove('learning-modal');
+    dialog.toggleAttribute('data-bottom-sheet', Boolean(options.bottomSheet));
     dialog.toggleAttribute('data-danger', Boolean(options.danger));
     const controls = submit ? `<button class="ui-button ui-primary" type="submit">${escape(saveLabel)}</button>` : '';
     const cancelLabel = options.done || (submit ? 'Cancelar' : 'Listo');

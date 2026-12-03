@@ -727,61 +727,7 @@ const PartyUI = (() => {
     };
     draw();
   }
-  function spells() {
-    const d = R.stats(state),
-      cast = C.casting(state),
-      usable = C.usable(state),
-      grants = C.granted(state),
-      counts = C.spellCounts(state),
-      ids = [
-        ...new Set([
-          ...state.known,
-          ...C.views(state)
-            .slice(1)
-            .flatMap(v => v.known),
-          ...state.extras,
-          ...C.granted(state).prepared,
-          ...C.granted(state).known,
-          ...Object.values(state.arcanum || {}),
-        ]),
-      ];
-    let list = ids
-      .map(spellById)
-      .filter(Boolean)
-      .filter(
-        s =>
-          canon(s.name + ' ' + (s.english || '')).includes(canon(query)) &&
-          (filter === 'all' ||
-            (filter === 'ritual' && s.ritual) ||
-            (filter === 'concentration' && s.concentration) ||
-            (filter === 'reaction' && s.time === 'Reacción')),
-      );
-    list.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-    return (
-      header(
-        'Tu repertorio.',
-        `${prepNames[cast.type]} · ${className(state)} · CD ${d.dc} · Ataque ${sign(d.attack)}`,
-        button('Agregar / preparar conjuros', 'spell-manage', '') +
-          button('Crear conjuro propio', 'spell-new') +
-          button('Libros habilitados', 'campaign-sources') +
-          button('Dados y siglas', 'rules-help'),
-      ) +
-      (state.ritualCasting ? ritualControls() : '') +
-      strixhavenCard(state) +
-      GrantUI.card(state, true) +
-      `<div class="banner"><p>${cast.type === 'book' ? 'El libro conserva lo aprendido. Para lanzar, prepará hasta ' + d.prepared + ' conjuros; los rituales del libro pueden lanzarse sin prepararlos.' : cast.type === 'prepared' ? 'Podés preparar hasta ' + d.prepared + ' conjuros de clase, además de los siempre preparados y extras.' : cast.type === 'known' ? 'Máximo de clase: ' + d.known + ' conjuros y ' + d.cantrips + ' trucos.' : 'Los conjuros concedidos por objetos, raza o el DM se agregan como extras.'} Los extras del DM pueden ser de cualquier clase o nivel.</p></div>${['prepared', 'book'].includes(cast.type) ? `<p class="spell-counts">${counts.prepared}/${d.prepared} preparados por vos · ${counts.automaticPrepared} siempre preparados por subclase${counts.automaticKnown ? ' · ' + counts.automaticKnown + ' concedido(s) automáticamente' : ''}.</p>` : ''}<div class="toolbar"><input class="control" id="spell-search" type="search" aria-label="Buscar conjuros" placeholder="Buscar por nombre español o inglés…" value="${esc(query)}"><select class="control" id="spell-filter" aria-label="Filtrar conjuros">${[
-        ['all', 'Todos'],
-        ['ritual', 'Rituales'],
-        ['concentration', 'Concentración'],
-        ['reaction', 'Reacciones'],
-      ]
-        .map(([v, l]) => `<option value="${v}" ${filter === v ? 'selected' : ''}>${l}</option>`)
-        .join(
-          '',
-        )}</select></div><div class="spell-grid">${list.map(sp => `<div>${spellGrantBadge(state, sp.id, grants)}${!usable.includes(sp.id) ? '<p class="tag warn">No preparado</p>' : ''}${Object.values(state.arcanum || {}).includes(sp.id) ? '<p class="tag">Arcanum · 1 uso por descanso largo</p>' : ''}${spellCard(sp)}</div>`).join('') || '<p class="empty">Todavía no agregaste conjuros. Abrí el catálogo para elegirlos.</p>'}</div>`
-    );
-  }
-  // ---------- Conjuros: pantalla completa con tarjetas, contadores y filtros ----------
+  // ---------- Editor del repertorio ----------
   let spellOpen = '',
     spellHost = null;
   function manageSpells(level = 'all') {
@@ -1554,7 +1500,6 @@ const PartyUI = (() => {
     chooseClass,
     levelup,
     character,
-    spells,
     strixhavenCard,
     manageSpells,
     validateRepertoire,

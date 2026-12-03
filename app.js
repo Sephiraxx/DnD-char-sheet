@@ -18,8 +18,6 @@ const sign = n => (n >= 0 ? '+' : '') + n,
 let state = null,
   view = 'combat',
   history = [],
-  query = '',
-  filter = 'all',
   storageIssue = '',
   rawBroken = null,
   toastTimer;
@@ -235,11 +233,6 @@ function setPool(s, type, index, value) {
   else if (type === 'infectious') s.infectiousSpent = value;
   else s.extraResources.find(x => x.id === index).spent = value;
 }
-function pool(title, type, index = '', help = '') {
-  const max = poolMax(state, type, index),
-    used = poolValue(state, type, index);
-  return `<div class="pool-row"><div class="pool-head"><span>${title}</span><button class="text-btn" data-action="pool-edit" data-type="${type}" data-index="${esc(index)}"><strong>${used === null ? '—' : max - used} / ${max}</strong></button></div><div class="pips">${Array.from({ length: max }, (_, i) => `<button class="pip ${used === null ? 'unknown' : i < used ? 'spent' : ''}" data-action="pip" data-type="${type}" data-index="${esc(index)}" data-pip="${i}" aria-label="${esc(title)}: ${used === null ? 'ajustar cantidad' : i < used ? 'recuperar un uso' : 'gastar un uso'}">${used === null ? '?' : i < used ? '−' : UIIcons.html('cast')}</button>`).join('')}</div>${help ? `<div class="pool-help">${help}</div>` : ''}</div>`;
-}
 function spellById(id) {
   const spell = R.allSpells(state).find(s => s.id === id);
   if (id !== 'counter' || !spell) return spell;
@@ -265,49 +258,6 @@ function spellNumbersHtml(sp, slot) {
 }
 function spellDetailHTML(sp, slot) {
   return spellNumbersHtml(sp, slot) + Campaign.spellHelp(sp);
-}
-function spellCard(s) {
-  const race = typeof Campaign !== 'undefined' && Campaign.raceSpells(state).spells.some(x => x.id === s.id),
-    extra = state.extras.includes(s.id) && !race,
-    headline = R.spellHeadline(state, s);
-  return `<details class="spell" id="spell-${esc(s.id)}"><summary ${TableUI.link() ? `data-action="cast" data-id="${esc(s.id)}"` : ''}><div class="spell-title"><div><h2>${esc(s.name)}</h2>${spellHeadlineHtml(headline)}<div class="spell-meta">${s.level ? 'Nivel ' + s.level : 'Truco'} · ${esc(s.time)} · ${esc(s.range)}</div></div>${race ? '<span class="tag">Raza</span>' : extra ? '<span class="tag">Extra DM</span>' : s.concentration ? '<span class="tag">Conc.</span>' : ''}</div>${s.brief && headline !== s.brief ? `<p class="spell-brief">${esc(s.brief)}</p>` : ''}</summary><div class="spell-body"><p>${esc(s.text)}</p><p class="small">${libraryLink(s.name)}</p>${typeof OfficialContent !== 'undefined' ? OfficialContent.spellHtml(s.id) : ''}${spellNumbersHtml(s)}${button('Explicación y requisitos', 'spell-help', 'secondary', `data-id="${esc(s.id)}"`)}<p class="small">Componentes: ${esc(s.components)}<br>Duración: ${esc(s.duration)}${s.concentration ? ' · Concentración' : ''}<br>Fuente: ${esc(s.source)}</p><div class="spell-footer">${button(s.level ? 'Lanzar' : 'Usar truco', 'cast', '', `data-id="${esc(s.id)}"`)}${Classes.ritualAllowed(state, s) ? button('Ritual · sin espacio', 'ritual', 'secondary', `data-id="${esc(s.id)}"`) : ''}${button('Editar', 'spell-edit', 'secondary', `data-id="${esc(s.id)}"`)}</div></div></details>`;
-}
-// Carga: lo que llevás encima frente a tu capacidad, con la regla variante si la mesa la usa.
-function loadMeter() {
-  const c = R.carrying(state),
-    pct = Math.min(100, Math.round((c.weight / c.capacity) * 100)),
-    label = {
-      ok: 'Dentro de tu capacidad',
-      light: 'Cargado: −10 pies de velocidad',
-      heavy: 'Muy cargado: −20 pies y desventaja en pruebas, ataques y salvaciones de FUE, DES y CON',
-      over: 'Sobre tu capacidad: velocidad 5 pies (solo empujar o arrastrar)',
-      stuck: 'Más del doble de tu capacidad: no podés moverte',
-    }[c.level];
-  return `<div class="load-meter section-space ${c.level}"><div class="load-head"><b>Carga: ${c.weight} / ${c.capacity} lb</b><span>${esc(label)}</span></div><div class="meter" aria-hidden="true"><span style="width:${pct}%"></span></div><p class="small">FUE ${c.str} × 15${c.factor !== 1 ? ' × ' + c.factor : ''}. Incluye ${c.coins} lb de monedas (50 por libra). No cuenta lo que tenga como ubicación la mula, el carro, el campamento o un cofre.${c.unknown ? ` ${c.unknown} objeto(s) sin peso informado.` : ''}</p><label class="check"><input type="checkbox" data-action="encumbrance-variant" ${c.variant ? 'checked' : ''}>Regla variante de carga (Manual del Jugador): −10 pies a partir de FUE × 5 y −20 a partir de FUE × 10</label></div>`;
-}
-function gear() {
-  const total = state.gold.cp + state.gold.sp * 10 + state.gold.ep * 50 + state.gold.gp * 100 + state.gold.pp * 1000;
-  return (
-    header(
-      'Cada cosa en su lugar.',
-      'Equipo, provisiones y cuentas del viaje.',
-      button('Añadir del catálogo', 'equipment-catalog', '') + button('Añadir objeto libre', 'item-new', 'secondary'),
-    ) +
-    (typeof ammoBanner === 'function' ? ammoBanner() : '') +
-    EquipmentUI.panel(state) +
-    MagicUI.panel() +
-    `<div class="columns gear-columns"><section class="card"><div class="card-header"><h2>Inventario</h2><small>${state.inventory.length} entradas</small></div><div class="inventory-list">${state.inventory.map(x => `<div class="list-row"><div><button class="text-btn item-name" data-action="item-edit" data-id="${esc(x.id)}">${esc(x.name)}</button><p>${esc(x.category)} · ${esc(x.location)}</p></div><div class="qty"><button class="icon-btn" aria-label="Restar ${esc(x.name)}" data-action="qty" data-id="${esc(x.id)}" data-delta="-1" ${x.qty === 0 ? 'disabled' : ''}>−</button><span>${x.qty}</span><button class="icon-btn" aria-label="Sumar ${esc(x.name)}" data-action="qty" data-id="${esc(x.id)}" data-delta="1">+</button></div></div>`).join('')}</div>${loadMeter()}</section><div class="stack"><section class="card"><div class="card-header"><h2>La bolsa</h2><button class="text-btn" data-action="gold-edit">Editar saldo</button></div><div class="coin-grid">${[
-      ['cp', 'pc'],
-      ['sp', 'pp'],
-      ['ep', 'pe'],
-      ['gp', 'po'],
-      ['pp', 'ppt'],
-    ]
-      .map(([k, l]) => `<div class="coin"><strong>${state.gold[k]}</strong><span class="small">${l}</span></div>`)
-      .join(
-        '',
-      )}</div><p class="small section-space">Equivalente: ${(total / 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })} po. ${state.goldConfirmed ? '' : 'Confirmá gastos y recompensas.'}</p><div class="actions">${button('Ingreso / gasto', 'gold-transaction', '')}</div></section><section class="card ${state.classId ? 'legacy-only' : ''}"><div class="card-header"><h2>${esc(state.mule.name)}</h2><span class="tag">CA 10</span></div><div class="hp-number" style="font-size:2.8rem">${state.mule.hp ?? '—'}<small> / ${state.mule.max} PG</small></div><p class="small section-space">40 pies · Iniciativa +0 · Mediana<br>Pezuñas +2 · 1d4 + 2 contundente<br>Paso firme: ventaja FUE/DES contra derribo.</p><p class="small">Carga: 420 lb. Con carro: 2.100 lb incluido el carro. El DM maneja su conducta; no es un ataque adicional automático. Un personaje puede ir en el carro; la mula no es de un tamaño mayor que él.</p>${button('Editar mula', 'mule')}</section><section class="card ${state.classId ? 'legacy-only' : ''}"><h2>Comerciante gremial</h2><p class="small">Cuota: 5 po al mes. Herramientas de navegante: competencia confirmada, juego físico por confirmar. No se añadieron raciones, cuerda ni otros objetos que no tuvieras.</p></section></div></div>`
-  );
 }
 // ---------- Notas que se guardan solas ----------
 // Mientras escribís, el texto queda como borrador en este dispositivo (sobrevive a cambiar de sección
@@ -489,10 +439,11 @@ function render() {
       }
     : null;
   const main = $('#main');
-  const combatDetails = new Map(
-    [...main.querySelectorAll('[data-combat-detail]')].map(el => [el.dataset.combatDetail, el.open]),
-  );
-  const combatFocus = document.activeElement?.closest('#main .sheet-combat button');
+  const disclosures = '[data-combat-detail], [data-gear-container]';
+  const disclosureKey = el => el.dataset.combatDetail ?? el.dataset.gearContainer;
+  const opened = new Map([...main.querySelectorAll(disclosures)].map(el => [disclosureKey(el), el.open]));
+  const actionFocus = document.activeElement?.closest('#main :is(.sheet-combat, .sheet-spells, .sheet-gear) button');
+  const searchFocused = document.activeElement?.id === 'spell-search';
   $('#main').innerHTML =
     (storageIssue ? `<div class="banner"><p>${esc(storageIssue)}</p>${button('Mi ficha', 'settings')}</div>` : '') +
     (view === 'combat'
@@ -501,8 +452,8 @@ function render() {
     (
       {
         combat,
-        spells: spellPage,
-        gear,
+        spells: SpellUI.render,
+        gear: GearUI.render,
         character,
         traits: () =>
           header(
@@ -520,21 +471,25 @@ function render() {
         table: TableUI.page,
       }[view] || combat
     )();
-  for (const el of main.querySelectorAll('[data-combat-detail]')) {
-    if (combatDetails.has(el.dataset.combatDetail)) el.open = combatDetails.get(el.dataset.combatDetail);
+  for (const el of main.querySelectorAll(disclosures)) {
+    if (opened.has(disclosureKey(el))) el.open = opened.get(disclosureKey(el));
   }
-  if (combatFocus) {
-    const parent = combatFocus.closest('.ui-segment, .sheet-filters');
-    const scope = parent ? main.querySelector(parent.matches('.ui-segment') ? '.ui-segment' : '.sheet-filters') : main;
+  if (actionFocus) {
+    const scopeSelector = ['.ui-segment', '.sheet-filters', '#spell-detail'].find(selector =>
+      actionFocus.closest(selector),
+    );
+    const scope = scopeSelector ? main.querySelector(scopeSelector) : main;
     [...(scope?.querySelectorAll('button') || [])]
       .find(el =>
-        combatFocus.hasAttribute('data-turn-trigger')
+        actionFocus.hasAttribute('data-turn-trigger')
           ? el.hasAttribute('data-turn-trigger')
-          : Object.keys(combatFocus.dataset).length &&
-            Object.entries(combatFocus.dataset).every(([k, value]) => el.dataset[k] === value),
+          : Object.keys(actionFocus.dataset).length &&
+            (view === 'combat' || el.className === actionFocus.className) &&
+            Object.entries(actionFocus.dataset).every(([k, value]) => el.dataset[k] === value),
       )
       ?.focus({ preventScroll: true });
   }
+  if (searchFocused) $('#spell-search')?.focus({ preventScroll: true });
   scrollTo(0, y);
   if (typing) {
     const el = document.querySelector(`[data-autosave="${typing.f}"]`);
@@ -561,8 +516,7 @@ function go() {
   view = homeOrView();
   if (state && ['spells', 'gear', 'character', 'traits', 'class'].includes(view))
     globalThis.OfficialContent?.ready().catch(() => {});
-  query = '';
-  filter = 'all';
+  SpellUI.reset();
   render();
   scrollTo(0, 0);
 }
@@ -1073,18 +1027,24 @@ function goldEdit() {
       }),
   );
 }
-function transaction() {
+function transaction(e) {
+  const mode = e?.dataset.mode;
+  const verb = mode === 'give' ? 'Dar' : mode === 'spend' ? 'Gastar' : '';
   modal(
-    'Ingreso o gasto',
-    `<div class="form-grid">${select(
-      'Movimiento',
-      'tipo',
-      [
-        ['income', 'Ingreso'],
-        ['expense', 'Gasto'],
-      ],
-      'expense',
-    )}${field('Cantidad', 'cantidad', '', 'number', 'min="0.01" max="999999" step="0.01" required')}${select(
+    verb ? verb + ' monedas' : 'Ingreso o gasto',
+    `<div class="form-grid">${
+      verb
+        ? '<input type="hidden" name="tipo" value="expense">'
+        : select(
+            'Movimiento',
+            'tipo',
+            [
+              ['income', 'Ingreso'],
+              ['expense', 'Gasto'],
+            ],
+            'expense',
+          )
+    }${field('Cantidad', 'cantidad', '', 'number', 'min="0.01" max="999999" step="0.01" required')}${select(
       'Moneda',
       'moneda',
       [
@@ -1116,13 +1076,14 @@ function transaction() {
           : PartyView.pay(state.gold, coins);
       if (!next) throw Error('No alcanza el saldo: tenés ' + PartyView.goldText(state.gold) + '.');
       commit(
-        `${income ? 'Ingreso' : 'Gasto'}: ${fd.get('cantidad')} ${{ cp: 'pc', sp: 'pp', ep: 'pe', gp: 'po', pp: 'ppt' }[coin]} · ${fd.get('motivo')}`,
+        `${income ? 'Ingreso' : mode === 'give' ? 'Entrega' : 'Gasto'}: ${fd.get('cantidad')} ${{ cp: 'pc', sp: 'pp', ep: 'pe', gp: 'po', pp: 'ppt' }[coin]} · ${fd.get('motivo')}`,
         s => {
           s.gold = next;
           s.goldConfirmed = true;
         },
       );
     },
+    verb || 'Guardar',
   );
 }
 function editStats() {
@@ -1151,9 +1112,6 @@ function levelup() {
 }
 function character() {
   return PartyUI.character();
-}
-function spellPage() {
-  return PartyUI.spells();
 }
 function settings() {
   modal(
@@ -1522,6 +1480,8 @@ PartyUI.install();
 GrantUI.install();
 Campaign.install();
 EquipmentUI.install();
+SpellUI.install();
+GearUI.install();
 TableUI.install();
 AttackUI.install();
 MulticlassUI.install();
@@ -1573,19 +1533,6 @@ document.addEventListener('input', e => {
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(flushNotes, 1500);
     return;
-  }
-  if (e.target.id === 'spell-search') {
-    let pos = e.target.selectionStart;
-    query = e.target.value;
-    render();
-    $('#spell-search').focus();
-    $('#spell-search').setSelectionRange(pos, pos);
-  }
-});
-document.addEventListener('change', e => {
-  if (e.target.id === 'spell-filter') {
-    filter = e.target.value;
-    render();
   }
 });
 $('#import-file').addEventListener('change', async e => {

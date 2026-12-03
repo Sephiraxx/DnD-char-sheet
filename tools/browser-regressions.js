@@ -730,6 +730,7 @@ async function main() {
     }
 
     await page.goto(base + 'app.html?abrir#gear');
+    await page.getByRole('button', { name: '+ Agregar objeto', exact: true }).click();
     await page.getByRole('button', { name: 'Añadir del catálogo' }).click();
     const sermon = page.locator('#dialog-form [name=equipmentId] option[value=sermon]');
     const itemSearch = page.getByRole('searchbox', { name: 'Buscar objeto' });
@@ -2082,6 +2083,7 @@ async function main() {
     await require('./browser-ui-foundation')(browser, base, check, errors);
     await require('./browser-dm-screen')(browser, base, check, errors);
     await require('./browser-sheet').regressions(browser, base, check, errors);
+    await require('./browser-spells-gear').regressions(browser, base, check, errors);
     await require('./browser-creator').regressions(browser, base, check, errors);
     await require('./browser-dialogs')(browser, base, check, errors);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));

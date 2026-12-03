@@ -46,6 +46,7 @@ const AttackUI = (() => {
           return row({
             name: item.name,
             meta: MODES[tab] + (tab === 'action' && n > 1 ? ' · ' + n + ' ataques' : ''),
+            properties: meta.join(' · '),
             impact: sign(p.toHit),
             effect: dmgText(p),
             reason: why,

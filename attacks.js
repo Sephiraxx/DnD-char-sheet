@@ -337,25 +337,23 @@
 
   // ---------- Munición ----------
   // Qué gasta cada arma con la propiedad Munición, y cómo se reconoce en el inventario (por catálogo o nombre).
+  // Crossbows go first: their catalog ids ("crossbow-…") also contain "bow".
   const AMMO = [
-    { label: 'flechas', weapon: /arco|bow/i, item: /^arrow$|flecha|arrow/i },
     { label: 'virotes', weapon: /ballesta|crossbow/i, item: /^crossbow-bolt$|virote|bolt/i },
+    { label: 'flechas', weapon: /arco|bow/i, item: /^arrow$|flecha|arrow/i },
     { label: 'balas', weapon: /honda|sling|pistola|mosquete|rifle|pistol|musket/i, item: /bala|bullet/i },
     { label: 'agujas', weapon: /cerbatana|blowgun/i, item: /aguja|needle/i },
   ];
+  const isAmmo = (row, type) =>
+    row.category !== 'Armas' &&
+    (type ? [type] : AMMO).some(a => a.item.test(row.equipmentId || '') || a.item.test(row.name));
   // { label, rows (con cantidad), total, next (la fila de la que sale el próximo disparo) } o null.
   function ammoFor(s, item) {
     const w = item && !item.unarmed && weaponOf(item);
     if (!w || !w.props.includes('Munición')) return null;
     const a = AMMO.find(x => x.weapon.test((item.equipmentId || '') + ' ' + item.name));
     if (!a) return null;
-    const rows = (s.inventory || []).filter(
-      x =>
-        x.id !== item.id &&
-        x.category !== 'Armas' &&
-        (a.item.test(x.equipmentId || '') || a.item.test(x.name)) &&
-        x.qty > 0,
-    );
+    const rows = (s.inventory || []).filter(x => x.id !== item.id && isAmmo(x, a) && x.qty > 0);
     // Primero la munición común; la mágica se usa cuando no queda otra (o la elige la persona en Equipo).
     const next = rows.find(x => !x.magic) || rows[0] || null;
     return { label: a.label, rows, total: rows.reduce((t, x) => t + x.qty, 0), next };
@@ -389,6 +387,7 @@
   }
 
   root.Attacks = {
+    isAmmo,
     ammoFor,
     ammoBonus,
     spendAmmo,
