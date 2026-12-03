@@ -16,7 +16,9 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'mimic', 'cube', 'ooze', 'flying-sword', 'armor', 'grick', 'nothic',
     'grell', 'claw', 'minotaur', 'hill-giant', 'ettin', 'griffon', 'hippogriff',
     'manticore', 'beholder', 'mind-flayer', 'lich',
-    'merregon', 'cambion', 'spined-devil', 'imp'
+    'merregon', 'cambion', 'spined-devil', 'imp',
+    'tiamat', 'sul-khatesh', 'demogorgon', 'orcus', 'zariel', 'bel',
+    'kostchtchie', 'yeenoghu', 'rakdos', 'graz-zt', 'baphomet', 'fraz-urb-luu'
   )));
 notify pgrst, 'reload schema';
 commit;
