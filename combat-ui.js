@@ -107,6 +107,9 @@ function combatReason(o) {
 function sheetButton(label, action, style = 'quiet', attrs = '') {
   return `<button type="button" class="ui-button ui-${style}" data-action="${action}" ${attrs}>${label}</button>`;
 }
+function sheetRule(name, content) {
+  return `<span data-rule-source>${sheetButton('?', 'combat-rule', 'quiet ui-icon-button', `data-name="${esc(name)}" aria-label="Regla de ${esc(name)}" aria-haspopup="dialog"`)}<template>${content}</template></span>`;
+}
 function combatRow({ name, meta, impact = '', effect = '', reason = '', rule = '', action, spell = '' }) {
   const [label, key, attrs] = action;
   const favorite = spell && favoriteIds().includes(spell);
@@ -256,7 +259,8 @@ function combatPoolRow(name, max, used, pip, edit, attrs, note = '', help = '') 
     max <= 6 && used != null
       ? `<div class="ui-pips" role="group" aria-label="${label}">${Array.from({ length: max }, (_, i) => {
           const ready = i >= used;
-          return `<button type="button" class="ui-pip" data-action="${pip}" ${attrs} data-pip="${i}" aria-pressed="${ready}" aria-label="${label}: ${ready ? 'gastar un uso' : 'recuperar un uso'} (${i + 1})"></button>`;
+          const action = typeof pip === 'function' ? pip(ready) : pip;
+          return `<button type="button" class="ui-pip" data-action="${action}" ${attrs} data-pip="${i}" ${typeof pip === 'function' ? 'data-pip-controlled' : ''} aria-pressed="${ready}" aria-label="${label}: ${ready ? 'gastar un uso' : 'recuperar un uso'} (${i + 1})"></button>`;
         }).join('')}</div>`
       : '';
   const adjust = sheetButton(count, edit, 'quiet ui-count', `${attrs} aria-label="Ajustar ${label} (${count})"`);
@@ -798,7 +802,11 @@ function installCombatActions() {
     },
     'combat-conditions': () => modal('Estados', `<div data-combat-dialog="conditions">${combatConditions()}</div>`),
     'combat-rule': e =>
-      combatPopover(e, e.dataset.name, e.closest('.ui-action-row').querySelector('template').innerHTML),
+      combatPopover(
+        e,
+        e.dataset.name,
+        e.closest('[data-rule-source], .ui-action-row').querySelector('template').innerHTML,
+      ),
     'combat-class-pip': e => {
       const r = Classes.resources(state).find(x => x.id === e.dataset.id);
       if (!r) throw Error('Recurso no disponible.');

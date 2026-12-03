@@ -878,3 +878,112 @@ label.field.key-ability {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Subida de nivel con los controles del creador y la superficie de los diálogos. */
+[data-ui-style] #levelup:not([hidden]) {
+  --dialog-gutter: clamp(14px, 2.8vw, 26px);
+  --dialog-target: 40px;
+  display: grid;
+  place-items: center;
+  background: #02080dc2;
+  padding: 20px;
+}
+[data-ui-style] #levelup .creator-shell {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(100%, 840px);
+  height: min(720px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+}
+#levelup .creator-head h1 {
+  font-family: var(--ui-display);
+}
+#levelup .creator-head h1:focus {
+  outline: none;
+}
+#levelup .creator-rail {
+  flex-wrap: wrap;
+  gap: 0 4px;
+  padding: 0 var(--dialog-gutter);
+  border-color: var(--ui-line);
+}
+[data-ui-style] #levelup .creator-step {
+  border-radius: 0;
+  padding-inline: 8px;
+}
+[data-ui-style] #levelup .creator-step.cur {
+  color: var(--ui-gold);
+  border-block-end-color: var(--ui-gold);
+}
+#levelup .creator-body {
+  padding-block: 15px 24px;
+  overflow-wrap: anywhere;
+}
+#levelup .creator-body > * + * {
+  margin-block-start: 12px;
+}
+#levelup .creator-error:empty {
+  display: none;
+}
+#levelup .creator-foot {
+  justify-content: space-between;
+  background: var(--ui-surface);
+}
+#levelup .creator-summary {
+  color: var(--ui-muted);
+}
+[data-ui-style] #levelup .levelup-path {
+  min-height: 60px;
+  white-space: normal;
+  text-align: start;
+}
+[data-ui-style] #levelup .levelup-path[aria-pressed='true'] {
+  border-color: var(--ui-gold);
+  background: var(--ui-selected-bg);
+  color: var(--ui-gold);
+}
+[data-ui-style] #levelup .creator-card {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-inset);
+  color: var(--ui-text);
+}
+[data-ui-style] #levelup .creator-card.selected {
+  border-color: var(--ui-gold);
+  background: var(--ui-selected-bg);
+}
+#levelup .creator-card :is(.creator-meta, .creator-brief) {
+  color: var(--ui-muted);
+}
+#levelup .creator-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#levelup .levelup-prepared b {
+  color: var(--ui-gold);
+}
+@media (max-width: 600px) {
+  [data-ui-style] #levelup:not([hidden]) {
+    padding: 0;
+  }
+  [data-ui-style] #levelup .creator-shell {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  #levelup :is(.creator-step, .creator-card, input, select, summary) {
+    min-height: 40px;
+  }
+  #levelup .creator-foot {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #levelup .creator-foot > .sheet-cluster {
+    margin-inline-start: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #levelup :is(.creator-step, .creator-card, .ui-button) {
+    transition: none;
+  }
+}

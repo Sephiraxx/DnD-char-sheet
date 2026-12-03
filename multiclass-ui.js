@@ -77,7 +77,7 @@ const MulticlassUI = (() => {
   function section() {
     const list = C.views(state).slice(1);
     const st = Rules.stats(state);
-    return `<section class="card section-space"><div class="card-header"><h2>Multiclase</h2>${button('Subir de nivel', 'levelup', '')}</div>
+    return `<section class="ui-section sheet-part-section"><h2>Multiclase</h2><details class="sheet-part-disclosure" id="sheet-multiclass" data-sheet-detail="multiclass" ${list.length ? 'open' : ''}><summary>${list.length ? esc(label(state)) : 'Una sola clase'}</summary>
       <p>Nivel de personaje <b>${C.totalLevel(state)}</b> · Competencia ${sign(st.prof)} · Dados de Golpe ${st.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + ')}${st.pact ? ` · Pacto mágico: ${st.pact.max} espacio(s) de nivel ${st.pact.level}` : ''}</p>
       ${
         list.length
@@ -105,7 +105,7 @@ const MulticlassUI = (() => {
               })
               .join('')
           : '<p class="small muted">Una sola clase. Con «Subir de nivel» podés sumar otra clase (multiclase).</p>'
-      }</section>`;
+      }<div class="sheet-cluster">${sheetButton('Subir de nivel', 'levelup', 'secondary')}</div></details></section>`;
   }
 
   function install() {

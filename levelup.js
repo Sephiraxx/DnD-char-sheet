@@ -22,8 +22,8 @@ const LevelUp = (() => {
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   const canon = v => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const btn = (label, a, cls = '', attrs = '') =>
-    `<button type="button" class="button ${cls}" data-lv="${a}" ${attrs}>${label}</button>`;
+  const btn = (label, a, style = 'primary', attrs = '') =>
+    `<button type="button" class="ui-button ui-${style}" data-lv="${a}" ${attrs}>${label}</button>`;
   const mod = n => Math.floor((Number(n) - 10) / 2);
   // Efectos automáticos de dotes (feats.js), si está cargado.
   const fx = () => (typeof FeatFX !== 'undefined' ? FeatFX : null);
@@ -181,7 +181,7 @@ const LevelUp = (() => {
     if (!host) {
       host = document.createElement('div');
       host.id = 'levelup';
-      host.className = 'creator-host';
+      host.className = 'creator-host ui-dialog';
       host.setAttribute('role', 'dialog');
       host.setAttribute('aria-modal', 'true');
       host.setAttribute('aria-label', 'Subir de nivel');
@@ -218,14 +218,15 @@ const LevelUp = (() => {
     const id = list[step][0],
       top = host.querySelector('.creator-body')?.scrollTop || 0,
       c = C.info(base);
-    host.innerHTML = `<div class="creator-shell"><header class="creator-head"><div><p class="eyebrow">${editMode ? `OPCIONES DE CLASE · ${esc(c.name).toUpperCase()} ${base.level}` : spellsOnly ? `CONJUROS · ${esc(c.name).toUpperCase()} ${base.level}` : `${target && !base.level ? 'SUMAR CLASE' : 'SUBIR DE NIVEL'} · ${esc(c.name).toUpperCase()} ${target && !base.level ? at() : base.level + ' → ' + at()}`}${target ? ' · MULTICLASE' : ''} · PASO ${step + 1} DE ${list.length}</p><h1>${esc(list[step][1])}</h1></div><div class="actions">${btn('Salir', 'close', 'secondary')}</div></header><nav class="creator-rail" aria-label="Pasos">${list
+    host.dataset.step = id;
+    host.innerHTML = `<div class="creator-shell ui-surface ui-dialog-layout"><header class="creator-head ui-dialog-head"><div><p class="eyebrow">${editMode ? `OPCIONES DE CLASE · ${esc(c.name).toUpperCase()} ${base.level}` : spellsOnly ? `CONJUROS · ${esc(c.name).toUpperCase()} ${base.level}` : `${target && !base.level ? 'SUMAR CLASE' : 'SUBIR DE NIVEL'} · ${esc(c.name).toUpperCase()} ${target && !base.level ? at() : base.level + ' → ' + at()}`}${target ? ' · MULTICLASE' : ''} · PASO ${step + 1} DE ${list.length}</p><h1 class="ui-heading" tabindex="-1">${esc(list[step][1])}</h1></div>${btn(UIIcons.html('close'), 'close', 'quiet ui-icon-button', 'aria-label="Salir"')}</header><nav class="creator-rail" aria-label="Pasos">${list
       .map(
         ([, label], i) =>
-          `<button type="button" class="creator-step ${i === step ? 'cur' : i < step ? 'done' : ''}" data-lv="go" data-i="${i}" ${i > step ? 'disabled' : ''}>${i < step ? `${UIIcons.html('check', { label: 'Completado' })} ` : i + 1 + ' · '}${esc(label)}</button>`,
+          `<button type="button" class="ui-tab creator-step ${i === step ? 'cur' : i < step ? 'done' : ''}" data-lv="go" data-i="${i}" ${i === step ? 'aria-current="step"' : i > step ? 'disabled' : ''}>${i < step ? `${UIIcons.html('check', { label: 'Completado' })} ` : ''}${esc(label)}</button>`,
       )
       .join(
         '',
-      )}</nav><form class="creator-body" id="levelup-form" novalidate><div id="levelup-error" class="creator-error" role="alert"></div>${body(id)}</form><footer class="creator-foot"><p class="creator-summary">${summary()}</p><div class="actions">${step ? btn('Atrás', 'back', 'secondary') : ''}${btn(id === 'review' ? (editMode || spellsOnly ? 'Guardar' : 'Confirmar subida') : 'Siguiente', 'next')}</div></footer></div>`;
+      )}</nav><form class="creator-body ui-dialog-body" id="levelup-form" novalidate><div id="levelup-error" class="creator-error" role="alert"></div>${body(id)}</form><footer class="creator-foot ui-dialog-actions"><p class="creator-summary">${summary()}</p><div class="sheet-cluster">${step ? btn('Atrás', 'back', 'secondary') : ''}${btn(id === 'review' ? (editMode || spellsOnly ? 'Guardar' : 'Confirmar subida') : 'Siguiente', 'next')}</div></footer></div>`;
     const b = host.querySelector('.creator-body');
     if (swap) {
       host.querySelector('.eyebrow').textContent =
@@ -247,7 +248,7 @@ const LevelUp = (() => {
 
   // 1. Qué ganás
   function overview() {
-    const n = { ...base, level: at() },
+    const n = next(),
       feats = C.features(n).filter(f => f.level === at()),
       before = R.stats(base),
       after = R.stats(next()),
@@ -271,7 +272,7 @@ const LevelUp = (() => {
     ].filter(Boolean);
     const mcNote =
       target && typeof MulticlassUI !== 'undefined' ? MulticlassUI.joinNotes(state, target, !base.level) : '';
-    return `${mcNote}<section class="card"><h2>${esc(C.info(base).name)} ${at()}${target ? ' · nivel de personaje ' + (R.totalLevel(state) + 1) : ''}</h2><ul class="creator-list levelup-gains">${items.join('') || '<li>Mejoras de recursos y de rasgos que ya tenés.</li>'}</ul><p class="small">Subir de nivel no es un descanso: los recursos gastados se conservan.</p></section>`;
+    return `${mcNote}<section class="ui-card"><h2>${esc(C.info(base).name)} ${at()}${target ? ' · nivel de personaje ' + (R.totalLevel(state) + 1) : ''}</h2><ul class="creator-list levelup-gains">${items.join('') || '<li>Mejoras de recursos y de rasgos que ya tenés.</li>'}</ul><p class="sheet-meta">Conservás los recursos que ya gastaste.</p></section>`;
   }
 
   // 2. PG
@@ -285,13 +286,13 @@ const LevelUp = (() => {
     ]
       .map(
         ([v, l]) =>
-          `<button type="button" class="chip ${d.hpMethod === v ? 'selected' : ''}" data-lv="hpmethod" data-v="${v}" aria-pressed="${d.hpMethod === v}">${l}</button>`,
+          `<button type="button" class="ui-button ui-secondary levelup-path" data-lv="hpmethod" data-v="${v}" aria-pressed="${d.hpMethod === v}">${l}</button>`,
       )
       .join('')}</div>${
       d.hpMethod === 'rolled'
-        ? `<div class="actions">${btn(d.rolled ? 'Volver a tirar' : 'Tirar d' + c.die, 'hproll', d.rolled ? 'secondary' : '')}</div><div class="form-grid">${field('Resultado del d' + c.die + ' (o tu dado físico)', 'hpRoll', d.hpRoll, 'number', `min="1" max="${c.die}" inputmode="numeric"`)}</div>`
+        ? `<div class="sheet-cluster">${btn(d.rolled ? 'Volver a tirar' : 'Tirar d' + c.die, 'hproll', d.rolled ? 'secondary' : 'primary')}</div><div class="form-grid">${field('Resultado del d' + c.die + ' (o tu dado físico)', 'hpRoll', d.hpRoll, 'number', `min="1" max="${c.die}" inputmode="numeric"`)}</div>`
         : ''
-    }<p>Sumás <b>${Math.max(1, (d.hpMethod === 'rolled' ? Number(d.hpRoll) || 0 : avg) + con)}</b> PG máximos.</p>`;
+    }<p class="ui-card">Sumás <b>${Math.max(1, (d.hpMethod === 'rolled' ? Number(d.hpRoll) || 0 : avg) + con)}</b> PG máximos.</p>`;
   }
 
   // 3. Subclase
@@ -320,7 +321,7 @@ const LevelUp = (() => {
     ]
       .map(
         ([v, l]) =>
-          `<button type="button" class="chip ${d.asi === v ? 'selected' : ''}" data-lv="asimode" data-v="${v}" aria-pressed="${d.asi === v}">${l}</button>`,
+          `<button type="button" class="ui-button ui-secondary levelup-path" data-lv="asimode" data-v="${v}" aria-pressed="${d.asi === v}">${l}</button>`,
       )
       .join('')}</div>`;
     if (d.asi === 'scores') {
@@ -338,14 +339,14 @@ const LevelUp = (() => {
       .filter(f => !q || canon(f.name + ' ' + (f.english || '')).includes(canon(q)))
       .sort((a, b) => a.name.localeCompare(b.name, 'es'));
     const chosen = Catalog.feats.find(f => f.id === d.feat);
-    return `${tabs}<div class="creator-search"><input type="search" name="q" value="${esc(q)}" placeholder="Buscar dote" aria-label="Buscar dote"></div><div class="creator-grid small-cards">${list
+    return `${tabs}<div class="creator-search"><input class="ui-control" type="search" name="q" value="${esc(q)}" placeholder="Buscar dote" aria-label="Buscar dote"></div><div class="creator-grid small-cards">${list
       .map(
         f =>
           `<button type="button" class="creator-card ${d.feat === f.id ? 'selected' : ''}" data-lv="feat" data-id="${f.id}" aria-pressed="${d.feat === f.id}"><span class="creator-card-title">${esc(f.name)}</span><span class="creator-meta">${esc(f.sourceKey)}${f.prerequisite ? ' · Requisito: ' + esc(TraitsEs.prereq(f.prerequisite)) : ''}</span>${(b => (b ? `<span class="creator-brief">${esc(b.length > 200 ? b.slice(0, 199) + '…' : b)}</span>` : ''))(fx()?.describe?.(f.id, base).brief || fx()?.summary(f.id) || '')}${fx()?.describe && fx().describe(f.id, base).brief && fx().summary(f.id) ? `<span class="creator-meta">${esc(fx().summary(f.id))}</span>` : ''}</button>`,
       )
       .join(
         '',
-      )}</div>${chosen ? `<section class="card creator-detail"><h3>${esc(chosen.name)}</h3>${(b => (b ? `<p>${esc(b)}</p>` : ''))(fx()?.describe?.(chosen.id, base).brief || TraitsEs.brief('feat:' + chosen.id))}${typeof LibraryText !== 'undefined' ? LibraryText.html(LibraryText.feat(chosen.id), true) : ''}${featDetail(chosen.id)}<label class="field">Tus elecciones y notas de la dote<textarea name="featNotes" maxlength="1000" placeholder="Por ejemplo: +1 a Destreza; trucos elegidos…">${esc(d.featNotes)}</textarea></label></section>` : ''}`;
+      )}</div>${chosen ? `<section class="ui-card creator-detail"><h3>${esc(chosen.name)}</h3>${(b => (b ? `<p>${esc(b)}</p>` : ''))(fx()?.describe?.(chosen.id, base).brief || TraitsEs.brief('feat:' + chosen.id))}${typeof LibraryText !== 'undefined' ? LibraryText.html(LibraryText.feat(chosen.id), true) : ''}${featDetail(chosen.id)}<label class="field">Tus elecciones y notas de la dote<textarea name="featNotes" maxlength="1000" placeholder="Por ejemplo: +1 a Destreza; trucos elegidos…">${esc(d.featNotes)}</textarea></label></section>` : ''}`;
   }
 
   // Lo que hace la dote, lo que se elige ahora y lo que queda a cargo del jugador.
@@ -421,7 +422,8 @@ const LevelUp = (() => {
     };
     if (!sp.cantrips && !sp.known && !sp.book && !['prepared', 'book'].includes(sp.type))
       return '<p>No hay conjuros nuevos para elegir en esta clase por ahora.</p>';
-    let out = `<div class="creator-search"><input type="search" name="q" value="${esc(q)}" placeholder="Buscar conjuro" aria-label="Buscar conjuro"></div>`;
+    const before = R.stats(base).prepared;
+    let out = `${sp.prepared && sp.prepared !== before ? `<p class="ui-card levelup-prepared">Límite de preparados <b>${before} → ${sp.prepared}</b></p>` : ''}<div class="creator-search"><input class="ui-control" type="search" name="q" value="${esc(q)}" placeholder="Buscar conjuro" aria-label="Buscar conjuro"></div>`;
     if (sp.cantrips)
       out += section(
         'cantrips',
@@ -482,7 +484,7 @@ const LevelUp = (() => {
   function review() {
     if (spellsOnly) {
       const names = ids => ids.map(id => Catalog.spells.find(x => x.id === id)?.name || id).join(', ');
-      return `<section class="card"><h2>${esc(C.info(base).name)} · conjuros</h2><ul class="creator-list">${
+      return `<section class="ui-card"><h2>${esc(C.info(base).name)} · conjuros</h2><ul class="creator-list">${
         [
           d.cantrips.length ? `<li>Trucos nuevos: ${esc(names(d.cantrips))}</li>` : '',
           d.known.length ? `<li>Conjuros nuevos: ${esc(names(d.known))}</li>` : '',
@@ -493,7 +495,7 @@ const LevelUp = (() => {
       }</ul></section>`;
     }
     if (editMode)
-      return `<section class="card"><h2>${esc(base.name)} · opciones de clase</h2><ul class="creator-list">${
+      return `<section class="ui-card"><h2>${esc(base.name)} · opciones de clase</h2><ul class="creator-list">${
         Object.entries(d.choices)
           .filter(([, v]) => v.length)
           .map(
@@ -508,9 +510,13 @@ const LevelUp = (() => {
       sub = d.subclass && D.subclasses.find(x => x.id === d.subclass),
       feat = d.asi === 'feat' && Catalog.feats.find(f => f.id === d.feat),
       names = ids => ids.map(id => Catalog.spells.find(s => s.id === id)?.name || id).join(', ');
-    return `<section class="card"><h2>${esc(base.name)} · ${esc(C.info(base).name)} ${at()}</h2><ul class="creator-list">${[
+    const features = C.features(n).filter(f => f.level === at());
+    return `<section class="ui-card"><h2>${esc(base.name)} · ${esc(C.info(base).name)} ${at()}</h2><ul class="creator-list">${[
       `<li>PG máximos ${before.maxHP} → <b>${after.maxHP}</b> (${d.hpMethod === 'rolled' ? 'tirada ' + d.hpRoll : 'promedio'})</li>`,
       sub ? `<li>Subclase: <b>${esc(sub.name)}</b></li>` : '',
+      features.length
+        ? `<li>Rasgos<ul>${features.map(f => `<li><b>${esc(f.name)}</b>${f.es ? ` <span class="sheet-meta">· ${esc(f.es.split(/\n\s*\n/)[0])}</span>` : ''}</li>`).join('')}</ul></li>`
+        : '',
       needs().asi
         ? feat
           ? `<li>Dote: <b>${esc(feat.name)}</b></li>`
@@ -518,6 +524,9 @@ const LevelUp = (() => {
         : '',
       d.cantrips.length ? `<li>Trucos: ${esc(names(d.cantrips))}</li>` : '',
       d.known.length ? `<li>Conjuros: ${esc(names(d.known))}</li>` : '',
+      after.prepared && before.prepared !== after.prepared
+        ? `<li>Límite de preparados: ${before.prepared} → ${after.prepared}</li>`
+        : '',
       ['prepared', 'book'].includes(spellPlan().type) && d.prepared.length
         ? `<li>Preparados: ${esc(names(d.prepared))}</li>`
         : '',

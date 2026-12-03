@@ -16,6 +16,7 @@ function wizard() {
   const error = { textContent: '' },
     listeners = {};
   const host = {
+    dataset: {},
     hidden: true,
     innerHTML: '',
     setAttribute() {},

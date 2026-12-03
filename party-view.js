@@ -202,7 +202,7 @@
   }
 
   // Tarjeta de un integrante. `actions` es HTML extra (botones del DM).
-  function card(x, { actions = '', owner = '', mine = false, online = false, showGold = false } = {}) {
+  function card(x, { actions = '', owner = '', mine = false, online = false, showGold = false, compactId = '' } = {}) {
     if (x.broken)
       return `<article class="card party-card"><h3>${esc(x.name)}</h3><p class="muted">No se pudo leer esta ficha.</p>${actions}</article>`;
     const hpKnown = x.hp !== null && x.hp !== undefined;
@@ -219,15 +219,20 @@
         ? `<span class="chip warn">Salvaciones: ${x.death.success}${UIIcons.html('check', { label: 'Éxitos' })} ${x.death.failure}${UIIcons.html('close', { label: 'Fallos' })}</span>`
         : '',
     ].join('');
-    return `<article class="card party-card ${hpClass(x)} ${x.onTurn ? 'on-turn' : ''} ${mine ? 'mine' : ''}"${/^[a-z]+$/.test(x.cls || '') ? ` data-cls="${x.cls}"` : ''}${x.color ? ` style="--accent:${x.color}"` : ''}>
-      <div class="party-card-head"><div class="party-who"><span class="party-avatar" aria-hidden="true">${avatar(x)}</span><div><h3>${online ? '<span class="online-dot" title="Con la aplicación abierta"></span>' : ''}${esc(x.name)}${x.onTurn ? ' <span class="chip turn">En turno</span>' : ''}</h3><p class="small muted">${esc(x.line)}${x.race ? ' · ' + esc(x.race) : ''}${owner ? ' · ' + esc(owner) : ''}</p></div></div>
-      <div class="party-ac" title="Clase de armadura"><b>${x.ac}</b><span>CA</span></div></div>
-      <div class="party-hp"><div class="meter" aria-hidden="true"><span style="width:${pct}%"></span></div><p><b>${hpKnown ? x.hp : '—'}</b> / ${x.maxHP} PG${x.temp ? ` · +${x.temp} temp.` : ''}</p></div>
+    const name = `${online ? '<span class="online-dot" title="Con la aplicación abierta"></span>' : ''}${esc(x.name)}${x.onTurn ? ' <span class="chip turn">En turno</span>' : ''}`,
+      meta = `${esc(x.line)}${x.race ? ' · ' + esc(x.race) : ''}${owner ? ' · ' + esc(owner) : ''}`,
+      hp = `<b>${hpKnown ? x.hp : '—'}</b> / ${x.maxHP} PG${x.temp ? ` · +${x.temp} temp.` : ''}`,
+      details = `
       <dl class="party-stats"><div><dt>Iniciativa</dt><dd>${sign(x.initiative)}</dd></div><div><dt>Percepción pasiva</dt><dd>${x.passive.perception}</dd></div><div><dt>Perspicacia pasiva</dt><dd>${x.passive.insight}</dd></div>${x.caster ? `<div><dt>CD de conjuros</dt><dd>${x.dc}</dd></div>` : `<div><dt>Velocidad</dt><dd>${x.speed}</dd></div>`}</dl>
       ${showGold && x.gold ? `<p class="small party-gold">Bolsa: ${esc(goldText(x.gold) === '0 po' ? 'vacía' : goldText(x.gold))}</p>` : ''}
       ${x.slots.length ? `<p class="small party-slots">Espacios: ${x.slots.map(s => `<span title="Nivel ${s.level}">${s.level}º ${s.left ?? '?'}/${s.max}</span>`).join(' · ')}</p>` : ''}
-      ${chips ? `<div class="chips">${chips}</div>` : ''}
-      ${actions}
+      ${chips ? `<div class="chips">${chips}</div>` : ''}${actions}`;
+    if (compactId)
+      return `<details class="sheet-party-row sheet-part-disclosure ${mine ? 'mine' : ''}" data-sheet-detail="party-${esc(compactId)}"><summary><span class="sheet-party-identity"><span class="party-avatar" aria-hidden="true">${avatar(x)}</span><span><strong>${name}</strong><small class="sheet-meta">${meta}</small></span></span><small>${hp} · CA ${x.ac}</small></summary>${details}</details>`;
+    return `<article class="card party-card ${hpClass(x)} ${x.onTurn ? 'on-turn' : ''} ${mine ? 'mine' : ''}"${/^[a-z]+$/.test(x.cls || '') ? ` data-cls="${x.cls}"` : ''}${x.color ? ` style="--accent:${x.color}"` : ''}>
+      <div class="party-card-head"><div class="party-who"><span class="party-avatar" aria-hidden="true">${avatar(x)}</span><div><h3>${name}</h3><p class="small muted">${meta}</p></div></div>
+      <div class="party-ac" title="Clase de armadura"><b>${x.ac}</b><span>CA</span></div></div>
+      <div class="party-hp"><div class="meter" aria-hidden="true"><span style="width:${pct}%"></span></div><p>${hp}</p></div>${details}
     </article>`;
   }
 

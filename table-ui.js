@@ -212,14 +212,22 @@ const TableUI = (() => {
     if (!l) throw Error('Unite a una mesa para afectar a otros personajes.');
     return Cloud.post(l.campaignId, kind, { ...payload, from: state.name }, { target: characterId, visibility: 'all' });
   }
-  function encounterStrip() {
+  function encounterStrip(asRows = false) {
     const e = encounter();
     if (!e.entries.length) return '';
     const mine = link()?.characterId;
+    const label = x =>
+      `${PV.esc(x.name)}${x.characterId && x.characterId === mine ? ' (vos)' : ''}${x.kind === 'monster' ? ` <em class="status-${x.status.replace(/ /g, '-')}">${CREATURE_STATUS[x.status] || x.status}</em>` : ''}${x.conditions.length ? ` <em class="chip-conds">${PV.esc(x.conditions.join(', '))}</em>` : ''}`;
+    if (asRows)
+      return sheetSection(
+        'Iniciativa',
+        `<ol class="sheet-initiative">${e.entries.map(x => `<li class="sheet-line" ${x.current ? 'aria-current="step"' : ''}><span>${label(x)}</span>${e.mode === 'individual' ? `<b>${x.init ?? '—'}</b>` : ''}</li>`).join('')}</ol>`,
+        e.active ? `<span class="sheet-meta">Ronda ${e.round}</span>` : '',
+      );
     return `<div class="initiative-strip">${e.active ? `<b>Ronda ${e.round}</b>` : '<b>Iniciativa</b>'}${e.entries
       .map(
         x =>
-          `<span class="chip ${x.current ? 'current' : ''} ${x.status === 'derrotado' ? 'defeated' : ''}">${e.mode === 'individual' ? (x.init ?? '—') + ' · ' : ''}${PV.esc(x.name)}${x.characterId && x.characterId === mine ? ' (vos)' : ''}${x.kind === 'monster' ? ` <em class="status-${x.status.replace(/ /g, '-')}">${CREATURE_STATUS[x.status] || x.status}</em>` : ''}${x.conditions.length ? ` <em class="chip-conds">${PV.esc(x.conditions.join(', '))}</em>` : ''}</span>`,
+          `<span class="chip ${x.current ? 'current' : ''} ${x.status === 'derrotado' ? 'defeated' : ''}">${e.mode === 'individual' ? (x.init ?? '—') + ' · ' : ''}${label(x)}</span>`,
       )
       .join('')}</div>`;
   }
@@ -252,18 +260,23 @@ const TableUI = (() => {
   }
 
   function page() {
-    const intro = header('Tu mesa.', 'La party en vivo, las tiradas compartidas y las órdenes del DM.');
+    const intro = sheetHeading('Mesa');
     if (!Cloud.enabled)
-      return (
-        intro +
-        `<section class="card"><h2>Mesa compartida no configurada</h2><p>Esta copia de la aplicación todavía no tiene un servidor para compartir la party. Quien la publica puede configurarlo siguiendo «Mesa compartida» en el README.</p><p class="small muted">Mientras tanto, tu ficha sigue funcionando en este dispositivo.</p></section>`
-      );
+      return `<div class="sheet-part sheet-table">${intro}${sheetSection('Mesa compartida sin configurar', '<p>Esta copia de la aplicación todavía no tiene un servidor para compartir la party. Quien la publica puede configurarlo siguiendo «Mesa compartida» en el README.</p><p class="sheet-meta">Tu ficha sigue funcionando en este dispositivo.</p>', '', 'ui-card')}</div>`;
     const l = link();
-    if (!l)
-      return (
-        intro +
-        `<div class="columns"><section class="card"><h2>Unirse a una mesa</h2><p>Pedile el código de 6 letras a tu DM. Tu ficha se comparte con la mesa: la party y el DM ven tus PG, CA, estados y espacios. Solo vos podés editarla.</p><form id="table-join-form" class="stack">${field('Código de la mesa', 'code', '', 'text', 'required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"')}${field('Tu nombre (jugador)', 'display', '', 'text', 'maxlength="100" placeholder="Opcional"')}<div class="actions"><button class="button" type="submit">Unirme con ${PV.esc(state.name)}</button></div><p class="form-error" id="table-join-error" role="alert">${PV.esc(error)}</p></form><p class="small muted">Tu ficha sigue guardándose en este dispositivo y funciona sin conexión; los cambios se suben al volver.</p></section>${AccountUI.card('restore')}</div><div class="columns"><section class="card"><h2>¿Sos el DM?</h2><p>Creá una mesa, compartí el código y seguí a la party desde tu pantalla: PG, iniciativa, daño, estados, pedidos de tirada y botín.</p><div class="actions"><a class="button secondary" href="./dm.html">Abrir pantalla del DM</a></div></section></div>`
-      );
+    if (!l) {
+      const join = `<p>Pedile a tu DM el código de seis letras. Tu ficha se comparte con la mesa: la party y el DM ven tus PG, CA, estados y espacios. Solo vos podés editarla.</p>
+        <form id="table-join-form" class="sheet-part-stack">
+          <label class="ui-field">Código de la mesa<input class="ui-control table-code" name="code" type="text" required minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
+          <label class="ui-field">Tu nombre (jugador)<input class="ui-control" name="display" type="text" maxlength="100" placeholder="Opcional"></label>
+          <div><button class="ui-button ui-primary" type="submit">Unirme con ${PV.esc(state.name)}</button></div>
+          <p class="form-error" id="table-join-error" role="alert">${PV.esc(error)}</p>
+        </form><p class="sheet-meta">Tu ficha sigue guardándose en este dispositivo y funciona sin conexión. Los cambios se suben al volver.</p>`;
+      return `<div class="sheet-part sheet-table">${intro}<div class="sheet-part-columns">
+        ${sheetSection('Unite a una mesa', join, '', 'ui-card')}
+        <div class="sheet-part-stack">${AccountUI.card('restore')}${sheetSection('¿Sos el DM?', '<p>Creá una mesa, compartí el código y seguí a la party desde tu pantalla.</p><div><a class="ui-button ui-secondary" href="./dm.html">Abrir pantalla del DM</a></div>')}</div>
+      </div></div>`;
+    }
     if (!party && !loading) refresh();
     const mine = l.characterId;
     const cards = party
@@ -273,41 +286,54 @@ const TableUI = (() => {
               owner: memberName(c.owner_id),
               mine: c.id === mine,
               online: online.some(p => p.characterId === c.id),
+              compactId: c.id,
             }),
           )
           .join('')
-      : `<p class="muted">${loading ? 'Cargando la mesa…' : PV.esc(error || 'Sin datos todavía.')}</p>`;
+      : `<p class="sheet-meta">${loading ? 'Cargando la mesa…' : PV.esc(error || 'Sin datos todavía.')}</p>`;
     const dm = party?.members.find(m => m.role === 'dm');
-    return (
-      header(
-        PV.esc(l.campaignName),
-        `Código <b class="table-code">${PV.esc(l.code)}</b>${dm ? ' · DM: ' + PV.esc(dm.display_name || 'sin nombre') + (online.some(p => p.role === 'dm') ? ' <span class="online-dot" title="Conectado"></span>' : '') : ''}${party ? '<br><span class="small">Libros de la mesa: ' + PV.esc(Cloud.cleanSettings(party.campaign.settings).sources.join(', ')) + (party.campaign.settings?.rules ? ' · Reglas de la casa: ' + PV.esc(party.campaign.settings.rules) : '') + '</span>' : ''}`,
-        button('Tablero', 'board-open', '') +
-          button('Actualizar', 'table-refresh') +
-          button('Salir de la mesa', 'table-leave'),
-      ) +
-      (error && party ? `<div class="banner"><p>${PV.esc(error)}</p></div>` : '') +
-      requestBanner() +
-      (encounterStrip() ? `<section class="card section-space"><h2>Iniciativa</h2>${encounterStrip()}</section>` : '') +
-      `<div class="party-grid">${cards}</div>${party ? TableExtras.playerHtml(party, mine) : ''}<section class="card section-space"><div class="card-header"><h2>En la mesa</h2>${button('Tirar dados', 'dice')}</div><div class="log table-feed">${
-        feed.length
-          ? feed
-              .filter(e => e.kind !== 'initiative' && e.kind !== 'encounter-sync')
-              .slice(0, 40)
-              .map(
-                e =>
-                  `<div class="log-item"><time>${PV.esc(new Date(e.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }))}</time><p>${PV.eventText(e, party)}</p></div>`,
-              )
-              .join('')
-          : '<p class="muted">Las tiradas y los avisos del DM aparecerán acá.</p>'
-      }</div></section>${AccountUI.card('account')}`
-    );
+    const events = feed.filter(e => e.kind !== 'initiative' && e.kind !== 'encounter-sync').slice(0, 40);
+    const activity = `<div class="log table-feed">${
+      events
+        .map(
+          e =>
+            `<div class="log-item"><p>${PV.eventText(e, party)}</p><time>${PV.esc(new Date(e.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }))}</time></div>`,
+        )
+        .join('') || '<p class="sheet-meta">Las tiradas y los avisos del DM aparecen acá.</p>'
+    }</div>`;
+    const rules = party ? Cloud.cleanSettings(party.campaign.settings) : null;
+    const meta = `Código <b class="table-code">${PV.esc(l.code)}</b>${dm ? ' · DM: ' + PV.esc(dm.display_name || 'sin nombre') + (online.some(p => p.role === 'dm') ? ' <span class="online-dot" title="Conectado"></span>' : '') : ''}`;
+    return `<div class="sheet-part sheet-table">
+      ${sheetHeading(PV.esc(l.campaignName), sheetButton(UIIcons.html('table') + ' Tablero', 'board-open', 'secondary') + sheetButton('Actualizar', 'table-refresh') + sheetButton('Salir de la mesa', 'table-leave'), meta)}
+      ${error && party ? `<div class="banner"><p>${PV.esc(error)}</p></div>` : ''}
+      ${requestBanner()}
+      <div class="sheet-part-columns"><div class="sheet-part-stack">
+        ${sheetSection('La party', cards)}
+        ${sheetSection('Actividad de la mesa', activity, sheetButton('Tirar dados', 'dice'))}
+        ${AccountUI.card('account')}
+      </div><div class="sheet-part-stack">
+        ${encounterStrip(true)}
+        ${party ? TableExtras.playerHtml(party, mine) : ''}
+        ${rules ? sheetSection('Reglas de la mesa', `<p class="sheet-meta">Libros de la mesa: ${PV.esc(rules.sources.join(', '))}</p>${rules.rules ? `<p class="sheet-rule-copy">Reglas de la casa: ${PV.esc(rules.rules)}</p>` : ''}`) : ''}
+      </div></div></div>`;
+  }
+
+  function diary(part) {
+    if (!party || party.campaign.id !== link()?.campaignId) return '';
+    if (part !== 'sessions') return TableExtras.chronicleHtml(party, part);
+    return feed
+      .filter(e => e.kind === 'session-end' || e.kind === 'session-start')
+      .map(
+        e =>
+          `<article class="sheet-journal-entry" data-journal-entry><time class="sheet-meta">${PV.esc(new Date(e.created_at).toLocaleDateString('es-AR'))}</time><p>${PV.eventText(e, party)}</p>${e.kind === 'session-end' && e.payload?.notes ? `<p class="sheet-rule-copy">${PV.esc(e.payload.notes)}</p>` : ''}</article>`,
+      )
+      .join('');
   }
 
   function redraw() {
     globalThis.Board?.refresh();
     showStatus();
-    if (view === 'table' && !document.getElementById('modal').open) render();
+    if ((view === 'table' || view === 'journal') && !document.getElementById('modal').open) render();
     else if (view === 'combat') {
       const slot = document.getElementById('table-requests');
       if (slot) slot.innerHTML = initiativeBanner() + requestBanner();
@@ -936,6 +962,9 @@ const TableUI = (() => {
             feed = [ev, ...feed];
             globalThis.Board?.onRoll(ev, req);
             redraw();
+            // El diálogo de la tirada puede seguir abierto: al cerrarse, se va el aviso del pedido.
+            const modal = document.getElementById('modal');
+            if (modal?.open) modal.addEventListener('close', redraw, { once: true });
           })
           .catch(e => toast(e.message)),
     });
@@ -1191,6 +1220,7 @@ const TableUI = (() => {
     shareRoll,
     requestBanner,
     openRequests,
+    diary,
     answer,
     showStatus,
   };

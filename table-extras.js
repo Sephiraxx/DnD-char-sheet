@@ -22,26 +22,29 @@ const TableExtras = (() => {
 
   // ---------- Jugador ----------
   // Fecha del mundo y misiones que el DM comparte (chronicle.js).
-  function chronicleHtml(party) {
+  function chronicleHtml(party, part = '') {
     if (typeof Chronicle === 'undefined') return '';
     const st = Cloud.cleanSettings(party.campaign?.settings || {}),
-      c = st.calendar,
-      quests = st.quests.filter(q => q.shared),
+      c = part === 'quests' ? null : st.calendar,
+      quests = part === 'chronicle' ? [] : st.quests.filter(q => q.shared),
       active = quests.filter(q => q.status === 'active'),
       closed = quests.filter(q => q.status !== 'active');
     if (!c && !quests.length) return '';
     const row = q =>
-      `<div class="list-row quest ${q.status}"><div><b>${esc(q.title)}</b>${q.status === 'active' ? '' : ` <span class="chip">${Chronicle.STATUS[q.status]}</span>`}${q.giver ? `<p class="small muted">Encargo de ${esc(q.giver)}</p>` : ''}${q.text ? `<p class="small">${esc(q.text)}</p>` : ''}${q.reward ? `<p class="small"><b>Recompensa:</b> ${esc(q.reward)}</p>` : ''}</div></div>`;
-    return `<section class="card section-space chronicle-card"><div class="card-header"><h2>Crónica</h2></div>${
+      `<div class="list-row quest ${q.status}" data-journal-entry><div><b>${esc(q.title)}</b>${q.status === 'active' ? '' : ` <span class="chip">${Chronicle.STATUS[q.status]}</span>`}${q.giver ? `<p class="small muted">Encargo de ${esc(q.giver)}</p>` : ''}${q.text ? `<p class="small">${esc(q.text)}</p>` : ''}${q.reward ? `<p class="small"><b>Recompensa:</b> ${esc(q.reward)}</p>` : ''}</div></div>`;
+    return `<section class="ui-section sheet-part-section chronicle-card"><h2>${part === 'quests' ? 'Misiones' : 'Crónica'}</h2>${
       c
-        ? `<p class="chron-date"><b>${esc(Chronicle.dateText(c))}</b></p>${c.notes
+        ? `<p class="chron-date" data-journal-entry><b>${esc(Chronicle.dateText(c))}</b></p>${c.notes
             .filter(n => n.year === c.year && n.day === c.day)
-            .map(n => `<p class="small">${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`)
+            .map(
+              n =>
+                `<p class="small" data-journal-entry>${UIIcons.html('pin', { label: 'Anotación' })} ${esc(n.text)}</p>`,
+            )
             .join('')}`
         : ''
     }${
       quests.length
-        ? `<h3>Misiones</h3><div class="party-list">${active.map(row).join('') || '<p class="small muted">Sin misiones en curso.</p>'}</div>${closed.length ? `<details class="battle-rule"><summary>Terminadas (${closed.length})</summary><div class="party-list">${closed.map(row).join('')}</div></details>` : ''}`
+        ? `${part ? '' : '<h3>Misiones</h3>'}<div class="party-list">${active.map(row).join('') || '<p class="small muted">Sin misiones en curso.</p>'}</div>${closed.length ? `<details class="battle-rule"><summary>Terminadas (${closed.length})</summary><div class="party-list">${closed.map(row).join('')}</div></details>` : ''}`
         : ''
     }</section>`;
   }
@@ -54,12 +57,12 @@ const TableExtras = (() => {
       items = (party.homebrew || []).filter(x => x.kind === 'item'),
       spells = (party.homebrew || []).filter(x => x.kind === 'spell');
     const lootCard = loot.length
-      ? `<section class="card section-space"><h2>Botín de la party</h2>${
+      ? `<section class="ui-section sheet-part-section"><h2>Botín compartido</h2>${
           free.length
             ? `<div class="party-list">${free
                 .map(x => {
                   const mine = !x.data?.for || x.data.for === characterId;
-                  return `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}${x.notes ? `<p class="small muted">${esc(x.notes)}</p>` : ''}</div>${mine ? button('Tomar', 'loot-claim', '', `data-id="${esc(x.id)}"`) : `<span class="tag">Para ${esc(charName(x.data.for))}</span>`}</div>`;
+                  return `<div class="sheet-line"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}${x.notes ? `<p class="small muted">${esc(x.notes)}</p>` : ''}</div>${mine ? sheetButton('Tomar', 'loot-claim', 'secondary', `data-id="${esc(x.id)}"`) : `<span class="tag">Para ${esc(charName(x.data.for))}</span>`}</div>`;
                 })
                 .join('')}</div>`
             : '<p class="muted">No queda nada por repartir.</p>'
@@ -76,7 +79,7 @@ const TableExtras = (() => {
             '',
           )}${items.length ? `<h3 class="section-space">Objetos</h3>${items.map(x => hbRow(x, 'Agregar a mi inventario')).join('')}` : ''}${spells.length ? `<h3 class="section-space">Conjuros</h3>${spells.map(x => hbRow(x, 'Agregar a mi ficha', characterId)).join('')}` : ''}</section>`
       : '';
-    return chronicleHtml(party) + lootCard + hbCard;
+    return lootCard + chronicleHtml(party) + hbCard;
   }
   function hbRow(x, label) {
     const d = x.data || {};
@@ -340,5 +343,5 @@ const TableExtras = (() => {
       },
     });
   }
-  return { playerHtml, dmHtml, install };
+  return { playerHtml, chronicleHtml, dmHtml, install };
 })();

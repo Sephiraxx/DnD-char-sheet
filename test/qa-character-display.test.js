@@ -15,12 +15,14 @@ function renderer() {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
   g.sign = n => (n >= 0 ? '+' : '') + n;
-  g.header = () => '';
+  g.sheetHeading = () => '';
+  g.sheetSection = (_heading, content) => content;
   g.button = () => '';
   g.Portrait = { card: () => '' };
   g.MulticlassUI = { label: s => g.Classes.label(s) };
   g.EquipmentUI = { panel: () => '' };
   g.Campaign.sheetOrigins = () => '';
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../combat-ui.js'), 'utf8'), g);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../party-ui.js'), 'utf8'), g);
   return g;
 }
@@ -37,7 +39,7 @@ test('QA M-09: character card shows effective magic score and preserves the writ
   item.magic.attuned = true;
   g.state.inventory.push(item);
   const html = vm.runInContext('PartyUI.character()', g);
-  assert.match(html, /Constitución<\/span><strong>\+4<\/strong><span>Puntuación 19 \(objeto\)/);
+  assert.match(html, /data-ability="con"[^>]*><b>\+4<\/b><\/button><\/dd><dd><small>19 · objeto<\/small>/);
   assert.equal(g.state.abilities.con, written);
 });
 
@@ -58,9 +60,9 @@ test('QA N-07: physical ability cards match active beast checks; mental abilitie
     actions: [],
   });
   const html = vm.runInContext('PartyUI.character()', g);
-  assert.match(html, /Fuerza<\/span><strong>\+1<\/strong><span>Puntuación 12 \(bestia\)/);
-  assert.match(html, /Constitución<\/span><strong>\+1<\/strong><span>Puntuación 12 \(bestia\)/);
-  assert.match(html, /Inteligencia<\/span><strong>\+3<\/strong><span>Puntuación 17/);
+  assert.match(html, /data-ability="str"[^>]*><b>\+1<\/b><\/button><\/dd><dd><small>12 · bestia<\/small>/);
+  assert.match(html, /data-ability="con"[^>]*><b>\+1<\/b><\/button><\/dd><dd><small>12 · bestia<\/small>/);
+  assert.match(html, /data-ability="int"[^>]*><b>\+3<\/b><\/button><\/dd><dd><small>17<\/small>/);
   assert.equal(g.Rules.stats(g.state).maxHP, hp);
 });
 
