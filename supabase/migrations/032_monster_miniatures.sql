@@ -31,7 +31,11 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'ember', 'orinix', 'jabberwock', 'bakunawa', 'dragon-turtle', 'sea-serpent',
     'acererak', 'lady-illmarrow', 'jarad-vod-savo', 'lord-soth', 'demilich', 'strahd',
     'skull-lord', 'death-tyrant', 'devkarin-lich', 'atropal', 'tarul-var',
-    'undying-councilor', 'dullahan', 'obzedat-ghost'
+    'undying-councilor', 'dullahan', 'obzedat-ghost',
+    'aboleth', 'alyxian-aboleth', 'alyxian-tormented', 'elder-brain', 'elder-brain-dragon',
+    'dyrrn', 'belashyrra', 'ygorl',
+    'star-spawn-emissary-greater', 'star-spawn-emissary-lesser', 'star-spawn-larva-mage',
+    'cosmic-horror', 'refraction-of-ilvaash', 'balhannoth'
   )));
 notify pgrst, 'reload schema';
 commit;

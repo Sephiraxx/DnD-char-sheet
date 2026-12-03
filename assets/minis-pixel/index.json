@@ -16320,5 +16320,985 @@
         }
       }
     }
+  },
+  {
+    "id": "aboleth",
+    "name": "Aboleth",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "aboleth_px_r000.png",
+    "anchor": {
+      "x": 79,
+      "y": 55
+    },
+    "rotations": {
+      "135": {
+        "image": "aboleth_px_r135.png",
+        "anchor": {
+          "x": 56,
+          "y": 82
+        }
+      },
+      "180": {
+        "image": "aboleth_px_r180.png",
+        "anchor": {
+          "x": 72,
+          "y": 75
+        }
+      },
+      "225": {
+        "image": "aboleth_px_r225.png",
+        "anchor": {
+          "x": 72,
+          "y": 86
+        }
+      },
+      "270": {
+        "image": "aboleth_px_r270.png",
+        "anchor": {
+          "x": 77,
+          "y": 98
+        }
+      },
+      "315": {
+        "image": "aboleth_px_r315.png",
+        "anchor": {
+          "x": 71,
+          "y": 75
+        }
+      },
+      "000": {
+        "image": "aboleth_px_r000.png",
+        "anchor": {
+          "x": 79,
+          "y": 55
+        }
+      },
+      "045": {
+        "image": "aboleth_px_r045.png",
+        "anchor": {
+          "x": 68,
+          "y": 61
+        }
+      },
+      "090": {
+        "image": "aboleth_px_r090.png",
+        "anchor": {
+          "x": 41,
+          "y": 77
+        }
+      }
+    }
+  },
+  {
+    "id": "alyxian-aboleth",
+    "name": "Aboleth de Alyxian",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "alyxian-aboleth_px_r000.png",
+    "anchor": {
+      "x": 80,
+      "y": 59
+    },
+    "rotations": {
+      "135": {
+        "image": "alyxian-aboleth_px_r135.png",
+        "anchor": {
+          "x": 55,
+          "y": 83
+        }
+      },
+      "180": {
+        "image": "alyxian-aboleth_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 76
+        }
+      },
+      "225": {
+        "image": "alyxian-aboleth_px_r225.png",
+        "anchor": {
+          "x": 73,
+          "y": 83
+        }
+      },
+      "270": {
+        "image": "alyxian-aboleth_px_r270.png",
+        "anchor": {
+          "x": 77,
+          "y": 98
+        }
+      },
+      "315": {
+        "image": "alyxian-aboleth_px_r315.png",
+        "anchor": {
+          "x": 68,
+          "y": 77
+        }
+      },
+      "000": {
+        "image": "alyxian-aboleth_px_r000.png",
+        "anchor": {
+          "x": 80,
+          "y": 59
+        }
+      },
+      "045": {
+        "image": "alyxian-aboleth_px_r045.png",
+        "anchor": {
+          "x": 70,
+          "y": 60
+        }
+      },
+      "090": {
+        "image": "alyxian-aboleth_px_r090.png",
+        "anchor": {
+          "x": 44,
+          "y": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "alyxian-tormented",
+    "name": "Alyxian el Atormentado",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "alyxian-tormented_px_r000.png",
+    "anchor": {
+      "x": 107,
+      "y": 174
+    },
+    "rotations": {
+      "135": {
+        "image": "alyxian-tormented_px_r135.png",
+        "anchor": {
+          "x": 108,
+          "y": 151
+        }
+      },
+      "180": {
+        "image": "alyxian-tormented_px_r180.png",
+        "anchor": {
+          "x": 100,
+          "y": 130
+        }
+      },
+      "225": {
+        "image": "alyxian-tormented_px_r225.png",
+        "anchor": {
+          "x": 93,
+          "y": 167
+        }
+      },
+      "270": {
+        "image": "alyxian-tormented_px_r270.png",
+        "anchor": {
+          "x": 87,
+          "y": 183
+        }
+      },
+      "315": {
+        "image": "alyxian-tormented_px_r315.png",
+        "anchor": {
+          "x": 93,
+          "y": 173
+        }
+      },
+      "000": {
+        "image": "alyxian-tormented_px_r000.png",
+        "anchor": {
+          "x": 107,
+          "y": 174
+        }
+      },
+      "045": {
+        "image": "alyxian-tormented_px_r045.png",
+        "anchor": {
+          "x": 91,
+          "y": 191
+        }
+      },
+      "090": {
+        "image": "alyxian-tormented_px_r090.png",
+        "anchor": {
+          "x": 84,
+          "y": 184
+        }
+      }
+    }
+  },
+  {
+    "id": "elder-brain",
+    "name": "Cerebro anciano",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elder-brain_px_r000.png",
+    "anchor": {
+      "x": 62,
+      "y": 78
+    },
+    "rotations": {
+      "135": {
+        "image": "elder-brain_px_r135.png",
+        "anchor": {
+          "x": 59,
+          "y": 79
+        }
+      },
+      "180": {
+        "image": "elder-brain_px_r180.png",
+        "anchor": {
+          "x": 62,
+          "y": 76
+        }
+      },
+      "225": {
+        "image": "elder-brain_px_r225.png",
+        "anchor": {
+          "x": 66,
+          "y": 75
+        }
+      },
+      "270": {
+        "image": "elder-brain_px_r270.png",
+        "anchor": {
+          "x": 64,
+          "y": 77
+        }
+      },
+      "315": {
+        "image": "elder-brain_px_r315.png",
+        "anchor": {
+          "x": 59,
+          "y": 73
+        }
+      },
+      "000": {
+        "image": "elder-brain_px_r000.png",
+        "anchor": {
+          "x": 62,
+          "y": 78
+        }
+      },
+      "045": {
+        "image": "elder-brain_px_r045.png",
+        "anchor": {
+          "x": 66,
+          "y": 80
+        }
+      },
+      "090": {
+        "image": "elder-brain_px_r090.png",
+        "anchor": {
+          "x": 64,
+          "y": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "elder-brain-dragon",
+    "name": "Dragón cerebro anciano",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elder-brain-dragon_px_r000.png",
+    "anchor": {
+      "x": 213,
+      "y": 222
+    },
+    "rotations": {
+      "135": {
+        "image": "elder-brain-dragon_px_r135.png",
+        "anchor": {
+          "x": 214,
+          "y": 266
+        }
+      },
+      "180": {
+        "image": "elder-brain-dragon_px_r180.png",
+        "anchor": {
+          "x": 159,
+          "y": 264
+        }
+      },
+      "225": {
+        "image": "elder-brain-dragon_px_r225.png",
+        "anchor": {
+          "x": 192,
+          "y": 249
+        }
+      },
+      "270": {
+        "image": "elder-brain-dragon_px_r270.png",
+        "anchor": {
+          "x": 196,
+          "y": 282
+        }
+      },
+      "315": {
+        "image": "elder-brain-dragon_px_r315.png",
+        "anchor": {
+          "x": 157,
+          "y": 240
+        }
+      },
+      "000": {
+        "image": "elder-brain-dragon_px_r000.png",
+        "anchor": {
+          "x": 213,
+          "y": 222
+        }
+      },
+      "045": {
+        "image": "elder-brain-dragon_px_r045.png",
+        "anchor": {
+          "x": 171,
+          "y": 278
+        }
+      },
+      "090": {
+        "image": "elder-brain-dragon_px_r090.png",
+        "anchor": {
+          "x": 156,
+          "y": 262
+        }
+      }
+    }
+  },
+  {
+    "id": "dyrrn",
+    "name": "Dyrrn",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dyrrn_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 43
+    },
+    "rotations": {
+      "135": {
+        "image": "dyrrn_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "180": {
+        "image": "dyrrn_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "dyrrn_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 42
+        }
+      },
+      "270": {
+        "image": "dyrrn_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "315": {
+        "image": "dyrrn_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "000": {
+        "image": "dyrrn_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "045": {
+        "image": "dyrrn_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "090": {
+        "image": "dyrrn_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      }
+    }
+  },
+  {
+    "id": "belashyrra",
+    "name": "Belashyrra",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "belashyrra_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "belashyrra_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "180": {
+        "image": "belashyrra_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 48
+        }
+      },
+      "225": {
+        "image": "belashyrra_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 51
+        }
+      },
+      "270": {
+        "image": "belashyrra_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "315": {
+        "image": "belashyrra_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 46
+        }
+      },
+      "000": {
+        "image": "belashyrra_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "belashyrra_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "belashyrra_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      }
+    }
+  },
+  {
+    "id": "ygorl",
+    "name": "Ygorl, señor de la entropía",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ygorl_px_r000.png",
+    "anchor": {
+      "x": 89,
+      "y": 116
+    },
+    "rotations": {
+      "135": {
+        "image": "ygorl_px_r135.png",
+        "anchor": {
+          "x": 89,
+          "y": 141
+        }
+      },
+      "180": {
+        "image": "ygorl_px_r180.png",
+        "anchor": {
+          "x": 74,
+          "y": 144
+        }
+      },
+      "225": {
+        "image": "ygorl_px_r225.png",
+        "anchor": {
+          "x": 65,
+          "y": 122
+        }
+      },
+      "270": {
+        "image": "ygorl_px_r270.png",
+        "anchor": {
+          "x": 79,
+          "y": 136
+        }
+      },
+      "315": {
+        "image": "ygorl_px_r315.png",
+        "anchor": {
+          "x": 56,
+          "y": 127
+        }
+      },
+      "000": {
+        "image": "ygorl_px_r000.png",
+        "anchor": {
+          "x": 89,
+          "y": 116
+        }
+      },
+      "045": {
+        "image": "ygorl_px_r045.png",
+        "anchor": {
+          "x": 76,
+          "y": 137
+        }
+      },
+      "090": {
+        "image": "ygorl_px_r090.png",
+        "anchor": {
+          "x": 63,
+          "y": 130
+        }
+      }
+    }
+  },
+  {
+    "id": "star-spawn-emissary-greater",
+    "name": "Emisario semilla estelar superior",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "star-spawn-emissary-greater_px_r000.png",
+    "anchor": {
+      "x": 116,
+      "y": 172
+    },
+    "rotations": {
+      "135": {
+        "image": "star-spawn-emissary-greater_px_r135.png",
+        "anchor": {
+          "x": 117,
+          "y": 158
+        }
+      },
+      "180": {
+        "image": "star-spawn-emissary-greater_px_r180.png",
+        "anchor": {
+          "x": 99,
+          "y": 136
+        }
+      },
+      "225": {
+        "image": "star-spawn-emissary-greater_px_r225.png",
+        "anchor": {
+          "x": 101,
+          "y": 157
+        }
+      },
+      "270": {
+        "image": "star-spawn-emissary-greater_px_r270.png",
+        "anchor": {
+          "x": 100,
+          "y": 173
+        }
+      },
+      "315": {
+        "image": "star-spawn-emissary-greater_px_r315.png",
+        "anchor": {
+          "x": 100,
+          "y": 158
+        }
+      },
+      "000": {
+        "image": "star-spawn-emissary-greater_px_r000.png",
+        "anchor": {
+          "x": 116,
+          "y": 172
+        }
+      },
+      "045": {
+        "image": "star-spawn-emissary-greater_px_r045.png",
+        "anchor": {
+          "x": 111,
+          "y": 191
+        }
+      },
+      "090": {
+        "image": "star-spawn-emissary-greater_px_r090.png",
+        "anchor": {
+          "x": 110,
+          "y": 176
+        }
+      }
+    }
+  },
+  {
+    "id": "star-spawn-emissary-lesser",
+    "name": "Emisario semilla estelar inferior",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "star-spawn-emissary-lesser_px_r000.png",
+    "anchor": {
+      "x": 31,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "star-spawn-emissary-lesser_px_r135.png",
+        "anchor": {
+          "x": 31,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "star-spawn-emissary-lesser_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 41
+        }
+      },
+      "225": {
+        "image": "star-spawn-emissary-lesser_px_r225.png",
+        "anchor": {
+          "x": 31,
+          "y": 48
+        }
+      },
+      "270": {
+        "image": "star-spawn-emissary-lesser_px_r270.png",
+        "anchor": {
+          "x": 29,
+          "y": 55
+        }
+      },
+      "315": {
+        "image": "star-spawn-emissary-lesser_px_r315.png",
+        "anchor": {
+          "x": 30,
+          "y": 52
+        }
+      },
+      "000": {
+        "image": "star-spawn-emissary-lesser_px_r000.png",
+        "anchor": {
+          "x": 31,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "star-spawn-emissary-lesser_px_r045.png",
+        "anchor": {
+          "x": 28,
+          "y": 53
+        }
+      },
+      "090": {
+        "image": "star-spawn-emissary-lesser_px_r090.png",
+        "anchor": {
+          "x": 26,
+          "y": 50
+        }
+      }
+    }
+  },
+  {
+    "id": "star-spawn-larva-mage",
+    "name": "Mago de larvas semilla estelar",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "star-spawn-larva-mage_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "star-spawn-larva-mage_px_r135.png",
+        "anchor": {
+          "x": 26,
+          "y": 40
+        }
+      },
+      "180": {
+        "image": "star-spawn-larva-mage_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "star-spawn-larva-mage_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 40
+        }
+      },
+      "270": {
+        "image": "star-spawn-larva-mage_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "315": {
+        "image": "star-spawn-larva-mage_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "star-spawn-larva-mage_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "star-spawn-larva-mage_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "star-spawn-larva-mage_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "cosmic-horror",
+    "name": "Horror cósmico",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "cosmic-horror_px_r000.png",
+    "anchor": {
+      "x": 179,
+      "y": 280
+    },
+    "rotations": {
+      "135": {
+        "image": "cosmic-horror_px_r135.png",
+        "anchor": {
+          "x": 182,
+          "y": 257
+        }
+      },
+      "180": {
+        "image": "cosmic-horror_px_r180.png",
+        "anchor": {
+          "x": 173,
+          "y": 237
+        }
+      },
+      "225": {
+        "image": "cosmic-horror_px_r225.png",
+        "anchor": {
+          "x": 162,
+          "y": 244
+        }
+      },
+      "270": {
+        "image": "cosmic-horror_px_r270.png",
+        "anchor": {
+          "x": 163,
+          "y": 268
+        }
+      },
+      "315": {
+        "image": "cosmic-horror_px_r315.png",
+        "anchor": {
+          "x": 168,
+          "y": 246
+        }
+      },
+      "000": {
+        "image": "cosmic-horror_px_r000.png",
+        "anchor": {
+          "x": 179,
+          "y": 280
+        }
+      },
+      "045": {
+        "image": "cosmic-horror_px_r045.png",
+        "anchor": {
+          "x": 185,
+          "y": 240
+        }
+      },
+      "090": {
+        "image": "cosmic-horror_px_r090.png",
+        "anchor": {
+          "x": 188,
+          "y": 228
+        }
+      }
+    }
+  },
+  {
+    "id": "refraction-of-ilvaash",
+    "name": "Refracción de Ilvaash",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "refraction-of-ilvaash_px_r000.png",
+    "anchor": {
+      "x": 76,
+      "y": 152
+    },
+    "rotations": {
+      "135": {
+        "image": "refraction-of-ilvaash_px_r135.png",
+        "anchor": {
+          "x": 75,
+          "y": 176
+        }
+      },
+      "180": {
+        "image": "refraction-of-ilvaash_px_r180.png",
+        "anchor": {
+          "x": 113,
+          "y": 152
+        }
+      },
+      "225": {
+        "image": "refraction-of-ilvaash_px_r225.png",
+        "anchor": {
+          "x": 110,
+          "y": 158
+        }
+      },
+      "270": {
+        "image": "refraction-of-ilvaash_px_r270.png",
+        "anchor": {
+          "x": 108,
+          "y": 151
+        }
+      },
+      "315": {
+        "image": "refraction-of-ilvaash_px_r315.png",
+        "anchor": {
+          "x": 115,
+          "y": 153
+        }
+      },
+      "000": {
+        "image": "refraction-of-ilvaash_px_r000.png",
+        "anchor": {
+          "x": 76,
+          "y": 152
+        }
+      },
+      "045": {
+        "image": "refraction-of-ilvaash_px_r045.png",
+        "anchor": {
+          "x": 70,
+          "y": 160
+        }
+      },
+      "090": {
+        "image": "refraction-of-ilvaash_px_r090.png",
+        "anchor": {
+          "x": 69,
+          "y": 179
+        }
+      }
+    }
+  },
+  {
+    "id": "balhannoth",
+    "name": "Balhannoth",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "balhannoth_px_r000.png",
+    "anchor": {
+      "x": 77,
+      "y": 103
+    },
+    "rotations": {
+      "135": {
+        "image": "balhannoth_px_r135.png",
+        "anchor": {
+          "x": 68,
+          "y": 78
+        }
+      },
+      "180": {
+        "image": "balhannoth_px_r180.png",
+        "anchor": {
+          "x": 64,
+          "y": 75
+        }
+      },
+      "225": {
+        "image": "balhannoth_px_r225.png",
+        "anchor": {
+          "x": 57,
+          "y": 86
+        }
+      },
+      "270": {
+        "image": "balhannoth_px_r270.png",
+        "anchor": {
+          "x": 56,
+          "y": 93
+        }
+      },
+      "315": {
+        "image": "balhannoth_px_r315.png",
+        "anchor": {
+          "x": 64,
+          "y": 91
+        }
+      },
+      "000": {
+        "image": "balhannoth_px_r000.png",
+        "anchor": {
+          "x": 77,
+          "y": 103
+        }
+      },
+      "045": {
+        "image": "balhannoth_px_r045.png",
+        "anchor": {
+          "x": 78,
+          "y": 103
+        }
+      },
+      "090": {
+        "image": "balhannoth_px_r090.png",
+        "anchor": {
+          "x": 82,
+          "y": 86
+        }
+      }
+    }
   }
 ]
