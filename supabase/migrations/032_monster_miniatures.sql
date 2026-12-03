@@ -35,7 +35,9 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'aboleth', 'alyxian-aboleth', 'alyxian-tormented', 'elder-brain', 'elder-brain-dragon',
     'dyrrn', 'belashyrra', 'ygorl',
     'star-spawn-emissary-greater', 'star-spawn-emissary-lesser', 'star-spawn-larva-mage',
-    'cosmic-horror', 'refraction-of-ilvaash', 'balhannoth'
+    'cosmic-horror', 'refraction-of-ilvaash', 'balhannoth',
+    'solar', 'empyrean', 'aurelia', 'archaic', 'archon-of-the-triumvirate', 'ki-rin',
+    'alyxian-callous', 'unicorn', 'vampiric-jade-statue', 'trostani', 'riverine', 'sea-fury'
   )));
 notify pgrst, 'reload schema';
 commit;
