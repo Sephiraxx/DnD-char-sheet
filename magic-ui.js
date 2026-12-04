@@ -62,7 +62,7 @@ const MagicUI = (() => {
       `<input class="control" id="magic-search" type="search" placeholder="Buscar (español o inglés)" aria-label="Buscar objeto mágico"><div class="magic-pick-list">${items
         .map(
           it =>
-            `<button type="button" class="magic-pick" data-action="magic-pick" data-id="${it.id}" data-q="${esc((it.name + ' ' + it.english).toLowerCase())}"><b>${esc(it.name)}</b><span class="small muted">${esc(it.rarity)}${it.attune ? ' · sintonía' : ''} · ${esc(
+            `<button type="button" class="magic-pick" data-action="magic-pick" data-id="${it.id}" data-q="${esc([it.name, it.english, ...(it.englishAliases || [])].join(' ').toLowerCase())}"><b>${esc(it.name)}</b><span class="small muted">${esc(it.rarity)}${it.attune ? ' · sintonía' : ''} · ${esc(
               M.effects(M.fromCatalog(it.id, { resist: 'fire' }))
                 .slice(0, 2)
                 .join(' · ') || (it.note || '').slice(0, 60),
@@ -81,14 +81,7 @@ const MagicUI = (() => {
           M.baseFor(it),
         )
       : '';
-    const resist =
-      it.resist === 'choose'
-        ? select(
-            'Resistencia a',
-            'resist',
-            Defenses.TYPES.map(([k, l]) => [k, l]),
-          )
-        : '';
+    const resist = it.resist === 'choose' ? select('Resistencia a', 'resist', M.resistanceTypes(it)) : '';
     modal(
       it.name,
       `<p class="small">${esc(M.effects(M.fromCatalog(it.id, { resist: 'fire' })).join(' · '))}</p>${it.note ? `<p class="small muted">${esc(it.note)}</p>` : ''}${it.scroll ? ItemRef.scrollSelect('spell') : ''}<div class="form-grid">${base}${resist}${field('Cantidad', 'qty', 1, 'number', 'min="1" max="99" required')}</div>${typeof OfficialContent !== 'undefined' ? OfficialContent.itemHtml(it.id) : ''}`,

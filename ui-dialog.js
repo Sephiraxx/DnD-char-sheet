@@ -85,10 +85,16 @@ const UIDialog = (() => {
     dialog.classList.remove('learning-modal');
     dialog.toggleAttribute('data-bottom-sheet', Boolean(options.bottomSheet));
     dialog.toggleAttribute('data-danger', Boolean(options.danger));
-    const controls = submit ? `<button class="ui-button ui-primary" type="submit">${escape(saveLabel)}</button>` : '';
+    const primarySubmit = submit
+      ? `<button class="ui-button ui-primary" type="submit">${escape(saveLabel)}</button>`
+      : '';
+    const repeatSubmit =
+      submit && options.repeatLabel
+        ? `<button class="ui-button ui-secondary" type="submit" name="dialog-submit" value="continue">${escape(options.repeatLabel)}</button>`
+        : '';
     const cancelLabel = options.done || (submit ? 'Cancelar' : 'Listo');
     const head = `<header class="modal-head ui-dialog-head"><h2 id="dialog-title">${escape(title)}</h2>${closeButton()}</header>`;
-    const contents = `<div class="modal-body ui-dialog-body">${html}<p class="form-error" id="form-error" role="alert"></p></div><footer class="modal-actions ui-dialog-actions"><button type="button" class="ui-button ui-quiet" data-close>${cancelLabel}</button>${controls}</footer>`;
+    const contents = `<div class="modal-body ui-dialog-body">${html}<p class="form-error" id="form-error" role="alert"></p></div><footer class="modal-actions ui-dialog-actions"><button type="button" class="ui-button ui-quiet" data-close>${cancelLabel}</button>${primarySubmit}${repeatSubmit}</footer>`;
     const container = document.getElementById('modal-content');
     container.innerHTML = options.form === false ? head + contents : `<form id="dialog-form">${head}${contents}</form>`;
     const form = container.querySelector('form#dialog-form');
@@ -97,12 +103,14 @@ const UIDialog = (() => {
       event.preventDefault();
       const button = form.querySelector('button[type=submit]');
       if (!submit || !button || button.disabled) return;
-      let pending = false;
+      let pending = [];
       try {
-        const result = submit(new FormData(form));
+        const data = new FormData(form, options.repeatLabel ? event.submitter : null);
+        const result = submit(data);
         if (result === false) return;
         if (result && typeof result.then === 'function') {
-          button.disabled = pending = true;
+          pending = options.repeatLabel ? form.querySelectorAll('button[type=submit]:enabled') : [button];
+          for (const control of pending) control.disabled = true;
           if ((await result) === false) return;
         }
         if (form.isConnected && dialog.open) dialog.close();
@@ -110,8 +118,7 @@ const UIDialog = (() => {
         if (dialog.open && form.isConnected)
           setError(error, err.message, options.errorField ? form.elements.namedItem(options.errorField) : null);
       } finally {
-        // Los formularios que se quedan abiertos controlan sus propios botones.
-        if (pending) button.disabled = false;
+        for (const control of pending) control.disabled = false;
       }
     });
     if (options.errorField) {

@@ -239,7 +239,7 @@ const DmTools = (() => {
           ['hoard', 'Guarida o tesoro grande'],
         ],
         lastTreasure?.kind || 'individual',
-      )}${field('Criaturas (individual)', 'count', 1, 'number', 'min="1" max="50"')}</div><div class="actions">${button('Tirar', 'treasure-roll', '')}</div><div id="treasure-out">${lastTreasure ? treasureHtml(lastTreasure) : ''}</div><div class="actions">${button('Pasar al botín de la mesa', 'treasure-loot', 'secondary')}${button('Repartir las monedas', 'treasure-split', 'secondary')}</div><p class="small muted">Monedas según las tablas por valor de desafío. Gemas, arte y objetos mágicos salen de una tabla simplificada con el catálogo de la app: ajustalos a tu gusto.</p>`,
+      )}${field('Criaturas (individual)', 'count', 1, 'number', 'min="1" max="50"')}</div><div class="actions">${button('Tirar', 'treasure-roll', '')}</div><div id="treasure-out">${lastTreasure ? treasureHtml(lastTreasure) : ''}</div>${TableExtras.chestField(party?.loot)}<div class="actions">${button('Pasar al botín de la mesa', 'treasure-loot', 'secondary')}${button('Repartir las monedas', 'treasure-split', 'secondary')}</div><p class="small muted">Monedas según las tablas por valor de desafío. Gemas, arte y objetos mágicos salen de una tabla simplificada con el catálogo de la app: ajustalos a tu gusto.</p>`,
       null,
     );
   }
@@ -255,14 +255,25 @@ const DmTools = (() => {
   async function treasureLoot() {
     const t = lastTreasure;
     if (!t) throw Error('Primero tirá un tesoro.');
+    const campaignId = current;
+    const chest = TableExtras.cleanChest(new FormData($('#dialog-form')).get('chest'));
     const rows = [
       ...(Object.values(t.coins).some(Boolean) ? [{ name: 'Monedas: ' + coinsText(t.coins), qty: 1, notes: '' }] : []),
       ...t.valuables.map(v => ({ name: `${v.name} (${v.type}, ${v.value} po)`, qty: v.qty, notes: '' })),
       ...t.items.map(i => ({ name: i.name, qty: 1, notes: '', data: { ref: ItemRef.parse('magic:' + i.id) } })),
     ];
-    for (const r of rows) await Cloud.addLoot(current, r);
+    for (const row of rows) {
+      const saved = await Cloud.addLoot(campaignId, {
+        ...row,
+        hidden: true,
+        ...(chest ? { data: { ...row.data, chest } } : {}),
+      });
+      if (!saved?.legacy) TableExtras.setChestOpen(campaignId, chest);
+    }
     $('#modal').close();
-    toast(`${rows.length} entrada(s) agregadas al botín.`);
+    toast(
+      `${rows.length} ${rows.length === 1 ? 'entrada en el botín, oculta hasta que la muestres.' : 'entradas en el botín, ocultas hasta que las muestres.'}`,
+    );
     await refresh();
   }
   async function treasureSplit() {

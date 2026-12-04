@@ -239,7 +239,7 @@ async function catalog(page, base, check, style) {
   );
   await chip('Objetos').click();
   await search.fill('bag of holding');
-  await row(/bolsa/i).click();
+  await row('Bolsa de contención').click();
   check(
     `Catálogo ${style}: detalle de objeto en el panel`,
     await page.locator('#compendium-side').getByText('Rareza', { exact: true }).isVisible(),
@@ -265,7 +265,7 @@ async function catalog(page, base, check, style) {
   for (const [kind, query, title, bodyText] of [
     ['Conjuros', 'fireball', 'Bola de fuego', 'Alcance'],
     ['Monstruos', 'goblin', /goblin/i, 'Desafío'],
-    ['Objetos', 'bag of holding', /bolsa/i, 'Sintonización'],
+    ['Objetos', 'bag of holding', 'Bolsa de contención', 'Sintonización'],
   ]) {
     await chip(kind).click();
     await search.fill(query);

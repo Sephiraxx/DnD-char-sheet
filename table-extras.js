@@ -12,13 +12,54 @@ const TableExtras = (() => {
   ];
   const TIMES = ['Acción', 'Adicional', 'Reacción', 'Especial'];
   const SAVES = ['', 'Fuerza', 'Destreza', 'Constitución', 'Inteligencia', 'Sabiduría', 'Carisma'];
+  const LOOT_OPEN_KEY = 'dnd-loot-open-v1';
+  const openChests = new Map();
   let ctx = { party: null, campaignId: '', refresh: () => {} };
+  let lootBatch;
   const ref = x => (typeof ItemRef !== 'undefined' ? ItemRef.clean(x.data?.ref) : null);
   const about = x => {
     const r = ref(x);
     return r ? ItemRef.describe(r) : '';
   };
   const charName = id => ctx.party?.characters?.find(c => c.id === id)?.name || 'otra ficha';
+  const cleanChest = value => (typeof value === 'string' ? value.trim().slice(0, 80).trimEnd() : '');
+  const chestName = x => cleanChest(x.data?.chest);
+  function chestField(loot = [], value = '') {
+    const names = [...new Set(loot.map(chestName).filter(Boolean))];
+    return `${field('Cofre o lugar', 'chest', value, 'text', 'maxlength="80" placeholder="Ej.: Cofre de la cripta" list="loot-chests"', true)}<datalist id="loot-chests">${names.map(name => `<option value="${esc(name)}"></option>`).join('')}</datalist>`;
+  }
+
+  function readOpenChests() {
+    try {
+      return JSON.parse(localStorage.getItem(LOOT_OPEN_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+  function chestsFor(campaignId) {
+    if (!openChests.has(campaignId)) {
+      const saved = readOpenChests()[campaignId];
+      openChests.set(campaignId, new Set(Array.isArray(saved) ? saved : []));
+    }
+    return openChests.get(campaignId);
+  }
+  function setChestOpen(campaignId, chest, open = true) {
+    if (!chest) return;
+    const chests = chestsFor(campaignId);
+    if (chests.has(chest) === open) return;
+    if (open) chests.add(chest);
+    else chests.delete(chest);
+    try {
+      localStorage.setItem(LOOT_OPEN_KEY, JSON.stringify({ ...readOpenChests(), [campaignId]: [...chests] }));
+    } catch {}
+  }
+  function toggleChest(button) {
+    const rows = document.getElementById(button.getAttribute('aria-controls'));
+    const open = rows.hidden;
+    rows.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    setChestOpen(ctx.party.campaign.id, button.dataset.chest, open);
+  }
 
   // ---------- Jugador ----------
   // Fecha del mundo y misiones que el DM comparte (chronicle.js).
@@ -50,7 +91,7 @@ const TableExtras = (() => {
   }
   function playerHtml(party, characterId) {
     ctx = { ...ctx, party };
-    const loot = party.loot || [],
+    const loot = (party.loot || []).filter(x => !x.hidden),
       free = loot.filter(x => !x.claimed_character),
       taken = loot.filter(x => x.claimed_character),
       rules = (party.homebrew || []).filter(x => x.kind === 'rule'),
@@ -61,12 +102,22 @@ const TableExtras = (() => {
           free.length
             ? `<div class="party-list">${free
                 .map(x => {
-                  const mine = !x.data?.for || x.data.for === characterId;
-                  return `<div class="sheet-line"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}${x.notes ? `<p class="small muted">${esc(x.notes)}</p>` : ''}</div>${mine ? sheetButton('Tomar', 'loot-claim', 'secondary', `data-id="${esc(x.id)}"`) : `<span class="tag">Para ${esc(charName(x.data.for))}</span>`}</div>`;
+                  const mine = !x.data?.for || x.data.for === characterId,
+                    chest = chestName(x);
+                  return `<div class="sheet-line"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${chest ? `<p class="small muted">${esc(chest)}</p>` : ''}${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}${x.notes ? `<p class="small muted">${esc(x.notes)}</p>` : ''}</div>${mine ? sheetButton('Tomar', 'loot-claim', 'secondary', `data-id="${esc(x.id)}"`) : `<span class="tag">Para ${esc(charName(x.data.for))}</span>`}</div>`;
                 })
                 .join('')}</div>`
             : '<p class="muted">No queda nada por repartir.</p>'
-        }${taken.length ? `<p class="small section-space">${taken.map(x => `${esc(x.claimed_name || 'Alguien')} tomó ${esc(x.name)}`).join(' · ')}</p>` : ''}</section>`
+        }${
+          taken.length
+            ? `<p class="small section-space">${taken
+                .map(x => {
+                  const chest = chestName(x);
+                  return `${esc(x.claimed_name || 'Alguien')} tomó ${esc(x.name)}${chest ? ` <span class="small muted">(${esc(chest)})</span>` : ''}`;
+                })
+                .join(' · ')}</p>`
+            : ''
+        }</section>`
       : '';
     const hb = rules.length || items.length || spells.length;
     const hbCard = hb
@@ -145,19 +196,57 @@ const TableExtras = (() => {
   }
 
   // ---------- DM ----------
+  function dmLootRow(x) {
+    const data = `data-id="${esc(x.id)}"`;
+    const toggle = x.claimed_character
+      ? ''
+      : dmButton(x.hidden ? 'Mostrar' : 'Ocultar', 'loot-toggle', 'quiet', `${data} data-hidden="${!x.hidden}"`);
+    return `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${x.hidden ? ' <span class="tag">Oculto</span>' : ''}${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}<p class="small muted">${x.claimed_character ? 'Lo tomó ' + esc(x.claimed_name || 'alguien') : x.data?.for ? 'Reservado para ' + esc(charName(x.data.for)) : 'Sin reclamar'}</p></div><div class="dm-actions">${toggle}${button('×', 'loot-remove', 'text-btn', `${data} aria-label="Quitar ${esc(x.name)}"`)}</div></div>`;
+  }
+  function dmLootList(loot, campaignId) {
+    if (!loot.length) return '';
+    const groups = new Map([['', []]]);
+    for (const x of loot) {
+      const chest = chestName(x);
+      if (!groups.has(chest)) groups.set(chest, []);
+      groups.get(chest).push(x);
+    }
+    const open = chestsFor(campaignId);
+    const sections = Array.from(groups, ([chest, items], index) => {
+      const rows = items.map(dmLootRow).join('');
+      if (!chest) return rows;
+      const hidden = items.filter(x => x.hidden).length;
+      const reveal = items.some(x => x.hidden && !x.claimed_character);
+      const meta = `${items.length} ${items.length === 1 ? 'objeto' : 'objetos'} · ${hidden} ${hidden === 1 ? 'oculto' : 'ocultos'}`;
+      const rowsId = `dm-loot-chest-${index}`;
+      const expanded = open.has(chest);
+      const chestAttr = `data-chest="${esc(chest)}"`;
+      const toggle = dmButton(
+        esc(chest),
+        'loot-chest-toggle',
+        'quiet',
+        `${chestAttr} aria-expanded="${expanded}" aria-controls="${rowsId}"`,
+        'chevron',
+      );
+      const add = dmButton('+ Agregar', 'loot-add', 'quiet', chestAttr);
+      const action = items.some(x => !x.claimed_character)
+        ? dmButton(
+            reveal ? 'Mostrar a la mesa' : 'Ocultar',
+            'loot-toggle',
+            'quiet',
+            `${chestAttr} data-hidden="${!reveal}"`,
+          )
+        : '';
+      return `<div><div class="dm-line dm-loot-chest-head"><div><h3>${toggle}</h3>${dmMeta(meta)}</div><div class="dm-actions">${add}${action}</div></div><div id="${rowsId}"${expanded ? '' : ' hidden'}>${rows}</div></div>`;
+    });
+    return `<div class="party-list">${sections.join('')}</div>`;
+  }
   function dmHtml(party) {
     ctx = { ...ctx, party };
     const loot = party.loot || [],
       hb = party.homebrew || [];
     const kindName = { item: 'Objeto', spell: 'Conjuro', rule: 'Regla' };
-    const lootRows = loot.length
-      ? `<div class="party-list">${loot
-          .map(
-            x =>
-              `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}<p class="small muted">${x.claimed_character ? 'Lo tomó ' + esc(x.claimed_name || 'alguien') : x.data?.for ? 'Reservado para ' + esc(charName(x.data.for)) : 'Sin reclamar'}</p></div>${button('×', 'loot-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div>`,
-          )
-          .join('')}</div>`
-      : '';
+    const lootRows = dmLootList(loot, party.campaign?.id);
     const hbRows = hb.length
       ? `<div class="party-list">${hb
           .map(
@@ -173,7 +262,7 @@ const TableExtras = (() => {
           dmHelp(
             'loot',
             'Cómo se comparte el botín',
-            'Los objetos que agregues aparecen en Mesa para que los jugadores los tomen.',
+            'Lo que agregues queda oculto hasta que lo muestres. Agrupalo por cofre o lugar para mostrar todo junto cuando la party lo encuentre.',
           ) +
           dmButton('+ Agregar botín', 'loot-add', 'quiet') +
           dmButton('Repartir monedas', 'coins-split', 'quiet'),
@@ -196,35 +285,91 @@ const TableExtras = (() => {
     if (!Number.isInteger(v) || v < min || v > max) throw Error(`Revisá «${k}».`);
     return v;
   };
-  function lootAdd() {
+  function deferLootRefresh(campaignId) {
+    if (!lootBatch || lootBatch.campaignId !== campaignId) return false;
+    lootBatch.refresh = true;
+    return true;
+  }
+  function lootAdd(prefill, currentCampaign) {
     const chars = ctx.party?.characters || [];
-    modal(
+    const campaignId = currentCampaign();
+    const batch = { campaignId, refresh: false, pending: null };
+    const added = [];
+    const form = modal(
       'Agregar al botín',
       `${ItemRef.picker('name')}<div class="form-grid">${field('Cantidad', 'qty', 1, 'number', 'min="1" max="9999" required')}${select(
         'Para',
         'for',
         [['', 'Cualquiera de la party'], ...chars.map(c => [c.id, c.name])],
         '',
-      )}</div><label class="field">Notas<textarea name="notes" maxlength="2000"></textarea></label>`,
-      async fd => {
-        const r = ItemRef.fromForm(fd),
-          who = String(fd.get('for') || '');
-        if (who && !chars.some(c => c.id === who)) throw Error('Elegí una ficha de la mesa.');
-        const data = { ...(r ? { ref: r } : {}), ...(who ? { for: who } : {}) };
-        const row = await Cloud.addLoot(ctx.campaignId, {
-          name: (r ? ItemRef.name(r, String(fd.get('name'))) : String(fd.get('name'))).trim().slice(0, 150),
-          qty: n(fd, 'qty', 1, 9999, 1),
-          notes: String(fd.get('notes')).trim(),
-          ...(Object.keys(data).length ? { data } : {}),
-        });
-        if (row?.legacy)
-          toast(
-            'Agregado como texto: falta correr la migración 013 en Supabase para que el botín lleve sus efectos y la reserva.',
-          );
-        ctx.refresh();
-      },
+      )}</div>${chestField(ctx.party?.loot, prefill)}<label class="check"><input type="checkbox" name="show" aria-describedby="loot-show-help">Mostrar ya a la mesa</label><p class="small muted" id="loot-show-help">Si no lo marcás, queda oculto hasta que lo muestres.</p><label class="field">Notas<textarea name="notes" maxlength="2000"></textarea></label><p class="small muted" aria-live="polite" aria-atomic="true" data-loot-added></p>`,
+      fd => (batch.pending = save(fd, fd.get('dialog-submit') === 'continue')),
       'Agregar',
+      {
+        repeatLabel: 'Agregar otro',
+        onClose: async () => {
+          await batch.pending?.catch(() => {});
+          if (lootBatch === batch) lootBatch = null;
+          if (batch.refresh && currentCampaign() === campaignId && !deferLootRefresh(campaignId)) ctx.refresh();
+        },
+      },
     );
+    lootBatch = batch;
+    const object = form.elements.namedItem('name');
+    const primary = form.querySelector('button[type=submit]');
+    object.addEventListener('input', () => {
+      primary.formNoValidate = added.length > 0 && !object.value.trim();
+    });
+    object.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && form.querySelector('.item-ref-results').childElementCount) event.preventDefault();
+    });
+
+    async function save(fd, keepOpen) {
+      const input = String(fd.get('name')).trim();
+      if (!input) {
+        if (added.length && !keepOpen) return;
+        throw Error('Escribí o elegí un objeto.');
+      }
+      const r = ItemRef.fromForm(fd),
+        who = String(fd.get('for') || ''),
+        chest = cleanChest(fd.get('chest'));
+      if (who && !chars.some(c => c.id === who)) throw Error('Elegí una ficha de la mesa.');
+      const data = { ...(r ? { ref: r } : {}), ...(who ? { for: who } : {}), ...(chest ? { chest } : {}) };
+      const name = (r ? ItemRef.name(r, input) : input).trim().slice(0, 150);
+      const qty = n(fd, 'qty', 1, 9999, 1);
+      const row = await Cloud.addLoot(campaignId, {
+        name,
+        qty,
+        notes: String(fd.get('notes')).trim(),
+        hidden: !fd.has('show'),
+        ...(Object.keys(data).length ? { data } : {}),
+      });
+      batch.refresh = true;
+      if (row?.legacy)
+        toast(
+          'Agregado como texto. Aplicá la migración 013 en Supabase para guardar los efectos, la reserva y el cofre.',
+        );
+      else setChestOpen(campaignId, chest);
+      if (!keepOpen || !form.isConnected || !form.closest('dialog').open) return;
+      added.push(qty > 1 ? `${qty} × ${name}` : name);
+      form.querySelector('[data-loot-added]').textContent = 'Agregados: ' + added.join(', ');
+      form.querySelector('#form-error').textContent = '';
+      object.value = '';
+      object.dispatchEvent(new Event('input', { bubbles: true }));
+      form.elements.namedItem('qty').value = 1;
+      form.elements.namedItem('notes').value = '';
+      object.focus();
+      return false;
+    }
+  }
+  async function lootToggle({ id, chest, hidden }) {
+    const hide = hidden === 'true';
+    const ids = (ctx.party?.loot || [])
+      .filter(x => !x.claimed_character && Boolean(x.hidden) !== hide && (id ? x.id === id : chestName(x) === chest))
+      .map(x => x.id);
+    if (!ids.length) return;
+    await Cloud.setLootHidden(ids, hide);
+    await ctx.refresh();
   }
   // Reparte monedas en partes iguales; lo que no divide exacto queda anotado para el DM.
   function coinsSplit() {
@@ -320,11 +465,10 @@ const TableExtras = (() => {
     Object.assign(actions, {
       'loot-claim': e => claim(e.dataset.id, characterId()).catch(err => toast(err.message)),
       'homebrew-take': e => take(e.dataset.id),
-      'loot-add': () => {
-        ctx.campaignId = campaignId();
-        lootAdd();
-      },
+      'loot-add': e => lootAdd(e.dataset.chest, campaignId),
+      'loot-chest-toggle': toggleChest,
       'loot-remove': e => Cloud.removeLoot(e.dataset.id).then(ctx.refresh),
+      'loot-toggle': e => lootToggle(e.dataset),
       'coins-split': () => {
         ctx.campaignId = campaignId();
         coinsSplit();
@@ -343,5 +487,5 @@ const TableExtras = (() => {
       },
     });
   }
-  return { playerHtml, chronicleHtml, dmHtml, install };
+  return { playerHtml, chronicleHtml, dmHtml, install, chestField, cleanChest, setChestOpen, deferLootRefresh };
 })();

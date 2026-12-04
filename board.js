@@ -503,6 +503,8 @@
     ensureTimer = 0;
   const firstSeen = new Map();
   const lastHidden = new Map();
+  // Fichas preparadas que vi en combate: al salir de él vuelven a quedar ocultas.
+  const fought = new Set();
   const monsterLinks = new Set();
   async function linkPlacedMonsters(on) {
     if (typeof MonsterUI === 'undefined' || !Cloud.linkBoardMonster) return;
@@ -595,10 +597,13 @@
         }
         lastHidden.set(c.id, c.hidden);
       }
+      for (const k of S.tokens) if (k.kind === 'monster' && k.stage && k.combatant_id) fought.add(k.id);
       // Fichas de criaturas que ya no están en combate: las preparadas vuelven a esperar ocultas; el resto se quita.
+      // Solo al salir del combate: si el DM muestra una preparada antes de lanzar el encuentro, queda visible.
       for (const k of S.tokens.filter(x => x.kind === 'monster' && !x.combatant_id && x.stage !== 'placed')) {
-        if (k.stage && !k.hidden) await patchToken(k, { hidden: true });
-        else if (!k.stage) {
+        if (k.stage) {
+          if (fought.delete(k.id) && !k.hidden) await patchToken(k, { hidden: true });
+        } else {
           await Cloud.removeToken(k.id);
           S.tokens = S.tokens.filter(x => x.id !== k.id);
         }

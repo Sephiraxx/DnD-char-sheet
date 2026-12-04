@@ -34,6 +34,7 @@ const LOGIC = [
   'shared-spell-data.js',
   'shared-reference-data.js',
   'shared-reference-text.js',
+  'official-item-names.js',
   'official-content.js',
   'content-index.js',
   'equipment-data.js',

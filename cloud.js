@@ -1201,20 +1201,42 @@
   }
 
   // ---------- Botín de la party ----------
+  function missingLootColumn(error, column) {
+    const message = error?.message || '';
+    return (
+      new RegExp(`\\b${column}\\b`, 'i').test(message) &&
+      (['PGRST204', '42703'].includes(error?.code) ||
+        /\bcolumn\b.*(?:does not exist|not found|schema cache)/i.test(message))
+    );
+  }
+  function requireLootHidden({ error }) {
+    if (missingLootColumn(error, 'hidden'))
+      throw Error('Actualizá la base de datos para ocultar el botín (migración 031).');
+  }
   async function addLoot(campaignId, item) {
-    const insert = async row =>
-      (await api())
+    const insert = async row => {
+      const result = await (
+        await api()
+      )
         .from('loot')
         .insert({ campaign_id: campaignId, ...row })
         .select()
         .single();
+      requireLootHidden(result);
+      return result;
+    };
     const res = await insert(item);
     // Sin la migración 013 no existe la columna data: se agrega como texto y se avisa.
-    if (res.error && item.data && /\bdata\b/.test(res.error.message || '')) {
+    if (item.data && missingLootColumn(res.error, 'data')) {
       const { data, ...plain } = item;
       return { ...check(await insert(plain)), legacy: true };
     }
     return check(res);
+  }
+  async function setLootHidden(ids, hidden) {
+    const result = await (await api()).from('loot').update({ hidden }).is('claimed_character', null).in('id', ids);
+    requireLootHidden(result);
+    return check(result);
   }
   async function removeLoot(id) {
     check(await (await api()).from('loot').delete().eq('id', id));
@@ -1682,6 +1704,7 @@
     resolveAttack,
     damageCombatant,
     addLoot,
+    setLootHidden,
     removeLoot,
     claimLoot,
     saveHomebrew,

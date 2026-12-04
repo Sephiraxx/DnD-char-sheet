@@ -180,6 +180,29 @@
       }
       if (!item) continue;
       if (row.english) existing.set(normalize(row.english), item);
+      const english = target.OfficialItemNames?.[row.catalogId];
+      if (!row.english && english) {
+        row.english = english;
+        if (!item.english) item.english = english;
+        else if (normalize(item.english) !== normalize(english))
+          item.englishAliases = [...new Set([...(item.englishAliases || []), english])];
+      }
+      if (item.id === 'official-5c72ae78a4070b66-pocion-de-resistencia') {
+        item.resist = 'choose';
+        item.resistTypes = [
+          'acid',
+          'cold',
+          'fire',
+          'force',
+          'lightning',
+          'necrotic',
+          'poison',
+          'psychic',
+          'radiant',
+          'thunder',
+        ];
+        item.resistDuration = '1 hora';
+      }
       item.aliasIds = [
         ...new Set([
           ...(item.aliasIds || []),
