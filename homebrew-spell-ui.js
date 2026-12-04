@@ -122,18 +122,222 @@ const HomebrewSpellUI = (() => {
     buff: 'M5 3h10v7h-2v2h-2v2H9v-2H7v-2H5Zm2 2v4h2v2h2V9h2V5Z',
   };
 
-  function open({ data: d = {}, books = [], bookId, campaign, saved, opener } = {}) {
+  let areaCount = 0;
+  function areaMarkup(area = { kind: 'circle', feet: 20 }) {
+    const gridId = 'hb-area-grid-' + ++areaCount;
+    return `<div class="hb-spell-area" data-hb-area>
+          <fieldset><legend>Forma del área</legend>${segment('shape', 'Forma del área', shapes, area.kind)}</fieldset>
+          <div class="hb-spell-area-preview">
+            <svg viewBox="0 0 16 10" role="img" aria-label="Vista previa del área sobre una grilla">
+              <defs><pattern id="${gridId}" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width=".06"/></pattern></defs>
+              <rect width="16" height="10" fill="url(#${gridId})"/>
+              <polygon stroke-width=".08"/><circle r=".27" fill="var(--ui-gold)"/>
+            </svg>
+            <div class="hb-spell-area">
+              ${field('<span data-hb-area-size>Tamaño (pies)</span>', number('feet', area.feet, 5, 300))}
+              <div data-hb-area-width>${field('Ancho (pies)', number('width', area.width || 5, 1, 60))}</div>
+              <div data-hb-area-height>${field('Altura (pies)', number('height', area.height || 20, 1, 300))}</div>
+              ${check('areaSelf', 'Sale desde el lanzador', area.self)}
+            </div>
+          </div>
+        </div>`;
+  }
+  function readArea(fd, personal = false) {
+    const kind = fd.get('shape');
+    return {
+      kind,
+      feet: Number(fd.get('feet') || NaN),
+      width: ['line', 'wall'].includes(kind) ? Number(fd.get('width') || NaN) : 0,
+      height: kind === 'cylinder' ? Number(fd.get('height') || NaN) : 0,
+      self: personal || fd.has('areaSelf'),
+    };
+  }
+  function syncArea(form, data, personal = false) {
+    const $ = selector => form.querySelector(selector);
+    const show = (selector, visible) => {
+      $(selector).hidden = !visible;
+    };
+    const { kind } = data.area;
+    show('[data-hb-area-width]', ['line', 'wall'].includes(kind));
+    show('[data-hb-area-height]', kind === 'cylinder');
+    $('[data-hb-area-size]').textContent =
+      `${{ circle: 'Radio', cylinder: 'Radio', cube: 'Lado' }[kind] || 'Largo'} (pies)`;
+    form.elements.areaSelf.disabled = personal;
+    drawArea($('.hb-spell-area-preview svg'), {
+      ...data,
+      area: {
+        ...data.area,
+        feet: Math.max(5, Math.min(300, Number(data.area.feet) || 5)),
+        width: Math.max(0, Math.min(60, Number(data.area.width) || 0)),
+      },
+    });
+  }
+  const animationMarkup =
+    () => `<div class="hb-spell-chips" role="group" aria-label="Familias de animación" data-hb-families></div>
+        <canvas class="hb-spell-fx-preview" width="320" height="200" aria-label="Vista previa de la animación" hidden></canvas>
+        <p class="dialog-note" data-hb-fx-error role="status"></p>
+        <div data-hb-animations></div>`;
+  function mountAnimation(form, read, { initial = '', active = () => true, optional = false } = {}) {
+    const $ = selector => form.querySelector(selector);
+    const names = new Map(Catalog.spells.filter(s => !s.homebrew).map(s => [s.id, s.name]));
+    const canvas = $('.hb-spell-fx-preview');
+    const context = canvas.getContext('2d');
+    let selected = initial;
+    let family = '';
+    let frame = 0;
+    let playback = 0;
+    const stop = () => {
+      playback++;
+      cancelAnimationFrame(frame);
+    };
+    function animationTiles() {
+      const data = read();
+      const visuals = Spells.homebrewVisuals().filter(v => names.has(v.id));
+      const suggested = H.spellVisual(data);
+      const suggestedKind = visuals.find(v => v.id === suggested)?.kind;
+      const kinds = [
+        ...new Set([suggestedKind, ...Object.keys(families)].filter(k => visuals.some(v => v.kind === k))),
+      ];
+      const filter = family || suggestedKind || 'all';
+      $('[data-hb-families]').innerHTML = [...kinds, 'all']
+        .map(
+          k =>
+            `<button type="button" class="ui-chip" data-hb-family="${k}" aria-pressed="${filter === k}">${families[k] || 'Todas'}</button>`,
+        )
+        .join('');
+      const ramp = globalThis.BoardPixelFX?.kit.paletteFor({ element: elementOf(data) });
+      $('[data-hb-animations]').innerHTML = kinds
+        .filter(k => filter === 'all' || filter === k)
+        .map(k => {
+          const tiles = visuals
+            .filter(v => v.kind === k)
+            .sort(
+              (a, b) =>
+                Number(b.id === suggested) - Number(a.id === suggested) ||
+                names.get(a.id).localeCompare(names.get(b.id), 'es'),
+            );
+          return `<h4>${families[k]}</h4><div class="hb-spell-tiles">${tiles
+            .map(
+              ({ id }) =>
+                `<div class="hb-spell-tile">
+            <button class="ui-button" type="button" aria-pressed="${(selected || (!optional && suggested)) === id}" data-hb-fx="${id}">
+              <svg viewBox="0 0 20 16" aria-hidden="true"><path fill="${ramp?.[3] || 'currentColor'}" d="${glyph[k]}"/></svg>
+              ${escape(names.get(id))}
+            </button>
+            <button class="ui-button ui-quiet" type="button" data-hb-play="${id}" aria-label="Probar ${escape(names.get(id))}">▶ Probar</button>
+          </div>`,
+            )
+            .join('')}</div>`;
+        })
+        .join('');
+    }
+
+    async function play(id) {
+      const request = ++playback;
+      const status = $('[data-hb-fx-error]');
+      status.textContent = '';
+      try {
+        await Spells.loadPixelFX();
+        if (!form.isConnected || !form.closest('dialog').open || !active() || request !== playback) return;
+        const data = read();
+        if (data.area) {
+          data.area.feet = Math.max(5, Math.min(300, Number(data.area.feet) || 5));
+          data.area.width = Number(data.area.width) || 5;
+        }
+        const kind = Spells.kindFor(id);
+        const scene = previewScene(data);
+        const { grid, area } = scene;
+        const start = performance.now();
+        const event = {
+          id,
+          spellId: 'hb-sp-preview',
+          kind,
+          started: start,
+          area,
+          point: scene.target,
+          caster: 'preview-caster',
+          targets: [scene.target.id],
+          level: data.level,
+          slot: data.level,
+          seed: 27,
+          element: elementOf(data),
+        };
+        const fx = globalThis.BoardPixelFX;
+        const timing = fx.timing(event);
+        const end = 300 + timing.travel + timing.impact;
+        cancelAnimationFrame(frame);
+        canvas.hidden = false;
+        function draw(now) {
+          context.save();
+          context.scale(canvas.width / grid.cols, canvas.height / grid.rows);
+          context.fillStyle = '#232b33';
+          context.fillRect(0, 0, grid.cols, grid.rows);
+          context.fillStyle = '#35434e';
+          for (let x = 0; x < grid.cols; x++) context.fillRect(x, 0, 0.05, grid.rows);
+          for (let y = 0; y < grid.rows; y++) context.fillRect(0, y, grid.cols, 0.05);
+          fx.drawGround(context, event, scene, now, grid);
+          context.fillStyle = '#e0be80';
+          context.fillRect(scene.base.x - 0.25, scene.base.y - 0.65, 0.5, 0.7);
+          if (data.target !== 'self') {
+            context.fillStyle = '#a7b7c4';
+            context.fillRect(scene.target.x - 0.25, scene.target.baseY - 0.65, 0.5, 0.7);
+          }
+          fx.drawAir(context, event, scene, now, grid);
+          context.restore();
+          if (fx.failed.has(id)) status.textContent = 'No se pudo reproducir esta animación.';
+          else if (now - start < end) frame = requestAnimationFrame(draw);
+        }
+        frame = requestAnimationFrame(draw);
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    function refresh() {
+      animationTiles();
+      if (!globalThis.BoardPixelFX)
+        Spells.loadPixelFX().then(
+          () => {
+            if (form.isConnected && active()) animationTiles();
+          },
+          error => {
+            $('[data-hb-fx-error]').textContent = error.message;
+          },
+        );
+    }
+    form.addEventListener('click', event => {
+      const { hbFamily, hbFx, hbPlay } = event.target.closest('button')?.dataset || {};
+      if (hbFamily !== undefined) {
+        family = hbFamily;
+        animationTiles();
+        $(`[data-hb-family="${family}"]`)?.focus();
+      }
+      if (hbFx) {
+        selected = hbFx === selected && optional ? '' : hbFx;
+        $('[data-hb-animations]')
+          .querySelectorAll('[data-hb-fx]')
+          .forEach(tile => tile.setAttribute('aria-pressed', String(tile.dataset.hbFx === selected)));
+      }
+      if (hbPlay) play(hbPlay);
+    });
+    return {
+      value: () => selected,
+      refresh,
+      stop,
+      reset: () => {
+        family = '';
+      },
+    };
+  }
+
+  function open({ data: d = {}, books = [], bookId, campaign, saved, opener, nested } = {}) {
     const oldBook = H.book(bookId);
     const range = d.rangeFeet ?? (d.range ? Spells.rangeFor(d.range) : 60);
     const mode = range === 0 ? 'personal' : range === 5 ? 'touch' : range <= 5280 ? 'feet' : 'legacy';
     const target = H.spellTarget(d);
-    const area = d.area || { kind: 'circle', feet: 20, width: 5, height: 20, self: false };
+    const area = d.area;
     const damage = H.spellDamage(d);
     const classes = Object.values(ClassData.classes).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    const names = new Map(Catalog.spells.filter(s => !s.homebrew).map(s => [s.id, s.name]));
-    let selected = d.fx || '';
-    let family = '';
-    let frame = 0;
     let tab = 0;
     const sections = [
       section(
@@ -184,22 +388,7 @@ const HomebrewSpellUI = (() => {
         <fieldset><legend>Alcance</legend>${segment('rangeMode', 'Alcance', [['personal', 'Personal'], ['touch', 'Toque'], ['feet', 'Pies'], ...(mode === 'legacy' ? [['legacy', 'Especial']] : [])], mode)}</fieldset>
         <div data-hb-distance>${field('Distancia (pies)', number('rangeFeet', range > 5 && range <= 5280 ? range : 60, 0, 5280))}</div>
         <div data-hb-legacy-range>${field('Alcance especial', input('range', d.range, 'maxlength="80"'))}</div>
-        <div class="hb-spell-area" data-hb-area>
-          <fieldset><legend>Forma del área</legend>${segment('shape', 'Forma del área', shapes, area.kind)}</fieldset>
-          <div class="hb-spell-area-preview">
-            <svg viewBox="0 0 16 10" role="img" aria-label="Vista previa del área sobre una grilla">
-              <defs><pattern id="hb-spell-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width=".06"/></pattern></defs>
-              <rect width="16" height="10" fill="url(#hb-spell-grid)"/>
-              <polygon stroke-width=".08"/><circle r=".27" fill="var(--ui-gold)"/>
-            </svg>
-            <div class="hb-spell-area">
-              ${field('<span data-hb-area-size>Tamaño (pies)</span>', number('feet', area.feet, 5, 300))}
-              <div data-hb-area-width>${field('Ancho (pies)', number('width', area.width || 5, 1, 60))}</div>
-              <div data-hb-area-height>${field('Altura (pies)', number('height', area.height || 20, 1, 300))}</div>
-              ${check('areaSelf', 'Sale desde el lanzador', area.self)}
-            </div>
-          </div>
-        </div>`,
+        ${areaMarkup(area)}`,
       ),
       section(
         2,
@@ -254,10 +443,7 @@ const HomebrewSpellUI = (() => {
         3,
         `<h3>Animación en el tablero</h3>
         <p class="dialog-note">Elegí una animación oficial. La vista previa usa el tipo de daño de tu conjuro.</p>
-        <div class="hb-spell-chips" role="group" aria-label="Familias de animación" data-hb-families></div>
-        <canvas class="hb-spell-fx-preview" width="320" height="200" aria-label="Vista previa de la animación" hidden></canvas>
-        <p class="dialog-note" data-hb-fx-error role="status"></p>
-        <div data-hb-animations></div>`,
+        ${animationMarkup()}`,
       ),
       section(
         4,
@@ -298,7 +484,7 @@ const HomebrewSpellUI = (() => {
         saved?.(spell);
       },
       'Guardar conjuro',
-      { opener, onClose: () => cancelAnimationFrame(frame) },
+      { opener, nested, onClose: () => animation.stop() },
     );
     form.noValidate = true;
     const $ = selector => form.querySelector(selector);
@@ -306,14 +492,12 @@ const HomebrewSpellUI = (() => {
       $(selector).hidden = !visible;
     };
     const damageList = $('[data-hb-damage-list]');
-    const canvas = $('.hb-spell-fx-preview');
-    const context = canvas.getContext('2d');
+    const animation = mountAnimation(form, read, { initial: d.fx, active: () => tab === 3 });
 
     function read(fd = new FormData(form)) {
       const value = name => fd.get(name) || '';
       const target = value('target');
       const mode = target === 'self' ? 'personal' : value('rangeMode');
-      const kind = value('shape');
       const resolution = value('resolution');
       const roll = resolution === 'attack' ? value('attack') : resolution;
       return {
@@ -337,13 +521,7 @@ const HomebrewSpellUI = (() => {
           : {}),
         ...(target === 'area'
           ? {
-              area: {
-                kind,
-                feet: value('feet') || NaN,
-                width: ['line', 'wall'].includes(kind) ? value('width') || NaN : 0,
-                height: kind === 'cylinder' ? value('height') || NaN : 0,
-                self: mode === 'personal' || fd.has('areaSelf'),
-              },
+              area: readArea(fd, mode === 'personal'),
             }
           : {}),
         roll,
@@ -357,7 +535,7 @@ const HomebrewSpellUI = (() => {
         higher: value('higher'),
         text: value('text'),
         classes: fd.getAll('classes'),
-        fx: selected,
+        fx: animation.value(),
       };
     }
 
@@ -375,22 +553,7 @@ const HomebrewSpellUI = (() => {
       else if (['single', 'multi'].includes(data.target) && mode === 'personal') form.elements.rangeMode.value = 'feet';
       show('[data-hb-distance]', !self && form.elements.rangeMode.value === 'feet');
       show('[data-hb-legacy-range]', !self && mode === 'legacy');
-      if (data.area) {
-        const { kind } = data.area;
-        show('[data-hb-area-width]', ['line', 'wall'].includes(kind));
-        show('[data-hb-area-height]', kind === 'cylinder');
-        $('[data-hb-area-size]').textContent =
-          `${{ circle: 'Radio', cylinder: 'Radio', cube: 'Lado' }[kind] || 'Largo'} (pies)`;
-        form.elements.areaSelf.disabled = mode === 'personal';
-        drawArea($('.hb-spell-area-preview svg'), {
-          ...data,
-          area: {
-            ...data.area,
-            feet: Math.max(5, Math.min(300, Number(data.area.feet) || 5)),
-            width: Math.max(0, Math.min(60, Number(data.area.width) || 0)),
-          },
-        });
-      }
+      if (data.area) syncArea(form, data, mode === 'personal');
       const heal = data.roll === 'heal';
       [...damageList.children].forEach((item, i) => {
         item.hidden = heal && i > 0;
@@ -401,47 +564,6 @@ const HomebrewSpellUI = (() => {
       show('[data-hb-add-damage]', !heal && damageList.children.length < 3);
     }
 
-    function animationTiles() {
-      const data = read();
-      const visuals = Spells.homebrewVisuals().filter(v => names.has(v.id));
-      const suggested = H.spellVisual(data);
-      const suggestedKind = visuals.find(v => v.id === suggested)?.kind;
-      const kinds = [
-        ...new Set([suggestedKind, ...Object.keys(families)].filter(k => visuals.some(v => v.kind === k))),
-      ];
-      const filter = family || suggestedKind || 'all';
-      $('[data-hb-families]').innerHTML = [...kinds, 'all']
-        .map(
-          k =>
-            `<button type="button" class="ui-chip" data-hb-family="${k}" aria-pressed="${filter === k}">${families[k] || 'Todas'}</button>`,
-        )
-        .join('');
-      const ramp = globalThis.BoardPixelFX?.kit.paletteFor({ element: elementOf(data) });
-      $('[data-hb-animations]').innerHTML = kinds
-        .filter(k => filter === 'all' || filter === k)
-        .map(k => {
-          const tiles = visuals
-            .filter(v => v.kind === k)
-            .sort(
-              (a, b) =>
-                Number(b.id === suggested) - Number(a.id === suggested) ||
-                names.get(a.id).localeCompare(names.get(b.id), 'es'),
-            );
-          return `<h4>${families[k]}</h4><div class="hb-spell-tiles">${tiles
-            .map(
-              ({ id }) =>
-                `<div class="hb-spell-tile">
-            <button class="ui-button" type="button" aria-pressed="${(selected || suggested) === id}" data-hb-fx="${id}">
-              <svg viewBox="0 0 20 16" aria-hidden="true"><path fill="${ramp?.[3] || 'currentColor'}" d="${glyph[k]}"/></svg>
-              ${escape(names.get(id))}
-            </button>
-            <button class="ui-button ui-quiet" type="button" data-hb-play="${id}" aria-label="Probar ${escape(names.get(id))}">▶ Probar</button>
-          </div>`,
-            )
-            .join('')}</div>`;
-        })
-        .join('');
-    }
     function showTab(i) {
       tab = i;
       for (let j = 0; j < tabs.length; j++) {
@@ -450,84 +572,14 @@ const HomebrewSpellUI = (() => {
         button.setAttribute('aria-selected', String(j === i));
         show(`#hb-spell-panel-${j}`, j === i);
       }
-      if (i !== 3) cancelAnimationFrame(frame);
-      else {
-        animationTiles();
-        if (!globalThis.BoardPixelFX)
-          Spells.loadPixelFX().then(
-            () => {
-              if (form.isConnected && tab === 3) animationTiles();
-            },
-            error => {
-              $('[data-hb-fx-error]').textContent = error.message;
-            },
-          );
-      }
+      if (i === 3) animation.refresh();
+      else animation.stop();
       $('.hb-spell-tabs').parentElement.scrollTop = 0;
     }
 
-    async function play(id) {
-      const status = $('[data-hb-fx-error]');
-      status.textContent = '';
-      try {
-        await Spells.loadPixelFX();
-        if (!form.isConnected || !form.closest('dialog').open || tab !== 3) return;
-        const data = read();
-        if (data.area) {
-          data.area.feet = Math.max(5, Math.min(300, Number(data.area.feet) || 5));
-          data.area.width = Number(data.area.width) || 5;
-        }
-        const kind = Spells.kindFor(id);
-        const scene = previewScene(data);
-        const { grid, area } = scene;
-        const start = performance.now();
-        const event = {
-          id,
-          spellId: 'hb-sp-preview',
-          kind,
-          started: start,
-          area,
-          point: scene.target,
-          caster: 'preview-caster',
-          targets: [scene.target.id],
-          level: data.level,
-          slot: data.level,
-          seed: 27,
-          element: elementOf(data),
-        };
-        const fx = globalThis.BoardPixelFX;
-        const timing = fx.timing(event);
-        const end = 300 + timing.travel + timing.impact;
-        cancelAnimationFrame(frame);
-        canvas.hidden = false;
-        function draw(now) {
-          context.save();
-          context.scale(canvas.width / grid.cols, canvas.height / grid.rows);
-          context.fillStyle = '#232b33';
-          context.fillRect(0, 0, grid.cols, grid.rows);
-          context.fillStyle = '#35434e';
-          for (let x = 0; x < grid.cols; x++) context.fillRect(x, 0, 0.05, grid.rows);
-          for (let y = 0; y < grid.rows; y++) context.fillRect(0, y, grid.cols, 0.05);
-          fx.drawGround(context, event, scene, now, grid);
-          context.fillStyle = '#e0be80';
-          context.fillRect(scene.base.x - 0.25, scene.base.y - 0.65, 0.5, 0.7);
-          if (data.target !== 'self') {
-            context.fillStyle = '#a7b7c4';
-            context.fillRect(scene.target.x - 0.25, scene.target.baseY - 0.65, 0.5, 0.7);
-          }
-          fx.drawAir(context, event, scene, now, grid);
-          context.restore();
-          if (fx.failed.has(id)) status.textContent = 'No se pudo reproducir esta animación.';
-          else if (now - start < end) frame = requestAnimationFrame(draw);
-        }
-        frame = requestAnimationFrame(draw);
-      } catch (error) {
-        status.textContent = error.message;
-      }
-    }
     form.addEventListener('input', sync);
     form.addEventListener('change', event => {
-      if (['target', 'shape', 'resolution', 'attack'].includes(event.target.name)) family = '';
+      if (['target', 'shape', 'resolution', 'attack'].includes(event.target.name)) animation.reset();
       sync();
     });
     $('.hb-spell-tabs').addEventListener('keydown', event => {
@@ -545,20 +597,8 @@ const HomebrewSpellUI = (() => {
     form.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
-      const { hbTab, hbFamily, hbFx, hbPlay } = button.dataset;
+      const { hbTab } = button.dataset;
       if (hbTab !== undefined) showTab(Number(hbTab));
-      if (hbFamily !== undefined) {
-        family = hbFamily;
-        animationTiles();
-        $(`[data-hb-family="${family}"]`)?.focus();
-      }
-      if (hbFx) {
-        selected = hbFx;
-        $('[data-hb-animations]')
-          .querySelectorAll('[data-hb-fx]')
-          .forEach(tile => tile.setAttribute('aria-pressed', String(tile.dataset.hbFx === selected)));
-      }
-      if (hbPlay) play(hbPlay);
       if (button.hasAttribute('data-hb-add-damage') && damageList.children.length < 3) {
         damageList.insertAdjacentHTML('beforeend', damageRow());
         sync();
@@ -573,6 +613,6 @@ const HomebrewSpellUI = (() => {
     sync();
   }
 
-  return Object.freeze({ open });
+  return Object.freeze({ open, dmBook, areaMarkup, readArea, syncArea, animationMarkup, mountAnimation, damageRow });
 })();
 window.HomebrewSpellUI = HomebrewSpellUI;

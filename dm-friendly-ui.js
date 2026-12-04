@@ -127,8 +127,7 @@ const DmFriendlyUI = (() => {
     UIDialog.open(panel);
   }
 
-  async function addToTracker(id, hidden = false) {
-    const row = rowFor(id);
+  async function addToTracker(id, hidden = false, row = rowFor(id)) {
     const existing = tracker().entries.find(e => e.characterId === id);
     if (existing) return existing.id;
     const modifier = PV.summarize(row.data).initiative;

@@ -1,0 +1,541 @@
+const assert = require('node:assert/strict');
+const { screenContext, dmUrl } = require('./browser-dm-screen');
+const { openSheet } = require('./browser-sheet');
+const fixture = require('../test/fixtures/wizard-3.json');
+
+const desktop = { width: 1440, height: 900 };
+const name = 'Chamán de la Mano Roja';
+const spellName = 'Ascua del chamán';
+
+async function server(context, filled, writes) {
+  const books = [];
+  const entries = [];
+  const encounters = [];
+  const messages = [];
+  const tokens = [
+    { id: 'lyra-token', kind: 'pc', character_id: 'pc-1', name: 'Lyra', map_id: 'cueva', size: 1, x: 13, y: 6 },
+  ];
+  const board = {
+    board: { map_id: 'cueva' },
+    maps: [{ id: 'cueva', name: 'Cueva', grid: { cols: 24, rows: 16 }, fog: { on: false } }],
+    tokens,
+  };
+  let serial = 0;
+  const projected = (row, init, hidden) => {
+    const { id, name, data } = row;
+    filled.combatants.push({ id, name, character_id: id, kind: 'monster', init, hidden, status: 'ileso' });
+    filled.secrets.push({ combatant_id: id, hp: data.hp, max_hp: data.block.hp, ac: data.block.ac });
+  };
+  await context.exposeFunction('enemyServer', (method, ...args) =>
+    ({
+      books: () => books,
+      entries: kind => entries.filter(e => e.kind === kind),
+      createBook: row => {
+        const book = { ...row, owner_id: 'dm', id: 'private-' + books.length };
+        books.push(book);
+        return book;
+      },
+      updateBook: (id, patch) =>
+        Object.assign(
+          books.find(b => b.id === id),
+          patch,
+        ),
+      saveEntry: (book, rows) => {
+        for (const row of rows) {
+          const index = entries.findIndex(e => e.book_id === book && e.data.id === row.data.id);
+          if (index >= 0) entries.splice(index, 1);
+          entries.push({ ...row, book_id: book });
+        }
+      },
+      createSheet: (table, data) => {
+        const id = 'homebrew-enemy-' + ++serial;
+        filled.enemyNpcs.push({ id, owner_id: table.dm_id, name: data.name, data, updated_at: String(serial) });
+        return id;
+      },
+      tracker: (id, init, hidden) =>
+        projected(
+          filled.enemyNpcs.find(x => x.id === id),
+          init,
+          hidden,
+        ),
+      plainMonster: (_, combatant, profile) => {
+        const row = { ...combatant, id: 'plain-' + ++serial, monster_id: profile.monster_id, status: 'ileso' };
+        filled.combatants.push(row);
+        return row;
+      },
+      board: () => board,
+      addTokens: rows =>
+        rows.map(row => {
+          const token = { ...row, id: 'token-' + ++serial };
+          tokens.push(token);
+          return token;
+        }),
+      saveEncounter: (_, id, data) => {
+        const i = encounters.findIndex(row => row.id === id);
+        const row = { id, data, revision: (encounters[i]?.revision || 0) + 1 };
+        if (i >= 0) encounters[i] = row;
+        else encounters.push(row);
+        return row;
+      },
+      encounters: () => encounters,
+      staged: (_, id) => tokens.filter(t => t.stage?.startsWith('enc:' + id + ':')),
+      link: (_, links) => {
+        for (const link of links) {
+          const row = filled.enemyNpcs.find(r => r.id === link.npcId);
+          Object.assign(
+            tokens.find(t => t.stage === link.stage),
+            {
+              ...link.appearance,
+              combatant_id: link.combatantId,
+              character_id: row.id,
+              name: row.name,
+              hidden: false,
+            },
+          );
+        }
+      },
+      broadcast: message => messages.push(message),
+      pending: id => writes.filter(ev => ev.kind === 'damage' && ev.target_character === id && !ev.applied_at),
+      applied: ids =>
+        writes
+          .filter(ev => ids.includes(ev.id))
+          .forEach(ev => {
+            ev.applied_at = new Date().toISOString();
+          }),
+    })[method](...args),
+  );
+  return { books, entries, encounters, messages, tokens };
+}
+
+async function wireDM(dm) {
+  await dm.evaluate(() => {
+    const service =
+      method =>
+      (...args) =>
+        enemyServer(method, ...args);
+    Object.assign(Cloud, {
+      hasSession: () => true,
+      libraryBooks: service('books'),
+      libraryEntries: service('entries'),
+      saveLibraryBook: service('createBook'),
+      updateLibraryBook: service('updateBook'),
+      addLibraryEntries: service('saveEntry'),
+      createEnemyNpc: service('createSheet'),
+      addEnemyNpcToInitiative: service('tracker'),
+      addCombatant: service('plainMonster'),
+      board: service('board'),
+      addTokens: service('addTokens'),
+      spellZones: async () => [],
+      preparedEncounters: service('encounters'),
+      savePreparedEncounter: service('saveEncounter'),
+      stagedTokens: service('staged'),
+      linkStaged: service('link'),
+    });
+    return Homebrew.load();
+  });
+}
+
+async function identity(dm, modal, check) {
+  await modal.getByLabel('Nombre', { exact: true }).fill(name);
+  const race = await dm.evaluate(() => CampaignData.races.find(r => r.name === 'Orco' && r.source === 'VGM').id);
+  await modal.locator('[name=race]').selectOption(race);
+  check(
+    'Enemigos homebrew: Orco muestra su figura primero y el modelo Orco en Sugeridas',
+    (await modal.locator('[data-mini]').first().getAttribute('aria-pressed')) === 'true' &&
+      (await modal
+        .locator('[data-mini-options] section')
+        .filter({ has: dm.getByRole('heading', { name: 'Sugeridas' }) })
+        .locator('[data-mini=orc]')
+        .count()) === 1,
+  );
+  await dm.evaluate(() => {
+    CreatureMiniatures.groups['Infernales de prueba'] = ['goblin'];
+  });
+  await modal.locator('[name=type]').selectOption('infernal');
+  check(
+    'Enemigos homebrew: el tipo compatibiliza grupos nuevos por su etiqueta',
+    (await modal
+      .locator('[data-mini-options] > section')
+      .filter({ has: dm.getByRole('heading', { name: 'Infernales de prueba' }) })
+      .locator('[data-mini=goblin]')
+      .count()) === 1,
+  );
+  await dm.evaluate(() => delete CreatureMiniatures.groups['Infernales de prueba']);
+  await modal.getByLabel('Buscar miniatura').fill('adult red dragon');
+  await modal.locator('[data-mini=dragon-red]').click();
+  await modal.getByLabel('Grande', { exact: true }).check();
+  assert.equal(await modal.locator('[name=miniForm]').inputValue(), 'young');
+  await modal.locator('[name=miniForm]').selectOption('adult');
+  await modal.getByLabel('Buscar miniatura').clear();
+  const models = await modal.evaluate(d => {
+    const C = CreatureMiniatures;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const buttons = new Set([...d.querySelectorAll('[data-mini]')].map(b => b.dataset.mini));
+    return Object.keys(C.options).filter(id => {
+      if (!buttons.has(id)) return true;
+      if (id === 'sigil') return false;
+      ctx.clearRect(0, 0, 128, 128);
+      C.draw(ctx, id, 128, C.selection('', id, HomebrewEnemyUI.defaultForm(C, id, 'Grande')));
+      return !ctx.getImageData(0, 0, 128, 128).data.some((v, i) => i % 4 === 3 && v);
+    });
+  });
+  check('Enemigos homebrew: el selector incluye todos los modelos y todos dibujan', !models.length, models.join(', '));
+}
+
+async function author(dm, modal, tab) {
+  const nested = dm.locator('dialog.ui-nested-dialog[open]');
+  await tab('Estadísticas');
+  await modal.locator('[name=str]').fill('16');
+  await modal.getByLabel('Dados de golpe').fill('7d8+14');
+  await modal.getByRole('button', { name: 'Promedio', exact: true }).click();
+  assert.equal(await modal.getByLabel('PG', { exact: true }).inputValue(), '45');
+  await tab('Ataques');
+  await modal.getByRole('button', { name: '+ Ataque', exact: true }).click();
+  await nested.getByLabel('Nombre', { exact: true }).fill('Garras de obsidiana');
+  assert.equal(await nested.getByLabel('Bonificador de ataque').getAttribute('placeholder'), '+5');
+  await nested.getByLabel('Daño', { exact: true }).fill('1d8+3');
+  await nested.locator('[name=damageType]').selectOption('cortante');
+  await nested.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await nested.waitFor({ state: 'hidden' });
+  await modal.getByRole('button', { name: '+ Acción con salvación', exact: true }).click();
+  await nested.getByLabel('Nombre', { exact: true }).fill('Aliento de ceniza');
+  await nested.getByLabel('Área', { exact: true }).check();
+  assert.ok(await nested.locator('.hb-spell-area-preview polygon').getAttribute('points'));
+  await nested.getByLabel('Daño', { exact: true }).fill('3d6');
+  await nested.locator('[name=damageType]').selectOption('fuego');
+  await nested.locator('[name=recharge]').selectOption('5-6');
+  await nested.getByText('Animación en el tablero', { exact: true }).click();
+  await nested.locator('[data-hb-fx=burning-hands]').click();
+  await nested.locator('[data-hb-play=burning-hands]').click();
+  await nested.locator('.hb-spell-fx-preview:not([hidden])').waitFor();
+  await nested.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await nested.waitFor({ state: 'hidden' });
+
+  await tab('Conjuros');
+  for (const [query, id] of [
+    ['Descarga de fuego', 'fire-bolt'],
+    ['Proyectil mágico', 'magic-missile'],
+  ]) {
+    await modal.getByLabel('Buscar conjuro').fill(query);
+    await modal.locator(`[data-add-spell="${id}"]`).click();
+  }
+  await modal.getByLabel('Espacios de nivel 1', { exact: true }).fill('2');
+  await modal.getByRole('button', { name: '+ Nuevo conjuro homebrew' }).click();
+  await nested.getByLabel('Nombre', { exact: true }).fill(spellName);
+  await nested.locator('[name=level]').selectOption('0');
+  await nested.getByRole('tab', { name: 'Objetivo', exact: true }).click();
+  await nested.getByLabel('Área', { exact: true }).check();
+  await nested.getByLabel('Sale desde el lanzador', { exact: true }).check();
+  await nested.getByRole('tab', { name: 'Efecto', exact: true }).click();
+  await nested.getByLabel('Daño', { exact: true }).fill('1d10');
+  await nested.locator('[name=damageType]').selectOption('fuego');
+  await nested.getByLabel('Descripción', { exact: true }).fill('Una ascua vuela hacia el objetivo.');
+  await nested.getByRole('tab', { name: 'Animación', exact: true }).click();
+  await nested.getByRole('button', { name: 'Todas', exact: true }).click();
+  await nested.locator('[data-hb-fx=shatter]').click();
+  await nested.getByRole('tab', { name: 'Quién lo usa', exact: true }).click();
+  await nested.getByLabel('Compartir con los jugadores de esta mesa').uncheck();
+  await nested.getByRole('button', { name: 'Guardar conjuro' }).click();
+  await nested.waitFor({ state: 'hidden' });
+  await modal.locator('[data-chosen-spells]').getByText(spellName, { exact: false }).waitFor();
+  assert.equal(await modal.locator('[name=spell-use-magic-missile]').inputValue(), 'slot');
+  await tab('Defensas');
+  await modal.locator('[data-defense=immune][data-type=fire]').click();
+  await modal.locator('[data-defense=resist][data-type=fire]').click();
+  assert.equal(await modal.locator('[data-defense=immune][data-type=fire]').getAttribute('aria-pressed'), 'false');
+}
+
+async function checkSheet(browser, base, dm, row, spell, store, check) {
+  await dm.getByRole('tab', { name: 'Preparar', exact: true }).click();
+  await dm.locator('.dm-ally-row').filter({ hasText: row.name }).getByRole('button', { name: 'Controlar' }).click();
+  const npc = dm.frameLocator('#dm-ally-control iframe');
+  await npc.locator('#active-character-name').filter({ hasText: row.name }).waitFor();
+  await npc.getByRole('button', { name: 'Regla de Garras de obsidiana', exact: true }).waitFor();
+  await npc.getByRole('button', { name: 'Regla de Aliento de ceniza', exact: true }).waitFor();
+  await npc.locator('[data-action=cast][data-id=block-save-0]').click();
+  await npc.locator('#modal').getByRole('button', { name: 'Usar acción', exact: true }).waitFor();
+  await npc.locator('#modal').getByRole('button', { name: 'Cancelar', exact: true }).click();
+  check(
+    'Enemigos homebrew: Controlar abre la ficha con ataques, aliento y conjuro incrustado',
+    await npc
+      .locator('body')
+      .evaluate(
+        (_, id) => !window.Board && state.homebrew.spell.some(s => s.id === id) && Classes.usable(state).includes(id),
+        spell.id,
+      ),
+  );
+  await npc.locator('body').evaluate(() => {
+    const service =
+      method =>
+      (...args) =>
+        enemyServer(method, ...args);
+    Object.assign(Cloud, {
+      board: service('board'),
+      spellZones: async () => [],
+      subscribeBoard: async () => ({ send: service('broadcast'), close() {} }),
+      pendingCommands: service('pending'),
+      markApplied: service('applied'),
+      damageCombatant: async () => ({ name: 'Enemigo', status: 'herido' }),
+    });
+  });
+  await npc.locator(`[data-action=cast][data-id="${spell.id}"]`).click();
+  await npc.getByRole('button', { name: 'Apuntar en el tablero', exact: true }).click();
+  await npc.locator('#board-casting .bc-aim').waitFor();
+  await npc.locator('#board-casting [data-bc=confirm]').click();
+  await npc
+    .locator('#board-casting .bc-result')
+    .waitFor()
+    .catch(async error => {
+      throw Error(await npc.locator('#board-casting').innerText(), { cause: error });
+    });
+  check(
+    'Enemigos homebrew: al lanzar desde el tablero se transmite la animación elegida',
+    store.messages.some(m => m.t === 'spell-fx' && m.cast.spellId === spell.id && m.cast.id === 'shatter'),
+  );
+  const before = await npc.locator('body').evaluate(() => {
+    Board.close();
+    return state.hp;
+  });
+  const frame = await (await dm.locator('#dm-ally-control iframe').elementHandle()).contentFrame();
+  await frame.waitForFunction(() => typeof window.screenChange === 'function');
+
+  const pc = await openSheet(browser, base, { data: fixture, viewport: desktop });
+  try {
+    await pc.exposeFunction('pcFireDamage', payload =>
+      frame.evaluate(
+        payload =>
+          screenChange('events', {
+            eventType: 'INSERT',
+            new: {
+              id: 9901,
+              kind: 'damage',
+              target_character: payload.id,
+              visibility: 'all',
+              created_at: new Date().toISOString(),
+              payload,
+            },
+          }),
+        payload,
+      ),
+    );
+    await pc.evaluate(id => {
+      Cloud.damageCombatant = (id, amount, label, from, details) =>
+        pcFireDamage({ id, amount, from, source: label, ...details });
+      return TableUI.damageTarget(id, 13, 'Descarga de fuego', { type: 'fire' });
+    }, row.id);
+    await frame.waitForFunction(hp => state.hp === hp, before - 6, { timeout: 5000 });
+    check('Enemigos homebrew: 13 de fuego de un PJ se reducen a 6 en la ficha', true);
+  } finally {
+    await pc.context().close();
+  }
+}
+
+async function checkOtherEntryPoints(context, base, dm, enemy, filled, store, check) {
+  const modal = dm.locator('#modal');
+  await dm.getByRole('tab', { name: 'Campaña', exact: true }).click();
+  await dm.locator(`[data-action=homebrew-enemy-add][data-id="${enemy.id}"]`).click();
+  await modal.getByLabel('Nombre', { exact: true }).fill('Chamán de reserva');
+  await modal.getByLabel('Sumar a la iniciativa').uncheck();
+  await modal.getByRole('button', { name: 'Sumar', exact: true }).click();
+  await modal.waitFor({ state: 'hidden' });
+  const reserve = filled.enemyNpcs.find(r => r.name === 'Chamán de reserva');
+  assert.ok(reserve && !filled.combatants.some(c => c.character_id === reserve.id));
+  await dm.getByRole('button', { name: 'Tablero', exact: true }).click();
+  if (!(await dm.locator('[data-action=bd-tool][data-tool=tokens]').isVisible()))
+    await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
+  await dm.locator('[data-action=bd-tool][data-tool=tokens]').click();
+  await dm.locator('[data-action=bd-token-tab]').filter({ hasText: 'Party' }).click();
+  await dm.locator(`[data-action=bd-place-character][data-id="${reserve.id}"]`).click();
+  await dm.waitForFunction(id => Board._state().tokens.some(t => t.character_id === id), reserve.id);
+  const manual = store.tokens.find(t => t.character_id === reserve.id);
+  check(
+    'Enemigos homebrew: la colocación manual conserva el tamaño y la forma sin sumar a iniciativa',
+    manual.size === 2 && manual.creature_model === 'dragon-red' && manual.model_form === 'adult' && manual.hidden,
+  );
+  await dm.evaluate(() => Board.close());
+
+  const legacy = await dm.evaluate(() =>
+    Homebrew.save(Homebrew.state.books[0].id, 'creature', {
+      name: 'Vigía de tinta',
+      size: 'Mediano',
+      type: 'humanoide',
+      cr: 1,
+      hp: 12,
+      ac: 13,
+      speed: '30 pies, nadar 20 pies',
+      skills: 'Percepción +4',
+      traits: [['Siempre alerta', 'No duerme.']],
+    }),
+  );
+  const picker = async (query, id) => {
+    await modal.locator('#monster-q').fill(query);
+    await modal.locator(`[data-action=bes-add][data-id="${id}"]`).click();
+  };
+  await dm.evaluate(() => MonsterUI.picker());
+  await picker(name, enemy.id);
+  await picker(legacy.name, legacy.id);
+  await modal.locator('[data-action=bes-commit]').click();
+  await modal.waitFor({ state: 'hidden' });
+  const latest = filled.enemyNpcs.at(-1);
+  check(
+    'Enemigos homebrew: el bestiario agrega una ficha para el bloque y una criatura simple para el legado',
+    latest.data.block.templateId === enemy.id &&
+      filled.combatants.some(c => c.character_id === latest.id) &&
+      filled.combatants.some(c => c.name === legacy.name && !c.character_id),
+  );
+
+  const compendium = await context.newPage();
+  try {
+    await compendium.goto(base + 'compendium.html');
+    await wireDM(compendium);
+    await compendium.locator('#compendium-q').fill(legacy.name);
+    await compendium.locator('#compendium-results [data-detail]').filter({ hasText: legacy.name }).click();
+    await compendium.locator(`[data-hb=edit][data-id="${legacy.id}"]`).click();
+    const edit = compendium.locator('#modal');
+    await edit.getByRole('tab', { name: 'Estadísticas', exact: true }).click();
+    const preserved =
+      (await edit.locator('[name=swim]').inputValue()) === '20' &&
+      (await edit.locator('[name=skill-perception]').inputValue()) === '4';
+    await edit.getByRole('tab', { name: 'Rasgos', exact: true }).click();
+    check(
+      'Enemigos homebrew: el compendio abre el constructor con los datos de una criatura anterior',
+      preserved && (await edit.locator('[name=traits-name]').inputValue()) === 'Siempre alerta',
+    );
+  } finally {
+    await compendium.close();
+  }
+}
+
+module.exports = async function homebrewEnemies(browser, base, check, errors) {
+  const { context, page: dm, filled, writes } = await screenContext(browser, { viewport: desktop, errors });
+  context.setDefaultTimeout(10000);
+  dm.on('console', message => {
+    if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico'))
+      errors.push('Enemigos homebrew: ' + message.text());
+  });
+  filled.campaign.settings.sources = ['PHB', 'VGM'];
+  filled.encounter = null;
+  const store = await server(context, filled, writes);
+  const modal = dm.locator('#modal');
+  const tab = label => modal.getByRole('tab', { name: label, exact: true }).click();
+  try {
+    await dm.goto(base + dmUrl());
+    await dm.getByRole('tab', { name: 'Campaña', exact: true }).click();
+    await wireDM(dm);
+    const open = () => dm.locator('[data-action=homebrew-enemy-new]').click();
+    for (const width of [1440, 375]) {
+      await dm.setViewportSize({ width, height: 900 });
+      for (const style of ['clean', 'pixel']) {
+        await dm.evaluate(style => UIStyle.set(style), style);
+        await open();
+        let fits = true;
+        for (const label of ['Identidad', 'Estadísticas', 'Ataques', 'Conjuros', 'Rasgos', 'Defensas']) {
+          await tab(label);
+          fits &&= await modal.evaluate(d => {
+            const body = d.querySelector('.ui-dialog-body');
+            const r = d.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth + 1 && body.scrollWidth <= body.clientWidth + 1;
+          });
+        }
+        check(`Enemigos homebrew: editor en ${style} a ${width} px sin desborde horizontal`, fits);
+        await modal.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      }
+    }
+    await dm.setViewportSize(desktop);
+    await open();
+    await identity(dm, modal, check);
+    await author(dm, modal, tab);
+    await modal.getByRole('button', { name: 'Guardar y sumar…', exact: true }).click();
+    await modal.getByLabel('Cantidad').fill('2');
+    assert.equal(await modal.getByLabel('Nombre 1', { exact: true }).inputValue(), name + ' 1');
+    assert.equal(await modal.getByLabel('Nombre 2', { exact: true }).inputValue(), name + ' 2');
+    assert.equal(await modal.getByLabel('Sumar a la iniciativa').isChecked(), true);
+    await modal.getByRole('button', { name: 'Sumar', exact: true }).click();
+    await modal.waitFor({ state: 'hidden' });
+    const enemy = store.entries.find(e => e.kind === 'monster').data;
+    const spell = store.entries.find(e => e.kind === 'spell').data;
+    const enemies = filled.enemyNpcs.filter(r => r.data.block?.templateId === enemy.id);
+    assert.equal(enemies.length, 2);
+    check(
+      'Enemigos homebrew: Guardar y sumar crea dos fichas en iniciativa y guarda en Homebrew del DM',
+      store.books.length === 1 &&
+        store.books[0].title === 'Homebrew del DM' &&
+        !store.books[0].shared_with &&
+        enemies.every(
+          e =>
+            filled.combatants.some(c => c.character_id === e.id) &&
+            e.data.homebrew.spell[0].id === spell.id &&
+            e.data.block.saveActions[0].area.kind === 'cone' &&
+            e.data.block.saveActions[0].fx === 'burning-hands' &&
+            e.data.block.spellcasting.spells.some(s => s.id === 'fire-bolt' && s.use === 'will'),
+        ),
+    );
+
+    await dm.getByRole('button', { name: 'Tablero', exact: true }).click();
+    await dm.waitForFunction(
+      ids => ids.every(id => Board._state().tokens.some(t => t.character_id === id)),
+      enemies.map(e => e.id),
+    );
+    check(
+      'Enemigos homebrew: los tokens automáticos conservan modelo, forma y tamaño del bloque',
+      await dm.evaluate(
+        ids =>
+          Board._state()
+            .tokens.filter(t => ids.includes(t.character_id))
+            .every(t => t.creature_model === 'dragon-red' && t.model_form === 'adult' && t.size === 2),
+        enemies.map(e => e.id),
+      ),
+    );
+    await dm.evaluate(() => Board.close());
+
+    await dm.getByRole('tab', { name: 'Preparar', exact: true }).click();
+    await dm.getByRole('button', { name: '+ Preparar encuentro', exact: true }).click();
+    await modal.locator('[name=name]').fill('Cueva de brasas');
+    await modal.getByRole('button', { name: 'Crear', exact: true }).click();
+    await dm.getByRole('button', { name: 'Criatura del catálogo', exact: true }).click();
+    await modal.locator('#monster-q').fill(name);
+    await modal.locator(`[data-action=bes-add][data-id="${enemy.id}"]`).click();
+    await modal.locator('[data-action=bes-commit]').click();
+    await dm.waitForFunction(() => Encounters.list()[0]?.monsters.length === 1);
+    const { data: prepared } = store.encounters[0];
+    assert.equal(prepared.monsters[0].homebrewId, enemy.id);
+    store.tokens.push({
+      id: 'ready-token',
+      name,
+      map_id: 'cueva',
+      kind: 'monster',
+      size: 2,
+      x: 14,
+      y: 5,
+      hidden: true,
+      stage: 'enc:' + prepared.id + ':' + prepared.monsters[0].uid,
+    });
+    await dm.evaluate(() => {
+      const add = Cloud.addEnemyNpcToInitiative;
+      Cloud.addEnemyNpcToInitiative = () => {
+        Cloud.addEnemyNpcToInitiative = add;
+        throw Error('Falló la iniciativa de prueba.');
+      };
+    });
+    const sheetsBeforeLaunch = filled.enemyNpcs.length;
+    await dm.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
+    await dm.getByText('Falló la iniciativa de prueba.', { exact: true }).waitFor();
+    assert.equal(filled.enemyNpcs.length, sheetsBeforeLaunch + 1);
+    await dm.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
+    await dm.waitForFunction(() => Encounters.list()[0]?.launched);
+    const linked = store.tokens.find(t => t.id === 'ready-token');
+    check(
+      'Enemigos homebrew: el encuentro preparado lanza una ficha y la enlaza al token con modelo y forma',
+      linked.creature_model === 'dragon-red' &&
+        linked.model_form === 'adult' &&
+        filled.enemyNpcs.length === sheetsBeforeLaunch + 1 &&
+        filled.enemyNpcs.some(r => r.id === linked.character_id && r.data.block.templateId === enemy.id),
+    );
+    await checkOtherEntryPoints(context, base, dm, enemy, filled, store, check);
+    await checkSheet(browser, base, dm, enemies[0], spell, store, check);
+  } finally {
+    await context.close();
+  }
+};

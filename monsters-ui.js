@@ -215,6 +215,7 @@ const MonsterUI = (() => {
     cr: '',
     tags: new Set(),
     tray: new Map(), // id → cantidad
+    spawned: new Map(),
     open: null, // tarjeta con el bloque de estadísticas abierto
     shown: 48,
     hp: 'avg',
@@ -237,6 +238,7 @@ const MonsterUI = (() => {
     await load();
     target = prepId;
     pick.tray = new Map();
+    pick.spawned = new Map();
     pick.open = null;
     pick.shown = 48;
     modal(
@@ -356,18 +358,46 @@ const MonsterUI = (() => {
     drawResults();
     drawTray();
   }
-  async function commit() {
+  let commitJob;
+  function commit() {
+    return (commitJob ||= commitSelection().finally(() => {
+      commitJob = null;
+    }));
+  }
+  async function commitSelection() {
     const items = [...pick.tray.entries()].filter(([, n]) => n > 0);
     if (!items.length) throw Error('Elegí al menos una criatura.');
+    const hidden = pick.hidden;
     const hpOf = m => (pick.hp === 'roll' ? Math.max(1, rollDice(m.hd).total) : m.hp);
     const total = items.reduce((sum, [, n]) => sum + n, 0);
     if (target) await Encounters.addMonsters(target, preparedRows(items, pick.hp));
     else {
+      const campaign = party?.campaign;
       for (const [id, n] of items) {
-        const m = byId(id),
-          names = await claimNames(m.name, n);
+        const m = byId(id);
+        const data = m.homebrew?.data;
+        const structured = Homebrew.hasCreatureBlock(data);
+        if (structured) await OfficialContent.ready();
+        const spawned = pick.spawned.get(id) || [];
+        if (structured) pick.spawned.set(id, spawned);
+        const count = structured ? n - spawned.length : n;
+        const names = count > 0 ? await claimNames(m.name, count, structured) : [];
         for (let i = 0; i < n; i++) {
           const hp = hpOf(m);
+          if (structured) {
+            if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
+            let item = spawned[i];
+            if (!item) {
+              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, { name: names.shift().slice(0, 100), hp });
+              item = { row: await HomebrewEnemyUI.createSheet(campaign, sheet) };
+              spawned.push(item);
+            }
+            if (!item.added) {
+              await DmFriendlyUI.addToTracker(item.row.id, hidden, item.row);
+              item.added = true;
+            }
+            continue;
+          }
           await Cloud.addCombatant(
             current,
             {
@@ -375,7 +405,7 @@ const MonsterUI = (() => {
               name: names[i],
               init: d20() + mod(m.ab[1]),
               tiebreak: mod(m.ab[1]),
-              hidden: pick.hidden,
+              hidden,
             },
             profile(m, hp),
           );
@@ -413,7 +443,7 @@ const MonsterUI = (() => {
   }
 
   // Numeración continua: si ya hay «Goblin», pasa a «Goblin 1» y los nuevos siguen desde ahí.
-  async function claimNames(base, n) {
+  async function claimNames(base, n, keepNames = false) {
     const number = name =>
         name === base
           ? 0
@@ -421,10 +451,11 @@ const MonsterUI = (() => {
             ? Number(name.slice(base.length + 1))
             : -1,
       taken = tracker().entries.filter(e => e.kind === 'monster' && number(e.name) >= 0),
-      plain = taken.filter(e => e.name === base);
+      plain = taken.filter(e => e.name === base && !e.characterId);
     let next = Math.max(0, ...taken.map(e => number(e.name))) + 1;
     if (taken.length + n <= 1) return [base];
-    for (const e of plain) await Cloud.updateCombatant(e.id, { name: `${base} ${next++}` });
+    if (!keepNames) for (const e of plain) await Cloud.updateCombatant(e.id, { name: `${base} ${next++}` });
+    if ((keepNames && taken.length) || taken.some(e => e.characterId && e.name === base)) next = Math.max(2, next);
     return Array.from({ length: n }, () => `${base} ${next++}`);
   }
   function saveBonuses(m) {
