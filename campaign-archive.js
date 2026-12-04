@@ -97,7 +97,16 @@
         ![t.x, t.y, t.size].every(Number.isFinite) ||
         typeof t.hidden !== 'boolean' ||
         (t.stage != null && !text(t.stage, 120)) ||
-        (t.creature_model != null && !Object.hasOwn(root.CreatureMiniatures.options, t.creature_model)) ||
+        (t.creature_model != null &&
+          !Object.hasOwn(root.CreatureMiniatures.options, t.creature_model) &&
+          !(
+            ['npc', 'monster'].includes(t.kind) &&
+            typeof t.creature_model === 'string' &&
+            t.creature_model.startsWith('race-') &&
+            (root.Miniatures?.raceFigure
+              ? !!root.Miniatures.raceFigure(t.creature_model.slice(5))
+              : /^race-[A-Za-z][A-Za-z-]{0,39}$/.test(t.creature_model) && t.creature_model !== 'race-other')
+          )) ||
         (t.model_form != null && (!['npc', 'monster'].includes(t.kind) || !text(t.model_form, 24))) ||
         (t.show_hp != null && (t.kind !== 'monster' || typeof t.show_hp !== 'boolean')) ||
         (t.facing != null && (!Number.isInteger(t.facing) || t.facing < 0 || t.facing > 7)) ||
