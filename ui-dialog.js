@@ -31,6 +31,97 @@ const UIDialog = (() => {
       .join('')}</div>`;
   }
 
+  const creatureSizes = {
+    tiny: 'Diminuto · ½ casilla',
+    small: 'Pequeño · 1 casilla',
+    medium: 'Mediano · 1 casilla',
+    large: 'Grande · 2 × 2',
+    huge: 'Enorme · 3 × 3',
+    gargantuan: 'Gargantuesco · 4 × 4',
+  };
+  function creatureOptions(selected) {
+    const { options, groups } = globalThis.CreatureMiniatures;
+    const option = key =>
+      `<option value="${escape(key)}" ${selected === key ? 'selected' : ''}>${escape(options[key])}</option>`;
+    return (
+      option('sigil') +
+      Object.entries(groups)
+        .map(([group, keys]) => `<optgroup label="${escape(group)}">${keys.map(option).join('')}</optgroup>`)
+        .join('')
+    );
+  }
+  function creatureForms(model) {
+    if (!model) return '';
+    const C = globalThis.CreatureMiniatures;
+    const forms = C.forms(model.id);
+    if (!forms.length) return '';
+    const option = (value, label, size) =>
+      `<option value="${escape(value)}" ${value === (model.age || model.variant || '') ? 'selected' : ''}>${escape(label)} · ${creatureSizes[size]}</option>`;
+    const base = C.metadata(model.id, { base: true });
+    return (
+      (forms.some(f => f.age) ? '' : option('', base.name, base.size)) +
+      forms.map(f => option(f.age || f.variant, f.label, f.size)).join('')
+    );
+  }
+
+  function npcMiniFields(choice) {
+    return `<fieldset class="npc-mini"><legend>Miniatura</legend>
+      ${segment(
+        'mini_type',
+        'Tipo de miniatura',
+        [
+          ['figure', 'Figura del personaje'],
+          ['creature', 'Miniatura de criatura'],
+        ],
+        choice ? 'creature' : 'figure',
+      )}
+      <div class="form-grid" data-npc-creature hidden>
+        <label class="field">Criatura<select name="creature_model" aria-label="Criatura"><option value="">Elegí una criatura</option>${creatureOptions(choice?.model)}</select></label>
+        <label class="field" data-npc-form hidden>Edad o variante<select name="model_form" aria-label="Edad o variante"></select></label>
+      </div>
+      <figure class="npc-mini-preview"><canvas width="160" height="160" role="img" aria-label="Vista previa de la miniatura"></canvas><figcaption class="small muted" aria-live="polite"></figcaption></figure>
+    </fieldset>`;
+  }
+  function npcMiniChoice(fd) {
+    if (fd.get('mini_type') !== 'creature' || !fd.get('creature_model')) return null;
+    return globalThis.CreatureMiniatures.cleanChoice({ model: fd.get('creature_model'), form: fd.get('model_form') });
+  }
+  function bindNpcMini(form, figure, choice) {
+    const C = globalThis.CreatureMiniatures;
+    const M = globalThis.Miniatures;
+    const { mini_type: type, creature_model: model, model_form: variant } = form.elements;
+    const canvas = form.querySelector('.npc-mini-preview canvas');
+    const caption = canvas.nextElementSibling;
+    const ctx = canvas.getContext('2d');
+    const draw = () => {
+      const active = type.value === 'creature';
+      form.querySelector('[data-npc-creature]').hidden = model.disabled = !active;
+      model.required = active;
+      variant.closest('label').hidden = !variant.options.length;
+      variant.disabled = !active || !variant.options.length;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const creature = active && model.value && C.selection('', model.value, variant.disabled ? null : variant.value);
+      if (creature) {
+        C.draw(ctx, creature.id, canvas.width, creature);
+        const age = C.forms(creature.id).find(f => f.age === creature.age)?.label;
+        caption.textContent = [creature.name, age, creatureSizes[creature.size]].filter(Boolean).join(' · ');
+      } else {
+        if (!active) M.drawPixel(ctx, figure(), canvas.width, { view: 'front' });
+        caption.textContent = active && model.value === 'sigil' ? C.options.sigil : '';
+      }
+      canvas.hidden = active && !creature;
+    };
+    const syncForms = value => {
+      variant.innerHTML = creatureForms(C.selection('', model.value, value));
+      draw();
+    };
+    form.addEventListener('change', event => {
+      if (event.target === model) syncForms(null);
+      else if (['mini_type', 'model_form', 'class', 'race'].includes(event.target.name)) draw();
+    });
+    syncForms(choice?.form);
+  }
+
   function setError(error, message, field) {
     if (!error) return;
     error.textContent = message;
@@ -252,5 +343,20 @@ const UIDialog = (() => {
     addEventListener('resize', positionRule);
   }
 
-  return Object.freeze({ show, open, section, note, help, segment, setError, notify, primary });
+  return Object.freeze({
+    show,
+    open,
+    section,
+    note,
+    help,
+    segment,
+    setError,
+    notify,
+    primary,
+    creatureOptions,
+    creatureForms,
+    npcMiniFields,
+    npcMiniChoice,
+    bindNpcMini,
+  });
 })();

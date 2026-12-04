@@ -222,9 +222,10 @@ const Persona = (() => {
       look = SHORT.filter(([k]) => p[k] && k !== 'deity')
         .map(([k, l]) => `${l.toLowerCase()} ${E(p[k])}`)
         .join(' · ');
+    const npc = s.friendlyNpc === true || s.enemyNpc === true;
     return sheetSection(
       'Apariencia',
-      `<div class="sheet-mini-profile"><canvas id="sheet-mini" width="96" height="96" role="img" aria-label="Miniatura pixelada de ${E(s.name)}"></canvas><div><b>${E(s.race || 'Linaje por registrar')}</b>${look ? `<p class="sheet-meta">${cap(look)}</p>` : ''}${p.appearance ? `<p class="persona-text">${E(p.appearance)}</p>` : ''}${sheetButton('Editar mini', 'persona-mini', 'secondary')}</div></div>
+      `<div class="sheet-mini-profile"><canvas id="sheet-mini" width="96" height="96" role="img" aria-label="Miniatura de ${E(s.name)}"></canvas><div><b>${E(s.race || 'Linaje por registrar')}</b>${look ? `<p class="sheet-meta">${cap(look)}</p>` : ''}${p.appearance ? `<p class="persona-text">${E(p.appearance)}</p>` : ''}<div class="sheet-cluster">${sheetButton(npc ? 'Editar figura' : 'Editar mini', 'persona-mini', 'secondary')}${npc ? sheetButton('Elegir miniatura', 'persona-mini-choice', 'secondary') : ''}</div></div></div>
       <div class="sheet-part-spread"><span class="sheet-meta">${p.alignment ? E(p.alignment) : 'Alineamiento por registrar'}</span><div class="sheet-cluster">${sheetButton('Editar detalles', 'persona-edit')}${sheetButton('Color de la ficha', 'persona-color')}</div></div>`,
       '',
       'ui-card',
@@ -233,9 +234,26 @@ const Persona = (() => {
   function drawSheetMini(s) {
     const canvas = document.getElementById('sheet-mini');
     if (!canvas) return;
-    Miniatures.drawPixel(canvas.getContext('2d'), s.miniature || Miniatures.initial(s), canvas.width, {
+    const ctx = canvas.getContext('2d');
+    const choice = CreatureMiniatures.sheetChoice(s);
+    const creature = choice && CreatureMiniatures.selection(s.name, choice.model, choice.form);
+    if (creature) {
+      CreatureMiniatures.draw(ctx, creature.id, canvas.width, creature);
+      return;
+    }
+    Miniatures.drawPixel(ctx, s.miniature || Miniatures.initial(s), canvas.width, {
       view: 'front',
     });
+  }
+  function editMiniChoice() {
+    if (!state.friendlyNpc && !state.enemyNpc) return;
+    const choice = CreatureMiniatures.sheetChoice(state);
+    const form = modal('Miniatura del PNJ', UIDialog.npcMiniFields(choice), fd =>
+      commit('Miniatura del PNJ actualizada', s => {
+        s.creatureModel = UIDialog.npcMiniChoice(fd);
+      }),
+    );
+    UIDialog.bindNpcMini(form, () => state.miniature || Miniatures.initial(state), choice);
   }
   function edit() {
     modal('Personalidad e historia', fieldsHtml(of(state)), fd =>
@@ -881,6 +899,7 @@ const Persona = (() => {
   function install() {
     Object.assign(actions, {
       'persona-mini': editMiniature,
+      'persona-mini-choice': editMiniChoice,
       'persona-mini-remove': removeMiniature,
       'persona-edit': edit,
       'persona-profs': editProfs,

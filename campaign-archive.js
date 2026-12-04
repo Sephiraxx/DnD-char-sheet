@@ -171,8 +171,8 @@
       tokens: b.tokens.flatMap(t => {
         if (t.stage?.startsWith('enc:'))
           return stages.has(t.stage) ? [{ ...tokenFields(t), kind: 'monster', hidden: true }] : [];
-        if (t.kind === 'monster' && t.stage === 'placed' && !t.combatant_id) return [tokenFields(t)];
         if (t.character_id) return [];
+        if (t.kind === 'monster' && t.stage === 'placed' && !t.combatant_id) return [tokenFields(t)];
         return !t.combatant_id && ['npc', 'object'].includes(t.kind) ? [tokenFields(t)] : [];
       }),
       homebrew: p.homebrew.map(homebrewFields),

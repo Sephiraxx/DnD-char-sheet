@@ -1019,6 +1019,177 @@ async function pixelTerrain(browser, base, errors) {
   }
 }
 
+async function pnjBoard(browser, base, errors, snapshot) {
+  const ally = snapshot.characters.find(c => c.name === 'Tizne');
+  const enemy = snapshot.enemyNpcs.find(c => c.name === 'Varka');
+  const legacy = { ...structuredClone(enemy), id: 'old-npc', name: 'Cultista' };
+  Object.assign(legacy.data, { name: legacy.name, classId: 'wizard' });
+  delete legacy.data.creatureModel;
+  delete legacy.data.miniature;
+  const campaign = snapshot.campaign;
+  const party = { campaign, characters: [ally], enemyNpcs: [enemy, legacy], combatants: [], members: [], secrets: [] };
+  const store = {
+    board: { campaign_id: campaign.id, map_id: 'map' },
+    maps: [{ id: 'map', name: 'Patio', grid: { cols: 14, rows: 10 }, terrain: { cells: 'f'.repeat(140) } }],
+    tokens: [],
+  };
+  const context = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: 'block' });
+  try {
+    await context.exposeFunction('pnjParty', viewer => (viewer === 'dm' ? party : { ...party, enemyNpcs: [] }));
+    await context.exposeFunction('pnjBoard', viewer =>
+      viewer === 'dm' ? store : { ...store, tokens: store.tokens.filter(t => !t.hidden) },
+    );
+    await context.exposeFunction('pnjAdd', rows => {
+      const tokens = rows.map(row => ({ ...row, id: row.character_id }));
+      store.tokens.push(...tokens);
+      return tokens;
+    });
+    await context.exposeFunction('pnjPatch', (id, patch) => [
+      Object.assign(
+        store.tokens.find(t => t.id === id),
+        patch,
+      ),
+    ]);
+    await context.exposeFunction('pnjRemove', id => {
+      store.tokens = store.tokens.filter(t => t.id !== id);
+    });
+    const open = async viewer => {
+      const page = await context.newPage();
+      page.on('pageerror', e => errors.push(`Miniaturas de PNJ (${viewer}): ${e.message}`));
+      await page.route('**/config.js', route =>
+        route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+      );
+      await page.route(/\/minis(?:-pixel)?\/index\.json$/, route => route.fulfill({ json: [] }));
+      await page.route('**/cloud.js', route =>
+        route.fulfill({
+          contentType: 'application/javascript',
+          body:
+            fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+            `
+            Object.assign(Cloud, {
+              enabled: true,
+              user: async () => ({ id: '${viewer}' }),
+              party: () => pnjParty('${viewer}'),
+              board: () => pnjBoard('${viewer}'),
+              addTokens: pnjAdd,
+              updateToken: pnjPatch,
+              removeToken: pnjRemove,
+              subscribe: async (_, callback) => { window.pnjPartyChanged = callback; return () => {}; },
+              subscribeBoard: async () => ({ send() {}, close() {} }),
+              preparedEncounters: async () => [],
+              spellZones: async () => [],
+            });
+            window.npcDraws = { figures: new Set(), creatures: new Set() };
+            const drawCharacter = Miniatures.boardPack;
+            Miniatures.boardPack = model => {
+              npcDraws.figures.add(model.race + ':' + model.gear);
+              return drawCharacter(model);
+            };
+            const drawCreature = Miniatures.creatureSprite;
+            Miniatures.creatureSprite = (id, size, form) => {
+              npcDraws.creatures.add([id, size, form.age].join(':'));
+              return drawCreature(id, size, form);
+            }; `,
+        }),
+      );
+      await page.goto(base + 'board.html#' + campaign.id);
+      await page.waitForFunction(() => Board._state().mapId === 'map' && window.pnjPartyChanged);
+      return page;
+    };
+    const dm = await open('dm');
+    await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
+    await dm.getByRole('button', { name: 'Fichas', exact: true }).click();
+    await dm.locator('.ui-tab[data-action=bd-token-tab][data-v=party]').click();
+    for (const [name, section] of [
+      ['Tizne', 'PNJ aliados'],
+      ['Varka', 'PNJ enemigos'],
+      ['Cultista', 'PNJ enemigos'],
+    ]) {
+      await dm.getByRole('heading', { name: section, exact: true }).waitFor();
+      await dm.locator('[data-action=bd-place-character]').filter({ hasText: name }).click();
+      await dm.waitForFunction(name => Board._state().tokens.some(t => t.name === name), name);
+    }
+    const placed = { ...store.tokens.find(t => t.character_id === enemy.id) };
+    await dm.waitForFunction(
+      () => npcDraws.figures.has('kobold:staff') && npcDraws.creatures.has('dragon-red:3:adult'),
+    );
+    check(
+      'Fichas de PNJ: el tablero dibuja al aliado y coloca a la criatura oculta en tres casillas de lado',
+      placed.size === 3 &&
+        placed.model_form === 'adult' &&
+        placed.creature_model === 'dragon-red' &&
+        placed.hidden &&
+        (await dm.evaluate(id => {
+          const { grid, terrain, tokens } = Board._state();
+          return BoardCore.roomFor(
+            grid,
+            terrain,
+            tokens.find(t => t.id === id),
+            tokens.filter(t => t.id !== id),
+          );
+        }, placed.id)),
+    );
+    const player = await open('p1');
+    await player.waitForFunction(() => npcDraws.figures.has('kobold:staff'));
+    check(
+      'Fichas de PNJ: un jugador ve la miniatura aliada y no recibe los tokens ocultos',
+      !(await player.evaluate(() => Board._state().tokens.some(t => t.kind === 'monster'))),
+    );
+    for (const name of ['Varka', 'Cultista']) {
+      await dm.locator('[data-action=bd-select]').filter({ hasText: name }).click();
+      await dm.locator('#board-card').getByRole('button', { name: 'Mostrar', exact: true }).click();
+      await dm.waitForFunction(name => Board._state().tokens.some(t => t.name === name && !t.hidden), name);
+    }
+    await player.reload();
+    await player.waitForFunction(() => npcDraws.creatures.has('dragon-red:3:adult'));
+    check(
+      'Fichas de PNJ: el jugador recibe la miniatura de criatura y la figura enemiga sin recibir sus fichas',
+      await player.evaluate(() => {
+        const { tokens, party } = Board._state();
+        const figure = tokens.find(t => t.name === 'Cultista')?.tokenFigure;
+        return !party.enemyNpcs.length && figure?.gear === 'staff' && !npcDraws.creatures.has('cultist:1:');
+      }),
+    );
+    legacy.data.miniature = { ...ally.data.miniature, gear: 'axe' };
+    legacy.updated_at = '2026-02-02';
+    await dm.evaluate(() => pnjPartyChanged('characters', { eventType: 'UPDATE' }));
+    await dm.waitForFunction(() => npcDraws.figures.has('kobold:axe'));
+    await player.reload();
+    await player.waitForFunction(() => npcDraws.figures.has('kobold:axe'));
+    check('Fichas de PNJ: una edición de la figura enemiga se ve desde la mesa', true);
+    await dm.locator('[data-action=bd-select]').filter({ hasText: 'Varka' }).click();
+    await dm.locator('#board-card').getByRole('button', { name: 'Editar', exact: true }).click();
+    await dm.locator('#dialog-form [name=creature_model]').selectOption('cultist');
+    await dm.locator('#dialog-form').getByRole('button', { name: 'Guardar', exact: true }).click();
+    await dm.waitForFunction(() => npcDraws.creatures.has('cultist:1:'));
+    check(
+      'Fichas de PNJ: Editar ficha puede cambiar la miniatura sin modificar el PNJ',
+      enemy.data.creatureModel.model === 'dragon-red',
+    );
+    dm.once('dialog', dialog => dialog.accept());
+    await dm.locator('#board-card').getByRole('button', { name: 'Quitar', exact: true }).click();
+    await dm.waitForFunction(() => !Board._state().tokens.some(t => t.name === 'Varka'));
+    party.combatants.push({
+      id: 'init-enemy',
+      kind: 'monster',
+      character_id: enemy.id,
+      name: enemy.name,
+      hidden: true,
+    });
+    await dm.evaluate(() => pnjPartyChanged('combatants', { eventType: 'INSERT' }));
+    await dm.waitForFunction(() => Board._state().tokens.some(t => t.combatant_id === 'init-enemy'));
+    const automatic = store.tokens.find(t => t.combatant_id === 'init-enemy');
+    check(
+      'Fichas de PNJ: la iniciativa usa el mismo modelo, variante y huella',
+      automatic.creature_model === placed.creature_model &&
+        automatic.model_form === placed.model_form &&
+        automatic.size === placed.size,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   let chromium;
   try {
@@ -1897,11 +2068,42 @@ async function main() {
       return id;
     }, fixture);
     await dm.getByRole('tab', { name: 'Preparar' }).click();
+    await dm.evaluate(() => UIStyle.set('clean'));
     await dm.getByRole('button', { name: 'Nuevo aliado' }).click();
+    const previewMini = dm.getByRole('img', { name: 'Vista previa de la miniatura' });
+    const pixels = () => previewMini.evaluate(canvas => canvas.toDataURL());
+    const blank = await previewMini.evaluate(canvas => {
+      const empty = document.createElement('canvas');
+      empty.width = canvas.width;
+      empty.height = canvas.height;
+      return empty.toDataURL();
+    });
+    const initialFigure = await pixels();
+    const fitsNpcDialog = style =>
+      dm.locator('#modal').evaluate((dialog, style) => {
+        const bounds = dialog.getBoundingClientRect();
+        const body = dialog.querySelector('.ui-dialog-body');
+        return (
+          document.documentElement.dataset.uiStyle === style &&
+          bounds.left >= 0 &&
+          bounds.right <= 390 &&
+          body.scrollWidth <= body.clientWidth + 1 &&
+          dialog.scrollWidth <= dialog.clientWidth + 1
+        );
+      }, style);
     await dm.locator('#dialog-form [name=name]').fill('Tizne');
     await dm.locator('#dialog-form [name=class]').selectOption('wizard');
+    const wizardFigure = await pixels();
     await dm.locator('#dialog-form [name=level]').fill('3');
     await dm.locator('#dialog-form [name=race]').selectOption('kobold-base-MPMM');
+    check(
+      'Miniatura del PNJ aliado: cambia con clase y raza, y entra en 390 px en Limpio',
+      initialFigure !== blank &&
+        initialFigure !== wizardFigure &&
+        wizardFigure !== (await pixels()) &&
+        (await previewMini.isVisible()) &&
+        (await fitsNpcDialog('clean')),
+    );
     await dm.locator('#dialog-form [name=spell-add]').selectOption('magic-missile');
     await dm.getByRole('button', { name: 'Crear aliado' }).click();
     await dm.getByRole('button', { name: 'Sumar a iniciativa' }).click();
@@ -1926,6 +2128,29 @@ async function main() {
           localStorage.getItem('dnd-party-active-v1') === player
         );
       }, playerId),
+    );
+    await npc.locator('body').evaluate(() => (location.hash = 'character'));
+    await npc.getByRole('button', { name: 'Editar figura', exact: true }).click();
+    await npc.locator('#dialog-form [name=neck]').selectOption('pendant');
+    await npc.getByRole('button', { name: 'Guardar miniatura', exact: true }).click();
+    await npc.getByRole('button', { name: 'Elegir miniatura', exact: true }).click();
+    await npc.getByRole('radio', { name: 'Miniatura de criatura' }).check();
+    await npc.getByLabel('Criatura', { exact: true }).selectOption('cultist');
+    await npc.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const editedNpc = await npc
+      .locator('body')
+      .evaluate(() => JSON.parse(localStorage.getItem(CharacterStorage.activeKey())));
+    await npc.getByRole('button', { name: 'Elegir miniatura', exact: true }).click();
+    await npc.getByRole('radio', { name: 'Figura del personaje' }).check();
+    await npc.getByRole('button', { name: 'Guardar', exact: true }).click();
+    check(
+      'Controlar PNJ: guarda los cambios de figura y permite alternar entre figura y criatura',
+      editedNpc.miniature.neck === 'pendant' &&
+        editedNpc.creatureModel?.model === 'cultist' &&
+        (await npc.locator('body').evaluate(() => {
+          const s = JSON.parse(localStorage.getItem(CharacterStorage.activeKey()));
+          return s.creatureModel === null && s.miniature.neck === 'pendant';
+        })),
     );
     await dm.getByRole('button', { name: 'Cerrar ficha de aliado' }).click();
     const representative = await dm.evaluate(saved => {
@@ -2012,12 +2237,23 @@ async function main() {
       };
     });
     await dm.getByRole('tab', { name: 'Preparar' }).click();
+    await dm.evaluate(() => UIStyle.set('pixel'));
     await dm.getByRole('button', { name: 'Nuevo enemigo' }).click();
     await dm.locator('#dialog-form [name=name]').fill('Varka');
     await dm.locator('#dialog-form [name=class]').selectOption('wizard');
     await dm.locator('#dialog-form [name=level]').fill('3');
     await dm.locator('#dialog-form [name=race]').selectOption('kobold-base-MPMM');
     await dm.locator('#dialog-form [name=spell-add]').selectOption('magic-missile');
+    await dm.getByRole('radio', { name: 'Miniatura de criatura' }).check();
+    await dm.getByLabel('Criatura', { exact: true }).selectOption('dragon-red');
+    await dm.getByLabel('Edad o variante').selectOption('adult');
+    check(
+      'Miniatura del PNJ enemigo: dibuja la variante adulta y entra en 390 px en Pixelado',
+      (await previewMini.isVisible()) &&
+        (await pixels()) !== blank &&
+        (await fitsNpcDialog('pixel')) &&
+        (await dm.locator('.npc-mini-preview figcaption').getByText('Enorme · 3 × 3', { exact: false }).isVisible()),
+    );
     await dm.getByRole('button', { name: 'Crear enemigo' }).click();
     const enemyCard = dm.locator('.dm-ally-row').filter({ hasText: 'Varka' });
     await enemyCard.getByRole('button', { name: 'Sumar a iniciativa' }).click();
@@ -2037,6 +2273,7 @@ async function main() {
     await enemyCard.getByRole('button', { name: 'Controlar' }).click();
     await npc.locator('#active-character-name').filter({ hasText: 'Varka' }).waitFor();
     const snapshot = await dm.evaluate(() => party);
+    await pnjBoard(browser, base, errors, snapshot);
     await npc.locator('body').evaluate((body, data) => {
       Cloud.enabled = true;
       Cloud.reconcile = async () => ({ action: 'none' });

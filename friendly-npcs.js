@@ -136,6 +136,8 @@
     s.equipmentDefense = gear.equipmentDefense;
     s.gold.gp = equipment.gold;
     s.hp = root.Rules.stats(s).maxHP;
+    if (root.Miniatures?.initial) s.miniature = root.Miniatures.initial(s);
+    if (input.creatureModel) s.creatureModel = input.creatureModel;
     return root.Rules.validate(s);
   }
 

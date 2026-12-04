@@ -199,6 +199,14 @@
     if (dragonColors.has(id)) return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
     return Object.entries(variants[id] || {}).map(([variant, [label, size]]) => ({ variant, label, size }));
   }
+  function cleanChoice(value) {
+    if (!value || typeof value.model !== 'string' || !Object.hasOwn(options, value.model)) return null;
+    const { model, form } = value;
+    if (form == null) return { model };
+    if (form === '' || forms(model).some(f => (f.age || f.variant) === form)) return { model, form };
+    return null;
+  }
+  const sheetChoice = s => cleanChoice(s.creatureModel === undefined ? s.block?.mini : s.creatureModel);
   function metadata(id, { age, variant, footprint, size, base = false } = {}) {
     if (dragonColors.has(id)) {
       age = Object.hasOwn(dragonAges, age)
@@ -936,6 +944,8 @@
     identify,
     metadata,
     forms,
+    cleanChoice,
+    sheetChoice,
     footprints,
     selection,
     draw,

@@ -35,6 +35,7 @@ const DmFriendlyUI = (() => {
       level: Number(fd.get('level')),
       raceId: fd.get('race'),
       campaignSources: Cloud.cleanSettings(campaign.settings).sources,
+      creatureModel: UIDialog.npcMiniChoice(fd),
       enemy,
     });
     modal(
@@ -48,6 +49,7 @@ const DmFriendlyUI = (() => {
       )}
       ${field('Nivel', 'level', 1, 'number', 'min="1" max="20" required')}
       ${select('Raza', 'race', [['', 'Elegí una raza'], ...races.map(r => [r.id, r.name + ' · ' + r.source])])}</div>
+      ${UIDialog.npcMiniFields()}
       <div id="dm-ally-spells"></div>`,
       async fd => {
         const s = FriendlyNPC.create(read(fd), selected);
@@ -58,6 +60,7 @@ const DmFriendlyUI = (() => {
       enemy ? 'Crear enemigo' : 'Crear aliado',
     );
     const form = $('#dialog-form');
+    UIDialog.bindNpcMini(form, () => Miniatures.initial(read(new FormData(form))));
     const pane = $('#dm-ally-spells');
     function renderSpells(adding = '') {
       const input = read(new FormData(form));
