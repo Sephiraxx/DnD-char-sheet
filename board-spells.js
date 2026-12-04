@@ -306,11 +306,12 @@
     );
   }
   const targetRange = (spell, slot = spell.level) =>
-    spell.id === 'lightning-lure'
+    spell.rangeFeet ??
+    (spell.id === 'lightning-lure'
       ? 15
       : spell.id === 'vortex-warp'
         ? teleportRange(spell.id, slot)
-        : rangeFor(spell.range);
+        : rangeFor(spell.range));
   const placedSquare = id => ['grasping-vine', 'dust-devil', 'bigbys-hand'].includes(id);
   const forcedMoves = Object.freeze({
     'bigbys-hand': { move: 'push', feet: 5, on: 'save', from: 'point' },
@@ -389,6 +390,95 @@
     },
   });
   const zoneRule = id => zoneRules[id] || null;
+  const homebrewKinds = new Set([
+    'projectile',
+    'beam',
+    'line',
+    'sphere',
+    'cone',
+    'cube',
+    'column',
+    'wall',
+    'aura-instant',
+    'strike',
+    'touch',
+    'heal',
+    'buff',
+  ]);
+  // These use a bespoke cast or a follow-up action even though their archetype is reusable.
+  const specialCasts = new Set([
+    'scorching-ray',
+    'booming-blade',
+    'green-flame-blade',
+    'produce-flame',
+    'disintegrate',
+    'bane',
+    'light',
+    'shillelagh',
+    'heat-metal',
+    'vampiric-touch',
+    'spiritual-weapon',
+    'bardic-inspiration',
+    'barbarian-rage',
+    'symbiotic-entity',
+    'halo-of-spores',
+  ]);
+  const reusableVisuals = Object.entries(archetypes)
+    .filter(
+      ([id, kind]) =>
+        homebrewKinds.has(kind) &&
+        !specialCasts.has(id) &&
+        !movingEffect(id) &&
+        !awayRule(id) &&
+        !destinationRange(id) &&
+        !placedSquare(id) &&
+        !forcedMove(id) &&
+        !zoneRule(id) &&
+        !obscuringSpell(id) &&
+        !passengerSpell(id) &&
+        !targetTeleport(id) &&
+        !Object.hasOwn(repeatable, id),
+    )
+    .map(([id, kind]) => ({ id, kind }));
+  function homebrewVisuals() {
+    const pixel = root.BoardPixelFX;
+    if (!pixel) return reusableVisuals.slice();
+    const ids = new Set(pixel.ids);
+    return reusableVisuals.filter(({ id, kind }) => ids.has(id) || ids.has('kind:' + kind));
+  }
+  // Validated against the static list, not the loaded pixel files: a page without a pixel definition still
+  // broadcasts the borrowed id, and every client draws it with whatever renderer it has.
+  const reusableVisual = id => reusableVisuals.some(v => v.id === id);
+  const visualId = sp => (sp.homebrew && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
+  // Keep in step with fx/spells (test/board-spells.test.js checks the folder).
+  const pixelSpellFiles = Array.from(
+    { length: 70 },
+    (_, i) => './fx/spells/board-pixel-spells-' + String(i).padStart(2, '0') + '.js',
+  );
+  let pixelScripts;
+  function loadPixelFX() {
+    const files = ['./board-pixel-fx.js', ...pixelSpellFiles];
+    pixelScripts ||= Promise.all(
+      files.map(src => {
+        if (document.querySelector('script[src="' + src + '"]')) return;
+        return new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src;
+          script.async = false;
+          script.onload = resolve;
+          script.onerror = () => {
+            script.remove();
+            reject(Error('No se pudieron cargar las animaciones. Revisá tu conexión y reintentá.'));
+          };
+          document.head.append(script);
+        });
+      }),
+    ).catch(error => {
+      pixelScripts = null;
+      throw error;
+    });
+    return pixelScripts;
+  }
   const wardCount = (id, level) => {
     if (id === 'bless' || id === 'bane') return Math.max(3, Math.min(11, 2 + Number(level)));
     if (id === 'hold' || id === 'hold-monster') return Math.max(1, Number(level) - (id === 'hold' ? 1 : 4));
@@ -435,7 +525,7 @@
         self: false,
       };
     const entry = shapes[spell.id];
-    if (!entry) return legacyArea;
+    if (!entry) return spell.area || legacyArea;
     const growth = spell.id === 'confusion' ? 5 : 0;
     return { ...entry, feet: entry.feet + growth * Math.max(0, slot - spell.level) };
   }
@@ -818,6 +908,11 @@
     kindFor,
     pullDestination,
     implemented,
+    visualId,
+    homebrewVisuals,
+    reusableVisual,
+    loadPixelFX,
+    pixelSpellFiles,
     markedCast,
     featureAuras,
     obscuringSpells,

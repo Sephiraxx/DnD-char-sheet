@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { load } = require('./load');
 
 function tableExtras() {
-  const g = load(['icons.js', 'party-view.js', 'table-extras.js']);
+  const g = load(['icons.js', 'party-view.js', 'board-spells.js', 'homebrew.js', 'table-extras.js']);
   g.actions = {};
   g.button =
     g.dmButton =

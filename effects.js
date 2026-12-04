@@ -75,6 +75,7 @@
     if (sp.id === 'shillelagh' && !weapon) throw Error('Elegí el garrote o bastón que estás empuñando.');
     add(s, {
       name: weapon ? sp.name + ' · ' + weapon.name : sp.name,
+      ...(sp.homebrew ? { spell: sp.id } : {}),
       ...(weapon
         ? {
             spell: sp.id,

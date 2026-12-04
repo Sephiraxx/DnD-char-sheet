@@ -50,7 +50,8 @@
     magic: ['#120d24', '#3b2a7a', '#765ace', '#c6b5fa', '#f4eaff', '#ffffff'],
   };
   function paletteFor(event) {
-    if (event.kind === 'heal') return ELEMENTS.heal;
+    if (event.kind === 'heal' && (!event.spellId || !ELEMENTS[event.element] || event.element === 'magic'))
+      return ELEMENTS.heal;
     return ELEMENTS[event.element] || ELEMENTS.magic;
   }
   const WHITE = '#ffffff';
@@ -1067,7 +1068,7 @@
     const def = p.def;
     const c = clock(event, now);
     c.now = now;
-    const ramp = value(def.palette, event, null) || paletteFor(event);
+    const ramp = (!event.spellId && value(def.palette, event, null)) || paletteFor(event);
     const targets = pose.targets?.length ? pose.targets : pose.target ? [{ ...pose.target, span: 1, id: null }] : [];
     const area = pose.area;
     const reach = def.reach

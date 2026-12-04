@@ -38,6 +38,7 @@ const LOGIC = [
   'official-content.js',
   'content-index.js',
   'equipment-data.js',
+  'board-spells.js',
   'homebrew.js',
   'equipment.js',
   'class-rules.js',

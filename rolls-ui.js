@@ -458,7 +458,8 @@ const RollUI = (() => {
 
   // ---------- Conjuros: ataque, salvación y daño o curación ----------
   // sp.srd: pistas sacadas del texto SRD en inglés al generar el catálogo (dados, mejora por espacio, dardos…).
-  const halfOnSave = sp => /mitad|half/i.test(sp.text || '') || !!sp.srd?.half;
+  const halfOnSave = sp =>
+    sp.onSave === 'half' || (sp.onSave !== 'none' && (/mitad|half/i.test(sp.text || '') || !!sp.srd?.half));
   // Con números del catálogo (campo «dice»): dados exactos para tu nivel y el espacio elegido.
   function saveNameFor(sp) {
     if (Array.isArray(sp.saveAbility)) return sp.saveAbility[0] || '';
@@ -487,6 +488,10 @@ const RollUI = (() => {
       notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
     } else {
       dice = rows.map(x => x.dice.replace(/ /g, '')).join('+');
+      if (sp.homebrew) {
+        const flat = rows.reduce((sum, row) => sum + row.flat, 0);
+        dice = rows.map(row => row.n + 'd' + row.sides).join('+') + (flat ? (flat > 0 ? '+' : '') + flat : '');
+      }
       addMod = rows.some(x => x.mod);
       types = [...new Set(rows.map(x => x.type).filter(Boolean))].join(' y ');
       if (r.rows.length > 1 && !D.sum) notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
@@ -514,6 +519,7 @@ const RollUI = (() => {
       addMod,
       types: types || (sp.damageTypes || []).join(', '),
       diceTypes: rows.flatMap(row => RollDice.groups(row.dice).map(() => row.type)),
+      ...(sp.homebrew && rows.length > 1 ? { damageRows: rows } : {}),
       notes,
     };
   }
@@ -608,6 +614,7 @@ const RollUI = (() => {
     };
   }
   const isBuff = sp => {
+    if (sp.homebrew && !sp.dice && !sp.attackKind?.length && !sp.saveAbility?.length) return true;
     const rounds = Effects.roundsFrom(sp.duration);
     return (
       (rounds === null || rounds > 1) &&
@@ -638,6 +645,11 @@ const RollUI = (() => {
     'banishment',
   ]);
   function targetLimit(sp, slot = sp.level) {
+    const data = sp.homebrew?.data;
+    if (sp.homebrew && (!data || data.target || data.rangeFeet != null || sp.area)) {
+      if (sp.target === 'single' || sp.target === 'self') return 1;
+      if (sp.target === 'multi') return (sp.targets ?? 2) + Math.max(0, slot - sp.level) * (sp.targetsPerSlot ?? 0);
+    }
     if (['scatter', 'steel-wind-strike'].includes(sp.id)) return 5;
     if (sp.id === 'vortex-warp') return 1;
     if (R.spellImpact(sp).area) return Infinity;
@@ -679,6 +691,8 @@ const RollUI = (() => {
       );
   }
   function targetFields(info, sp) {
+    if (sp.homebrew && sp.target === 'self' && !info.attack)
+      return '<input type="hidden" name="who" value="self"><p>Objetivo: vos.</p>';
     const t = TableUI.targets(),
       hits = spellSession?.placement?.hits,
       matches = value =>
@@ -722,6 +736,8 @@ const RollUI = (() => {
     if (info.save && (creatures.length || sheets.length || (t.selfId && hits)))
       return `${creatures.length ? `<fieldset class="target-list"><legend>Criaturas (el DM tira sus salvaciones)</legend>${creatures.map(m => who('mon:' + m.id, m.name + ' · ' + TableUI.statusLabel(m.status), m.id === TableUI.boardContext()?.combatantId)).join('')}</fieldset>` : ''}<fieldset class="target-list"><legend>También en el área (cada uno tira su salvación)</legend>${who('self', 'Vos (' + state.name + ')')}${sheets.map(a => who('pc:' + a.characterId, a.name)).join('')}</fieldset>`;
     // Daño automático (Proyectil mágico…): se elige la criatura que lo recibe.
+    if (sp.homebrew && ['multi', 'area'].includes(sp.target) && info.dice && !info.attack && !info.save && !info.heal)
+      return `<fieldset class="target-list"${Number.isFinite(max) ? ` data-max="${max}"` : ''}><legend>Objetivos del daño</legend>${creatures.map(m => who('mon:' + m.id, m.name)).join('')}${sheets.map(a => who('pc:' + a.characterId, a.name)).join('')}${sp.target === 'area' ? who('self', 'Vos (' + state.name + ')') : ''}</fieldset>`;
     if (info.dice && !info.heal && !info.attack && !info.save && t.monsters.length)
       return select(
         'Objetivo del daño',
@@ -759,7 +775,7 @@ const RollUI = (() => {
   // En combate, cada tirada del conjuro vale una vez por turno (el DM puede habilitar otra).
   const spellKeys = (session = spellSession) => {
     const { sp, info, slot } = session,
-      n = beams(sp, slot);
+      n = sp.homebrew && info.attack && sp.target === 'multi' ? targetLimit(sp, slot) : beams(sp, slot);
     return { atk: ['spell:' + sp.id + ':atk', n], dmg: ['spell:' + sp.id + ':dmg', info.attack ? n : 1] };
   };
   function lockSpell() {
@@ -900,6 +916,7 @@ const RollUI = (() => {
       miss = r.kept === 1;
     let line = `<b>Ataque:</b> ${diceText(r)} ${sign(st.attack)}${extra.text} = <b>${total}</b>${crit ? ' · <b>¡Crítico!</b> (el daño duplica dados)' : miss ? ' · Pifia: falla' : ''}`;
     const target = retry ? session.lastAttackTarget || '' : fd.get('target') || '';
+    if (!retry && sp.homebrew) projectTargets(fd);
     session.lastAttackTarget = target;
     const rays = session.placement?.rays;
     if (rays && !retry) {
@@ -984,6 +1001,34 @@ const RollUI = (() => {
           : [],
     };
   }
+  const damageFormula = /^\d+d\d+(?:\+\d+d\d+)*(?:[+-]\d+)?$/;
+  const flatDamage = expression => Number(/[+-]\d+$/.exec(expression)?.[0] || 0);
+  function spellDamageParts(info, total, dice, crit) {
+    const rows = info.damageRows;
+    if (!rows || !dice.length) return undefined;
+    let offset = 0;
+    const parts = rows.map(({ n, sides, flat, type }, i) => {
+      const faces = dice.slice(offset, (offset += n * (crit ? 2 : 1)));
+      return {
+        amount:
+          faces.length && faces.every(d => d.die === sides)
+            ? Math.max(
+                0,
+                faces.reduce((sum, d) => sum + d.v, flat),
+              )
+            : 0,
+        type: info.types.split(/\s+y\s+|,\s*/).includes(type) ? type : info.types.split(/\s+y\s+|,\s*/)[i] || type,
+      };
+    });
+    // Los bonos generales y el mínimo de 0 PG no cambian el total de la tirada.
+    let difference = total - parts.reduce((sum, part) => sum + part.amount, 0);
+    for (const part of parts) {
+      const adjustment = Math.max(-part.amount, difference);
+      part.amount += adjustment;
+      difference -= adjustment;
+    }
+    return parts;
+  }
   function spellDamage() {
     const { sp, info } = spellSession,
       fd = new FormData(document.getElementById('dialog-form'));
@@ -1001,10 +1046,10 @@ const RollUI = (() => {
     const own = fd.get('myDamage'),
       expr = String(fd.get('spellDice') || '').replace(/\s+/g, ''),
       // «3d6», «3d4+3» o varios grupos: «2d8+4d6» (Tormenta de hielo, Golpe flamígero…).
-      m = /^\d+d\d+(?:\+\d+d\d+)*(?:\+\d+)?$/.test(expr) ? expr : null,
+      m = damageFormula.test(expr) ? expr : null,
       groups = m ? [...m.matchAll(/(\d+)d(\d+)/g)].map(g => [Number(g[1]), Number(g[2])]) : [];
     // El bono fijo de los dados («3d4+3») también se suma a los dados físicos.
-    const flat = Number(/\+(\d+)$/.exec(m || '')?.[1] || 0);
+    const flat = flatDamage(m || '');
     let rolls = [],
       sum;
     const empowered = [];
@@ -1137,7 +1182,8 @@ const RollUI = (() => {
     spellSession.castKinds = null;
     const { sp, slot } = spellSession;
     const spell = {
-      id: sp.id,
+      id: BoardSpells.visualId(sp),
+      ...(sp.homebrew ? { spellId: sp.id, areaSpec: sp.area } : {}),
       name: sp.name,
       school: sp.school,
       level: slot,
@@ -1156,6 +1202,7 @@ const RollUI = (() => {
       st = withOverride(spellStats(sp), session.override),
       who = chosen(fd),
       t = TableUI.targets();
+    const parts = spellDamageParts(info, total, dice, session.crit);
     if (sp.id === 'magic-missile' && session.placement?.missiles?.length) {
       const missiles = session.placement.missiles;
       const assignments = new Map();
@@ -1210,11 +1257,29 @@ const RollUI = (() => {
       const out = await TableUI.damageTarget(session.hitTarget || autoTarget, total, 'Daño con ' + sp.name, {
         crit: Boolean(session.crit),
         type: Defenses.normalize(info.types),
+        ...(parts ? { parts } : {}),
         magical: true,
         ...(session.attack ? { attack: session.attack } : {}),
       });
       session.hitTarget = null;
       return ` → ${esc(out.name)}: <b>${esc(TableUI.damageLabel(out))}</b>`;
+    }
+    if (sp.homebrew && !info.attack && !info.save && !info.heal && who.length) {
+      const damage = { type: Defenses.normalize(info.types), ...(parts ? { parts } : {}), magical: true };
+      const notes = [];
+      for (const target of who) {
+        if (target === 'self') {
+          const amount = Defenses.apply(state, Defenses.partsOf({ ...damage, amount: total })).total;
+          if (amount) commit('Daño con ' + sp.name, s => Combat.takeDamage(s, amount));
+          notes.push('Vos: ' + amount + ' de daño');
+        } else {
+          const id = target.slice(3);
+          if (target.startsWith('pc:'))
+            await TableUI.sendTo(id, 'damage', { ...damage, amount: total, source: sp.name });
+          else await TableUI.damageTarget(id, total, 'Daño con ' + sp.name, damage);
+        }
+      }
+      return notes.length ? ' → ' + esc(notes.join(' · ')) : '';
     }
     const foes = who
       .filter(w => w.startsWith('mon:'))
@@ -1241,6 +1306,7 @@ const RollUI = (() => {
         dc: st.dc,
         half: halfOnSave(sp),
         damage: total,
+        ...(parts ? { parts } : {}),
         types: info.types,
         spellId: sp.id,
         board: session.boardCast || null,
@@ -1298,6 +1364,7 @@ const RollUI = (() => {
       who = chosen(fd),
       t = TableUI.targets(),
       rounds = Effects.roundsFrom(sp.duration);
+    if (!form) checkTargets(fd);
     if (!who.length) throw Error('Elegí al menos un objetivo.');
     if (!form) projectTargets(fd);
     const names = [],
@@ -1360,7 +1427,7 @@ const RollUI = (() => {
   }
   const validBoardFormula = (formula, fixed) =>
     (fixed && /^\d{1,3}$/.test(formula)) ||
-    (/^\d+d\d+(?:\+\d+d\d+)*(?:\+\d+)?$/.test(formula) &&
+    (damageFormula.test(formula) &&
       [...formula.matchAll(/\d+d(\d+)/g)].every(m => Number(m[1]) >= 2 && Number(m[1]) <= 1000));
   async function resolveBoardCast(sp, slot, options) {
     const { placement, boardCast, form } = options;
@@ -1463,7 +1530,8 @@ const RollUI = (() => {
     if (sp.id === 'spiritual-weapon') {
       result.rows.push('Arma invocada · elegí un objetivo para atacar desde el tablero.');
     } else if (info.attack) {
-      const attacks = placement?.rays || placement?.hits?.slice(0, 1) || [];
+      const attacks =
+        placement?.rays || placement?.hits?.slice(0, sp.homebrew && sp.target === 'multi' ? keys.atk[1] : 1) || [];
       for (const [i, target] of attacks.entries()) {
         consume('atk');
         const fd = new FormData();
@@ -1659,13 +1727,13 @@ const RollUI = (() => {
       const n = Number(physical);
       if (!Number.isInteger(n) || n < 0 || n > 999) throw Error('Revisá la suma de tus dados.');
       return {
-        total: Math.max(0, n + mod + Number(/\+(\d+)$/.exec(expression)?.[1] || 0)),
+        total: Math.max(0, n + mod + flatDamage(expression)),
         dice: [],
         physicalDice: RollDice.physical(RollDice.groups(expression, crit ? 2 : 1), n),
       };
     }
     if (fixed && /^\d{1,3}$/.test(expression)) return { total: Number(expression) + mod, dice: [] };
-    if (!/^\d+d\d+(?:\+\d+d\d+)*(?:\+\d+)?$/.test(expression)) throw Error('Escribí los dados como 2d8 o 3d4+3.');
+    if (!damageFormula.test(expression)) throw Error('Escribí los dados como 2d8 o 3d4+3.');
     const groups = [...expression.matchAll(/(\d+)d(\d+)/g)].map(m => [Number(m[1]) * (crit ? 2 : 1), Number(m[2])]);
     if (groups.reduce((n, g) => n + g[0], 0) > 60 || groups.some(g => g[1] < 2 || g[1] > 1000))
       throw Error('Revisá la cantidad y el tamaño de los dados.');
@@ -1674,7 +1742,7 @@ const RollUI = (() => {
       dice,
       total: Math.max(
         0,
-        dice.reduce((n, d) => n + d.v, mod + Number(/\+(\d+)$/.exec(expression)?.[1] || 0)),
+        dice.reduce((n, d) => n + d.v, mod + flatDamage(expression)),
       ),
     };
   }

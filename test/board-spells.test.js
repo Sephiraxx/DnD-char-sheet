@@ -688,3 +688,90 @@ test('passengers get the nearest free adjacent footprint, including Tiny and Lar
     assert.ok(edge.x >= 0 && edge.y >= 0);
   }
 });
+
+test('animaciones homebrew: ids oficiales, arquetipos seguros y sin reglas especiales', () => {
+  const { load } = require('./load');
+  const g = load();
+  const official = new Set(g.Catalog.spells.map(sp => sp.id));
+  const kinds = new Set([
+    'projectile',
+    'beam',
+    'line',
+    'sphere',
+    'cone',
+    'cube',
+    'column',
+    'wall',
+    'aura-instant',
+    'strike',
+    'touch',
+    'heal',
+    'buff',
+  ]);
+  const available = spells.homebrewVisuals();
+  for (const { id, kind } of available) {
+    assert.ok(official.has(id) && kinds.has(kind) && spells.implemented(id), id);
+    assert.equal(kind, spells.kindFor(id));
+    for (const rule of [
+      'movingEffect',
+      'awayRule',
+      'destinationRange',
+      'placedSquare',
+      'forcedMove',
+      'zoneRule',
+      'obscuringSpell',
+      'passengerSpell',
+      'targetTeleport',
+    ])
+      assert.ok(!spells[rule](id), id + ': ' + rule);
+    assert.equal(Object.hasOwn(spells.repeatable, id), false, id);
+  }
+  const ids = new Set(available.map(v => v.id));
+  for (const id of [
+    'magic-missile',
+    'eldritch-blast',
+    'scorching-ray',
+    'jims-magic-missile',
+    'chain-lightning',
+    'booming-blade',
+    'banishing-smite',
+    'sunbeam',
+    'misty-step',
+    'thunderwave',
+    'wall-of-fire',
+    'fog-cloud',
+    'summon-beast',
+  ])
+    assert.equal(ids.has(id), false, id);
+  for (const id of ['lightning-bolt', 'fire-bolt', 'flame-strike', 'cure']) assert.ok(ids.has(id), id);
+  const draft = { id: 'hb-sp-123456', homebrew: { data: {} }, fx: 'lightning-bolt' };
+  assert.equal(spells.visualId(draft), 'lightning-bolt');
+  assert.equal(spells.visualId({ ...draft, fx: 'magic-missile' }), draft.id);
+  assert.equal(spells.visualId({ ...draft, homebrew: null }), draft.id);
+
+  g.BoardPixelFX = { ids: ['fire-bolt', 'kind:line'] };
+  assert.equal(g.BoardSpells.visualId(draft), 'lightning-bolt');
+  assert.equal(g.BoardSpells.visualId({ ...draft, fx: 'fireball' }), 'fireball');
+  assert.ok(g.BoardSpells.homebrewVisuals().every(v => v.kind === 'line' || v.id === 'fire-bolt'));
+});
+
+test('geometría homebrew: el alcance y el área pertenecen al conjuro real', () => {
+  const area = { kind: 'line', feet: 60, width: 5, height: 0, self: true };
+  const spell = { id: 'hb-sp-123456', homebrew: true, level: 3, fx: 'fireball', area, range: '400 pies', rangeFeet: 0 };
+  assert.equal(spells.areaFor(spell, 4), area);
+  assert.equal(spells.areaFor(spell, 4, { kind: 'circle', feet: 20 }), area);
+  assert.equal(spells.targetRange(spell), 0);
+  assert.equal(spells.targetRange({ ...spell, rangeFeet: 60 }), 60);
+  assert.equal(spells.targetRange({ ...spell, rangeFeet: undefined }), 400);
+});
+
+test('el cargador de animaciones conoce todos los archivos de fx/spells', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const files = fs
+    .readdirSync(path.join(__dirname, '..', 'fx', 'spells'))
+    .filter(f => f.endsWith('.js'))
+    .map(f => './fx/spells/' + f)
+    .sort();
+  assert.deepEqual([...spells.pixelSpellFiles].sort(), files);
+});

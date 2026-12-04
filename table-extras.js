@@ -247,14 +247,17 @@ const TableExtras = (() => {
       hb = party.homebrew || [];
     const kindName = { item: 'Objeto', spell: 'Conjuro', rule: 'Regla' };
     const lootRows = dmLootList(loot, party.campaign?.id);
-    const hbRows = hb.length
-      ? `<div class="party-list">${hb
-          .map(
-            x =>
-              `<div class="list-row"><div><b>${esc(x.name)}</b><p class="small muted">${kindName[x.kind]}</p></div><div class="actions">${button('Editar', 'homebrew-edit', 'text-btn', `data-id="${esc(x.id)}"`)}${button('×', 'homebrew-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div></div>`,
-          )
-          .join('')}</div>`
-      : '';
+    const spells = Homebrew.state.entries.filter(e => e.kind === 'spell' && Homebrew.book(e.bookId)?.mine);
+    const legacyRows = hb.map(
+      x =>
+        `<div class="list-row"><div><b>${esc(x.name)}</b><p class="small muted">${kindName[x.kind]}</p></div><div class="actions">${button('Editar', 'homebrew-edit', 'text-btn', `data-id="${esc(x.id)}"`)}${button('×', 'homebrew-remove', 'text-btn', `data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.name)}"`)}</div></div>`,
+    );
+    const spellRows = spells.map(
+      ({ bookId, data }) =>
+        `<div class="list-row"><div><b>${esc(data.name)}</b><p class="small muted">${data.level ? 'Nivel ' + esc(data.level) : 'Truco'} · ${esc(Homebrew.book(bookId).title)}</p></div><div class="actions">${dmButton('Editar', 'homebrew-spell-edit', 'quiet', `data-id="${esc(data.id)}"`)}</div></div>`,
+    );
+    const hbRows =
+      spells.length || hb.length ? `<div class="party-list">${spellRows.join('')}${legacyRows.join('')}</div>` : '';
     return (
       dmSection('Botín de la party', lootRows, {
         meta: lootRows ? '' : dmMeta('Sin botín para repartir.'),
@@ -273,8 +276,10 @@ const TableExtras = (() => {
           dmHelp(
             'homebrew',
             'Qué podés agregar a Homebrew',
-            'Agregá objetos, conjuros y reglas propias. Los jugadores los pueden sumar a su ficha desde Mesa.',
-          ) + dmButton('+ Agregar', 'homebrew-new', 'quiet'),
+            'Creá conjuros y elegí si los compartís con esta mesa. Desde Mesa los jugadores también pueden sumar objetos y leer las reglas propias.',
+          ) +
+          dmButton('+ Nuevo conjuro', 'homebrew-spell-new', 'quiet') +
+          dmButton('+ Agregar', 'homebrew-new', 'quiet'),
       })
     );
   }
@@ -427,6 +432,10 @@ const TableExtras = (() => {
         const k = fd.get('kind'),
           text = String(fd.get('text')).trim(),
           dice = String(fd.get('dice') || '').trim();
+        if (!x && k === 'spell') {
+          HomebrewSpellUI.open({ campaign: ctx.party.campaign });
+          return false;
+        }
         if (dice && !/^\d+d\d+$/.test(dice)) throw Error('Los dados se escriben como «2d8».');
         const data =
           k === 'item'
@@ -456,6 +465,10 @@ const TableExtras = (() => {
       },
       'Guardar',
     );
+    if (!x)
+      document.querySelector('#dialog-form [name=kind]')?.addEventListener('change', event => {
+        if (event.target.value === 'spell') HomebrewSpellUI.open({ campaign: ctx.party.campaign });
+      });
   }
 
   // Ambas páginas llaman a install con su forma de refrescar y la mesa actual.
@@ -476,6 +489,12 @@ const TableExtras = (() => {
       'homebrew-new': () => {
         ctx.campaignId = campaignId();
         homebrewForm();
+      },
+      'homebrew-spell-new': e => HomebrewSpellUI.open({ campaign: ctx.party.campaign, opener: e }),
+      'homebrew-spell-edit': e => {
+        const entry = Homebrew.entry(e.dataset.id);
+        if (entry && Homebrew.book(entry.bookId)?.mine)
+          HomebrewSpellUI.open({ data: entry.data, bookId: entry.bookId, campaign: ctx.party.campaign, opener: e });
       },
       'homebrew-edit': e => {
         ctx.campaignId = campaignId();
