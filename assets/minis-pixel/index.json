@@ -17300,5 +17300,845 @@
         }
       }
     }
+  },
+  {
+    "id": "shark",
+    "name": "Tiburón",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "shark_px_r000.png",
+    "anchor": {
+      "x": 57,
+      "y": 57
+    },
+    "rotations": {
+      "135": {
+        "image": "shark_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 82
+        }
+      },
+      "180": {
+        "image": "shark_px_r180.png",
+        "anchor": {
+          "x": 47,
+          "y": 67
+        }
+      },
+      "225": {
+        "image": "shark_px_r225.png",
+        "anchor": {
+          "x": 50,
+          "y": 57
+        }
+      },
+      "270": {
+        "image": "shark_px_r270.png",
+        "anchor": {
+          "x": 45,
+          "y": 65
+        }
+      },
+      "315": {
+        "image": "shark_px_r315.png",
+        "anchor": {
+          "x": 47,
+          "y": 75
+        }
+      },
+      "000": {
+        "image": "shark_px_r000.png",
+        "anchor": {
+          "x": 57,
+          "y": 57
+        }
+      },
+      "045": {
+        "image": "shark_px_r045.png",
+        "anchor": {
+          "x": 69,
+          "y": 62
+        }
+      },
+      "090": {
+        "image": "shark_px_r090.png",
+        "anchor": {
+          "x": 47,
+          "y": 80
+        }
+      }
+    }
+  },
+  {
+    "id": "crab",
+    "name": "Cangrejo",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "crab_px_r000.png",
+    "anchor": {
+      "x": 34,
+      "y": 29
+    },
+    "rotations": {
+      "135": {
+        "image": "crab_px_r135.png",
+        "anchor": {
+          "x": 35,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "crab_px_r180.png",
+        "anchor": {
+          "x": 36,
+          "y": 44
+        }
+      },
+      "225": {
+        "image": "crab_px_r225.png",
+        "anchor": {
+          "x": 41,
+          "y": 45
+        }
+      },
+      "270": {
+        "image": "crab_px_r270.png",
+        "anchor": {
+          "x": 39,
+          "y": 32
+        }
+      },
+      "315": {
+        "image": "crab_px_r315.png",
+        "anchor": {
+          "x": 40,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "crab_px_r000.png",
+        "anchor": {
+          "x": 34,
+          "y": 29
+        }
+      },
+      "045": {
+        "image": "crab_px_r045.png",
+        "anchor": {
+          "x": 31,
+          "y": 33
+        }
+      },
+      "090": {
+        "image": "crab_px_r090.png",
+        "anchor": {
+          "x": 27,
+          "y": 40
+        }
+      }
+    }
+  },
+  {
+    "id": "octopus",
+    "name": "Pulpo",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "octopus_px_r000.png",
+    "anchor": {
+      "x": 66,
+      "y": 70
+    },
+    "rotations": {
+      "135": {
+        "image": "octopus_px_r135.png",
+        "anchor": {
+          "x": 64,
+          "y": 73
+        }
+      },
+      "180": {
+        "image": "octopus_px_r180.png",
+        "anchor": {
+          "x": 75,
+          "y": 75
+        }
+      },
+      "225": {
+        "image": "octopus_px_r225.png",
+        "anchor": {
+          "x": 63,
+          "y": 85
+        }
+      },
+      "270": {
+        "image": "octopus_px_r270.png",
+        "anchor": {
+          "x": 59,
+          "y": 69
+        }
+      },
+      "315": {
+        "image": "octopus_px_r315.png",
+        "anchor": {
+          "x": 67,
+          "y": 76
+        }
+      },
+      "000": {
+        "image": "octopus_px_r000.png",
+        "anchor": {
+          "x": 66,
+          "y": 70
+        }
+      },
+      "045": {
+        "image": "octopus_px_r045.png",
+        "anchor": {
+          "x": 72,
+          "y": 80
+        }
+      },
+      "090": {
+        "image": "octopus_px_r090.png",
+        "anchor": {
+          "x": 61,
+          "y": 72
+        }
+      }
+    }
+  },
+  {
+    "id": "big-cat",
+    "name": "Felino grande",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "big-cat_px_r000.png",
+    "anchor": {
+      "x": 43,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "big-cat_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 71
+        }
+      },
+      "180": {
+        "image": "big-cat_px_r180.png",
+        "anchor": {
+          "x": 49,
+          "y": 65
+        }
+      },
+      "225": {
+        "image": "big-cat_px_r225.png",
+        "anchor": {
+          "x": 57,
+          "y": 47
+        }
+      },
+      "270": {
+        "image": "big-cat_px_r270.png",
+        "anchor": {
+          "x": 48,
+          "y": 57
+        }
+      },
+      "315": {
+        "image": "big-cat_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 87
+        }
+      },
+      "000": {
+        "image": "big-cat_px_r000.png",
+        "anchor": {
+          "x": 43,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "big-cat_px_r045.png",
+        "anchor": {
+          "x": 69,
+          "y": 69
+        }
+      },
+      "090": {
+        "image": "big-cat_px_r090.png",
+        "anchor": {
+          "x": 73,
+          "y": 62
+        }
+      }
+    }
+  },
+  {
+    "id": "ape",
+    "name": "Simio",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ape_px_r000.png",
+    "anchor": {
+      "x": 40,
+      "y": 66
+    },
+    "rotations": {
+      "135": {
+        "image": "ape_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 75
+        }
+      },
+      "180": {
+        "image": "ape_px_r180.png",
+        "anchor": {
+          "x": 59,
+          "y": 75
+        }
+      },
+      "225": {
+        "image": "ape_px_r225.png",
+        "anchor": {
+          "x": 56,
+          "y": 75
+        }
+      },
+      "270": {
+        "image": "ape_px_r270.png",
+        "anchor": {
+          "x": 64,
+          "y": 74
+        }
+      },
+      "315": {
+        "image": "ape_px_r315.png",
+        "anchor": {
+          "x": 64,
+          "y": 66
+        }
+      },
+      "000": {
+        "image": "ape_px_r000.png",
+        "anchor": {
+          "x": 40,
+          "y": 66
+        }
+      },
+      "045": {
+        "image": "ape_px_r045.png",
+        "anchor": {
+          "x": 41,
+          "y": 73
+        }
+      },
+      "090": {
+        "image": "ape_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "elephant",
+    "name": "Elefante",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "elephant_px_r000.png",
+    "anchor": {
+      "x": 66,
+      "y": 117
+    },
+    "rotations": {
+      "135": {
+        "image": "elephant_px_r135.png",
+        "anchor": {
+          "x": 55,
+          "y": 174
+        }
+      },
+      "180": {
+        "image": "elephant_px_r180.png",
+        "anchor": {
+          "x": 113,
+          "y": 168
+        }
+      },
+      "225": {
+        "image": "elephant_px_r225.png",
+        "anchor": {
+          "x": 147,
+          "y": 110
+        }
+      },
+      "270": {
+        "image": "elephant_px_r270.png",
+        "anchor": {
+          "x": 139,
+          "y": 110
+        }
+      },
+      "315": {
+        "image": "elephant_px_r315.png",
+        "anchor": {
+          "x": 71,
+          "y": 122
+        }
+      },
+      "000": {
+        "image": "elephant_px_r000.png",
+        "anchor": {
+          "x": 66,
+          "y": 117
+        }
+      },
+      "045": {
+        "image": "elephant_px_r045.png",
+        "anchor": {
+          "x": 89,
+          "y": 102
+        }
+      },
+      "090": {
+        "image": "elephant_px_r090.png",
+        "anchor": {
+          "x": 87,
+          "y": 145
+        }
+      }
+    }
+  },
+  {
+    "id": "dinosaur",
+    "name": "Dinosaurio",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dinosaur_px_r000.png",
+    "anchor": {
+      "x": 150,
+      "y": 101
+    },
+    "rotations": {
+      "135": {
+        "image": "dinosaur_px_r135.png",
+        "anchor": {
+          "x": 54,
+          "y": 175
+        }
+      },
+      "180": {
+        "image": "dinosaur_px_r180.png",
+        "anchor": {
+          "x": 92,
+          "y": 153
+        }
+      },
+      "225": {
+        "image": "dinosaur_px_r225.png",
+        "anchor": {
+          "x": 121,
+          "y": 120
+        }
+      },
+      "270": {
+        "image": "dinosaur_px_r270.png",
+        "anchor": {
+          "x": 92,
+          "y": 170
+        }
+      },
+      "315": {
+        "image": "dinosaur_px_r315.png",
+        "anchor": {
+          "x": 88,
+          "y": 158
+        }
+      },
+      "000": {
+        "image": "dinosaur_px_r000.png",
+        "anchor": {
+          "x": 150,
+          "y": 101
+        }
+      },
+      "045": {
+        "image": "dinosaur_px_r045.png",
+        "anchor": {
+          "x": 142,
+          "y": 105
+        }
+      },
+      "090": {
+        "image": "dinosaur_px_r090.png",
+        "anchor": {
+          "x": 78,
+          "y": 154
+        }
+      }
+    }
+  },
+  {
+    "id": "horse",
+    "name": "Caballo",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "horse_px_r000.png",
+    "anchor": {
+      "x": 50,
+      "y": 61
+    },
+    "rotations": {
+      "135": {
+        "image": "horse_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 98
+        }
+      },
+      "180": {
+        "image": "horse_px_r180.png",
+        "anchor": {
+          "x": 52,
+          "y": 81
+        }
+      },
+      "225": {
+        "image": "horse_px_r225.png",
+        "anchor": {
+          "x": 63,
+          "y": 66
+        }
+      },
+      "270": {
+        "image": "horse_px_r270.png",
+        "anchor": {
+          "x": 43,
+          "y": 63
+        }
+      },
+      "315": {
+        "image": "horse_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 67
+        }
+      },
+      "000": {
+        "image": "horse_px_r000.png",
+        "anchor": {
+          "x": 50,
+          "y": 61
+        }
+      },
+      "045": {
+        "image": "horse_px_r045.png",
+        "anchor": {
+          "x": 51,
+          "y": 71
+        }
+      },
+      "090": {
+        "image": "horse_px_r090.png",
+        "anchor": {
+          "x": 38,
+          "y": 89
+        }
+      }
+    }
+  },
+  {
+    "id": "wyvern",
+    "name": "Guiverno",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "wyvern_px_r000.png",
+    "anchor": {
+      "x": 85,
+      "y": 115
+    },
+    "rotations": {
+      "135": {
+        "image": "wyvern_px_r135.png",
+        "anchor": {
+          "x": 89,
+          "y": 96
+        }
+      },
+      "180": {
+        "image": "wyvern_px_r180.png",
+        "anchor": {
+          "x": 53,
+          "y": 111
+        }
+      },
+      "225": {
+        "image": "wyvern_px_r225.png",
+        "anchor": {
+          "x": 62,
+          "y": 129
+        }
+      },
+      "270": {
+        "image": "wyvern_px_r270.png",
+        "anchor": {
+          "x": 67,
+          "y": 108
+        }
+      },
+      "315": {
+        "image": "wyvern_px_r315.png",
+        "anchor": {
+          "x": 92,
+          "y": 94
+        }
+      },
+      "000": {
+        "image": "wyvern_px_r000.png",
+        "anchor": {
+          "x": 85,
+          "y": 115
+        }
+      },
+      "045": {
+        "image": "wyvern_px_r045.png",
+        "anchor": {
+          "x": 77,
+          "y": 122
+        }
+      },
+      "090": {
+        "image": "wyvern_px_r090.png",
+        "anchor": {
+          "x": 94,
+          "y": 100
+        }
+      }
+    }
+  },
+  {
+    "id": "myconid",
+    "name": "Micónido",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "myconid_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 39
+    },
+    "rotations": {
+      "135": {
+        "image": "myconid_px_r135.png",
+        "anchor": {
+          "x": 23,
+          "y": 39
+        }
+      },
+      "180": {
+        "image": "myconid_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "myconid_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 40
+        }
+      },
+      "270": {
+        "image": "myconid_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "myconid_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "myconid_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 39
+        }
+      },
+      "045": {
+        "image": "myconid_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 41
+        }
+      },
+      "090": {
+        "image": "myconid_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      }
+    }
+  },
+  {
+    "id": "treant",
+    "name": "Ent",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "treant_px_r000.png",
+    "anchor": {
+      "x": 105,
+      "y": 198
+    },
+    "rotations": {
+      "135": {
+        "image": "treant_px_r135.png",
+        "anchor": {
+          "x": 100,
+          "y": 172
+        }
+      },
+      "180": {
+        "image": "treant_px_r180.png",
+        "anchor": {
+          "x": 121,
+          "y": 157
+        }
+      },
+      "225": {
+        "image": "treant_px_r225.png",
+        "anchor": {
+          "x": 95,
+          "y": 194
+        }
+      },
+      "270": {
+        "image": "treant_px_r270.png",
+        "anchor": {
+          "x": 79,
+          "y": 201
+        }
+      },
+      "315": {
+        "image": "treant_px_r315.png",
+        "anchor": {
+          "x": 114,
+          "y": 194
+        }
+      },
+      "000": {
+        "image": "treant_px_r000.png",
+        "anchor": {
+          "x": 105,
+          "y": 198
+        }
+      },
+      "045": {
+        "image": "treant_px_r045.png",
+        "anchor": {
+          "x": 87,
+          "y": 208
+        }
+      },
+      "090": {
+        "image": "treant_px_r090.png",
+        "anchor": {
+          "x": 88,
+          "y": 182
+        }
+      }
+    }
+  },
+  {
+    "id": "shambling-mound",
+    "name": "Montículo errante",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "shambling-mound_px_r000.png",
+    "anchor": {
+      "x": 58,
+      "y": 72
+    },
+    "rotations": {
+      "135": {
+        "image": "shambling-mound_px_r135.png",
+        "anchor": {
+          "x": 63,
+          "y": 76
+        }
+      },
+      "180": {
+        "image": "shambling-mound_px_r180.png",
+        "anchor": {
+          "x": 76,
+          "y": 73
+        }
+      },
+      "225": {
+        "image": "shambling-mound_px_r225.png",
+        "anchor": {
+          "x": 73,
+          "y": 78
+        }
+      },
+      "270": {
+        "image": "shambling-mound_px_r270.png",
+        "anchor": {
+          "x": 47,
+          "y": 73
+        }
+      },
+      "315": {
+        "image": "shambling-mound_px_r315.png",
+        "anchor": {
+          "x": 71,
+          "y": 72
+        }
+      },
+      "000": {
+        "image": "shambling-mound_px_r000.png",
+        "anchor": {
+          "x": 58,
+          "y": 72
+        }
+      },
+      "045": {
+        "image": "shambling-mound_px_r045.png",
+        "anchor": {
+          "x": 62,
+          "y": 72
+        }
+      },
+      "090": {
+        "image": "shambling-mound_px_r090.png",
+        "anchor": {
+          "x": 56,
+          "y": 79
+        }
+      }
+    }
   }
 ]
