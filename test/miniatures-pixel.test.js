@@ -23,6 +23,7 @@ function setup() {
     'monster-miniatures-families-2.js',
     'monster-miniatures-families-3.js',
     'monster-miniatures-families-5.js',
+    'monster-miniatures-families-4.js',
     'creature-miniatures.js',
     'party-view.js',
   ]);

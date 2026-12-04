@@ -60,6 +60,7 @@ const LOGIC = [
   'monster-miniatures-families-2.js',
   'monster-miniatures-families-3.js',
   'monster-miniatures-families-5.js',
+  'monster-miniatures-families-4.js',
   'creature-miniatures.js',
   'miniature-ancestries.js',
   'miniature-wardrobe.js',

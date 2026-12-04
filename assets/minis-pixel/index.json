@@ -24723,5 +24723,845 @@
         }
       }
     }
+  },
+  {
+    "id": "hydra",
+    "name": "Hidra",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "hydra_px_r000.png",
+    "anchor": {
+      "x": 75,
+      "y": 156
+    },
+    "rotations": {
+      "135": {
+        "image": "hydra_px_r135.png",
+        "anchor": {
+          "x": 124,
+          "y": 165
+        }
+      },
+      "180": {
+        "image": "hydra_px_r180.png",
+        "anchor": {
+          "x": 115,
+          "y": 171
+        }
+      },
+      "225": {
+        "image": "hydra_px_r225.png",
+        "anchor": {
+          "x": 119,
+          "y": 158
+        }
+      },
+      "270": {
+        "image": "hydra_px_r270.png",
+        "anchor": {
+          "x": 120,
+          "y": 146
+        }
+      },
+      "315": {
+        "image": "hydra_px_r315.png",
+        "anchor": {
+          "x": 112,
+          "y": 139
+        }
+      },
+      "000": {
+        "image": "hydra_px_r000.png",
+        "anchor": {
+          "x": 75,
+          "y": 156
+        }
+      },
+      "045": {
+        "image": "hydra_px_r045.png",
+        "anchor": {
+          "x": 81,
+          "y": 162
+        }
+      },
+      "090": {
+        "image": "hydra_px_r090.png",
+        "anchor": {
+          "x": 123,
+          "y": 154
+        }
+      }
+    }
+  },
+  {
+    "id": "chimera",
+    "name": "Quimera",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "chimera_px_r000.png",
+    "anchor": {
+      "x": 95,
+      "y": 113
+    },
+    "rotations": {
+      "135": {
+        "image": "chimera_px_r135.png",
+        "anchor": {
+          "x": 94,
+          "y": 99
+        }
+      },
+      "180": {
+        "image": "chimera_px_r180.png",
+        "anchor": {
+          "x": 67,
+          "y": 89
+        }
+      },
+      "225": {
+        "image": "chimera_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 104
+        }
+      },
+      "270": {
+        "image": "chimera_px_r270.png",
+        "anchor": {
+          "x": 57,
+          "y": 126
+        }
+      },
+      "315": {
+        "image": "chimera_px_r315.png",
+        "anchor": {
+          "x": 67,
+          "y": 111
+        }
+      },
+      "000": {
+        "image": "chimera_px_r000.png",
+        "anchor": {
+          "x": 95,
+          "y": 113
+        }
+      },
+      "045": {
+        "image": "chimera_px_r045.png",
+        "anchor": {
+          "x": 88,
+          "y": 126
+        }
+      },
+      "090": {
+        "image": "chimera_px_r090.png",
+        "anchor": {
+          "x": 90,
+          "y": 101
+        }
+      }
+    }
+  },
+  {
+    "id": "basilisk",
+    "name": "Basilisco",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "basilisk_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 25
+    },
+    "rotations": {
+      "135": {
+        "image": "basilisk_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "basilisk_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "basilisk_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 24
+        }
+      },
+      "270": {
+        "image": "basilisk_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 22
+        }
+      },
+      "315": {
+        "image": "basilisk_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "000": {
+        "image": "basilisk_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 25
+        }
+      },
+      "045": {
+        "image": "basilisk_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 21
+        }
+      },
+      "090": {
+        "image": "basilisk_px_r090.png",
+        "anchor": {
+          "x": 24,
+          "y": 27
+        }
+      }
+    }
+  },
+  {
+    "id": "medusa",
+    "name": "Medusa",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "medusa_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 45
+    },
+    "rotations": {
+      "135": {
+        "image": "medusa_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "180": {
+        "image": "medusa_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 46
+        }
+      },
+      "225": {
+        "image": "medusa_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      },
+      "270": {
+        "image": "medusa_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 45
+        }
+      },
+      "315": {
+        "image": "medusa_px_r315.png",
+        "anchor": {
+          "x": 29,
+          "y": 45
+        }
+      },
+      "000": {
+        "image": "medusa_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 45
+        }
+      },
+      "045": {
+        "image": "medusa_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "090": {
+        "image": "medusa_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      }
+    }
+  },
+  {
+    "id": "harpy",
+    "name": "Arpía",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "harpy_px_r000.png",
+    "anchor": {
+      "x": 41,
+      "y": 50
+    },
+    "rotations": {
+      "135": {
+        "image": "harpy_px_r135.png",
+        "anchor": {
+          "x": 40,
+          "y": 39
+        }
+      },
+      "180": {
+        "image": "harpy_px_r180.png",
+        "anchor": {
+          "x": 29,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "harpy_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 55
+        }
+      },
+      "270": {
+        "image": "harpy_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 64
+        }
+      },
+      "315": {
+        "image": "harpy_px_r315.png",
+        "anchor": {
+          "x": 26,
+          "y": 58
+        }
+      },
+      "000": {
+        "image": "harpy_px_r000.png",
+        "anchor": {
+          "x": 41,
+          "y": 50
+        }
+      },
+      "045": {
+        "image": "harpy_px_r045.png",
+        "anchor": {
+          "x": 39,
+          "y": 59
+        }
+      },
+      "090": {
+        "image": "harpy_px_r090.png",
+        "anchor": {
+          "x": 34,
+          "y": 53
+        }
+      }
+    }
+  },
+  {
+    "id": "naga",
+    "name": "Naga",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "naga_px_r000.png",
+    "anchor": {
+      "x": 51,
+      "y": 87
+    },
+    "rotations": {
+      "135": {
+        "image": "naga_px_r135.png",
+        "anchor": {
+          "x": 49,
+          "y": 83
+        }
+      },
+      "180": {
+        "image": "naga_px_r180.png",
+        "anchor": {
+          "x": 54,
+          "y": 80
+        }
+      },
+      "225": {
+        "image": "naga_px_r225.png",
+        "anchor": {
+          "x": 53,
+          "y": 82
+        }
+      },
+      "270": {
+        "image": "naga_px_r270.png",
+        "anchor": {
+          "x": 52,
+          "y": 86
+        }
+      },
+      "315": {
+        "image": "naga_px_r315.png",
+        "anchor": {
+          "x": 46,
+          "y": 83
+        }
+      },
+      "000": {
+        "image": "naga_px_r000.png",
+        "anchor": {
+          "x": 51,
+          "y": 87
+        }
+      },
+      "045": {
+        "image": "naga_px_r045.png",
+        "anchor": {
+          "x": 46,
+          "y": 91
+        }
+      },
+      "090": {
+        "image": "naga_px_r090.png",
+        "anchor": {
+          "x": 46,
+          "y": 84
+        }
+      }
+    }
+  },
+  {
+    "id": "purple-worm",
+    "name": "Gusano púrpura",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "purple-worm_px_r000.png",
+    "anchor": {
+      "x": 97,
+      "y": 140
+    },
+    "rotations": {
+      "135": {
+        "image": "purple-worm_px_r135.png",
+        "anchor": {
+          "x": 145,
+          "y": 198
+        }
+      },
+      "180": {
+        "image": "purple-worm_px_r180.png",
+        "anchor": {
+          "x": 112,
+          "y": 202
+        }
+      },
+      "225": {
+        "image": "purple-worm_px_r225.png",
+        "anchor": {
+          "x": 117,
+          "y": 178
+        }
+      },
+      "270": {
+        "image": "purple-worm_px_r270.png",
+        "anchor": {
+          "x": 120,
+          "y": 154
+        }
+      },
+      "315": {
+        "image": "purple-worm_px_r315.png",
+        "anchor": {
+          "x": 100,
+          "y": 125
+        }
+      },
+      "000": {
+        "image": "purple-worm_px_r000.png",
+        "anchor": {
+          "x": 97,
+          "y": 140
+        }
+      },
+      "045": {
+        "image": "purple-worm_px_r045.png",
+        "anchor": {
+          "x": 81,
+          "y": 175
+        }
+      },
+      "090": {
+        "image": "purple-worm_px_r090.png",
+        "anchor": {
+          "x": 115,
+          "y": 168
+        }
+      }
+    }
+  },
+  {
+    "id": "roc",
+    "name": "Roc",
+    "size": "gargantuan",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "roc_px_r000.png",
+    "anchor": {
+      "x": 221,
+      "y": 212
+    },
+    "rotations": {
+      "135": {
+        "image": "roc_px_r135.png",
+        "anchor": {
+          "x": 221,
+          "y": 148
+        }
+      },
+      "180": {
+        "image": "roc_px_r180.png",
+        "anchor": {
+          "x": 189,
+          "y": 142
+        }
+      },
+      "225": {
+        "image": "roc_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 230
+        }
+      },
+      "270": {
+        "image": "roc_px_r270.png",
+        "anchor": {
+          "x": 102,
+          "y": 249
+        }
+      },
+      "315": {
+        "image": "roc_px_r315.png",
+        "anchor": {
+          "x": 190,
+          "y": 192
+        }
+      },
+      "000": {
+        "image": "roc_px_r000.png",
+        "anchor": {
+          "x": 221,
+          "y": 212
+        }
+      },
+      "045": {
+        "image": "roc_px_r045.png",
+        "anchor": {
+          "x": 164,
+          "y": 267
+        }
+      },
+      "090": {
+        "image": "roc_px_r090.png",
+        "anchor": {
+          "x": 166,
+          "y": 247
+        }
+      }
+    }
+  },
+  {
+    "id": "drider",
+    "name": "Drider",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "drider_px_r000.png",
+    "anchor": {
+      "x": 78,
+      "y": 73
+    },
+    "rotations": {
+      "135": {
+        "image": "drider_px_r135.png",
+        "anchor": {
+          "x": 81,
+          "y": 92
+        }
+      },
+      "180": {
+        "image": "drider_px_r180.png",
+        "anchor": {
+          "x": 72,
+          "y": 124
+        }
+      },
+      "225": {
+        "image": "drider_px_r225.png",
+        "anchor": {
+          "x": 72,
+          "y": 117
+        }
+      },
+      "270": {
+        "image": "drider_px_r270.png",
+        "anchor": {
+          "x": 86,
+          "y": 82
+        }
+      },
+      "315": {
+        "image": "drider_px_r315.png",
+        "anchor": {
+          "x": 78,
+          "y": 74
+        }
+      },
+      "000": {
+        "image": "drider_px_r000.png",
+        "anchor": {
+          "x": 78,
+          "y": 73
+        }
+      },
+      "045": {
+        "image": "drider_px_r045.png",
+        "anchor": {
+          "x": 80,
+          "y": 83
+        }
+      },
+      "090": {
+        "image": "drider_px_r090.png",
+        "anchor": {
+          "x": 76,
+          "y": 87
+        }
+      }
+    }
+  },
+  {
+    "id": "centaur",
+    "name": "Centauro",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "centaur_px_r000.png",
+    "anchor": {
+      "x": 48,
+      "y": 80
+    },
+    "rotations": {
+      "135": {
+        "image": "centaur_px_r135.png",
+        "anchor": {
+          "x": 48,
+          "y": 145
+        }
+      },
+      "180": {
+        "image": "centaur_px_r180.png",
+        "anchor": {
+          "x": 81,
+          "y": 109
+        }
+      },
+      "225": {
+        "image": "centaur_px_r225.png",
+        "anchor": {
+          "x": 86,
+          "y": 89
+        }
+      },
+      "270": {
+        "image": "centaur_px_r270.png",
+        "anchor": {
+          "x": 48,
+          "y": 75
+        }
+      },
+      "315": {
+        "image": "centaur_px_r315.png",
+        "anchor": {
+          "x": 44,
+          "y": 82
+        }
+      },
+      "000": {
+        "image": "centaur_px_r000.png",
+        "anchor": {
+          "x": 48,
+          "y": 80
+        }
+      },
+      "045": {
+        "image": "centaur_px_r045.png",
+        "anchor": {
+          "x": 75,
+          "y": 101
+        }
+      },
+      "090": {
+        "image": "centaur_px_r090.png",
+        "anchor": {
+          "x": 82,
+          "y": 141
+        }
+      }
+    }
+  },
+  {
+    "id": "yeti",
+    "name": "Yeti",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "yeti_px_r000.png",
+    "anchor": {
+      "x": 53,
+      "y": 69
+    },
+    "rotations": {
+      "135": {
+        "image": "yeti_px_r135.png",
+        "anchor": {
+          "x": 47,
+          "y": 85
+        }
+      },
+      "180": {
+        "image": "yeti_px_r180.png",
+        "anchor": {
+          "x": 63,
+          "y": 85
+        }
+      },
+      "225": {
+        "image": "yeti_px_r225.png",
+        "anchor": {
+          "x": 62,
+          "y": 77
+        }
+      },
+      "270": {
+        "image": "yeti_px_r270.png",
+        "anchor": {
+          "x": 42,
+          "y": 78
+        }
+      },
+      "315": {
+        "image": "yeti_px_r315.png",
+        "anchor": {
+          "x": 60,
+          "y": 73
+        }
+      },
+      "000": {
+        "image": "yeti_px_r000.png",
+        "anchor": {
+          "x": 53,
+          "y": 69
+        }
+      },
+      "045": {
+        "image": "yeti_px_r045.png",
+        "anchor": {
+          "x": 40,
+          "y": 77
+        }
+      },
+      "090": {
+        "image": "yeti_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 78
+        }
+      }
+    }
+  },
+  {
+    "id": "umber-hulk",
+    "name": "Mole sombría",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "umber-hulk_px_r000.png",
+    "anchor": {
+      "x": 52,
+      "y": 84
+    },
+    "rotations": {
+      "135": {
+        "image": "umber-hulk_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 86
+        }
+      },
+      "180": {
+        "image": "umber-hulk_px_r180.png",
+        "anchor": {
+          "x": 75,
+          "y": 84
+        }
+      },
+      "225": {
+        "image": "umber-hulk_px_r225.png",
+        "anchor": {
+          "x": 66,
+          "y": 85
+        }
+      },
+      "270": {
+        "image": "umber-hulk_px_r270.png",
+        "anchor": {
+          "x": 82,
+          "y": 95
+        }
+      },
+      "315": {
+        "image": "umber-hulk_px_r315.png",
+        "anchor": {
+          "x": 80,
+          "y": 83
+        }
+      },
+      "000": {
+        "image": "umber-hulk_px_r000.png",
+        "anchor": {
+          "x": 52,
+          "y": 84
+        }
+      },
+      "045": {
+        "image": "umber-hulk_px_r045.png",
+        "anchor": {
+          "x": 37,
+          "y": 95
+        }
+      },
+      "090": {
+        "image": "umber-hulk_px_r090.png",
+        "anchor": {
+          "x": 39,
+          "y": 95
+        }
+      }
+    }
   }
 ]
