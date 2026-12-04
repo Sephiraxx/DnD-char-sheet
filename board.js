@@ -562,6 +562,17 @@
         if (c.kind !== 'monster') continue;
         // La ficha puede estar en otro mapa (encuentro preparado): no se duplica.
         const tok = S.tokens.find(x => x.combatant_id === c.id);
+        if (!tok && c.character_id) {
+          const placed = on.find(x => x.character_id === c.character_id && !x.combatant_id);
+          if (placed) {
+            await Cloud.updateToken(placed.id, { combatant_id: c.id, hidden: c.hidden });
+            placed.combatant_id = c.id;
+            placed.hidden = c.hidden;
+            S.channel?.send({ t: 'refresh' });
+            lastHidden.set(c.id, c.hidden);
+            continue;
+          }
+        }
         if (!firstSeen.has(c.id)) firstSeen.set(c.id, now);
         if (!tok && c.status === 'derrotado') continue;
         if (!tok && now - firstSeen.get(c.id) < 3000) {
@@ -8823,22 +8834,21 @@
         'ui-tabs',
       ),
     );
+    const savedRow = (c, role = '') => {
+      const token = list.find(t => t.character_id === c.id);
+      return token
+        ? `<button type="button" class="ui-button board-list-row" data-action="bd-select" data-id="${esc(token.id)}">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>${token.hidden ? 'Oculta' : 'En el mapa'}</small></button>`
+        : `<button type="button" class="ui-button board-list-row" data-action="bd-place-character" data-id="${esc(c.id)}">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>${role ? role + ' · ' : ''}Colocar</small></button>`;
+    };
     let footer;
     if (S.tokenTab === 'party') {
-      const members = (S.party?.characters || []).filter(
-        c => c.data?.friendlyNpc !== true || S.party.combatants?.some(x => x.character_id === c.id),
-      );
+      const { pcs, allies, enemies } = BC.boardRoster(S.party);
       html += boardSection(
         'Personajes',
-        members
-          .map(c => {
-            const token = list.find(t => t.character_id === c.id);
-            return token
-              ? `<button type="button" class="ui-button board-list-row" data-action="bd-select" data-id="${esc(token.id)}">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>En el mapa</small></button>`
-              : `<div class="board-list-row">${UIIcons.html('tokens')}<b>${esc(c.name)}</b><small>Sin ficha</small></div>`;
-          })
-          .join('') || UIDialog.note('Todavía no hay personajes en esta mesa.'),
+        pcs.map(c => savedRow(c)).join('') || UIDialog.note('Todavía no hay personajes en esta mesa.'),
       );
+      if (allies.length) html += boardSection('PNJ aliados', allies.map(c => savedRow(c)).join(''));
+      if (enemies.length) html += boardSection('PNJ enemigos', enemies.map(c => savedRow(c)).join(''));
       if (S.mapId === activeId()) footer = uiButton('Traer a la party', 'ensure', 'primary');
       else html += UIDialog.note('Podés traer a la party al mapa que está en la mesa.');
     } else if (S.tokenTab === 'bestiary') {
@@ -8848,6 +8858,11 @@
       );
       footer = uiButton('Elegir criatura', 'token-new', 'primary', 'data-kind="monster"');
     } else if (S.tokenTab === 'custom') {
+      const { allies, enemies } = BC.boardRoster(S.party);
+      const savedNpcRows = [
+        ...allies.map(c => savedRow(c, 'Aliado')),
+        ...enemies.map(c => savedRow(c, 'Enemigo')),
+      ].join('');
       html += boardSection(
         'Tipo de ficha',
         boardGroup(
@@ -8857,6 +8872,7 @@
           'ui-segment',
         ),
       );
+      if (S.customToken !== 'object' && savedNpcRows) html += boardSection('PNJ de la mesa', savedNpcRows);
       footer = uiButton('Crear ficha', 'token-new', 'primary', `data-kind="${S.customToken || 'npc'}"`);
     } else {
       html +=
@@ -9247,8 +9263,17 @@
     ]
       .filter(Boolean)
       .join('');
+    const linkedRow =
+      t.character_id &&
+      [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])].find(r => r.id === t.character_id);
+    const kindLabel =
+      linkedRow?.data?.friendlyNpc === true
+        ? 'PNJ aliado'
+        : linkedRow?.data?.enemyNpc === true
+          ? 'PNJ enemigo'
+          : { pc: 'Personaje', monster: 'Criatura', npc: 'PNJ', object: 'Objeto' }[t.kind];
     el.hidden = false;
-    el.innerHTML = `<div class="board-card-head"><i style="background:${esc(t.color || '#888')}">${esc(t.label)}</i><div><b>${esc(d.name || displayTokenName(t, creatureFor(t, d)))}</b><p class="small muted">${t.stage?.startsWith('enc:') && !t.combatant_id ? 'Preparada · ' + esc(prepared().find(e => t.stage.startsWith('enc:' + e.id + ':'))?.name || 'encuentro') + ' · ' : ''}${{ pc: 'Personaje', monster: 'Criatura', npc: 'PNJ', object: 'Objeto' }[t.kind]}${d.status ? ' · ' + esc(d.status) : ''}${selectionCount > 1 ? ` · ${selectionCount} seleccionadas` : ''}${d.conditions.length ? ' · ' + esc(d.conditions.join(', ')) : ''}</p>${t.id === S.target ? `<p class="small board-target-line">${hudIcon('ping')} ${targetLine(combatContext())}</p>` : ''}</div><button type="button" class="icon-btn" data-action="bd-deselect" aria-label="Cerrar">×</button></div>${actions ? `<div class="board-card-actions">${actions}</div>` : ''}`;
+    el.innerHTML = `<div class="board-card-head"><i style="background:${esc(t.color || '#888')}">${esc(t.label)}</i><div><b>${esc(d.name || displayTokenName(t, creatureFor(t, d)))}</b><p class="small muted">${t.stage?.startsWith('enc:') && !t.combatant_id ? 'Preparada · ' + esc(prepared().find(e => t.stage.startsWith('enc:' + e.id + ':'))?.name || 'encuentro') + ' · ' : ''}${kindLabel}${d.status ? ' · ' + esc(d.status) : ''}${selectionCount > 1 ? ` · ${selectionCount} seleccionadas` : ''}${d.conditions.length ? ' · ' + esc(d.conditions.join(', ')) : ''}</p>${t.id === S.target ? `<p class="small board-target-line">${hudIcon('ping')} ${targetLine(combatContext())}</p>` : ''}</div><button type="button" class="icon-btn" data-action="bd-deselect" aria-label="Cerrar">×</button></div>${actions ? `<div class="board-card-actions">${actions}</div>` : ''}`;
   }
   // Puertas dibujadas cerca de la ficha elegida, en píxeles del lienzo: la tarjeta no las tapa, así se pueden tocar.
   function cardDoorBoxes(t) {
@@ -9621,6 +9646,7 @@
       else if (a === 'selection-done') S.multiSelect = false;
       else if (a === 'rotation-settings') return rotationSettings();
       else if (a === 'ensure') await ensureTokens();
+      else if (a === 'place-character' && dmView()) await placeCharacterToken(el.dataset.id);
       else if (a === 'token-kind') S.customToken = el.dataset.v;
       else if (a === 'token-tab') S.tokenTab = el.dataset.v;
       else if (a === 'token-new') return tokenDialog(null, el.dataset.kind);
@@ -10906,6 +10932,34 @@
     toast(
       `${def[1]} colocada: ilumina ${def[2]} pies.${S.grid.vision?.dark ? '' : ' Para que importe, activá «Mapa a oscuras» en los ajustes del mapa.'}`,
     );
+  }
+  async function placeCharacterToken(characterId) {
+    if (!dmView() || !S.mapId) return;
+    const row = [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])].find(c => c.id === characterId);
+    if (!row) throw Error('Esa ficha ya no está en la mesa.');
+    const existing = mapTokens().find(t => t.character_id === row.id);
+    if (existing) {
+      tapToken(existing.id);
+      return;
+    }
+    const r = canvas.getBoundingClientRect(),
+      center = toCell(toWorld(r.width / 2, r.height / 2));
+    const blockers = mapTokens().filter(k => k.kind !== 'object');
+    const p = BC.freeSpot(S.grid, blockers, center, S.terrain, 1);
+    if (!BC.roomFor(S.grid, S.terrain, { ...p, size: 1 }, blockers))
+      throw Error('No hay casillas libres en este mapa.');
+    const combatant =
+      row.data?.enemyNpc === true
+        ? (S.party?.combatants || []).find(
+            c => c.kind === 'monster' && c.character_id === row.id && !S.tokens.some(t => t.combatant_id === c.id),
+          )
+        : null;
+    const [created] = await Cloud.addTokens([tokenRow(BC.characterTokenSpec(row, p, combatant), S.mapId)]);
+    addLocal([created]);
+    S.sel = created.id;
+    pick();
+    S.channel?.send({ t: 'refresh' });
+    toast(`«${row.name}» colocado${created.hidden ? ' oculto' : ''} en el mapa.`);
   }
   // Cualquier ficha puede llevar una luz (la antorcha del guerrero, el conjuro del mago).
   function lightDialog(t) {

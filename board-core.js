@@ -1042,6 +1042,38 @@
           : /garg/i.test(s)
             ? 4
             : 1);
+  // Separa la party y los PNJ guardados de la mesa en tres listas ordenadas.
+  function boardRoster(party) {
+    const byName = (a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'es');
+    const characters = [...(party?.characters || [])].sort(byName);
+    return {
+      pcs: characters.filter(c => c.data?.friendlyNpc !== true),
+      allies: characters.filter(c => c.data?.friendlyNpc === true),
+      enemies: [...(party?.enemyNpcs || [])].sort(byName),
+    };
+  }
+  function characterTokenSpec(row, spot, combatant = null) {
+    if (row?.data?.enemyNpc === true) {
+      return {
+        kind: 'monster',
+        character_id: row.id,
+        combatant_id: combatant?.id || null,
+        name: row.name,
+        stage: 'placed',
+        hidden: combatant ? !!combatant.hidden : true,
+        x: spot.x,
+        y: spot.y,
+      };
+    }
+    return {
+      kind: 'pc',
+      character_id: row.id,
+      name: row.name,
+      hidden: false,
+      x: spot.x,
+      y: spot.y,
+    };
+  }
 
   // ---------- Importar mapas de Dungeondraft / Dungeon Alchemist (Universal VTT: .dd2vtt / .uvtt) ----------
   function parseUVTT(json) {
@@ -1156,6 +1188,8 @@
     initials,
     colorFor,
     sizeFor,
+    boardRoster,
+    characterTokenSpec,
     parseUVTT,
     gridForImage,
     gap,

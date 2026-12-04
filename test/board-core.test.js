@@ -712,3 +712,53 @@ test('visión precalculada: al abrir una puerta se reutiliza lo que no la ve, co
     assert.deepEqual(Array.from(after.visible(p.x, p.y, Infinity)), Array.from(fresh.visible(p.x, p.y, Infinity)));
   assert.equal(after.visible(near.x, near.y, Infinity)[4 * 30 + 15], 1, 'por la puerta abierta se ve');
 });
+
+test('fichas de la mesa: separa PJ, PNJ aliados y enemigos y arma sus datos de tablero', () => {
+  const pc = { id: 'pc-1', name: 'Lyra', data: {} };
+  const ally = { id: 'ally-1', name: 'Tizne', data: { friendlyNpc: true } };
+  const allyA = { id: 'ally-0', name: 'Ámbar', data: { friendlyNpc: true } };
+  const enemy = { id: 'enemy-1', name: 'Vhalmar', data: { enemyNpc: true } };
+  const roster = B.boardRoster({ characters: [ally, pc, allyA], enemyNpcs: [enemy] });
+  assert.deepEqual(
+    roster.pcs.map(c => c.id),
+    ['pc-1'],
+  );
+  assert.deepEqual(
+    roster.allies.map(c => c.id),
+    ['ally-0', 'ally-1'],
+  );
+  assert.deepEqual(
+    roster.enemies.map(c => c.id),
+    ['enemy-1'],
+  );
+  assert.deepEqual(B.boardRoster(null), { pcs: [], allies: [], enemies: [] });
+
+  assert.deepEqual(B.characterTokenSpec(ally, { x: 2, y: 3 }), {
+    kind: 'pc',
+    character_id: 'ally-1',
+    name: 'Tizne',
+    hidden: false,
+    x: 2,
+    y: 3,
+  });
+  assert.deepEqual(B.characterTokenSpec(enemy, { x: 4, y: 5 }), {
+    kind: 'monster',
+    character_id: 'enemy-1',
+    combatant_id: null,
+    name: 'Vhalmar',
+    stage: 'placed',
+    hidden: true,
+    x: 4,
+    y: 5,
+  });
+  assert.deepEqual(B.characterTokenSpec(enemy, { x: 4, y: 5 }, { id: 'comb-1', hidden: false }), {
+    kind: 'monster',
+    character_id: 'enemy-1',
+    combatant_id: 'comb-1',
+    name: 'Vhalmar',
+    stage: 'placed',
+    hidden: false,
+    x: 4,
+    y: 5,
+  });
+});
