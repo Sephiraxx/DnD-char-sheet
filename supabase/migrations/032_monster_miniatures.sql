@@ -57,6 +57,10 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'hydra', 'chimera', 'basilisk', 'medusa', 'harpy', 'naga',
     'purple-worm', 'roc', 'drider', 'centaur', 'yeti', 'umber-hulk'
   )));
+-- Las columnas vienen de 027_board_miniatures.sql; se repiten por si esa migración no se aplicó.
+alter table public.map_tokens add column if not exists model_form text;
+alter table public.map_tokens add column if not exists show_hp boolean not null default false;
+alter table public.map_tokens add column if not exists hp_fraction real;
 alter table public.map_tokens drop constraint if exists map_tokens_board_miniature_fields;
 alter table public.map_tokens add constraint map_tokens_board_miniature_fields check (
   (model_form is null or (kind in ('monster','npc') and model_form in (
