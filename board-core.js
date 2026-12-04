@@ -1827,6 +1827,87 @@
   const distance3d = (a, b, feetPerSquare = 5) =>
     Math.max(gap(a, b) * feetPerSquare, Math.abs((a.elev || 0) - (b.elev || 0)));
 
+  /** Palette for compact spell-aim overlays; switches to danger red for damage areas. */
+  function castAimPalette({ damage = false, wall = false, area = true } = {}) {
+    if (damage && area) {
+      return {
+        danger: true,
+        outline: '#ff5a4a',
+        fill: wall ? '#ff5a4a66' : '#ff5a4a47',
+        hit: '#ff5a4a',
+        ally: '#f5b841',
+        hitBadge: '✓',
+        allyBadge: '!',
+        labelBg: 'rgba(38, 10, 10, 0.82)',
+        labelBorder: '#ff5a4a',
+        labelText: '#ffd4ce',
+        direction: '#ff5a4a',
+      };
+    }
+    return {
+      danger: false,
+      outline: '#f5ca78',
+      fill: wall ? '#f171356f' : '#f7c36846',
+      hit: '#82e3bf',
+      ally: '#ff9871',
+      hitBadge: '✓',
+      allyBadge: '✓',
+      labelBg: 'rgba(0,0,0,0.65)',
+      labelBorder: '',
+      labelText: '#f1f1e8',
+      direction: wall ? '#ff9b61' : '#f5ca78',
+    };
+  }
+
+  /** Splits affected tokens into non-ally hits and allies (optionally treating the caster as an ally). */
+  function castAimTargets(placement, { includeCasterAsAlly = false } = {}) {
+    const tokens = [...new Set(placement?.tokens || [])];
+    const allySet = new Set(placement?.allies || []);
+    if (includeCasterAsAlly && placement?.caster && tokens.includes(placement.caster)) allySet.add(placement.caster);
+    const allies = tokens.filter(id => allySet.has(id));
+    const hits = tokens.filter(id => !allySet.has(id));
+    return { tokens, hits, allies, allySet };
+  }
+
+  /** Spanish summary count for creatures and allies inside an aimed spell area. */
+  function castAimCount(creatures, allies = 0) {
+    const total = Math.max(0, Math.trunc(Number(creatures) || 0));
+    const allyCount = Math.max(0, Math.min(total, Math.trunc(Number(allies) || 0)));
+    if (total === 0) return 'Nadie en el área';
+    const head = total === 1 ? '1 criatura' : `${total} criaturas`;
+    if (allyCount === 0) return head;
+    const tail = allyCount === 1 ? '1 aliado' : `${allyCount} aliados`;
+    return `${head} · ${tail}`;
+  }
+
+  /** Positions the floating map confirm box above (or below) the area without covering its centre. */
+  function castConfirmPosition(areaBox, boxSize, viewport) {
+    const width = viewport.width || 0;
+    const height = viewport.height || 0;
+    const margin = viewport.margin ?? 8;
+    const gap = viewport.gap ?? 10;
+    const topBound = viewport.top ?? 8;
+    if (areaBox.maxX < 0 || areaBox.minX > width || areaBox.maxY < 0 || areaBox.minY > height) return null;
+    const left =
+      boxSize.width > width - margin * 2
+        ? Math.max(0, Math.round((width - boxSize.width) / 2))
+        : Math.round(Math.max(margin, Math.min(width - margin - boxSize.width, areaBox.cx - boxSize.width / 2)));
+    const minTop = Math.max(margin, topBound);
+    const maxTop = Math.max(minTop, height - margin - boxSize.height);
+    const above = areaBox.minY - gap - boxSize.height;
+    const below = areaBox.maxY + gap;
+    let y;
+    if (above >= minTop && above <= maxTop) y = above;
+    else if (below >= minTop && below <= maxTop) y = below;
+    else {
+      const clears = t => t + boxSize.height <= areaBox.cy - 14 || t >= areaBox.cy + 14;
+      const dist = t => Math.abs(t + boxSize.height / 2 - areaBox.cy);
+      if (clears(minTop) !== clears(maxTop)) y = clears(minTop) ? minTop : maxTop;
+      else y = dist(minTop) >= dist(maxTop) ? minTop : maxTop;
+    }
+    return { left, top: Math.round(y) };
+  }
+
   Object.assign(api, {
     LIGHTS,
     lightFeet,
@@ -1863,6 +1944,10 @@
     edgeArrival,
     visibleCells,
     distance3d,
+    castAimPalette,
+    castAimTargets,
+    castAimCount,
+    castConfirmPosition,
   });
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardCore = api;

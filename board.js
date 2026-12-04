@@ -2657,9 +2657,7 @@
       ...(sp.id === 'gravity-fissure' ? { outsideLine: Spells.lineDistance(S.grid, area, t) > 0 } : {}),
     }));
     placement.tokens = hits.map(t => t.id);
-    placement.allies = hits
-      .filter(t => t !== me && (isPartyToken(t) || relevant.includes(t.character_id)))
-      .map(t => t.id);
+    placement.allies = hits.filter(t => t !== me && casterAlly(me, t, relevant)).map(t => t.id);
     placement.x = Math.min(S.grid.cols - 1, Math.floor(targetPoint.x));
     placement.y = Math.min(S.grid.rows - 1, Math.floor(targetPoint.y));
     return placement;
@@ -2755,7 +2753,7 @@
       p.hits = targets.map(castHit);
       p.tokens = targets.map(t => t.id);
       p.saveTargets = p.tokens;
-      p.allies = targets.filter(t => isPartyToken(t) && t.id !== p.caster).map(t => t.id);
+      p.allies = targets.filter(t => t.id !== p.caster && casterAlly(tokenById(p.caster), t)).map(t => t.id);
       return p;
     }
     if (p.area?.kind === 'wall') {
@@ -2804,7 +2802,9 @@
         outsideLine: Spells.lineDistance(S.grid, p.area, tokenById(hit.token)) > 0,
       }));
     p.tokens = p.hits.map(t => t.id);
-    p.allies = visible.filter(t => isPartyToken(t) && t.id !== p.caster && p.tokens.includes(t.id)).map(t => t.id);
+    p.allies = visible
+      .filter(t => t.id !== p.caster && p.tokens.includes(t.id) && casterAlly(tokenById(p.caster), t))
+      .map(t => t.id);
     if (['bane', 'hold', 'hold-monster'].includes(spell.id)) p.saveTargets = p.tokens;
     return p;
   }
@@ -3231,7 +3231,7 @@
             name: info(t).name || t.name,
             character: t.character_id,
             combatant: t.combatant_id,
-            ally: isPartyToken(t),
+            ally: casterAlly(tokenById(placement.caster), t),
           },
         ];
       });
@@ -4568,8 +4568,9 @@
     if (!s || !plan.center) return;
     const o = origin(),
       c = cellPx(),
-      gold = '#f5ca78',
       bright = '#82e3bf';
+    const damage = Rules.spellImpact(s.sp, s.slot.level).types.length > 0;
+    const palette = BC.castAimPalette({ damage, wall: plan.shape?.kind === 'wall', area: Boolean(plan.shape) });
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.scale(c, c);
@@ -4624,19 +4625,20 @@
         const a = p.area,
           radius = pointRadius(a),
           points = Spells.outline(S.grid, a);
-        ctx.fillStyle = a.kind === 'wall' ? '#f171356f' : '#f7c36846';
+        ctx.fillStyle = palette.fill;
         if (radius) fillSpellAimCells(p.cells);
         ctx.beginPath();
         points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
         ctx.closePath();
-        ctx.strokeStyle = gold;
+        ctx.strokeStyle = palette.outline;
         ctx.lineWidth = a.ring ? a.width / S.grid.feet : 0.04;
         if (!a.ring && !radius) ctx.fill();
         ctx.stroke();
-        if (radius) drawAreaLabel(a, a.x, a.y, 1 / (c * S.view.s));
+        if (radius) drawAreaLabel(a, a.x, a.y, 1 / (c * S.view.s), palette);
       }
     } else {
-      const affected = new Set(p?.tokens || []);
+      const targetInfo = BC.castAimTargets(p, { includeCasterAsAlly: palette.danger });
+      const affected = new Set(targetInfo.tokens);
       for (const { t, foot } of pieces) {
         const x = (foot.x - o.x) / c,
           y = (foot.y - o.y) / c;
@@ -4652,8 +4654,9 @@
           ctx.stroke();
         }
         if (count || (p?.area && affected.has(t.id))) {
-          const ally = p?.allies.includes(t.id);
-          ctx.strokeStyle = ally ? '#ff9871' : bright;
+          const ally = targetInfo.allySet.has(t.id);
+          const ringColor = ally ? palette.ally : palette.hit;
+          ctx.strokeStyle = ringColor;
           ctx.lineWidth = 0.065;
           ctx.beginPath();
           ctx.ellipse(x, y, radius, radius * 0.62, 0, 0, 2 * Math.PI);
@@ -4661,18 +4664,18 @@
           castBadge(
             x + radius * 0.7,
             y + radius * 0.47,
-            castRays.has(s.sp.id) ? '×' + count : '✓',
-            ally ? '#ff9871' : bright,
+            castRays.has(s.sp.id) ? '×' + count : ally ? palette.allyBadge : palette.hitBadge,
+            ringColor,
           );
         }
       }
       const a = p?.area;
       if (a?.kind === 'wall') {
         const arrow = wallArrow(a, s.wallSide);
-        castBadge(arrow.x, arrow.y, s.wallSide === 1 ? '↻' : '↺', '#ff9b61');
+        castBadge(arrow.x, arrow.y, s.wallSide === 1 ? '↻' : '↺', palette.direction);
       } else if (castDirection(a)) {
         const at = Spells.clipRay(S.grid, a, { x: a.x + Math.cos(a.dir) * 1.4, y: a.y + Math.sin(a.dir) * 1.4 });
-        castBadge(at.x, at.y, '↻', gold);
+        castBadge(at.x, at.y, '↻', palette.direction);
       }
     }
     ctx.restore();
@@ -4780,7 +4783,10 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = playerView() && (S.fogOn || S.grid.vision?.los) ? '#05090b' : '#071014';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!S.mapId) return requestAnimationFrame(draw);
+    if (!S.mapId) {
+      hideCastConfirm();
+      return requestAnimationFrame(draw);
+    }
     const shake = { x: 0, y: 0 };
     if (fastSpell && fxPrefs.shake && !reduceEffects())
       for (const event of S.spellCasts) {
@@ -4991,6 +4997,7 @@
     drawMiniLabel(readable);
     positionCard(readable);
     positionRotationHandle(readable);
+    positionCastConfirm();
     drawCastBanner(now, dpr);
     requestAnimationFrame(draw);
   }
@@ -6504,6 +6511,114 @@
     rotationHandle.style.left = `${right}px`;
     rotationHandle.style.top = `${bottom}px`;
   }
+  let castConfirm;
+  function mountCastConfirm() {
+    const el = document.createElement('div');
+    el.id = 'bc-map-confirm';
+    el.className = 'bc-map-confirm';
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="bc-map-count" aria-live="polite"><span class="bc-map-ally-badge" aria-hidden="true" hidden>!</span><span class="bc-map-count-text"></span></div>' +
+      '<div class="bc-map-actions"><button type="button" class="bc-map-launch" data-bc-map="confirm">✓ Lanzar</button><button type="button" class="bc-map-cancel" data-bc-map="cancel" aria-label="Cancelar">✕</button></div>';
+    canvas.parentElement.append(el);
+    el.addEventListener('pointerdown', e => e.stopPropagation());
+    const countText = el.querySelector('.bc-map-count-text');
+    const allyBadge = el.querySelector('.bc-map-ally-badge');
+    const launch = el.querySelector('.bc-map-launch');
+    const cancel = el.querySelector('.bc-map-cancel');
+    launch.addEventListener('click', () => {
+      if (casting?.canConfirm()) void casting.confirm();
+    });
+    cancel.addEventListener('click', () => casting?.close());
+    castConfirm = { el, countText, allyBadge, launch };
+  }
+  function hideCastConfirm() {
+    if (castConfirm) castConfirm.el.hidden = true;
+  }
+  function shouldShowCastConfirm(s, plan) {
+    return Boolean(
+      !TV &&
+      shown &&
+      S.mapId &&
+      casting &&
+      s &&
+      plan &&
+      !castDrag &&
+      s.aim &&
+      plan.shape &&
+      plan.placement?.area &&
+      !plan.placement.error &&
+      !plan.destination &&
+      !plan.groundPoint &&
+      !plan.valid &&
+      !plan.targetTeleport &&
+      plan.shape.kind !== 'wall' &&
+      (!plan.shape.self || castDirection(plan.shape)),
+    );
+  }
+  function positionCastConfirm() {
+    if (!castConfirm) return;
+    const s = casting?.aim(),
+      plan = s ? casting.plan() : null;
+    if (!shouldShowCastConfirm(s, plan)) {
+      castConfirm.el.hidden = true;
+      return;
+    }
+    const area = plan.placement.area;
+    const points = Spells.outline(S.grid, area);
+    if (!points.length) {
+      castConfirm.el.hidden = true;
+      return;
+    }
+    const damage = Rules.spellImpact(s.sp, s.slot.level).types.length > 0;
+    const palette = BC.castAimPalette({ damage, wall: false, area: true });
+    const targetInfo = BC.castAimTargets(plan.placement, { includeCasterAsAlly: palette.danger });
+    const count = BC.castAimCount(targetInfo.tokens.length, targetInfo.allies.length);
+    const allyWarn = targetInfo.allies.length > 0 && palette.danger;
+    const { el, countText, allyBadge, launch } = castConfirm;
+    if (countText.textContent !== count) countText.textContent = count;
+    if (allyBadge.hidden !== !allyWarn) allyBadge.hidden = !allyWarn;
+    if (el.dataset.danger !== String(palette.danger)) el.dataset.danger = String(palette.danger);
+    if (el.dataset.allyWarn !== String(allyWarn)) el.dataset.allyWarn = String(allyWarn);
+    const aria = 'Lanzar ' + s.sp.name;
+    if (launch.getAttribute('aria-label') !== aria) launch.setAttribute('aria-label', aria);
+    const disabled = !casting.canConfirm(plan);
+    if (launch.disabled !== disabled) launch.disabled = disabled;
+
+    const o = origin(),
+      c = cellPx(),
+      { s: scale, x: vx, y: vy } = S.view;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const [px, py] of points) {
+      const sx = (o.x + px * c) * scale + vx;
+      const sy = (o.y + py * c) * scale + vy;
+      if (sx < minX) minX = sx;
+      if (sx > maxX) maxX = sx;
+      if (sy < minY) minY = sy;
+      if (sy > maxY) maxY = sy;
+    }
+    const cx = (o.x + area.x * c) * scale + vx;
+    const cy = (o.y + area.y * c) * scale + vy;
+    const stageRect = canvas.getBoundingClientRect();
+    const heading = $('.board-heading');
+    const headingRect = heading && heading.offsetHeight ? heading.getBoundingClientRect() : null;
+    const topBound = headingRect ? Math.max(8, headingRect.bottom - stageRect.top + 6) : 8;
+    el.hidden = false;
+    const pos = BC.castConfirmPosition(
+      { minX, maxX, minY, maxY, cx, cy },
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: canvas.clientWidth, height: canvas.clientHeight, top: topBound, margin: 8, gap: 10 },
+    );
+    if (!pos) {
+      el.hidden = true;
+      return;
+    }
+    el.style.left = `${pos.left}px`;
+    el.style.top = `${pos.top}px`;
+  }
   onCanvas('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
@@ -6529,6 +6644,8 @@
           rotation: castDirection(shape) ? (casting.plan()?.placement?.area?.dir ?? 0) : null,
         };
       }
+      hideCastConfirm();
+      S.dirty = true;
       return;
     }
     if (pointers.size === 2) {
@@ -6653,9 +6770,9 @@
         else {
           S.view.x = d.view.x + p.x - d.p.x;
           S.view.y = d.view.y + p.y - d.p.y;
-          S.dirty = true;
         }
       }
+      S.dirty = true;
       return;
     }
     if (pinch && pointers.size === 2) {
@@ -6725,6 +6842,7 @@
       if (!pointers.size) castDrag = null;
       if (!d.multi && !d.moved && e.type === 'pointerup')
         casting.mapTap({ w: d.world, start: d.world }, performance.now() - d.time > 540);
+      S.dirty = true;
       return;
     }
     if (pinch) {
@@ -7039,7 +7157,7 @@
     drawAreaLabel(t, o.x + t.x * c, o.y + t.y * c, 1 / S.view.s);
     ctx.restore();
   }
-  function drawAreaLabel(t, x, y, scale) {
+  function drawAreaLabel(t, x, y, scale, style) {
     const shape = t.kind === 'cylinder' ? 'Cilindro' : BC.SHAPES[t.kind].split(' ')[0];
     const label = `${shape} ${t.feet} pies${t.name ? ' · ' + t.name : ''}`;
     ctx.font = `600 ${13 * scale}px Inter, system-ui, sans-serif`;
@@ -7047,9 +7165,18 @@
     ctx.textBaseline = 'bottom';
     const wTxt = ctx.measureText(label).width,
       pad = 4 * scale;
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(x - wTxt / 2 - pad, y - 24 * scale, wTxt + pad * 2, 17 * scale);
-    ctx.fillStyle = '#f1f1e8';
+    const rx = x - wTxt / 2 - pad,
+      ry = y - 24 * scale,
+      rw = wTxt + pad * 2,
+      rh = 17 * scale;
+    ctx.fillStyle = style?.labelBg || 'rgba(0,0,0,0.65)';
+    ctx.fillRect(rx, ry, rw, rh);
+    if (style?.labelBorder) {
+      ctx.strokeStyle = style.labelBorder;
+      ctx.lineWidth = 1.2 * scale;
+      ctx.strokeRect(rx, ry, rw, rh);
+    }
+    ctx.fillStyle = style?.labelText || '#f1f1e8';
     ctx.fillText(label, x, y - 9 * scale);
   }
 
@@ -8283,6 +8410,9 @@
   const tokenById = id => S.tokens.find(t => t.id === id) || null;
   const sideOf = t => (isPartyToken(t) ? 'pc' : t?.kind === 'monster' ? 'monster' : null);
   const enemies = (a, b) => !!sideOf(a) && !!sideOf(b) && sideOf(a) !== sideOf(b);
+  // Aliado de quien lanza: para un monstruo o PNJ enemigo, los otros monstruos; si no, la party (y tus fichas).
+  const casterAlly = (caster, t, mine = []) =>
+    sideOf(caster) === 'monster' ? sideOf(t) === 'monster' : isPartyToken(t) || mine.includes(t.character_id);
   const inCombat = () => !!S.party?.encounter?.active;
   const dmView = () => S.isDM && !S.asPlayer && !TV;
   // Quién actúa en esta pantalla: el jugador, su personaje; el DM, la ficha que tiene seleccionada.
@@ -11343,6 +11473,7 @@
     canvas.after(diceLayer);
     diceOverlay = BoardDice.createLayer(diceLayer);
     mountRotationHandle();
+    mountCastConfirm();
     loadMiniPack();
     for (const a of canvasListeners) canvas.addEventListener(...a);
     new ResizeObserver(resize).observe($('#stage'));
@@ -11473,6 +11604,7 @@
         },
         dirty: () => {
           S.dirty = true;
+          if (!casting?.aim()) hideCastConfirm();
         },
       });
       $('#bc-status').addEventListener('click', e => {
@@ -11517,6 +11649,7 @@
   function close() {
     clearRollVisuals();
     casting?.close();
+    hideCastConfirm();
     closeWorkspace(false, true);
     flushSave();
     const host = $('#board-embed');

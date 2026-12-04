@@ -512,6 +512,249 @@ async function takeEvidence(browser, shots, { file, title, columns = 5, width = 
   await page.close();
 }
 
+async function compactAreaAim(browser, base, check, errors) {
+  const wizard = { ...fixture, level: 5, known: ['fireball'], prepared: ['fireball'] };
+  const aimParty = {
+    campaign: { id: 'hud-aim', name: 'La fortaleza del río', dm_id: 'dm', settings: {} },
+    characters: [
+      { id: 'c1', owner_id: 'player', name: wizard.name, data: wizard },
+      { id: 'c2', owner_id: 'other', name: 'Bram', data: { ...fixture, name: 'Bram' } },
+    ],
+    members: [],
+    secrets: [],
+    combatants: [
+      { id: 'pc', kind: 'pc', character_id: 'c1', name: wizard.name, initiative: 17, conditions: [] },
+      { id: 'pc2', kind: 'pc', character_id: 'c2', name: 'Bram', initiative: 14, conditions: [] },
+      { id: 'foe1', kind: 'monster', name: 'Trasgo', initiative: 10, status: 'ileso', conditions: [] },
+    ],
+    encounter: { active: false },
+    loot: [],
+    homebrew: [],
+  };
+  const aimBoard = {
+    board: { campaign_id: 'hud-aim', map_id: 'map' },
+    maps: [
+      {
+        id: 'map',
+        name: 'Sala',
+        sort: 0,
+        grid: { cols: 12, rows: 12 },
+        terrain: { cells: 'f'.repeat(144), props: [], walls: [] },
+        fog: { on: false },
+      },
+    ],
+    tokens: [
+      {
+        id: 'hero',
+        map_id: 'map',
+        kind: 'pc',
+        character_id: 'c1',
+        combatant_id: 'pc',
+        name: wizard.name,
+        x: 1,
+        y: 6,
+        size: 1,
+      },
+      {
+        id: 'ally',
+        map_id: 'map',
+        kind: 'pc',
+        character_id: 'c2',
+        combatant_id: 'pc2',
+        name: 'Bram',
+        x: 5,
+        y: 6,
+        size: 1,
+      },
+      { id: 'foe', map_id: 'map', kind: 'monster', combatant_id: 'foe1', name: 'Trasgo', x: 6, y: 6, size: 1 },
+    ],
+  };
+  const cloud = fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8');
+  for (const style of ['clean', 'pixel']) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+    });
+    context.setDefaultTimeout(12000);
+    await context.addInitScript(
+      ([key, hudStyle]) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ hudStyle }));
+        localStorage.setItem('dnd-ui-style', hudStyle);
+      },
+      [PREFS, style],
+    );
+    await context.route('**/config.js', route =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+    );
+    await context.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          cloud +
+          `
+          Object.assign(Cloud, {
+            enabled: true, user: async () => ({ id: 'player' }), hasSession: () => false,
+            board: async () => (${JSON.stringify(aimBoard)}),
+            party: async () => (${JSON.stringify(aimParty)}),
+            saveMap: async () => (${JSON.stringify(aimBoard.maps[0])}),
+            poseTokens: async () => [],
+            events: async () => [],
+            subscribe: async () => { window.hudSubscribed = true; return () => {}; },
+            subscribeBoard: async () => ({
+              send: m => { (window.aimCastMessages ||= []).push(m); },
+              close() {},
+            }),
+            post: async (c, kind, payload) => { const ev = { id: 'ev-' + ((window.aimCastEvents ||= []).length + 1), campaign_id: c, author_id: 'player', kind, payload, target_character: null, visibility: 'all', created_at: new Date().toISOString() }; window.aimCastEvents.push(ev); return ev; },
+            broadcastSpellTargets: async (...args) => { (window.aimBroadcasts ||= []).push(args); },
+            preparedEncounters: async () => [], spellZones: async () => [],
+            addTokens: async () => [], hiddenTurnsReady: async () => true,
+            reconcile: async key => ({ action: 'none', link: Cloud.link(key) }),
+            changed() {}, pendingCommands: async () => [], flush: async () => true,
+          });`,
+      }),
+    );
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(`Apuntar área (${style}): ${error.message}`));
+    try {
+      await page.goto(base + 'app.html');
+      await page.evaluate(data => {
+        const id = CharacterStorage.add(Rules.validate(data));
+        localStorage.setItem('dnd-party-active-v1', id);
+        Cloud.setLink(CharacterStorage.activeKey(), {
+          campaignId: 'hud-aim',
+          campaignName: 'La fortaleza del río',
+          characterId: 'c1',
+        });
+      }, wizard);
+      await page.goto(base + 'app.html?hud#combat');
+      await page.waitForFunction(() => window.hudSubscribed);
+      await page.getByRole('button', { name: 'Tablero', exact: true }).click();
+      await page.waitForFunction(() => window.Board?._state().mapId === 'map' && window.Board?._state().channel);
+
+      const mapConfirm = page.locator('#bc-map-confirm');
+      const openFireball = async () => {
+        await tool(page, 'cast').click();
+        await page.locator('#board-casting .bc-picker').waitFor();
+        await page.locator('#board-casting .bc-pick[data-bc="choose"][data-value="fireball"]').click();
+        await page.locator('#board-casting .bc-aim').waitFor();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      };
+      const dragFireball = async () => {
+        const start = await canvasPoint(page, 4.5, 6);
+        const end = await canvasPoint(page, 6, 6);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 4 });
+        const hiddenWhileDragging = !(await mapConfirm.isVisible());
+        await page.mouse.up();
+        await mapConfirm.waitFor();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        return hiddenWhileDragging;
+      };
+
+      await openFireball();
+      const hiddenBeforeAim = !(await mapConfirm.isVisible());
+      const hiddenDuringDrag = await dragFireball();
+      const stateAfterDrag = await page.evaluate(() => {
+        const el = document.querySelector('#bc-map-confirm');
+        const canvas = document.querySelector('#board').getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const launch = el.querySelector('.bc-map-launch').getBoundingClientRect();
+        const cancel = el.querySelector('.bc-map-cancel').getBoundingClientRect();
+        const badge = el.querySelector('.bc-map-ally-badge');
+        const { x, y, s } = Board._state().view;
+        const cx = canvas.left + 6 * Miniatures.boardCell * s + x;
+        const cy = canvas.top + 6 * Miniatures.boardCell * s + y;
+        const coversCenter = cx >= box.left && cx <= box.right && cy >= box.top && cy <= box.bottom;
+        return {
+          countText: el.querySelector('.bc-map-count-text').textContent,
+          danger: el.dataset.danger,
+          allyWarn: el.dataset.allyWarn,
+          allyBadgeVisible: !badge.hidden && badge.textContent === '!',
+          panelWarn: document.querySelector('#board-casting .bc-notes')?.innerText || '',
+          fits390: box.left >= 0 && box.right <= 390 && box.top >= canvas.top && box.bottom <= canvas.bottom,
+          coversCenter,
+          touchReady: launch.width >= 44 && launch.height >= 44 && cancel.width >= 44 && cancel.height >= 44,
+          borderRadius: getComputedStyle(el).borderRadius,
+        };
+      });
+      check(
+        `HUD: control flotante de Bola de fuego en ${style} (390px) muestra conteo, aviso aliado y evita tapar el centro`,
+        hiddenBeforeAim &&
+          hiddenDuringDrag &&
+          stateAfterDrag.countText === '2 criaturas · 1 aliado' &&
+          stateAfterDrag.danger === 'true' &&
+          stateAfterDrag.allyWarn === 'true' &&
+          stateAfterDrag.allyBadgeVisible &&
+          stateAfterDrag.panelWarn.includes('Bram') &&
+          stateAfterDrag.fits390 &&
+          !stateAfterDrag.coversCenter &&
+          stateAfterDrag.touchReady &&
+          (style === 'pixel' ? stateAfterDrag.borderRadius === '0px' : stateAfterDrag.borderRadius !== '0px'),
+        JSON.stringify(stateAfterDrag),
+      );
+
+      await mapConfirm.locator('.bc-map-cancel').click();
+      await page.waitForFunction(
+        () => document.querySelector('#bc-map-confirm').hidden && document.querySelector('#board-casting').hidden,
+      );
+      check(
+        `HUD: cancelar desde el control flotante en ${style} cierra sin lanzar`,
+        await page.evaluate(() => !(window.aimCastMessages || []).length && state.slotsSpent[2] === 0),
+      );
+
+      if (style === 'clean') {
+        await openFireball();
+        await dragFireball();
+        await mapConfirm.locator('.bc-map-launch').click();
+        await page.locator('#board-casting .bc-result').waitFor();
+        const afterMapCast = await page.evaluate(() => ({
+          hidden: document.querySelector('#bc-map-confirm').hidden,
+          count: (window.aimCastMessages || []).length,
+          spent: state.slotsSpent[2],
+          cast: window.aimCastMessages[0]?.cast,
+        }));
+        await page.locator('#board-casting .bc-result [data-bc="close"]').first().click();
+
+        await openFireball();
+        await dragFireball();
+        await page.locator('#board-casting [data-bc="confirm"]').click();
+        await page.locator('#board-casting .bc-result').waitFor();
+        await page
+          .waitForFunction(() => (window.aimCastMessages || []).length >= 2, null, { timeout: 8000 })
+          .catch(() => {});
+        const afterPanelCast = await page.evaluate(() => ({
+          count: (window.aimCastMessages || []).length,
+          spent: state.slotsSpent[2],
+          cast: window.aimCastMessages[1]?.cast,
+        }));
+        const samePayload =
+          afterMapCast.cast?.id === afterPanelCast.cast?.id &&
+          afterMapCast.cast?.element === afterPanelCast.cast?.element &&
+          afterMapCast.cast?.x === afterPanelCast.cast?.x &&
+          afterMapCast.cast?.y === afterPanelCast.cast?.y &&
+          JSON.stringify(afterMapCast.cast?.area) === JSON.stringify(afterPanelCast.cast?.area) &&
+          JSON.stringify([...(afterMapCast.cast?.targets || [])].sort()) ===
+            JSON.stringify([...(afterPanelCast.cast?.targets || [])].sort());
+        check(
+          'HUD: confirmar en el mapa lanza una sola vez con el mismo resultado que el botón del panel',
+          afterMapCast.hidden &&
+            afterMapCast.count === 1 &&
+            afterMapCast.spent === 1 &&
+            afterPanelCast.count === 2 &&
+            afterPanelCast.spent === 2 &&
+            samePayload,
+          JSON.stringify({ afterMapCast, afterPanelCast }),
+        );
+      }
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function hud(browser, base, check, errors, evidence = false) {
   const groups = [];
   const panels = [];
@@ -758,6 +1001,7 @@ async function hud(browser, base, check, errors, evidence = false) {
       await context.close();
     }
   }
+  await compactAreaAim(browser, base, check, errors);
   if (evidence) {
     await takeEvidence(browser, groups, { file: 'hud.png', title: 'HUD del tablero' });
     await takeEvidence(browser, [areas], { file: 'areas.png', title: 'Áreas', columns: 3, width: 1662, height: 600 });

@@ -168,6 +168,12 @@
       const s = selection;
       return api.plan(s, limit(s));
     }
+    /** Single source of truth for whether the active cast can be confirmed. */
+    function canConfirm(p = plan()) {
+      if (screen !== 'aim' || !selection || detail || reaction || sending || pending) return false;
+      const blocked = selection.teleportAfter ? '' : combatBlock(selection.sp);
+      return Boolean(p?.ready && !blocked);
+    }
     function pickerList() {
       const s = Rules.stats(state),
         grants = Classes.granted(state),
@@ -314,7 +320,7 @@
       ${advanced ? `<div class="bc-advanced">${info.dice && sp.id !== 'magic-missile' && !zone?.travel ? button('Editar fórmula', 'advanced', 'data-value="formula"', 'bc-link') : ''}${delayed ? '' : button('Uso mis propios dados', 'advanced', 'data-value="physical"', 'bc-link')}</div>` : ''}
       ${overflow === 'formula' ? `<input name="formula" type="text" value="${esc(s.formula || info.dice)}" aria-label="Fórmula manual">` : ''}${overflow === 'physical' ? `<div class="bc-own">${info.attack ? `<label>d20 <input name="physicalD20" type="number" min="1" max="20" value="${esc(s.physicalD20)}"></label>` : ''}${info.dice ? `<label>${sp.id === 'magic-missile' ? 'Un d4 por dardo' : 'Suma de dados'} <input name="physical" inputmode="numeric" value="${esc(s.physical)}"></label>` : ''}</div>` : ''}
       ${counterLevel ? `<label class="bc-own">Nivel revelado por el DM <input type="number" name="enemyLevel" min="0" max="9" value="${esc(s.enemyLevel ?? '')}"></label>` : ''}
-      <div class="bc-target-line" role="status">${esc(blocked || text)}${p?.counter ? ` <b>${esc(p.counter)}</b>` : ''}</div><div class="bc-actions">${s.teleportAfter ? button('Omitir', 'teleport-skip', '', 'button secondary') : button('Cancelar', 'close', '', 'button secondary')}${p?.targetTeleport ? button(s.pickingDestinations ? 'Reelegir objetivos' : 'Elegir destinos', 'destinations', s.selected.length ? '' : 'disabled', 'button secondary') : ''}${button(sending ? 'Lanzando…' : s.teleportAfter ? 'Teletransportarse' : 'Lanzar', 'confirm', `${!p?.ready || blocked || sending ? 'disabled' : ''}`, 'button bc-launch')}</div></div>`;
+      <div class="bc-target-line" role="status">${esc(blocked || text)}${p?.counter ? ` <b>${esc(p.counter)}</b>` : ''}</div><div class="bc-actions">${s.teleportAfter ? button('Omitir', 'teleport-skip', '', 'button secondary') : button('Cancelar', 'close', '', 'button secondary')}${p?.targetTeleport ? button(s.pickingDestinations ? 'Reelegir objetivos' : 'Elegir destinos', 'destinations', s.selected.length ? '' : 'disabled', 'button secondary') : ''}${button(sending ? 'Lanzando…' : s.teleportAfter ? 'Teletransportarse' : 'Lanzar', 'confirm', `${!canConfirm(p) ? 'disabled' : ''}`, 'button bc-launch')}</div></div>`;
     }
     function resultCard() {
       const r = result;
@@ -389,7 +395,7 @@
     async function confirm() {
       const s = selection,
         p = plan();
-      if (!p?.ready || (!s.teleportAfter && combatBlock(s.sp)) || sending) return;
+      if (!canConfirm(p)) return;
       if (!api.online()) {
         pending = { selection: s, scope: api.scope(), turn: Combat.data(state).turn };
         error = 'Lanzamiento en espera. Se enviará al recuperar la conexión.';
@@ -594,6 +600,7 @@
       render,
       top,
       plan,
+      canConfirm,
       mapTap,
       promptReaction,
       confirm,
