@@ -1245,7 +1245,7 @@ function levelup() {
   PartyUI.levelup();
 }
 function character() {
-  return state.block ? statBlockHeader() : PartyUI.character();
+  return state.block ? statBlockHeader() + Persona.appearanceCard(state) : PartyUI.character();
 }
 function settings() {
   if (state.block)

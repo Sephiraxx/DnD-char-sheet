@@ -760,6 +760,14 @@
       if (!miniature) fail();
       o.miniature = miniature;
     }
+    if (o.creatureModel !== undefined) {
+      if (o.friendlyNpc !== true && o.enemyNpc !== true) fail();
+      if (o.creatureModel !== null && root.CreatureMiniatures) {
+        const choice = root.CreatureMiniatures.cleanChoice(o.creatureModel);
+        if (!choice) fail();
+        o.creatureModel = choice;
+      }
+    }
     if (o.portrait !== undefined && o.portrait !== null) {
       const p = o.portrait;
       if (

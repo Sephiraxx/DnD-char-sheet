@@ -1058,6 +1058,18 @@
     };
   }
   function characterTokenSpec(row, spot, combatant = null) {
+    const data = row.data;
+    const C = root.CreatureMiniatures;
+    const appearance = data?.friendlyNpc || data?.enemyNpc ? C?.sheetChoice(data) : null;
+    const blockSize = data?.block?.size && !data.creatureModel ? sizeFor(data.block.size) : undefined;
+    const creature = appearance && C.selection(row.name, appearance.model, appearance.form, blockSize);
+    const size = blockSize ?? C?.footprints[creature?.size];
+    const form = appearance?.form ?? creature?.age ?? creature?.variant;
+    const mini = {
+      ...(appearance && { creature_model: appearance.model }),
+      ...((appearance || form != null) && { model_form: form ?? null }),
+      ...(size && { size }),
+    };
     if (row?.data?.enemyNpc === true) {
       return {
         kind: 'monster',
@@ -1067,15 +1079,17 @@
         name: row.name,
         stage: 'placed',
         hidden: combatant ? !!combatant.hidden : true,
+        ...mini,
         x: spot.x,
         y: spot.y,
       };
     }
     return {
-      kind: 'pc',
+      kind: appearance ? 'npc' : 'pc',
       character_id: row.id,
       name: row.name,
       hidden: false,
+      ...mini,
       x: spot.x,
       y: spot.y,
     };

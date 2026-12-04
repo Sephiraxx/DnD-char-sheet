@@ -26,7 +26,13 @@ function setup({ moveMonsters = false } = {}) {
     BoardCore: BC,
     BoardSpells: Spells,
     BoardSceneFX: { colors: { magic: '#fff' }, typeKey: () => 'magic' },
-    PartyView: { esc: String, rowSummary: () => ({}) },
+    PartyView: {
+      esc: String,
+      rowSummary: () => ({}),
+      boardSummary(row) {
+        return this.rowSummary(row);
+      },
+    },
     URLSearchParams,
     FormData,
     performance: { now: () => 1000 },

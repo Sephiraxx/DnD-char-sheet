@@ -414,3 +414,114 @@ test('la vista de tablero reutiliza una sola imagen estática por modelo, con fo
   assert.equal(g.CreatureMiniatures.metadata('goblin').size, 'small');
   assert.equal(M.appearanceKey(model), M.appearanceKey({ ...model, facing: 90 }));
 });
+test('Miniatures.initial asigna ropa y equipo acordes a cada una de las 13 clases', () => {
+  const classes = [
+    'artificer',
+    'barbarian',
+    'bard',
+    'cleric',
+    'druid',
+    'fighter',
+    'monk',
+    'paladin',
+    'ranger',
+    'rogue',
+    'sorcerer',
+    'warlock',
+    'wizard',
+  ];
+  const models = Object.fromEntries(classes.map(classId => [classId, M.initial({ raceId: 'elf-high-PHB', classId })]));
+  for (const classId of classes) {
+    assert.equal(models[classId].race, 'elf', classId);
+    assert.deepEqual(M.clean(models[classId]), models[classId], classId);
+    assert.notEqual(models[classId].gear, 'none', classId);
+    assert.ok(capture(ctx => M.draw(ctx, models[classId], 128)).length, classId);
+    assert.deepEqual(M.tokenFigure(M.tokenFigureStage(models[classId], true)), M.boardAppearance(models[classId]));
+  }
+  assert.deepEqual([models.fighter.outfit, models.fighter.gear, models.fighter.offhand], ['armor', 'sword', 'shield']);
+  assert.deepEqual([models.wizard.outfit, models.wizard.gear, models.wizard.headwear], ['robe', 'staff', 'hat']);
+  assert.deepEqual([models.rogue.outfit, models.rogue.gear, models.rogue.offhand], ['leathers', 'dagger', 'dagger']);
+  assert.deepEqual(
+    [models.barbarian.outfit, models.barbarian.gear, models.barbarian.pose],
+    ['leathers', 'greataxe', 'ready'],
+  );
+});
+
+test('la apariencia pública de la ficha enemiga entra en el token con sus colores y piezas', () => {
+  for (const race of Object.keys(M.parts.race)) {
+    const model = M.clean({
+      ...M.initial({ raceId: race, classId: 'paladin' }),
+      facing: 359,
+      height: 163,
+      heightMode: 'custom',
+      cloth: '#010203',
+      bronzeColor: '#141515',
+      eyeColor: '#6688af',
+    });
+    const stage = M.tokenFigureStage(model, true);
+    assert.ok(stage.length <= 120, race);
+    assert.deepEqual(M.tokenFigure(stage), M.boardAppearance(model), race);
+  }
+  const longest = M.clean({
+    race: 'warforged',
+    feature: 'mithralBronze',
+    crest: 'segmented',
+    size: 'medium',
+    height: 300,
+    heightMode: 'custom',
+    facing: 359,
+    skin: '#112233',
+    woodColor: '#223344',
+    cloth: '#334455',
+    hairColor: '#445566',
+    accent: '#556677',
+    headColor: '#667788',
+    cableColor: '#778899',
+    stoneColor: '#8899aa',
+    bronzeColor: '#99aabb',
+    darkwoodColor: '#aabbcc',
+    eyeColor: '#bbccdd',
+  });
+  const longestPlaced = M.tokenFigureStage(longest, true);
+  const longestUnplaced = M.tokenFigureStage(longest, false);
+  assert.ok(longestPlaced.startsWith('placed:fig1:'));
+  assert.ok(longestPlaced.length <= 120, `longest stage length ${longestPlaced.length}`);
+  assert.ok(longestUnplaced.startsWith('fig1:'));
+  assert.deepEqual(M.tokenFigure(longestPlaced), M.boardAppearance(longest));
+  assert.deepEqual(M.tokenFigure(longestUnplaced), M.boardAppearance(longest));
+
+  const surfaces = [];
+  M.draw({ captureSurface: (part, patch) => surfaces.push([part, patch]) }, M.clean({ race: 'human' }), 64);
+  const shortPaint = M.encodePaint([[surfaces[0][0], surfaces[0][1], 1000, 1000, '#ff3366']]);
+  const longPaint = M.encodePaint(
+    surfaces.slice(0, 4).map(([part, patch], idx) => [part, patch, 1000 + idx, 1000, '#ff3366']),
+  );
+  const paintedFits = M.clean({ race: 'human', paint: shortPaint });
+  const paintedFitsStage = M.tokenFigureStage(paintedFits, false);
+  if (paintedFitsStage.length <= 120 && paintedFitsStage.includes('.')) {
+    assert.deepEqual(M.tokenFigure(paintedFitsStage), M.boardAppearance(paintedFits));
+  }
+  const paintedOverflow = M.clean({ ...longest, paint: longPaint });
+  const overflowStage = M.tokenFigureStage(paintedOverflow, true);
+  assert.ok(overflowStage.length <= 120);
+  assert.equal(M.tokenFigure(overflowStage).paint, undefined);
+
+  assert.equal(M.tokenFigureStage(null, true), 'placed');
+  assert.equal(M.tokenFigureStage(null, false), null);
+  for (const bad of [
+    null,
+    '',
+    'placed',
+    'enc:1:a',
+    'light:40',
+    'fig1:',
+    'fig1:bad',
+    'fig2:' + longestPlaced.slice(12),
+    'fig1:A' + longestUnplaced.slice(6),
+    'fig1:' + 'B'.repeat(21) + '____' + '_'.repeat(11),
+    longestPlaced.slice(0, -2),
+    longestPlaced + 'ff',
+  ]) {
+    assert.equal(M.tokenFigure(bad), null, String(bad));
+  }
+});

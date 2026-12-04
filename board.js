@@ -221,6 +221,7 @@
   const playerView = () => S.asPlayer || !S.isDM;
   const myCharacters = () => (S.party?.characters || []).filter(c => c.owner_id === S.me?.id).map(c => c.id);
   const mapTokens = () => S.tokens.filter(t => t.map_id === S.mapId);
+  const isPartyToken = t => t?.kind === 'pc' || (t?.kind === 'npc' && !!t.character_id);
   const cellPx = () => CELL;
   const imageScale = () => CELL / S.grid.size;
   const origin = () => (S.img ? { x: S.grid.ox * imageScale(), y: S.grid.oy * imageScale() } : { x: 0, y: 0 });
@@ -552,9 +553,9 @@
           (c.data?.friendlyNpc !== true || S.party.combatants?.some(x => x.character_id === c.id))
         ) {
           const occupied = [...on, ...rows];
-          const p = BC.freeSpot(g, occupied, { x: 1, y: Math.floor(g.rows / 2) }, t);
-          if (BC.roomFor(g, t, p, occupied))
-            rows.push(tokenRow({ kind: 'pc', character_id: c.id, name: c.name, ...p }, map));
+          const spec = BC.characterTokenSpec(c, {});
+          const p = BC.freeSpot(g, occupied, { x: 1, y: Math.floor(g.rows / 2) }, t, spec.size);
+          if (BC.roomFor(g, t, { ...p, size: spec.size }, occupied)) rows.push(tokenRow({ ...spec, ...p }, map));
         }
       const now = performance.now();
       for (const c of S.party.combatants || []) {
@@ -582,26 +583,20 @@
           continue;
         }
         if (!tok) {
-          const block = S.party?.enemyNpcs?.find(row => row.id === c.character_id)?.data?.block;
-          const appearance = block ? BC.blockTokenAppearance(block) : { size: modelFootprint(c.name) };
-          const { size } = appearance;
-          const occupied = [...on, ...rows];
-          const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, size);
-          if (!BC.roomFor(g, t, { ...p, size }, occupied)) continue;
-          rows.push(
-            tokenRow(
-              {
+          const row = S.party?.enemyNpcs?.find(row => row.id === c.character_id);
+          const spec = row
+            ? { ...BC.characterTokenSpec(row, {}, c), stage: enemyFigureStage(row, false) }
+            : {
                 kind: 'monster',
                 combatant_id: c.id,
                 character_id: c.character_id,
                 name: c.name,
-                ...appearance,
+                size: modelFootprint(c.name),
                 hidden: c.hidden,
-                ...p,
-              },
-              map,
-            ),
-          );
+              };
+          const occupied = [...on, ...rows];
+          const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, spec.size);
+          if (BC.roomFor(g, t, { ...p, size: spec.size }, occupied)) rows.push(tokenRow({ ...spec, ...p }, map));
         } else if (lastHidden.has(c.id) && lastHidden.get(c.id) !== c.hidden && tok.hidden !== c.hidden) {
           // El DM reveló (o volvió a ocultar) la criatura en el combate: la ficha la sigue.
           await Cloud.updateToken(tok.id, { hidden: c.hidden });
@@ -610,11 +605,12 @@
         }
         lastHidden.set(c.id, c.hidden);
       }
-      for (const k of S.tokens) if (k.kind === 'monster' && k.stage && k.combatant_id) fought.add(k.id);
+      for (const k of S.tokens)
+        if (k.kind === 'monster' && k.stage?.startsWith('enc:') && k.combatant_id) fought.add(k.id);
       // Fichas de criaturas que ya no están en combate: las preparadas vuelven a esperar ocultas; el resto se quita.
       // Solo al salir del combate: si el DM muestra una preparada antes de lanzar el encuentro, queda visible.
-      for (const k of S.tokens.filter(x => x.kind === 'monster' && !x.combatant_id && x.stage !== 'placed')) {
-        if (k.stage) {
+      for (const k of S.tokens.filter(x => x.kind === 'monster' && !x.combatant_id && !placedMonster(x))) {
+        if (k.stage?.startsWith('enc:')) {
           if (fought.delete(k.id) && !k.hidden) await patchToken(k, { hidden: true });
         } else {
           await Cloud.removeToken(k.id);
@@ -622,9 +618,9 @@
         }
       }
       if (rows.length) {
-        const made = await Cloud.addTokens(rows);
-        S.tokens = [...S.tokens.filter(x => !made.some(y => y.id === x.id)), ...made];
+        addLocal(await Cloud.addTokens(rows));
       }
+      await syncEnemyFigures();
     } catch (e) {
       // Otra pestaña del DM pudo crearlas al mismo tiempo: se recarga.
       if (!/duplicate|unique/i.test(e.message)) toast(e.message);
@@ -633,6 +629,21 @@
       ensuring = false;
       S.dirty = true;
     }
+  }
+  const placedMonster = t => t.stage === 'placed' || t.stage?.startsWith('placed:fig1:');
+  const enemyFigureStage = (row, placed) => Miniatures.tokenFigureStage(summary(row).miniature, placed);
+  async function syncEnemyFigures() {
+    const enemies = new Map((S.party?.enemyNpcs || []).map(row => [row.id, row]));
+    let changed = false;
+    for (const t of S.tokens) {
+      const row = t.kind === 'monster' && enemies.get(t.character_id);
+      if (!row || (t.stage && !placedMonster(t) && !t.stage.startsWith('fig1:'))) continue;
+      const stage = enemyFigureStage(row, placedMonster(t));
+      if (stage === (t.stage || null)) continue;
+      await patchToken(t, { stage });
+      changed ||= !t.hidden;
+    }
+    if (changed) S.channel?.send({ t: 'refresh' });
   }
   // Fichas recién creadas: el aviso en vivo puede llegar antes que la respuesta; sin duplicados.
   function addLocal(rows) {
@@ -1019,6 +1030,7 @@
       speed: 30,
       cls: '',
       color: '',
+      miniature: t.tokenFigure,
     };
     const enc = S.party?.encounter,
       current = enc?.active ? (S.party.combatants || []).find(c => c.id === enc.current_id) : null;
@@ -1036,7 +1048,7 @@
           out.conditions = x.conditions;
           out.portrait = x.portrait;
           out.traits = x.boardTraits;
-          out.miniature = x.miniature;
+          out.miniature ||= x.miniature;
           out.name = x.name || row.name;
           out.cls = x.cls || '';
           out.color = x.color || '';
@@ -1072,7 +1084,7 @@
     const key = row.id + '@' + row.updated_at;
     if (!summaries.has(key)) {
       for (const k of summaries.keys()) if (k.startsWith(row.id + '@')) summaries.delete(k);
-      summaries.set(key, PartyView.rowSummary(row));
+      summaries.set(key, PartyView.boardSummary(row));
     }
     return summaries.get(key);
   }
@@ -1114,7 +1126,7 @@
       const c = Math.floor(t.x + BC.tokenSpan(t) / 2),
         r = Math.floor(t.y + BC.tokenSpan(t) / 2);
       const obscured = tokenInSpellCloud(t);
-      if (!obscured && (mine.includes(t.character_id) || t.kind === 'pc')) return true;
+      if (!obscured && (mine.includes(t.character_id) || isPartyToken(t))) return true;
       if (!silhouettes && obscured) return mine.includes(t.character_id);
       const revealed = !S.fogOn || BC.isRevealed(S.grid, S.fog, c, r);
       if (silhouettes && obscured) return revealed && isSeen(baseline, c, r);
@@ -2309,8 +2321,8 @@
       const caster = visible.get(event.caster)?.t;
       const casterName = hand && caster ? caster.name : '';
       const allies = new Set(event.allies);
-      if (caster?.kind === 'pc')
-        for (const p of targets) if (visible.get(p.id)?.t.kind === 'pc' && p.id !== event.caster) allies.add(p.id);
+      if (isPartyToken(caster))
+        for (const p of targets) if (isPartyToken(visible.get(p.id)?.t) && p.id !== event.caster) allies.add(p.id);
       const fogAlpha = Spells.obscuringSpell(event.id) && phase.hit ? Math.min(1, phase.elapsed / 450) * linger : 0;
       lastSpellPoses.push({
         event,
@@ -2631,7 +2643,7 @@
     }));
     placement.tokens = hits.map(t => t.id);
     placement.allies = hits
-      .filter(t => t !== me && (t.kind === 'pc' || relevant.includes(t.character_id)))
+      .filter(t => t !== me && (isPartyToken(t) || relevant.includes(t.character_id)))
       .map(t => t.id);
     placement.x = Math.min(S.grid.cols - 1, Math.floor(targetPoint.x));
     placement.y = Math.min(S.grid.rows - 1, Math.floor(targetPoint.y));
@@ -2728,7 +2740,7 @@
       p.hits = targets.map(castHit);
       p.tokens = targets.map(t => t.id);
       p.saveTargets = p.tokens;
-      p.allies = targets.filter(t => t.kind === 'pc' && t.id !== p.caster).map(t => t.id);
+      p.allies = targets.filter(t => isPartyToken(t) && t.id !== p.caster).map(t => t.id);
       return p;
     }
     if (p.area?.kind === 'wall') {
@@ -2777,7 +2789,7 @@
         outsideLine: Spells.lineDistance(S.grid, p.area, tokenById(hit.token)) > 0,
       }));
     p.tokens = p.hits.map(t => t.id);
-    p.allies = visible.filter(t => t.kind === 'pc' && t.id !== p.caster && p.tokens.includes(t.id)).map(t => t.id);
+    p.allies = visible.filter(t => isPartyToken(t) && t.id !== p.caster && p.tokens.includes(t.id)).map(t => t.id);
     if (['bane', 'hold', 'hold-monster'].includes(spell.id)) p.saveTargets = p.tokens;
     return p;
   }
@@ -3204,7 +3216,7 @@
             name: info(t).name || t.name,
             character: t.character_id,
             combatant: t.combatant_id,
-            ally: t.kind === 'pc',
+            ally: isPartyToken(t),
           },
         ];
       });
@@ -5359,16 +5371,23 @@
   }
   function sizedToken(t) {
     if (t.kind === 'object') return t;
-    const model = creatureFor(t);
+    const model = !t.character_id && creatureFor(t);
+    // Una ficha preparada de un enemigo homebrew guarda el tamaño de su bloque.
     const stagedBlock =
       !t.combatant_id &&
       t.stage?.startsWith('enc:') &&
       prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid));
     const savedSize = [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1;
-    const size =
-      (t.kind === 'monster' && (t.character_id || stagedBlock) ? savedSize : propSizes[model?.size]) ||
-      (t.kind === 'pc' || t.character_id ? 1 : savedSize);
-    return { ...t, size, savedXY: { x: t.x, y: t.y }, x: BC.snapToken(t.x, size), y: BC.snapToken(t.y, size) };
+    const size = t.character_id || stagedBlock ? savedSize : propSizes[model?.size] || savedSize;
+    const tokenFigure = t.kind === 'monster' && t.character_id ? Miniatures.tokenFigure(t.stage) : null;
+    return {
+      ...t,
+      size,
+      tokenFigure,
+      savedXY: { x: t.x, y: t.y },
+      x: BC.snapToken(t.x, size),
+      y: BC.snapToken(t.y, size),
+    };
   }
   function tokenFoot(t, position = tokenPos(t)) {
     const { x, y, span } = BC.footprintRect({ ...position, size: t.size });
@@ -5559,7 +5578,7 @@
       direction: current?.direction || 0,
       facing,
       lift,
-      faction: t.kind === 'pc' ? 'ally' : t.kind === 'monster' ? 'enemy' : 'neutral',
+      faction: isPartyToken(t) ? 'ally' : t.kind === 'monster' ? 'enemy' : 'neutral',
       ghost: creature === 'ghost',
       name: d.name || displayTokenName(t, model),
     };
@@ -5575,7 +5594,7 @@
       defeats.delete(t.id);
     } else if (!defeats.has(t.id)) {
       // Seen alive before: play the fall. Already down when the map opened: just lie there.
-      defeats.set(t.id, { at: aliveSeen.has(t.id) ? now : -Infinity, pc: t.kind === 'pc', side: t.x % 2 ? 1 : -1 });
+      defeats.set(t.id, { at: aliveSeen.has(t.id) ? now : -Infinity, pc: isPartyToken(t), side: t.x % 2 ? 1 : -1 });
     }
     const death = defeats.get(t.id) || null;
     if (death && now - death.at < 1400) S.dirty = true;
@@ -5671,7 +5690,7 @@
       ctx.drawImage(portrait, bounds.x, bounds.y, bounds.w, bounds.h);
       if (motion?.flash) Motion.flash(ctx, portrait, bounds.x, bounds.y, bounds.w, bounds.h, motion.flash);
     } else if (!silhouette) {
-      const glyph = t.kind === 'pc' ? d.cls : globalThis.Sigils?.forName(t.name);
+      const glyph = isPartyToken(t) ? d.cls : globalThis.Sigils?.forName(t.name);
       const hasGlyph =
         glyph && globalThis.Sigils?.draw(ctx, glyph, x, y - diameter * 0.1, diameter * 0.46, '#fff4da', 1);
       if (!hasGlyph) {
@@ -6182,7 +6201,7 @@
     !TV &&
     t.kind !== 'object' &&
     (dmView() ||
-      (t.kind === 'pc' && myCharacters().includes(t.character_id)) ||
+      (isPartyToken(t) && myCharacters().includes(t.character_id)) ||
       (t.kind === 'monster' && S.grid.rotation.playerMonsters && !t.hidden));
   const rotationGroup = () => visibleTokens().filter(t => (S.selected.has(t.id) || t.id === S.sel) && canRotate(t));
   const autoMode = t => (t.facing_mode && t.facing_mode !== 'inherit' ? t.facing_mode : S.grid.rotation.mode);
@@ -7044,7 +7063,7 @@
       own = lightSources(),
       carried = v.light
         ? mapTokens()
-            .filter(t => !t.away && t.kind === 'pc' && !t.hidden && tokenLight(t) < v.light)
+            .filter(t => !t.away && isPartyToken(t) && !t.hidden && tokenLight(t) < v.light)
             .map(t => ({
               x: t.x + (t.size || 1) / 2,
               y: t.y + (t.size || 1) / 2,
@@ -7057,7 +7076,7 @@
   // Quién mira: los personajes en el mapa. Con «cada jugador ve lo suyo», la pantalla de un jugador usa solo
   // a sus personajes (si tiene alguno acá); el DM, la tele y la pantalla compartida ven lo de toda la party.
   function viewerTokens() {
-    const pcs = mapTokens().filter(t => !t.away && t.kind === 'pc' && !t.hidden);
+    const pcs = mapTokens().filter(t => !t.away && isPartyToken(t) && !t.hidden);
     if (!S.grid.vision?.own || S.isDM || TV || PLAYER_SCREEN) return pcs;
     const mine = pcs.filter(t => myCharacters().includes(t.character_id));
     return mine.length ? mine : pcs;
@@ -7892,7 +7911,7 @@
       ([side, link]) =>
         S.maps.some(m => m.id === link.map) &&
         mapTokens().some(t => {
-          if (t.kind !== 'pc' || t.away) return false;
+          if (!isPartyToken(t) || t.away) return false;
           const f = BC.footprintRect(t);
           return side === 'n'
             ? f.y <= 0
@@ -7964,7 +7983,7 @@
       if (!link || link.map !== to || !target) return;
       const sourceGrid = { ...S.grid },
         targetGrid = BC.normGrid(target.grid),
-        source = mapTokens().filter(t => t.kind === 'pc' && !t.away);
+        source = mapTokens().filter(t => isPartyToken(t) && !t.away);
       // Resolver antes de cambiar el mapa: si no caben, la mesa sigue donde estaba.
       const poses = BC.edgeArrival(
         sourceGrid,
@@ -7973,7 +7992,7 @@
         edge,
         link.offset,
         source,
-        S.tokens.filter(t => t.map_id === to && t.kind !== 'pc'),
+        S.tokens.filter(t => t.map_id === to && !isPartyToken(t)),
         BC.normWalls(target.terrain?.walls),
         BP ? BP.norm(targetGrid, target.terrain?.props) : [],
         !!target.image_path || !target.terrain?.cells || /^\.+$/.test(target.terrain.cells),
@@ -7981,7 +8000,7 @@
       await goLive(to);
       await openMap(to);
       for (const pose of poses) {
-        const t = mapTokens().find(t => t.kind === 'pc' && t.character_id === pose.character_id);
+        const t = mapTokens().find(t => isPartyToken(t) && t.character_id === pose.character_id);
         if (t) await patchToken(t, { x: pose.x, y: pose.y });
       }
       S.channel?.send({ t: 'refresh' });
@@ -7992,9 +8011,9 @@
     await openMap(to);
     const spot = BC.arrival(S.grid, S.terrain, currentMap()?.terrain?.links, from);
     if (!spot) return;
-    const placed = mapTokens().filter(t => t.kind !== 'pc');
-    for (const t of mapTokens().filter(k => k.kind === 'pc')) {
-      const p = BC.freeSpot(S.grid, placed, { x: spot[0], y: spot[1] }, S.terrain);
+    const placed = mapTokens().filter(t => !isPartyToken(t));
+    for (const t of mapTokens().filter(k => isPartyToken(k))) {
+      const p = BC.freeSpot(S.grid, placed, { x: spot[0], y: spot[1] }, S.terrain, t.size);
       placed.push({ ...t, ...p });
       if (p.x !== t.x || p.y !== t.y) await patchToken(t, p);
     }
@@ -8239,7 +8258,7 @@
 
   // ---------- Combate: objetivo, flanqueo, alcance y ataques de oportunidad ----------
   const tokenById = id => S.tokens.find(t => t.id === id) || null;
-  const sideOf = t => (t?.kind === 'pc' ? 'pc' : t?.kind === 'monster' ? 'monster' : null);
+  const sideOf = t => (isPartyToken(t) ? 'pc' : t?.kind === 'monster' ? 'monster' : null);
   const enemies = (a, b) => !!sideOf(a) && !!sideOf(b) && sideOf(a) !== sideOf(b);
   const inCombat = () => !!S.party?.encounter?.active;
   const dmView = () => S.isDM && !S.asPlayer && !TV;
@@ -8569,7 +8588,7 @@
     if (TV) return false;
     if (dmView()) return k.kind === 'monster' && !!k.combatant_id;
     const id = H.actorId?.();
-    return k.kind === 'pc' && (id ? k.character_id === id : myCharacters().includes(k.character_id));
+    return isPartyToken(k) && (id ? k.character_id === id : myCharacters().includes(k.character_id));
   }
   function onMoved(m) {
     if (
@@ -9267,7 +9286,7 @@
       canMove(t) &&
         t.kind !== 'object' &&
         button('Altura', 'token-elev', 'secondary', `${attrs} title="Altura: ${Number(t.elev) || 0} pies"`),
-      (dm || (t.kind === 'pc' && canMove(t))) &&
+      (dm || (isPartyToken(t) && canMove(t))) &&
         button('Luz', 'token-light', 'secondary', `${attrs} title="Luz: ${light || 0} pies"`),
       dm && button(t.hidden ? 'Mostrar' : 'Ocultar', 'token-hide', 'secondary', attrs),
       dm && button('Editar', 'token-edit', 'secondary', attrs),
@@ -9959,26 +9978,6 @@
         : uiButton('Ver en el mapa', 'enc-show', 'primary', id, 'eye'),
     };
   }
-  const footprintNames = {
-    tiny: 'Diminuto · ½ casilla',
-    small: 'Pequeño · 1 casilla',
-    medium: 'Mediano · 1 casilla',
-    large: 'Grande · 2 × 2',
-    huge: 'Enorme · 3 × 3',
-    gargantuan: 'Gargantuesco · 4 × 4',
-  };
-  function variantOptions(model) {
-    if (!model) return '';
-    const forms = CreatureMiniatures.forms(model.id);
-    if (!forms.length) return '';
-    const option = (value, label, size) =>
-      `<option value="${esc(value)}" ${value === (model.age || model.variant || '') ? 'selected' : ''}>${esc(label)} · ${footprintNames[size]}</option>`;
-    const base = CreatureMiniatures.metadata(model.id, { base: true });
-    return (
-      (forms.some(f => f.age) ? '' : option('', base.name, base.size)) +
-      forms.map(f => option(f.age || f.variant, f.label, f.size)).join('')
-    );
-  }
   async function placeEncounterDialog(encId, destination) {
     const enc = prepared().find(e => e.id === encId);
     const prefix = `enc:${encId}:`;
@@ -9987,7 +9986,10 @@
       .filter(m => !here.has(prefix + m.uid))
       .map(m => {
         const prior = S.tokens.find(k => k.stage === prefix + m.uid);
-        return { m, options: variantOptions(prior ? creatureFor(prior) : CreatureMiniatures.selection(m.name)) };
+        return {
+          m,
+          options: UIDialog.creatureForms(prior ? creatureFor(prior) : CreatureMiniatures.selection(m.name)),
+        };
       })
       .filter(r => r.options);
     if (!selections.length) {
@@ -10964,16 +10966,18 @@
     const r = canvas.getBoundingClientRect(),
       center = toCell(toWorld(r.width / 2, r.height / 2));
     const blockers = mapTokens().filter(k => k.kind !== 'object');
-    const size = row.data?.block ? BC.blockTokenAppearance(row.data.block).size : 1;
-    const p = BC.freeSpot(S.grid, blockers, center, S.terrain, size);
-    if (!BC.roomFor(S.grid, S.terrain, { ...p, size }, blockers)) throw Error('No hay casillas libres en este mapa.');
     const combatant =
       row.data?.enemyNpc === true
         ? (S.party?.combatants || []).find(
             c => c.kind === 'monster' && c.character_id === row.id && !S.tokens.some(t => t.combatant_id === c.id),
           )
         : null;
-    const [created] = await Cloud.addTokens([tokenRow(BC.characterTokenSpec(row, p, combatant), S.mapId)]);
+    const spec = BC.characterTokenSpec(row, {}, combatant);
+    if (spec.kind === 'monster') spec.stage = enemyFigureStage(row, true);
+    const p = BC.freeSpot(S.grid, blockers, center, S.terrain, spec.size);
+    if (!BC.roomFor(S.grid, S.terrain, { ...p, size: spec.size }, blockers))
+      throw Error('No hay casillas libres para este tamaño.');
+    const [created] = await Cloud.addTokens([tokenRow({ ...spec, ...p }, S.mapId)]);
     addLocal([created]);
     S.sel = created.id;
     pick();
@@ -11047,16 +11051,8 @@
       : '';
 
     const isNew = !t;
-    const modelOption = key =>
-      `<option value="${key}" ${t?.creature_model === key ? 'selected' : ''}>${esc(CreatureMiniatures.options[key])}</option>`;
     const modelField = ['npc', 'monster'].includes(kind)
-      ? `<label class="field">Miniatura<select name="creature_model"><option value="">Automática</option>${modelOption('sigil')}${Object.entries(
-          CreatureMiniatures.groups,
-        )
-          .map(([group, keys]) => `<optgroup label="${esc(group)}">${keys.map(modelOption).join('')}</optgroup>`)
-          .join(
-            '',
-          )}</select></label><label class="field" id="token-form-field" hidden>Edad o variante<select name="model_form"></select></label>`
+      ? `<label class="field">Miniatura<select name="creature_model"><option value="">Automática</option>${UIDialog.creatureOptions(t?.creature_model)}</select></label><label class="field" id="token-form-field" hidden>Edad o variante<select name="model_form"></select></label>`
       : '';
     const canSize = !t?.character_id && kind !== 'pc';
     const categories = [
@@ -11112,6 +11108,7 @@
           throw Error('Elegí un bloque del bestiario para esta criatura.');
         const model = fd.get('creature_model') || null;
         const form = fd.get('model_form');
+        const sameModel = t && model === (t.creature_model || null) && form === (t.model_form ?? null);
         const appearance = t && info(t);
         const selected =
           modelField && (model || !(appearance?.miniature || appearance?.portrait))
@@ -11121,7 +11118,10 @@
           name,
           label: String(fd.get('label') || '').trim() || BC.initials(name),
           color: fd.get('color'),
-          size: propSizes[selected?.size] || (canSize ? Number(fd.get('size')) || 1 : 1),
+          size:
+            t?.character_id && sameModel
+              ? t.size
+              : propSizes[selected?.size] || (canSize ? Number(fd.get('size')) || 1 : 1),
           hidden: fd.has('hidden'),
         };
         if (modelField && model !== (t?.creature_model || null)) patch.creature_model = model;
@@ -11208,7 +11208,7 @@
     }
     function syncForms(initial = false) {
       const model = selection(initial ? t?.model_form : null, initial);
-      form.innerHTML = variantOptions(model);
+      form.innerHTML = UIDialog.creatureForms(model);
       formField.hidden = form.disabled = !form.options.length;
       syncSize(model);
     }
