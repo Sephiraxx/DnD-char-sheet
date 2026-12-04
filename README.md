@@ -153,6 +153,7 @@ Opcional. Con la mesa configurada, cada jugador se une con un código y la party
 - Las criaturas también se pueden agregar ocultas en plena pelea; «Revelar ocultas» las muestra todas juntas con el aviso «¡Refuerzos!».
 - Los conjuros de salvación sobre criaturas le llegan al DM como **Salvaciones pendientes**: tira por cada criatura (o anota su dado) y se aplica el daño completo o la mitad.
 - **Áreas y fuego amigo:** en un conjuro de salvación (Bola de fuego, Manos ardientes…) también se marca a los aliados o a uno mismo si quedan dentro. Cada ficha alcanzada recibe el pedido, tira su salvación y se aplica el daño completo o la mitad. Las acciones de salvación de los monstruos (alientos, auras) funcionan igual: el DM tira o ajusta el daño, elige quiénes quedan en el área y cada jugador salva. Requiere `supabase/migrations/005_area_saves.sql`.
+- **Ataques entre jugadores:** un ataque o conjuro con tirada de ataque (Rayo de fuego, Descarga sobrenatural, un golpe de espada…) contra otro personaje se tira contra su CA y el daño le llega a su ficha, que lo aplica con Escudo y sus resistencias. Proyectil mágico también. Requiere `supabase/migrations/033_player_attacks.sql`.
 - «Terminar turno» de un jugador pasa la iniciativa al siguiente. Los turnos de las criaturas los pasa el DM.
 
 ### Tablero (mapa en vivo)
