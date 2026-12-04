@@ -45,7 +45,8 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'maegera', 'elder-tempest', 'zaratan', 'leviathan', 'phoenix', 'auril', 'borborygmos', 'storm-giant-quintessent',
     'halaster', 'drow-matron-mother', 'lord-of-blades', 'hlam', 'zegana', 'githzerai-anarch',
     'jarlaxle', 'oracle-of-strixhaven', 'alyxian-absolved', 'alyxian-dispossessed',
-    'githyanki-supreme-commander', 'warlord', 'rezmir', 'bol-bara'
+    'githyanki-supreme-commander', 'warlord', 'rezmir', 'bol-bara',
+    'devil', 'demon', 'yugoloth', 'rakshasa', 'hag', 'angel', 'couatl', 'dryad', 'pixie', 'satyr', 'slaad', 'otyugh'
   )));
 alter table public.map_tokens drop constraint if exists map_tokens_board_miniature_fields;
 alter table public.map_tokens add constraint map_tokens_board_miniature_fields check (
