@@ -1282,7 +1282,10 @@ const actions = {
   'spell-manage': () => PartyUI.manageSpells(),
   'spell-new': () => customSpell(),
   'spell-edit': e => customSpell(e.dataset.id),
-  cast: e => (TableUI.link() && globalThis.BoardPlayer ? BoardPlayer.openCast(e.dataset.id) : cast(e.dataset.id)),
+  cast: e =>
+    TableUI.link() && globalThis.BoardPlayer && (!state.block || globalThis.Board?.isOpen())
+      ? BoardPlayer.openCast(e.dataset.id)
+      : cast(e.dataset.id),
   ritual: e => cast(e.dataset.id, true),
   sources: sources,
   backup: () => {

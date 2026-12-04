@@ -583,10 +583,8 @@
         }
         if (!tok) {
           const block = S.party?.enemyNpcs?.find(row => row.id === c.character_id)?.data?.block;
-          const model = block?.mini?.model;
-          const size = block
-            ? { Diminuto: 0.5, Grande: 2, Enorme: 3, Gargantuesco: 4 }[block.size] || 1
-            : modelFootprint(c.name);
+          const appearance = block ? BC.blockTokenAppearance(block) : { size: modelFootprint(c.name) };
+          const { size } = appearance;
           const occupied = [...on, ...rows];
           const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, size);
           if (!BC.roomFor(g, t, { ...p, size }, occupied)) continue;
@@ -597,8 +595,7 @@
                 combatant_id: c.id,
                 character_id: c.character_id,
                 name: c.name,
-                creature_model: model,
-                size,
+                ...appearance,
                 hidden: c.hidden,
                 ...p,
               },
@@ -5363,9 +5360,14 @@
   function sizedToken(t) {
     if (t.kind === 'object') return t;
     const model = creatureFor(t);
+    const stagedBlock =
+      !t.combatant_id &&
+      t.stage?.startsWith('enc:') &&
+      prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid));
+    const savedSize = [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1;
     const size =
-      propSizes[model?.size] ||
-      (t.kind === 'pc' || t.character_id ? 1 : [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1);
+      (t.kind === 'monster' && (t.character_id || stagedBlock) ? savedSize : propSizes[model?.size]) ||
+      (t.kind === 'pc' || t.character_id ? 1 : savedSize);
     return { ...t, size, savedXY: { x: t.x, y: t.y }, x: BC.snapToken(t.x, size), y: BC.snapToken(t.y, size) };
   }
   function tokenFoot(t, position = tokenPos(t)) {
@@ -10045,9 +10047,10 @@
       if (here.some(k => k.stage === stage)) continue;
       const name = total[m.name] > 1 ? m.name + ' ' + count[m.name] : m.name;
       const prior = away.find(k => k.stage === stage);
-      const modelForm = variants.get(m.uid) ?? prior?.model_form;
+      const appearance = m.homebrewId ? BC.blockTokenAppearance(m) : null;
+      const modelForm = appearance ? appearance.model_form : (variants.get(m.uid) ?? prior?.model_form);
       const model = CreatureMiniatures.selection(name, prior?.creature_model, modelForm, prior?.size);
-      const size = propSizes[model?.size] || 1;
+      const size = appearance?.size || propSizes[model?.size] || 1;
       const occupied = [...mapTokens(), ...planned]
         .filter(k => k.kind !== 'object')
         .map(k => ({ ...k, x: k.x - origin.x, y: k.y - origin.y }));
@@ -10062,7 +10065,7 @@
           hidden: true,
           stage,
           size,
-          creature_model: prior?.creature_model,
+          creature_model: appearance ? appearance.creature_model : prior?.creature_model,
           model_form: modelForm,
           show_hp: prior?.show_hp,
           ...p,
@@ -10073,7 +10076,12 @@
       if (prior)
         transfers.push({
           prior,
-          patch: { map_id: row.map_id, size, ...p, ...(modelForm != null && { model_form: modelForm }) },
+          patch: {
+            map_id: row.map_id,
+            size,
+            ...p,
+            ...(appearance || (modelForm != null && { model_form: modelForm })),
+          },
         });
       else rows.push(row);
     }
@@ -10956,9 +10964,9 @@
     const r = canvas.getBoundingClientRect(),
       center = toCell(toWorld(r.width / 2, r.height / 2));
     const blockers = mapTokens().filter(k => k.kind !== 'object');
-    const p = BC.freeSpot(S.grid, blockers, center, S.terrain, 1);
-    if (!BC.roomFor(S.grid, S.terrain, { ...p, size: 1 }, blockers))
-      throw Error('No hay casillas libres en este mapa.');
+    const size = row.data?.block ? BC.blockTokenAppearance(row.data.block).size : 1;
+    const p = BC.freeSpot(S.grid, blockers, center, S.terrain, size);
+    if (!BC.roomFor(S.grid, S.terrain, { ...p, size }, blockers)) throw Error('No hay casillas libres en este mapa.');
     const combatant =
       row.data?.enemyNpc === true
         ? (S.party?.combatants || []).find(

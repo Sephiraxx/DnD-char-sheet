@@ -31,7 +31,6 @@ const HomebrewUI = (() => {
   };
   const ARMOR_ES = { light: 'Ligera', medium: 'Intermedia', heavy: 'Pesada', shield: 'Escudos' };
   const WEAPON_ES = { simple: 'Sencillas', martial: 'Marciales' };
-  const crText = cr => (cr === 0.125 ? '1/8' : cr === 0.25 ? '1/4' : cr === 0.5 ? '1/2' : String(cr));
   let busy = false,
     editing = null; // { kind, id, bookId }
 
@@ -106,21 +105,6 @@ const HomebrewUI = (() => {
     `<div class="hb-checks">${options.map(([v, t]) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(v)}" ${values.includes(v) ? 'checked' : ''} /> ${esc(t)}</label>`).join('')}</div>`;
   const levels = Array.from({ length: 20 }, (_, i) => [String(i + 1), 'Nivel ' + (i + 1)]);
   // Filas que se repiten (rasgos, acciones…): cada una con sus campos y un botón para quitarla.
-  const ROWS = {
-    traits: {
-      add: 'Agregar rasgo',
-      fields: r =>
-        `${field('Nombre', input('n', r.n, 'maxlength="120"'))}${field('Descripción', area('d', r.d, 2, 3000))}`,
-    },
-    actions: { add: 'Agregar acción', fields: r => actionFields(r) },
-    bonus: { add: 'Agregar acción adicional', fields: r => actionFields(r) },
-    reactions: { add: 'Agregar reacción', fields: r => actionFields(r) },
-    legendary: { add: 'Agregar acción legendaria', fields: r => actionFields(r) },
-  };
-  function actionFields(r) {
-    const dmg = r.dmg?.[0] || [];
-    return `${field('Nombre', input('n', r.n, 'maxlength="120"'))}${field('Descripción', area('d', r.d, 2, 3000))}<div class="form-grid">${field('Bonificador de ataque <span class="muted">(opcional)</span>', input('atk', r.atk ?? '', 'type="number" min="-5" max="30"'))}${field('Daño <span class="muted">(opcional)</span>', input('dmg', dmg[0] || '', 'placeholder="2d6+3" maxlength="20"'))}${field('Tipo de daño', select('type', [['', '—'], ...H.DAMAGE.map(d => [d, d])], dmg[1] || ''))}</div>`;
-  }
   // Filas dentro de un nivel (el nivel lo da el bloque plegable que las contiene).
   const LEVEL_ROWS = {
     features: {
@@ -270,37 +254,6 @@ const HomebrewUI = (() => {
       <fieldset><legend>Golpe sin armas</legend>${checks('unarmedFinesse', [['1', 'Puede usar Destreza en vez de Fuerza (como el monje)']], d.unarmedFinesse ? ['1'] : [])}</fieldset>
       ${levelBlocks(d)}`;
   }
-  function creatureForm(d) {
-    const ab = d.ab || [10, 10, 10, 10, 10, 10];
-    const crs = Object.keys(H.CR_XP)
-      .map(Number)
-      .sort((a, b) => a - b)
-      .map(c => [c, `VD ${crText(c)} (${H.CR_XP[c]} PX)`]);
-    return `${field('Nombre', input('name', d.name, 'maxlength="120" required'))}
-      <div class="form-grid">${field(
-        'Tamaño',
-        select(
-          'size',
-          H.SIZES.map(s => [s, s]),
-          d.size || 'Mediano',
-        ),
-      )}${field('Tipo', input('type', d.type || 'humanoide', 'maxlength="60" list="hb-types" required'))}${field('Alineamiento', input('align', d.align, 'maxlength="60" placeholder="neutral"'))}</div>
-      <div class="form-grid">${field('CA', input('ac', d.ac ?? 12, 'type="number" min="1" max="40" required'))}${field('Puntos de golpe', input('hp', d.hp ?? 10, 'type="number" min="1" max="2000" required'))}${field('Dados de golpe', input('hd', d.hd, 'maxlength="20" placeholder="3d8+3"'))}${field('Valor de desafío', select('cr', crs, d.cr ?? 1))}</div>
-      ${field('Velocidad', input('speed', d.speed || '30 pies', 'maxlength="120"'))}
-      <fieldset><legend>Características</legend><div class="hb-abilities">${H.ABILITIES.map((k, i) => field(H.ABILITY_ES[k].slice(0, 3).toUpperCase(), input('ab' + i, ab[i], 'type="number" min="1" max="30" required'))).join('')}</div></fieldset>
-      <div class="form-grid">${field('Salvaciones', input('saves', d.saves, 'maxlength="200" placeholder="Des +4, Sab +2"'))}${field('Habilidades', input('skills', d.skills, 'maxlength="300" placeholder="Percepción +4, Sigilo +5"'))}</div>
-      <div class="form-grid">${field('Vulnerabilidades', input('vuln', d.vuln, 'maxlength="200"'))}${field('Resistencias', input('res', d.res, 'maxlength="300"'))}${field('Inmunidades', input('imm', d.imm, 'maxlength="300"'))}${field('Inmunidades a estados', input('cimm', d.cimm, 'maxlength="300"'))}</div>
-      <div class="form-grid">${field('Sentidos', input('senses', d.senses, 'maxlength="200" placeholder="Visión en la oscuridad 60 pies, Percepción pasiva 12"'))}${field('Idiomas', input('lang', d.lang, 'maxlength="200"'))}</div>
-      ${rowsBlock(
-        'traits',
-        'Rasgos',
-        (d.traits || []).map(t => (Array.isArray(t) ? { n: t[0], d: t[1] } : t)),
-      )}
-      ${rowsBlock('actions', 'Acciones', d.actions || [], 'Con bonificador y daño, la pantalla del DM tira el ataque en combate.')}
-      ${rowsBlock('bonus', 'Acciones adicionales', d.bonus || [])}
-      ${rowsBlock('reactions', 'Reacciones', d.reactions || [])}
-      ${rowsBlock('legendary', 'Acciones legendarias', d.legendary || [])}`;
-  }
   // Habilidades con los ids de la ficha (las dotes usan los mismos que Rules.skills).
   const FEAT_SKILLS = [
     ['acrobatics', 'Acrobacias'],
@@ -337,20 +290,22 @@ const HomebrewUI = (() => {
     ['slashing', 'cortante'],
     ['thunder', 'trueno'],
   ];
-  ROWS.featSpells = {
-    add: 'Agregar conjuro',
-    fields: r =>
-      `<div class="form-grid hb-row-head">${field('Conjuro', `<input name="spell" list="hb-spells" value="${esc(spellName(r.spell))}" maxlength="120" />`)}${field(
-        'Cómo lo tiene',
-        select(
-          'mode',
-          [
-            ['known', 'Lo conoce (truco o siempre disponible)'],
-            ['daily', 'Una vez por descanso largo sin espacio'],
-          ],
-          r.mode || 'known',
-        ),
-      )}</div>`,
+  const ROWS = {
+    featSpells: {
+      add: 'Agregar conjuro',
+      fields: r =>
+        `<div class="form-grid hb-row-head">${field('Conjuro', `<input name="spell" list="hb-spells" value="${esc(spellName(r.spell))}" maxlength="120" />`)}${field(
+          'Cómo lo tiene',
+          select(
+            'mode',
+            [
+              ['known', 'Lo conoce (truco o siempre disponible)'],
+              ['daily', 'Una vez por descanso largo sin espacio'],
+            ],
+            r.mode || 'known',
+          ),
+        )}</div>`,
+    },
   };
   function featForm(d) {
     const abil = H.ABILITIES.map(k => [k, H.ABILITY_ES[k]]);
@@ -395,7 +350,7 @@ const HomebrewUI = (() => {
         ),
       )}`;
   }
-  const FORMS = { class: classForm, subclass: subclassForm, feat: featForm, creature: creatureForm };
+  const FORMS = { class: classForm, subclass: subclassForm, feat: featForm };
 
   function open(kind, data = {}, { bookId, copy = false } = {}) {
     const books = mine();
@@ -405,6 +360,13 @@ const HomebrewUI = (() => {
     const d = copy ? { ...data, id: '', name: data.name + ' (copia)' } : data;
     if (kind === 'spell')
       return HomebrewSpellUI.open({ data: d, books, bookId: collection, saved: spell => savedEntry('spell', spell) });
+    if (kind === 'creature')
+      return HomebrewEnemyUI.open({
+        data: d,
+        books,
+        bookId: collection,
+        saved: enemy => savedEntry('creature', enemy),
+      });
     editing = { kind, id: d.id || '', bookId: collection };
     $('homebrew-editor-title').textContent = `${editing.id ? 'Editar' : 'Nueva'} ${H.LABEL[kind].toLowerCase()}`;
     $('homebrew-editor-body').innerHTML = `${
@@ -424,7 +386,6 @@ const HomebrewUI = (() => {
         .sort((a, b) => a.name.localeCompare(b.name, 'es'))
         .map(s => `<option value="${esc(s.name)}"></option>`)
         .join('')}</datalist>
-      <datalist id="hb-types">${['aberración', 'bestia', 'celestial', 'constructo', 'dragón', 'elemental', 'feérico', 'infernal', 'gigante', 'humanoide', 'monstruosidad', 'cieno', 'planta', 'muerto viviente'].map(t => `<option value="${t}"></option>`).join('')}</datalist>
       <p class="small hb-error" id="homebrew-editor-error" role="alert"></p>`;
     UIDialog.open($('homebrew-editor'));
     $('homebrew-editor-body').querySelector('input[name="name"]')?.focus();
@@ -523,41 +484,6 @@ const HomebrewUI = (() => {
           }),
         spellAbility: val('spellAbility'),
       });
-    if (kind === 'creature') {
-      const acts = name =>
-        list(name).map(a => ({
-          n: a.n,
-          d: a.d,
-          atk: a.atk === '' ? undefined : Number(a.atk),
-          dmg: a.dmg,
-          type: a.type,
-        }));
-      Object.assign(d, {
-        name: val('name'),
-        size: val('size'),
-        type: val('type'),
-        align: val('align'),
-        ac: Number(val('ac')),
-        hp: Number(val('hp')),
-        hd: val('hd'),
-        cr: Number(val('cr')),
-        speed: val('speed'),
-        ab: [0, 1, 2, 3, 4, 5].map(i => Number(val('ab' + i))),
-        saves: val('saves'),
-        skills: val('skills'),
-        vuln: val('vuln'),
-        res: val('res'),
-        imm: val('imm'),
-        cimm: val('cimm'),
-        senses: val('senses'),
-        lang: val('lang'),
-        traits: list('traits').map(t => ({ n: t.n, d: t.d })),
-        actions: acts('actions'),
-        bonus: acts('bonus'),
-        reactions: acts('reactions'),
-        legendary: acts('legendary'),
-      });
-    }
     return { data: d, bookId: val('bookId') || editing.bookId };
   }
 

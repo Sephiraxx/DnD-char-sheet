@@ -1482,6 +1482,15 @@
         check(
           await c.rpc('link_prepared_npc', { p_campaign: campaignId, p_stage: l.stage, p_combatant: l.combatantId }),
         );
+        if (l.appearance)
+          check(
+            await c
+              .from('map_tokens')
+              .update({ ...l.appearance, label: l.label })
+              .eq('campaign_id', campaignId)
+              .eq('stage', l.stage)
+              .eq('combatant_id', l.combatantId),
+          );
         continue;
       }
       check(
