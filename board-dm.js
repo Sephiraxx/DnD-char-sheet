@@ -191,7 +191,7 @@
         share: false,
         actor: { creature: true, conditions: entry.conditions || [], exhaustion: entry.exhaustion || 0 },
         editableBonus: !monster,
-        fields: '<label class="check"><input type="checkbox" name="public">Mostrar a la party</label>',
+        fields: '<label class="check"><input type="checkbox" name="public">Mostrar a la mesa</label>',
         onDone: r =>
           send(
             'roll',
@@ -217,6 +217,7 @@
         .then(() => Board.refresh())
         .catch(() => {});
       Board.open(current, hooks);
+      if (!RollDice.readDiceMode() && !document.getElementById('modal')?.open) void RollDice.askDiceMode(modal);
     },
   });
 })();

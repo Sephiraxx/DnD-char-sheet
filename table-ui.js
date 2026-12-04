@@ -27,7 +27,38 @@ const TableUI = (() => {
     online = [],
     booted = false,
     observedTurn = null;
+  const castRequestIds = new Map();
+  const saveWatchers = new Set();
+  const autoSaving = new Set();
   const link = () => Cloud.link(KEY);
+  const isDmEnemy = () => Boolean(state?.enemyNpc === true && party?.viewerIsDM);
+  function rememberRequest(ev) {
+    if (!ev || typeof ev !== 'object' || ev.id == null) return ev;
+    feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 100);
+    globalThis.Board?.onRoll(ev);
+    if (ev.payload?.board?.castId) {
+      castRequestIds.set(ev.id, ev.payload.board.castId);
+      if (castRequestIds.size > 200) castRequestIds.delete(castRequestIds.keys().next().value);
+    }
+    return ev;
+  }
+  function watchSaves(requestIds, fn) {
+    const watcher = { requestIds, fn };
+    saveWatchers.add(watcher);
+    const replay = requestId => {
+      for (const ev of feed) {
+        if (
+          (ev.kind === 'creature-save-result' || ev.kind === 'roll-response') &&
+          (requestId == null ? requestIds.has(ev.payload?.requestId) : ev.payload?.requestId === requestId)
+        )
+          fn(ev);
+      }
+    };
+    replay();
+    const unwatch = () => saveWatchers.delete(watcher);
+    unwatch.replay = replay;
+    return unwatch;
+  }
   // Lo que se eligió en el tablero (objetivo, distancia, flanqueo): las ventanas de ataque lo usan.
   let boardCtx = null;
   const boardContext = () => boardCtx;
@@ -174,29 +205,42 @@ const TableUI = (() => {
       selfId: l?.characterId || null,
     };
   }
-  async function resolveTarget(id, total, natural, label, crit = false, roll) {
+  async function resolveTarget(id, total, natural, label, crit = false, roll, { publicRoll = false } = {}) {
     const player = targets().monsters.find(e => e.id === id && e.player);
-    const privateRoll = state.enemyNpc === true && party?.viewerIsDM;
+    const privateRoll = isDmEnemy() && !publicRoll;
+    const rollVisibility = privateRoll ? 'dm' : 'all';
     if (!player) {
       const result = await Cloud.resolveAttack(id, total, natural, label, state.name);
-      if (roll) shareRoll({ ...roll, label, total, natural, boardOnly: true });
-      if (!result || showEnemyAC()) return result;
+      const rollEvent = roll
+        ? await shareRoll({ ...roll, label, total, natural, boardOnly: true }, rollVisibility)
+        : null;
+      if (!result || showEnemyAC()) return result ? { ...result, rollEvent } : result;
       const { ac, ...privateResult } = result;
-      return privateResult;
+      return { ...privateResult, rollEvent };
     }
     const hit = natural !== 1 && (crit || natural === 20 || total >= player.ac);
-    await Cloud.post(link().campaignId, 'attack', {
-      attacker: state.name,
-      target: player.name,
-      targetId: id,
-      label,
-      total,
-      natural,
-      hit,
-      ...(roll && !privateRoll ? { ...roll, characterId: link().characterId } : {}),
-    });
-    if (roll && privateRoll) shareRoll({ ...roll, label, total, natural, boardOnly: true });
-    return { hit, name: player.name };
+    const attackEvent = await Cloud.post(
+      link().campaignId,
+      'attack',
+      {
+        attacker: state.name,
+        target: player.name,
+        targetId: id,
+        label,
+        total,
+        natural,
+        hit,
+        ...(roll && !privateRoll ? { ...roll, characterId: link().characterId } : {}),
+      },
+      { visibility: 'all' },
+    );
+    let rollEvent = null;
+    if (roll && privateRoll) rollEvent = await shareRoll({ ...roll, label, total, natural, boardOnly: true }, 'dm');
+    else if (roll && !privateRoll && attackEvent) {
+      globalThis.Board?.onRoll(attackEvent);
+      rollEvent = attackEvent;
+    }
+    return { hit, name: player.name, rollEvent };
   }
   const showEnemyAC = () => party?.campaign?.settings?.showEnemyAC === true;
   async function damageTarget(id, amount, label, details = {}) {
@@ -719,7 +763,23 @@ const TableUI = (() => {
       }
       if (ev.kind === 'creature-save-result') {
         const request = feed.find(e => e.id === ev.payload.requestId);
-        if (request?.payload?.board) globalThis.Board?.showSpellSave(request.payload.board.castId, ev.payload);
+        const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload.requestId);
+        if (castId) globalThis.Board?.showSpellSave(castId, ev.payload);
+        for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
+      }
+      if (ev.kind === 'roll-response') {
+        const request = feed.find(e => e.id === ev.payload?.requestId);
+        const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload?.requestId);
+        if (castId && (request?.kind === 'area-save' || typeof ev.payload?.saved === 'boolean')) {
+          globalThis.Board?.showSpellSave(castId, {
+            characterId: ev.payload.characterId,
+            success: ev.payload.saved,
+            damage: ev.payload.damage,
+            roll: ev.payload.natural ?? ev.payload.rolls?.[0],
+            total: ev.payload.total,
+          });
+        }
+        for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
       }
       if (ev.target_character === l.characterId && Cloud.COMMANDS.includes(ev.kind)) applyCommands([ev]);
       else if (ev.kind === 'encounter-sync') refresh();
@@ -734,8 +794,7 @@ const TableUI = (() => {
       } else if (ev.kind === 'roll-request' && Checks.targets(ev, l.characterId))
         toast('El DM pide: ' + ev.payload.label);
       else if (ev.kind === 'note' && ev.target_character === l.characterId) toast('Mensaje del DM: ' + ev.payload.text);
-      else if (ev.kind === 'area-save' && ev.target_character === l.characterId)
-        toast(ev.payload.spell + ' de ' + ev.payload.caster + ': tirá tu salvación.');
+      else if (ev.kind === 'area-save' && ev.target_character === l.characterId) void handleIncomingAreaSave(ev);
       // Una orden del DM para esta ficha que esta versión no conoce: queda pendiente en la mesa hasta
       // actualizar la app, que la aplica sola al abrirse.
       else if (
@@ -913,22 +972,27 @@ const TableUI = (() => {
   }
 
   // Tiradas de la ficha que se comparten con la mesa cuando está vinculada.
-  function shareRoll(payload, visibility = 'all') {
+  function shareRoll(payload, visibility = null) {
     const l = link();
-    if (!l) return;
-    Cloud.post(
+    if (!l) return Promise.resolve(null);
+    const resolvedVisibility = visibility ?? (isDmEnemy() ? 'dm' : 'all');
+    return Cloud.post(
       l.campaignId,
       'roll',
       { character: state.name, characterId: l.characterId, dice: [], ...payload },
-      {
-        visibility: state.enemyNpc === true && party?.viewerIsDM ? 'dm' : visibility,
-      },
+      { visibility: resolvedVisibility },
     )
       .then(ev => {
-        if (!payload.boardOnly) feed = [ev, ...feed.filter(x => x.id !== ev.id)];
-        globalThis.Board?.onRoll(ev);
+        if (ev && typeof ev === 'object' && ev.id != null) {
+          if (!payload.boardOnly) feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+          globalThis.Board?.onRoll(ev);
+        }
+        return ev || null;
       })
-      .catch(() => toast('La tirada no se compartió con la mesa (sin conexión).'));
+      .catch(() => {
+        toast('La tirada no se compartió con la mesa (sin conexión).');
+        return null;
+      });
   }
 
   // Responder un pedido del DM con el diálogo de tiradas (ventaja, Inspiración, dado físico).
@@ -976,18 +1040,29 @@ const TableUI = (() => {
   }
 
   // Salvación de área (Bola de fuego de un aliado, aliento de un dragón…): tirás y la ficha aplica el daño.
-  function resolveAreaSave(p, { roll: given, silent = false } = {}) {
+  function resolveAreaSave(p, { roll: given, silent = false, heroic = false } = {}) {
     const l = link(),
       bonus = R.saveBonus(state, p.ability);
     const form = new FormData();
     form.set('adv', RollUI.conditionMods(state, 'save', p.ability).mode);
+    if (heroic) form.set('heroic', 'on');
     const rolled = given || RollUI.readD20(form);
     const r = given || { ...rolled, total: rolled.kept + bonus };
     let done = Promise.resolve();
     if (p.spellId === 'lightning-lure' && p.board && l && globalThis.BoardPlayer) {
       const autoFail = RollUI.conditionMods(state, 'save', p.ability).autoFail;
       const success = !autoFail && r.kept !== 1 && (r.kept === 20 || r.total >= Number(p.dc));
-      const result = { face: r.kept, total: r.total, bonus: r.total - r.kept, success, damage: 0 };
+      const result = {
+        face: r.kept,
+        total: r.total,
+        bonus: r.total - r.kept,
+        rolls: r.rolls,
+        dice: r.dice,
+        physical: Boolean(r.physical),
+        heroic: Boolean(r.heroic),
+        success,
+        damage: 0,
+      };
       result.done = BoardPlayer.resolveSpellSave(l.campaignId, p, { character: l.characterId }, { saved: success })
         .catch(err => {
           toast(err.message);
@@ -1031,10 +1106,118 @@ const TableUI = (() => {
         `${success ? 'Salvaste' : 'Fallaste'}: ${resolved ? resolved + ' de daño' : 'sin daño'} (${p.spell}).` +
           (resolved && conc && state.hp > 0 ? ' Tirá la salvación de concentración.' : ''),
       );
-    return { face: r.kept, total: r.total, bonus: r.total - r.kept, success, damage: resolved, done };
+    return {
+      face: r.kept,
+      total: r.total,
+      bonus: r.total - r.kept,
+      rolls: r.rolls,
+      dice: r.dice,
+      physical: Boolean(r.physical),
+      heroic: Boolean(r.heroic),
+      success,
+      damage: resolved,
+      done,
+    };
   }
 
-  function areaSave(req, local = false) {
+  const SAVE_ABIL = { str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
+  function askSaveInspiration(p) {
+    if (!state?.heroicInspiration) return Promise.resolve(false);
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = use => {
+        if (settled) return;
+        settled = true;
+        resolve(use);
+      };
+      const abil = SAVE_ABIL[p.ability] || p.abilityName || p.ability;
+      const form = modal(
+        'Inspiración',
+        `<div class="dialog-section"><p><b>${PV.esc(p.spell)}</b>: salvación de ${PV.esc(abil)} CD ${PV.esc(p.dc)}. Tenés Inspiración.</p><div class="dialog-cluster"><button type="button" class="ui-button ui-primary" data-save-insp="use">Usar Inspiración (ventaja)</button><button type="button" class="ui-button ui-secondary" data-save-insp="skip">Tirar sin usarla</button></div></div>`,
+        null,
+        undefined,
+        {
+          done: 'Cerrar',
+          onClose: () => finish(false),
+        },
+      );
+      const dialog = form?.closest('dialog') || document.getElementById('modal');
+      dialog?.querySelectorAll('[data-save-insp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const use = btn.dataset.saveInsp === 'use';
+          if (use && state.heroicInspiration)
+            commit('Inspiración del DM usada: salvación contra ' + p.spell, s => {
+              s.heroicInspiration = false;
+            });
+          finish(use);
+          if (dialog.open) dialog.close();
+        });
+      });
+    });
+  }
+
+  async function handleIncomingAreaSave(req) {
+    const l = link();
+    if (!l || !req || autoSaving.has(req.id) || !openRequests().some(r => r.id === req.id)) return;
+    autoSaving.add(req.id);
+    try {
+      const p = req.payload;
+      let mode = RollDice.readDiceMode();
+      if (!mode) {
+        if (document.getElementById('modal')?.open) {
+          toast(`${p.spell} de ${p.caster}: tirá tu salvación.`);
+          return;
+        }
+        mode = await RollDice.askDiceMode(modal);
+        if (!mode) return;
+      }
+      if (!openRequests().some(r => r.id === req.id)) return;
+      if (mode === 'physical') {
+        toast(`${p.spell} de ${p.caster}: tirá tu salvación.`);
+        if (!document.getElementById('modal')?.open) areaSave(req);
+        return;
+      }
+      let heroic = false;
+      if (state.heroicInspiration && !document.getElementById('modal')?.open) {
+        heroic = await askSaveInspiration(p);
+        if (!openRequests().some(r => r.id === req.id)) return;
+      }
+      const bonus = R.saveBonus(state, p.ability);
+      const result = resolveAreaSave(p, { silent: false, heroic });
+      await result.done;
+      const ev = await Cloud.post(
+        l.campaignId,
+        'roll-response',
+        {
+          character: state.name,
+          characterId: l.characterId,
+          requestId: req.id,
+          saved: result.success,
+          damage: result.damage,
+          label: `Salvación contra ${p.spell} (${result.success ? 'salva' : 'falla'} · ${result.damage} de daño)`,
+          rolls: result.rolls,
+          dice: result.dice,
+          natural: result.face,
+          bonus,
+          total: result.total,
+          physical: false,
+          ...(heroic ? { inspiration: true } : {}),
+        },
+        { visibility: 'all' },
+      );
+      if (ev && typeof ev === 'object' && ev.id != null) {
+        feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+        globalThis.Board?.onRoll(ev, req);
+      }
+      redraw();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      autoSaving.delete(req.id);
+    }
+  }
+
+  function areaSave(req, local = false, { onResolved } = {}) {
     const l = link(),
       p = req.payload,
       bonus = R.saveBonus(state, p.ability);
@@ -1050,7 +1233,28 @@ const TableUI = (() => {
           const result = resolveAreaSave(p, { roll: r });
           await result.done;
           const { success, damage: amount } = result;
-          if (local || !l) return;
+          if (!l) {
+            onResolved?.(result);
+            return;
+          }
+          if (local) {
+            const ev = await shareRoll(
+              {
+                label: 'Salvación contra ' + p.spell,
+                rolls: r.rolls,
+                dice: r.dice,
+                natural: r.kept,
+                bonus,
+                total: r.total,
+                physical: r.physical,
+                boardOnly: true,
+              },
+              'all',
+            );
+            onResolved?.(result, ev);
+            return;
+          }
+          onResolved?.(result);
           Cloud.post(
             l.campaignId,
             'roll-response',
@@ -1063,15 +1267,18 @@ const TableUI = (() => {
               label: `Salvación contra ${p.spell} (${success ? 'salva' : 'falla'} · ${amount} de daño)`,
               rolls: r.rolls,
               dice: r.dice,
+              natural: r.kept,
               bonus,
               total: r.total,
               physical: r.physical,
             },
-            { visibility: p.secret ? 'dm' : 'all' },
+            { visibility: 'all' },
           )
             .then(ev => {
-              feed = [ev, ...feed];
-              globalThis.Board?.onRoll(ev, req);
+              if (ev && typeof ev === 'object' && ev.id != null) {
+                feed = [ev, ...feed.filter(x => x.id !== ev.id)];
+                globalThis.Board?.onRoll(ev, req);
+              }
               redraw();
             })
             .catch(e => toast(e.message));
@@ -1227,6 +1434,10 @@ const TableUI = (() => {
     resolveAreaSave,
     watch,
     shareRoll,
+    isDmEnemy,
+    rememberRequest,
+    watchSaves,
+    askSaveInspiration,
     requestBanner,
     openRequests,
     diary,

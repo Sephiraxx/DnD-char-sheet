@@ -79,7 +79,8 @@
       reaction = null,
       sending = false,
       overflow = false,
-      pending = null;
+      pending = null,
+      waiting = null;
     let recents;
     try {
       recents = JSON.parse(localStorage.getItem('dnd-board-recent-spells') || '[]');
@@ -95,6 +96,10 @@
         clearInterval(reaction.timer);
         reaction.pass?.();
         reaction = null;
+      }
+      if (waiting) {
+        waiting.skip?.();
+        waiting = null;
       }
       screen = '';
       selection = result = detail = null;
@@ -145,6 +150,7 @@
         formula: '',
         physical: '',
         physicalD20: '',
+        publicRoll: false,
       };
       screen = 'aim';
       detail = null;
@@ -319,8 +325,25 @@
       <div class="bc-notes">${formula(sp, s.slot.level, s.type) ? `<b>${esc(formula(sp, s.slot.level, s.type))}</b>` : ''}${save ? `<span>${save}</span>` : ''}${message ? `<span class="bc-warning">${esc(message)}</span>` : ''}${p?.allies?.length ? `<span class="bc-warning">Aliados en el área: ${esc(p.allies.join(', '))}</span>` : ''}${error ? `<span class="bc-warning" role="alert">${esc(error)}</span>` : ''}</div>
       ${advanced ? `<div class="bc-advanced">${info.dice && sp.id !== 'magic-missile' && !zone?.travel ? button('Editar fórmula', 'advanced', 'data-value="formula"', 'bc-link') : ''}${delayed ? '' : button('Uso mis propios dados', 'advanced', 'data-value="physical"', 'bc-link')}</div>` : ''}
       ${overflow === 'formula' ? `<input name="formula" type="text" value="${esc(s.formula || info.dice)}" aria-label="Fórmula manual">` : ''}${overflow === 'physical' ? `<div class="bc-own">${info.attack ? `<label>d20 <input name="physicalD20" type="number" min="1" max="20" value="${esc(s.physicalD20)}"></label>` : ''}${info.dice ? `<label>${sp.id === 'magic-missile' ? 'Un d4 por dardo' : 'Suma de dados'} <input name="physical" inputmode="numeric" value="${esc(s.physical)}"></label>` : ''}</div>` : ''}
+      ${api.dmEnemy?.() && (info.attack || info.dice) && !s.teleportAfter ? `<label class="bc-public-toggle"><input type="checkbox" name="publicRoll" ${s.publicRoll ? 'checked' : ''}> Mostrar a la mesa</label>` : ''}
       ${counterLevel ? `<label class="bc-own">Nivel revelado por el DM <input type="number" name="enemyLevel" min="0" max="9" value="${esc(s.enemyLevel ?? '')}"></label>` : ''}
       <div class="bc-target-line" role="status">${esc(blocked || text)}${p?.counter ? ` <b>${esc(p.counter)}</b>` : ''}</div><div class="bc-actions">${s.teleportAfter ? button('Omitir', 'teleport-skip', '', 'button secondary') : button('Cancelar', 'close', '', 'button secondary')}${p?.targetTeleport ? button(s.pickingDestinations ? 'Reelegir objetivos' : 'Elegir destinos', 'destinations', s.selected.length ? '' : 'disabled', 'button secondary') : ''}${button(sending ? 'Lanzando…' : s.teleportAfter ? 'Teletransportarse' : 'Lanzar', 'confirm', `${!canConfirm(p) ? 'disabled' : ''}`, 'button bc-launch')}</div></div>`;
+    }
+    function saveListHTML(r) {
+      return `<ul>${r.rows.map(row => `<li>${esc(row)}</li>`).join('')}${Object.values(r.saves)
+        .map(
+          save =>
+            `<li>${esc(save.name)} · ${save.pending ? 'Salvación pendiente' : save.saved ? 'Supera la salvación' : 'Falla la salvación'}${save.roll != null ? ' · d20 ' + save.roll + ' → ' + save.total : ''}${save.damage != null ? ' · ' + save.damage + ' de daño' : ''}</li>`,
+        )
+        .join('')}</ul>`;
+    }
+    function waitingCard() {
+      const r = result || { name: selection?.sp?.name || '', rows: [], saves: {} };
+      // Sin espera activa: las salvaciones ya llegaron (o se siguió sin ellas) y se está tirando el daño.
+      const bar = waiting
+        ? `<span>Esperando salvaciones (${waiting.answered}/${waiting.total})</span>${button('Seguir', 'skip-wait', '', 'button secondary')}`
+        : '<span>Salvaciones listas · tirando el daño</span>';
+      return `<section class="bc-waiting" aria-label="Esperando salvaciones"><div class="bc-head"><h2>${esc(r.name)}</h2>${button('×', 'close', 'aria-label="Cerrar lanzamiento"', 'bc-info')}</div><div class="bc-wait-bar" role="status">${bar}</div>${saveListHTML(r)}</section>`;
     }
     function resultCard() {
       const r = result;
@@ -331,12 +354,7 @@
               .map(d => RollFX.faceHTML(d.die, d.v, 'roll-mini'))
               .join('')}</div>`
           : ''
-      }<ul>${r.rows.map(row => `<li>${esc(row)}</li>`).join('')}${Object.values(r.saves)
-        .map(
-          save =>
-            `<li>${esc(save.name)} · ${save.pending ? 'Salvación pendiente' : save.saved ? 'Supera la salvación' : 'Falla la salvación'}${save.roll != null ? ' · d20 ' + save.roll + ' → ' + save.total : ''}${save.damage != null ? ' · ' + save.damage + ' de daño' : ''}</li>`,
-        )
-        .join('')}</ul>${button('Cerrar', 'close', '', 'button secondary')}</section>`;
+      }${saveListHTML(r)}${button('Cerrar', 'close', '', 'button secondary')}</section>`;
     }
     function details() {
       const sp = byId(detail);
@@ -367,7 +385,40 @@
       }
       api.status(html);
     }
+    // Lo que decide qué conjuros se pueden lanzar: turno, acción, adicional, reacción, espacios y concentración.
+    let shownKey = '';
+    const availabilityKey = () => {
+      const c = Combat.data(state);
+      return JSON.stringify([
+        c.active,
+        c.onTurn,
+        c.turn,
+        c.action,
+        c.bonus,
+        state.reactionUsed,
+        state.slotsSpent,
+        state.pactSpent,
+        state.concentration,
+      ]);
+    };
+    // La ficha cambió (empezó tu turno, gastaste la acción o un espacio): la lista o la puntería abiertas se
+    // redibujan solas, sin perder la búsqueda. No se toca la puntería mientras escribís tus dados.
+    function sync() {
+      if (availabilityKey() === shownKey) return;
+      if (detail || reaction || sending || pending || !['picker', 'aim'].includes(screen)) return;
+      const active = document.activeElement;
+      const typing = active && host.contains(active) && active.matches('input, textarea, select');
+      if (typing && screen === 'aim') return;
+      const caret = typing && active.type === 'search' ? [active.selectionStart, active.selectionEnd] : null;
+      render();
+      const search = caret && host.querySelector('input[type="search"]');
+      if (search) {
+        search.focus();
+        search.setSelectionRange(...caret);
+      }
+    }
     function render() {
+      shownKey = availabilityKey();
       shell.classList.toggle('bc-active', Boolean(screen || reaction));
       host.hidden = !screen && !reaction;
       host.dataset.screen = detail ? 'detail' : reaction ? 'reaction' : screen;
@@ -385,9 +436,11 @@
               ? picker()
               : screen === 'aim'
                 ? aim()
-                : screen === 'result'
-                  ? resultCard()
-                  : '');
+                : screen === 'waiting'
+                  ? waitingCard()
+                  : screen === 'result'
+                    ? resultCard()
+                    : '');
       if (host.querySelector('.bc-list')) host.querySelector('.bc-list').scrollTop = listTop;
       top();
       ping();
@@ -431,9 +484,18 @@
           ...s,
           max: limit(s),
           form,
+          publicRoll: Boolean(s.publicRoll),
           mode: s.mode ?? RollUI.conditionMods(state, 'attack').mode,
+          onProgress(partialResult, waitState) {
+            if (screen === '') return;
+            result = partialResult;
+            waiting = waitState;
+            if (waitState) screen = 'waiting';
+            render();
+          },
         });
-        if (result) {
+        waiting = null;
+        if (result && screen !== '') {
           screen = 'result';
           if (s.sp.id === 'steel-wind-strike') {
             s.teleportAfter = true;
@@ -454,6 +516,7 @@
         }
       } finally {
         sending = false;
+        waiting = null;
         render();
       }
     }
@@ -463,10 +526,15 @@
     }
     function installClick(event) {
       const el = event.target.closest('[data-bc]');
-      if (!el || sending) return;
-      if (pending && el.dataset.bc !== 'close') return;
+      if (!el) return;
+      const action = el.dataset.bc;
+      if (sending && action !== 'skip-wait' && action !== 'close') return;
+      if (pending && action !== 'close') return;
       const value = el.dataset.value;
-      switch (el.dataset.bc) {
+      switch (action) {
+        case 'skip-wait':
+          waiting?.skip?.();
+          return;
         case 'pulse-move':
           selection.pulseMove = value === 'pull' ? 'pull' : 'push';
           break;
@@ -534,6 +602,11 @@
       render();
     }
     host.addEventListener('click', installClick);
+    host.addEventListener('change', event => {
+      if (selection && event.target.name === 'publicRoll') {
+        selection.publicRoll = event.target.checked;
+      }
+    });
     host.addEventListener('input', event => {
       if (event.target.type === 'search') {
         query = event.target.value;
@@ -598,6 +671,7 @@
       begin,
       close,
       render,
+      sync,
       top,
       plan,
       canConfirm,

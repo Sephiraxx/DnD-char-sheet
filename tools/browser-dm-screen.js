@@ -139,6 +139,7 @@ async function screenContext(
   await context.addInitScript(
     ({ style, evidence, id }) => {
       if (!localStorage.getItem('dnd-ui-style')) localStorage.setItem('dnd-ui-style', style);
+      if (!localStorage.getItem('dnd-dice-mode')) localStorage.setItem('dnd-dice-mode', 'physical');
       if (evidence)
         localStorage.setItem(
           'dnd-dm-notes-' + id,

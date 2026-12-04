@@ -55,7 +55,362 @@
     return { dice, extra: list.length - dice.length, seed: seed >>> 0 };
   }
 
-  const api = { faces, d20, parts, partTypes, groups, physical, fromEvent, plan };
+  const DICE_MODE_KEY = 'dnd-dice-mode';
+  const AUTOSAVE_LOCK_PREFIX = 'dnd-dm-autosave-';
+  const validDiceMode = v => v === 'auto' || v === 'physical';
+
+  function readDiceMode(storage = globalThis.localStorage) {
+    try {
+      const v = storage?.getItem(DICE_MODE_KEY);
+      return validDiceMode(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function syncDiceModeSelects(mode) {
+    if (typeof document === 'undefined') return;
+    const value = mode || 'auto';
+    document.querySelectorAll('[data-dice-mode-select]').forEach(select => {
+      select.value = value;
+    });
+  }
+
+  function writeDiceMode(mode, storage = globalThis.localStorage) {
+    if (!validDiceMode(mode)) return null;
+    try {
+      storage?.setItem(DICE_MODE_KEY, mode);
+    } catch {}
+    syncDiceModeSelects(mode);
+    return mode;
+  }
+
+  function diceModeField({ action = '', styled = true, storage = globalThis.localStorage } = {}) {
+    const mode = readDiceMode(storage) || 'auto';
+    return `<label class="field${styled ? ' ui-field' : ''}">Dados<select ${styled ? 'class="ui-control"' : ''} data-dice-mode-select ${action ? `data-action="${action}"` : ''}><option value="auto" ${mode === 'auto' ? 'selected' : ''}>En la mesa (automáticos)</option><option value="physical" ${mode === 'physical' ? 'selected' : ''}>Físicos</option></select></label>`;
+  }
+
+  let diceModePrompt = null;
+  function askDiceMode(openModal, { storage = globalThis.localStorage } = {}) {
+    const existing = readDiceMode(storage);
+    if (existing) return Promise.resolve(existing);
+    if (diceModePrompt) return diceModePrompt;
+    diceModePrompt = new Promise(resolve => {
+      let settled = false;
+      const done = mode => {
+        if (settled) return;
+        settled = true;
+        diceModePrompt = null;
+        resolve(mode);
+      };
+      const body =
+        '<div class="dialog-section"><p>Elegí una vez cómo querés resolver tus tiradas en esta mesa. Podés cambiarlo en Ajustes.</p>' +
+        '<div class="dice-mode-choices">' +
+        '<button type="button" class="ui-button ui-secondary dice-mode-choice" data-dice-mode-pick="auto"><strong>En la mesa (automáticos)</strong><small>Las salvaciones se tiran solas en el tablero; te avisa si tenés Inspiración.</small></button>' +
+        '<button type="button" class="ui-button ui-secondary dice-mode-choice" data-dice-mode-pick="physical"><strong>Físicos</strong><small>Tirás tus dados reales y anotás el resultado en el diálogo.</small></button>' +
+        '</div></div>';
+      const form = openModal('¿Cómo tirás los dados?', body, null, undefined, {
+        done: 'Ahora no',
+        onClose: () => done(readDiceMode(storage) || null),
+      });
+      const dialog =
+        form?.closest('dialog') || (typeof document !== 'undefined' ? document.getElementById('modal') : null);
+      dialog?.querySelectorAll('[data-dice-mode-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const picked = writeDiceMode(btn.dataset.diceModePick, storage);
+          done(picked);
+          if (dialog.open) dialog.close();
+        });
+      });
+    });
+    return diceModePrompt;
+  }
+
+  const combineAdvantage = (mode = '', heroic = false) =>
+    heroic ? (mode === 'dis' ? '' : 'adv') : mode === 'adv' || mode === 'dis' ? mode : '';
+
+  function keepD20(rolls, mode = '') {
+    const list = Array.isArray(rolls) ? rolls.slice(0, 2) : [];
+    if (!mode || list.length < 2) {
+      const kept = list[0];
+      const single = kept == null ? [] : [kept];
+      return { rolls: single, kept, dice: kept == null ? [] : d20(single, kept) };
+    }
+    const kept = mode === 'adv' ? Math.max(list[0], list[1]) : Math.min(list[0], list[1]);
+    return { rolls: list, kept, dice: d20(list, kept) };
+  }
+
+  const round3 = n => Math.round(n * 1000) / 1000;
+  function missPoint(origin, target, overshoot = 0.7, grid = null) {
+    if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return target;
+    const ox = Number.isFinite(origin?.x) ? origin.x : target.x - 1;
+    const oy = Number.isFinite(origin?.y) ? origin.y : target.y;
+    const dx = target.x - ox,
+      dy = target.y - oy;
+    const dist = Math.hypot(dx, dy);
+    const ux = dist > 1e-6 ? dx / dist : 1;
+    const uy = dist > 1e-6 ? dy / dist : 0;
+    let x = target.x + ux * overshoot;
+    let y = target.y + uy * overshoot;
+    if (grid && Number.isFinite(grid.cols) && Number.isFinite(grid.rows)) {
+      x = Math.max(0.05, Math.min(grid.cols - 0.05, x));
+      y = Math.max(0.05, Math.min(grid.rows - 0.05, y));
+    }
+    return { x: round3(x), y: round3(y) };
+  }
+
+  function createSaveWaiter(
+    keys,
+    { timeoutMs = 25000, onUpdate, setTimer = setTimeout, clearTimer = clearTimeout } = {},
+  ) {
+    const expected = new Set((keys || []).filter(Boolean));
+    const answered = new Set();
+    let done = false;
+    let reason = null;
+    let timer = null;
+    let resolvePromise;
+    const promise = new Promise(resolve => {
+      resolvePromise = resolve;
+    });
+    const status = () => ({ answered: answered.size, total: expected.size, done, reason });
+    const finish = why => {
+      if (done) return status();
+      done = true;
+      reason = why;
+      if (timer != null) {
+        clearTimer(timer);
+        timer = null;
+      }
+      const snapshot = status();
+      resolvePromise(snapshot);
+      return snapshot;
+    };
+    if (!expected.size) {
+      finish('all');
+    } else {
+      timer = setTimer(() => finish('timeout'), timeoutMs);
+    }
+    return {
+      promise,
+      status,
+      mark(key, detail) {
+        if (done || !expected.has(key) || answered.has(key)) return false;
+        answered.add(key);
+        onUpdate?.(status(), key, detail);
+        if (answered.size >= expected.size) finish('all');
+        return true;
+      },
+      skip: () => finish('skip'),
+      cancel: () => finish('cancel'),
+    };
+  }
+
+  function claimSaveLock(
+    key,
+    { storage = globalThis.localStorage, ttlMs = 60000, now = () => Date.now(), ownerId } = {},
+  ) {
+    const owner = ownerId || 'tab-' + Math.random().toString(36).slice(2);
+    const fullKey = AUTOSAVE_LOCK_PREFIX + key;
+    const t = now();
+    try {
+      if (!storage) return true;
+      for (let i = Number.isInteger(storage.length) ? storage.length - 1 : -1; i >= 0; i--) {
+        const k = storage.key(i);
+        if (!k?.startsWith(AUTOSAVE_LOCK_PREFIX)) continue;
+        try {
+          const parsed = JSON.parse(storage.getItem(k) || 'null');
+          if (!parsed || !Number.isFinite(parsed.at) || t - parsed.at >= ttlMs) storage.removeItem(k);
+        } catch {
+          storage.removeItem(k);
+        }
+      }
+      const existing = storage.getItem(fullKey);
+      if (existing) {
+        try {
+          const parsed = JSON.parse(existing);
+          if (parsed && Number.isFinite(parsed.at) && t - parsed.at < ttlMs && parsed.owner !== owner) return false;
+        } catch {}
+      }
+      storage.setItem(fullKey, JSON.stringify({ owner, at: t }));
+      const check = JSON.parse(storage.getItem(fullKey) || 'null');
+      return check?.owner === owner;
+    } catch {
+      return true;
+    }
+  }
+
+  const OLD_ORDER_SPELLS = new Set([
+    'spiritual-weapon',
+    'thunderous-smite',
+    'steel-wind-strike',
+    'grasping-vine',
+    'dust-devil',
+  ]);
+  function shouldDelaySpellFX(sp, info, point, spells = globalThis.BoardSpells) {
+    if (!sp || !point || !info || !(info.attack || info.dice || info.save)) return false;
+    if (OLD_ORDER_SPELLS.has(sp.id) || point.teleport) return false;
+    const zone = spells?.zoneRule?.(sp.id);
+    if (zone && !zone.initial) return false;
+    if (
+      spells?.movingEffect?.(sp.id) ||
+      spells?.awayRule?.(sp.id) ||
+      spells?.targetTeleport?.(sp.id) ||
+      spells?.passengerSpell?.(sp.id) ||
+      spells?.destinationRange?.(sp.id) ||
+      spells?.placedSquare?.(sp.id) ||
+      spells?.kindFor?.(sp.id) === 'summon'
+    )
+      return false;
+    return true;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('change', event => {
+      if (event.target.matches('[data-dice-mode-select]')) writeDiceMode(event.target.value);
+    });
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('storage', event => {
+        if (event.storageArea !== window.localStorage || (event.key !== DICE_MODE_KEY && event.key !== null)) return;
+        syncDiceModeSelects(readDiceMode(window.localStorage));
+      });
+    }
+  }
+
+  function randD20() {
+    if (globalThis.crypto?.getRandomValues) {
+      const a = new Uint32Array(1);
+      let x;
+      do x = globalThis.crypto.getRandomValues(a)[0];
+      while (x >= 4294967280);
+      return (x % 20) + 1;
+    }
+    return Math.floor(Math.random() * 20) + 1;
+  }
+
+  /** Resolves one creature's saving throw, applies damage/conditions, and posts creature-save-result. */
+  async function resolveCreatureSave(
+    req,
+    creature,
+    {
+      own = null,
+      target = null,
+      enemy = null,
+      campaignId,
+      rollD20 = randD20,
+      defenses = globalThis.Defenses,
+      cloud = globalThis.Cloud,
+      postResult,
+      resolveBoardSave,
+      onBoardError = () => {},
+    } = {},
+  ) {
+    const p = req?.payload || {};
+    const targetId = creature?.id ?? target?.id;
+    const t = target || (p.targets || []).find(x => x.id === targetId);
+    if (!creature || !t) throw Error('Esa criatura ya no está en el encuentro.');
+    const bonus = Number(creature.saves?.[p.ability] ?? 0);
+    const natural = own ?? rollD20();
+    const total = natural + bonus;
+    // Paralizada, aturdida, inconsciente o petrificada: falla sola las salvaciones de FUE y DES.
+    const out =
+      ['str', 'dex'].includes(p.ability) &&
+      ['Paralizado', 'Aturdido', 'Inconsciente', 'Petrificado'].some(x => (creature.conditions || []).includes(x));
+    const success = !out && natural !== 1 && (natural === 20 || total >= Number(p.dc));
+    const lure = p.spellId === 'lightning-lure' && p.board;
+    let movement;
+    if (lure && resolveBoardSave) {
+      try {
+        movement = await resolveBoardSave(campaignId, p, { combatant: targetId }, { saved: success });
+      } catch (err) {
+        onBoardError(err);
+      }
+    }
+    const parts = defenses.partsAfterSave(
+      defenses.partsOf({
+        ...p,
+        amount: lure && movement?.damageAllowed === false ? 0 : p.damage,
+        magical: p.magical ?? Boolean(p.spellId),
+      }),
+      success,
+      p.half,
+    );
+    const damageTraits = creature.damageTraits ?? creature.damage_traits;
+    const damage = enemy ? defenses.apply(enemy, parts).total : defenses.monsterDamage(damageTraits, parts);
+    const hp = Math.max(0, (creature.hp ?? 0) - damage);
+    if (enemy) {
+      const raw = parts.reduce((sum, part) => sum + part.amount, 0);
+      if (raw)
+        await cloud.damageCombatant(creature.id, raw, p.spell, p.caster, {
+          parts,
+          magical: p.magical ?? Boolean(p.spellId),
+        });
+    } else if (damage) await cloud.updateSecret(creature.id, { hp });
+    if (!success && p.spellId === 'thunderous-smite')
+      await cloud.updateCombatant(creature.id, {
+        conditions: [...new Set([...(creature.conditions || []), 'Derribado'])],
+      });
+    const max = (creature.max ?? creature.max_hp) || 1;
+    const status =
+      hp <= 0
+        ? 'derrotado'
+        : hp * 4 < max
+          ? 'a punto de caer'
+          : hp * 2 < max
+            ? 'malherido'
+            : hp < max
+              ? 'herido'
+              : 'ileso';
+    const visibility = creature.hidden || p.secret ? 'dm' : 'all';
+    const resultPayload = {
+      requestId: req.id,
+      targetId,
+      combatantId: targetId,
+      name: t.name,
+      spell: p.spell,
+      roll: natural,
+      dice: faces(20, [natural]),
+      total,
+      success,
+      damage,
+      status,
+    };
+    const event = postResult
+      ? await postResult(resultPayload, visibility)
+      : await cloud.post(campaignId, 'creature-save-result', resultPayload, { visibility });
+    if (p.board && !lure && resolveBoardSave)
+      Promise.resolve(
+        resolveBoardSave(
+          campaignId,
+          p,
+          { combatant: targetId },
+          { saved: success, destroyed: damage > 0 && Number(creature.hp) > 0 && hp === 0 },
+        ),
+      ).catch(onBoardError);
+    return { name: t.name, natural, total, success, damage, status, visibility, event };
+  }
+
+  const api = {
+    faces,
+    d20,
+    parts,
+    partTypes,
+    groups,
+    physical,
+    fromEvent,
+    plan,
+    DICE_MODE_KEY,
+    readDiceMode,
+    writeDiceMode,
+    diceModeField,
+    askDiceMode,
+    combineAdvantage,
+    keepD20,
+    missPoint,
+    createSaveWaiter,
+    claimSaveLock,
+    shouldDelaySpellFX,
+    resolveCreatureSave,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RollDice = api;
 })(globalThis);

@@ -731,3 +731,25 @@
 .npc-mini-preview canvas[hidden] {
   display: none;
 }
+
+.dice-mode-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.dice-mode-choice {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  text-align: left;
+  padding: 10px 12px;
+  min-height: 48px;
+  height: auto;
+  white-space: normal;
+}
+
+.dice-mode-choice small {
+  color: var(--ui-muted);
+  font-weight: 400;
+  line-height: 1.3;
+}

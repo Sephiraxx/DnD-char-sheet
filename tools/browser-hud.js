@@ -51,13 +51,13 @@ async function openBoard(browser, base, who, viewport, errors, style) {
     reducedMotion: 'reduce',
   });
   context.setDefaultTimeout(12000);
-  if (style)
-    await context.addInitScript(
-      ([key, hudStyle]) => {
-        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ hudStyle }));
-      },
-      [PREFS, style],
-    );
+  await context.addInitScript(
+    ([key, hudStyle]) => {
+      if (hudStyle && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ hudStyle }));
+      if (!localStorage.getItem('dnd-dice-mode')) localStorage.setItem('dnd-dice-mode', 'auto');
+    },
+    [PREFS, style],
+  );
   await context.exposeFunction('hudBoard', () => data);
   await context.exposeFunction('hudParty', () => ({ ...party, secrets: who === 'dm' ? party.secrets : [] }));
   await context.exposeFunction('hudSaveMap', (patch, id) =>
@@ -582,6 +582,7 @@ async function compactAreaAim(browser, base, check, errors) {
       ([key, hudStyle]) => {
         if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ hudStyle }));
         localStorage.setItem('dnd-ui-style', hudStyle);
+        localStorage.setItem('dnd-dice-mode', 'auto');
       },
       [PREFS, style],
     );
@@ -709,6 +710,7 @@ async function compactAreaAim(browser, base, check, errors) {
         await openFireball();
         await dragFireball();
         await mapConfirm.locator('.bc-map-launch').click();
+        await page.locator('#board-casting [data-bc="skip-wait"]').click();
         await page.locator('#board-casting .bc-result').waitFor();
         const afterMapCast = await page.evaluate(() => ({
           hidden: document.querySelector('#bc-map-confirm').hidden,
@@ -721,6 +723,7 @@ async function compactAreaAim(browser, base, check, errors) {
         await openFireball();
         await dragFireball();
         await page.locator('#board-casting [data-bc="confirm"]').click();
+        await page.locator('#board-casting [data-bc="skip-wait"]').click();
         await page.locator('#board-casting .bc-result').waitFor();
         await page
           .waitForFunction(() => (window.aimCastMessages || []).length >= 2, null, { timeout: 8000 })

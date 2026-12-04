@@ -306,6 +306,7 @@ module.exports = async function homebrewSpells(browser, base, check, errors) {
     await caster.exposeFunction('recordHomebrewDamage', (id, amount, details) => hits.push({ id, amount, details }));
     await caster.evaluate(
       ({ store, casterId, target, campaignId }) => {
+        localStorage.setItem('dnd-dice-mode', 'auto');
         TableUI.link = () => ({ campaignId, characterId: casterId });
         TableUI.targets = () => ({ monsters: [target], allies: [], selfId: casterId });
         TableUI.shareRoll = () => {};
@@ -322,7 +323,10 @@ module.exports = async function homebrewSpells(browser, base, check, errors) {
           subscribeBoard: async () => ({ send: recordHomebrewCast, close() {} }),
           spellZones: async () => [],
           preparedEncounters: async () => [],
-          post: async (_, kind, payload) => recordHomebrewPost(kind, payload),
+          post: async (_, kind, payload) => {
+            await recordHomebrewPost(kind, payload);
+            return { id: 'hb-' + Date.now() + Math.random(), kind, payload };
+          },
           broadcastSpellTargets: async (_, kinds, targets, spell) =>
             recordHomebrewCast({ t: 'spell-targets', map: 'homebrew-map', kinds, targets, spell }),
         });
@@ -335,6 +339,7 @@ module.exports = async function homebrewSpells(browser, base, check, errors) {
     await caster.waitForFunction(() => Board._state().mapId === 'homebrew-map' && Board._state().channel);
     await caster.locator('#board-casting .bc-aim').waitFor();
     await confirm.click();
+    await caster.locator('#board-casting [data-bc=skip-wait]').click();
     await caster.locator('#board-casting .bc-result').waitFor();
     const lineCast = messages.find(m => m.t === 'spell-fx')?.cast;
     const request = posts.find(m => m.kind === 'creature-save')?.payload;

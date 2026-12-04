@@ -937,16 +937,26 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
     // Si el conjuro tiene ataque, salvación o dados, se abre su tirada.
     const zone =
       point?.area && RollUI.zoneRoll(now, castLevel, selectedType ? types.join(' y ') : '', fd.get('spellDice'));
-    const boardCast = point && Board.projectSpell(point, kinds, now, castLevel, zone);
     if (!point && !ritual && ['shield', 'shillelagh'].includes(sp.id))
       globalThis.BoardPlayer?.projectAbility(sp.id, sp.name);
-    if (boardCastOptions)
+    if (boardCastOptions) {
+      const delayFX = point && globalThis.RollDice?.shouldDelaySpellFX?.(now, RollUI.spellInfo(now, castLevel), point);
+      const boardCast = delayFX
+        ? Board.prepareSpellMeta(point, now, castLevel)
+        : point && Board.projectSpell(point, kinds, now, castLevel, zone);
+      const playFX = delayFX
+        ? (fxOpts = {}) =>
+            Board.projectSpell(point, kinds, now, castLevel, zone, { castId: boardCast?.castId, ...fxOpts })
+        : null;
       return RollUI.resolveBoardCast(now, castLevel, {
         ...boardCastOptions,
         placement: point,
         boardCast,
         types: selectedType ? types.join(' y ') : '',
+        playFX,
       });
+    }
+    const boardCast = point && Board.projectSpell(point, kinds, now, castLevel, zone);
     if (
       !ritual &&
       RollUI.rollable(sp) &&
@@ -1251,12 +1261,12 @@ function settings() {
   if (state.block)
     return modal(
       'Ficha de la criatura',
-      `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Exportar JSON', 'backup')}</div>`,
+      `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}${RollDice.diceModeField()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Exportar JSON', 'backup')}</div>`,
       fd => commit('Nombre actualizado', s => (s.name = String(fd.get('nombre')).trim())),
     );
   modal(
     'Mi ficha',
-    `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Características', 'stats')}${button('Foto del personaje', 'portrait-edit')}${button('Recurso personalizado', 'resource-new')}</div><div class="divider"></div><h3>Copias y dispositivos</h3><p class="settings-copy">${typeof AccountUI !== 'undefined' ? AccountUI.copyTag(KEY) : ''}</p><p class="small">${esc(PartyUI.storageHelp())}</p><div class="actions">${PartyUI.accountReady() ? button('Tu cuenta', 'account', '') : ''}${button('Imprimir / PDF', 'print-sheet', '')}${button('Exportar JSON', 'backup', '')}${button('Importar JSON', 'import')}${button('Recuperar copia anterior', 'recover')}${rawBroken ? button('Descargar datos no legibles', 'raw-backup') : ''}</div><div class="divider"></div><p class="small">El nivel actual es ${state.level}. Los PG máximos ${state.hpConfirmed ? 'fueron confirmados' : 'están sugeridos con aumento fijo'}. Para impresiones, usá la versión PDF de tu ficha o la función del navegador.</p>${button('Eliminar personaje', 'reset', 'danger')}`,
+    `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}${RollDice.diceModeField()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Características', 'stats')}${button('Foto del personaje', 'portrait-edit')}${button('Recurso personalizado', 'resource-new')}</div><div class="divider"></div><h3>Copias y dispositivos</h3><p class="settings-copy">${typeof AccountUI !== 'undefined' ? AccountUI.copyTag(KEY) : ''}</p><p class="small">${esc(PartyUI.storageHelp())}</p><div class="actions">${PartyUI.accountReady() ? button('Tu cuenta', 'account', '') : ''}${button('Imprimir / PDF', 'print-sheet', '')}${button('Exportar JSON', 'backup', '')}${button('Importar JSON', 'import')}${button('Recuperar copia anterior', 'recover')}${rawBroken ? button('Descargar datos no legibles', 'raw-backup') : ''}</div><div class="divider"></div><p class="small">El nivel actual es ${state.level}. Los PG máximos ${state.hpConfirmed ? 'fueron confirmados' : 'están sugeridos con aumento fijo'}. Para impresiones, usá la versión PDF de tu ficha o la función del navegador.</p>${button('Eliminar personaje', 'reset', 'danger')}`,
     fd => commit('Nombre actualizado', s => (s.name = String(fd.get('nombre')).trim())),
   );
 }
@@ -1520,7 +1530,7 @@ const actions = {
             total: sum,
             physical,
           },
-          fd.has('secreta') ? 'dm' : 'all',
+          fd.has('secreta') ? 'dm' : undefined,
         );
         setTimeout(() =>
           RollFX.show({
