@@ -7,6 +7,7 @@
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   const sign = n => (n >= 0 ? '+' : '') + n;
+  const creatureModel = s => root.CreatureMiniatures?.sheetChoice(s) || null;
 
   function spellName(s, id) {
     if (!id) return '';
@@ -92,6 +93,7 @@
       onTurn: Boolean(c.active && c.onTurn),
       heroic: Boolean(s.heroicInspiration),
       miniature: root.Miniatures?.clean(s.miniature) || null,
+      ...(s.friendlyNpc || s.enemyNpc ? { creatureModel: creatureModel(s) } : {}),
       portrait:
         typeof s.portrait?.data === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s.portrait.data)
           ? s.portrait.data
@@ -132,6 +134,7 @@
       cls: /^[a-z]+$/.test(text(x.cls)) ? x.cls : '',
       color: /^#[0-9a-f]{6}$/i.test(text(x.color)) ? x.color : '',
       miniature: root.Miniatures?.clean(x.miniature) || null,
+      ...(x.creatureModel !== undefined ? { creatureModel: creatureModel(x) } : {}),
       portrait: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(text(x.portrait)) ? x.portrait : '',
       hp: n(x.hp, null),
       maxHP: n(x.maxHP, 1),
@@ -167,6 +170,20 @@
       heroic: Boolean(x.heroic),
       caster: Boolean(x.caster),
     };
+  }
+
+  function boardSummary(row) {
+    const x = rowSummary(row);
+    if (
+      !x.broken &&
+      !x.miniature &&
+      !x.portrait &&
+      (row.data?.friendlyNpc === true || row.data?.enemyNpc === true || x.friendlyNpc === true) &&
+      root.Miniatures
+    ) {
+      x.miniature = root.Miniatures.initial(row.data || { race: x.race, classId: x.cls });
+    }
+    return x;
   }
 
   // Avatar de la tarjeta: el retrato de la ficha; si no tiene, la cara de su miniatura; si tampoco, la inicial.
@@ -426,6 +443,7 @@
     summarize,
     classAuras,
     rowSummary,
+    boardSummary,
     card,
     rollText,
     eventText,

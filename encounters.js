@@ -377,7 +377,7 @@ const Encounters = (() => {
               combatantId: await DmFriendlyUI.addToTracker(row.id, false, row),
               npcId: row.id,
               label: initials(row.name),
-              appearance: BoardCore.blockTokenAppearance(row.data.block),
+              appearance: BoardCore.blockTokenAppearance(row.data.block, { raceModel: true }),
             });
             continue;
           }

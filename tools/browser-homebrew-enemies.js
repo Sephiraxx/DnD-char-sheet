@@ -107,6 +107,12 @@ async function server(context, filled, writes) {
       encounters: () => encounters,
       staged: (_, id) => tokens.filter(t => t.stage?.startsWith('enc:' + id + ':')),
       link: (_, links) => {
+        if (rejectRace && links.some(l => String(l.appearance?.creature_model || '').startsWith('race-'))) {
+          rejectRace = false;
+          throw Error(
+            'new row for relation "map_tokens" violates check constraint "map_tokens_creature_model_allowed"',
+          );
+        }
         for (const link of links) {
           const row = filled.enemyNpcs.find(r => r.id === link.npcId);
           Object.assign(
@@ -153,6 +159,9 @@ async function wireDM(dm) {
       board: service('board'),
       addTokens: service('addTokens'),
       updateToken: service('updateToken'),
+      // La ficha de un encuentro está en la iniciativa: guardar su diálogo también sincroniza «oculta».
+      hiddenTurnsReady: async () => true,
+      updateCombatant: async () => {},
       spellZones: async () => [],
       preparedEncounters: service('encounters'),
       savePreparedEncounter: service('saveEncounter'),
@@ -478,17 +487,81 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
     await dm.locator('[data-action=bd-token-tab]').filter({ hasText: 'Party' }).click();
   };
 
+  // Colocada a mano: la figura de la raza viaja en el stage (fig1:…, de #171), no en creature_model.
   const chief = await createRaceOrc('Jefe de colmillo');
   await openTokensParty();
   await dm.locator(`[data-action=bd-place-character][data-id="${chief.id}"]`).click();
   await dm.waitForFunction(id => Board._state().tokens.some(t => t.character_id === id), chief.id);
   const chiefToken = store.tokens.find(t => t.character_id === chief.id);
   check(
-    'Enemigos homebrew: figura de la raza guarda creature_model race-orc y tamaño del bloque',
-    chiefToken?.creature_model === 'race-orc' && chiefToken.model_form == null && chiefToken.size === 2,
+    'Enemigos homebrew: colocada a mano, la figura de la raza viaja en el stage con el tamaño del bloque',
+    chiefToken?.creature_model == null && chiefToken.stage?.startsWith('placed:fig1:') && chiefToken.size === 2,
     JSON.stringify(chiefToken),
   );
+  chiefToken.hidden = false;
+  await dm.evaluate(() => Board.close());
 
+  // En un encuentro preparado el stage guarda el encuentro: la figura va como creature_model race-<clave> (034).
+  const prepareRaceEncounter = async (title, creature) => {
+    const modal = dm.locator('#modal');
+    await dm.getByRole('tab', { name: 'Preparar', exact: true }).click();
+    await dm.getByRole('button', { name: '+ Preparar encuentro', exact: true }).click();
+    await modal.locator('[name=name]').fill(title);
+    await modal.getByRole('button', { name: 'Crear', exact: true }).click();
+    await dm.waitForFunction(title => Encounters.list().some(e => e.name === title), title);
+    const encId = await dm.evaluate(title => Encounters.list().find(e => e.name === title).id, title);
+    const card = dm.locator(`details.prepared[data-id="${encId}"]`);
+    if (!(await card.evaluate(d => d.open))) await card.locator('summary').click();
+    await card.locator('[data-action=prep-srd]').click();
+    await modal.locator('#monster-q').fill(creature.name);
+    await modal.locator(`[data-action=bes-add][data-id="${creature.id}"]`).click();
+    await modal.locator('[data-action=bes-commit]').click();
+    await dm.waitForFunction(id => Encounters.get(id)?.monsters.length === 1, encId);
+    const member = await dm.evaluate(id => Encounters.get(id).monsters[0], encId);
+    const stage = 'enc:' + encId + ':' + member.uid;
+    store.tokens.push({
+      id: 'staged-' + encId,
+      name: creature.name,
+      map_id: 'cueva',
+      kind: 'monster',
+      size: 2,
+      x: 4,
+      y: 10,
+      hidden: true,
+      stage,
+    });
+    return { encId, card, stage };
+  };
+  const warrior = await dm.evaluate(async () => {
+    const book = (await Cloud.libraryBooks()).find(b => b.title === 'Homebrew del DM').id;
+    const data = await Homebrew.save(book, 'creature', {
+      name: 'Guerrero de colmillo',
+      race: CampaignData.races.find(r => r.name === 'Orco' && r.source === 'VGM').id,
+      type: 'humanoide',
+      size: 'Grande',
+      cr: 2,
+      ac: 14,
+      hp: 30,
+      ab: [16, 12, 14, 10, 11, 10],
+      mini: { race: true },
+    });
+    await Homebrew.load();
+    await MonsterUI.load(true);
+    return { id: data.id, name: data.name };
+  });
+  const ambush = await prepareRaceEncounter('Emboscada de colmillos', warrior);
+  await ambush.card.locator('[data-action=prep-launch]').click();
+  await dm.waitForFunction(id => Encounters.get(id)?.launched, ambush.encId);
+  const warriorToken = store.tokens.find(t => t.stage === ambush.stage);
+  check(
+    'Enemigos homebrew: lanzada desde un encuentro preparado, la ficha guarda creature_model race-orc',
+    warriorToken?.creature_model === 'race-orc' && warriorToken.character_id && warriorToken.size === 2,
+    JSON.stringify(warriorToken),
+  );
+
+  await openTokensParty();
+  await dm.locator('[data-action=bd-token-tab]').filter({ hasText: 'En el mapa' }).click();
+  await dm.locator(`[data-action=bd-select][data-id="${warriorToken.id}"]`).click();
   await dm.locator('#board-card [data-action=bd-token-edit]').click();
   const modal = dm.locator('#modal');
   const select = modal.locator('select[name=creature_model]');
@@ -497,16 +570,15 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
     value: el.value,
     label: el.selectedOptions[0]?.textContent || '',
   }));
-  await modal.locator('input[name=hidden]').uncheck();
   await modal.getByRole('button', { name: 'Guardar', exact: true }).click();
   await modal.waitFor({ state: 'hidden' });
   check(
-    'Enemigos homebrew: editar ficha conserva race-orc, muestra Figura de la raza (Orco) y publica visible',
+    'Enemigos homebrew: editar la ficha conserva race-orc y muestra Figura de la raza (Orco)',
     dialogRaceLabel.value === 'race-orc' &&
       dialogRaceLabel.label === 'Figura de la raza (Orco)' &&
-      chiefToken.creature_model === 'race-orc' &&
-      chiefToken.size === 2 &&
-      chiefToken.hidden === false,
+      warriorToken.creature_model === 'race-orc' &&
+      warriorToken.size === 2,
+    JSON.stringify({ dialogRaceLabel, warriorToken }),
   );
   await dm.evaluate(() => Board.close());
 
@@ -558,15 +630,14 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
       page.on('pageerror', e => errors.push(`Enemigos homebrew (${label}): ${e.message}`));
       await page.goto(base + url);
       await page.waitForFunction(
-        id => Board._state().mapId === 'cueva' && !!Board._tokenArt(id)?.hasSprite,
-        chiefToken.id,
+        ids => Board._state().mapId === 'cueva' && ids.every(id => !!Board._tokenArt(id)?.hasSprite),
+        [chiefToken.id, warriorToken.id],
       );
       const result = await page.evaluate(
-        id =>
+        ids =>
           new Promise(resolve =>
             requestAnimationFrame(() =>
               requestAnimationFrame(() => {
-                const art = Board._tokenArt(id);
                 const expected = Miniatures.appearanceKey(Miniatures.raceFigure('orc'));
                 const canvas = document.getElementById('board');
                 const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -579,22 +650,21 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
                 }
                 resolve({
                   enemies: Board._state().party.enemyNpcs.length,
-                  art,
+                  art: ids.map(id => Board._tokenArt(id)),
                   expected,
                   painted,
                 });
               }),
             ),
           ),
-        chiefToken.id,
+        [chiefToken.id, warriorToken.id],
       );
       check(
-        `Enemigos homebrew (${label}): sin fichas enemigas dibuja la figura de la raza, no el emblema`,
+        `Enemigos homebrew (${label}): sin fichas enemigas dibuja la figura de la raza (a mano y de encuentro), no el emblema`,
         result.enemies === 0 &&
-          result.art.creature === null &&
-          result.art.figure === result.expected &&
-          result.art.hasSprite &&
-          result.art.size === 2 &&
+          result.art.every(
+            art => art.creature === null && art.figure === result.expected && art.hasSprite && art.size === 2,
+          ) &&
           result.painted,
         JSON.stringify(result),
       );
@@ -604,34 +674,22 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
     await viewerContext.close();
   }
 
-  const lookout = await createRaceOrc('Vigía de colmillo');
-  const scout = await createRaceOrc('Explorador de colmillo');
-  await openTokensParty();
+  // Sin 034 la base rechaza race-*: el encuentro se lanza igual, sin la figura, y avisa.
+  const raid = await prepareRaceEncounter('Incursión de colmillos', warrior);
   await dm.evaluate(() => enemyServer('rejectRaceOnce'));
-  await dm.locator(`[data-action=bd-place-character][data-id="${lookout.id}"]`).click();
-  await dm.waitForFunction(id => Board._state().tokens.some(t => t.character_id === id), lookout.id);
-  const lookoutToken = store.tokens.find(t => t.character_id === lookout.id);
-  const firstToast = await dm.locator('#toast').innerText();
+  await raid.card.locator('[data-action=prep-launch]').click();
+  await dm.waitForFunction(id => Encounters.get(id)?.launched, raid.encId);
+  const raidToken = store.tokens.find(t => t.stage === raid.stage);
+  const toastText = await dm.locator('#toast').innerText();
   check(
-    'Enemigos homebrew: sin migración 034 reintenta sin race-* y avisa una vez',
-    lookoutToken?.creature_model === null &&
-      firstToast.includes(
+    'Enemigos homebrew: sin migración 034 el encuentro enlaza la ficha sin race-* y avisa',
+    raidToken?.character_id &&
+      raidToken.creature_model == null &&
+      toastText.includes(
         'Aplicá la migración 034_race_miniatures.sql en Supabase para que los jugadores vean la figura de la raza.',
       ),
-    firstToast,
+    JSON.stringify({ raidToken, toastText }),
   );
-
-  await dm.evaluate(() => enemyServer('rejectRaceOnce'));
-  await dm.locator(`[data-action=bd-place-character][data-id="${scout.id}"]`).click();
-  await dm.waitForFunction(id => Board._state().tokens.some(t => t.character_id === id), scout.id);
-  const scoutToken = store.tokens.find(t => t.character_id === scout.id);
-  const secondToast = await dm.locator('#toast').innerText();
-  check(
-    'Enemigos homebrew: segundo fallo sin 034 reintenta sin repetir el aviso en la misma sesión',
-    scoutToken?.creature_model === null && !secondToast.includes('034_race_miniatures.sql'),
-    secondToast,
-  );
-  await dm.evaluate(() => Board.close());
 }
 
 module.exports = async function homebrewEnemies(browser, base, check, errors) {

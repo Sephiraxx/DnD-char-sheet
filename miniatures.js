@@ -425,6 +425,21 @@
     return encodePaint(next);
   }
 
+  const classPresets = {
+    artificer: { outfit: 'coat', gear: 'hammer', belt: 'vials' },
+    barbarian: { outfit: 'leathers', gear: 'greataxe', pose: 'ready' },
+    bard: { outfit: 'doublet', gear: 'lute' },
+    cleric: { outfit: 'vestments', gear: 'hammer', offhand: 'shield', neck: 'holy' },
+    druid: { outfit: 'cloak', gear: 'staff', belt: 'pouch' },
+    fighter: { outfit: 'armor', gear: 'sword', offhand: 'shield', pose: 'ready' },
+    monk: { outfit: 'tunic', gear: 'spear', pose: 'ready' },
+    paladin: { outfit: 'tabard', gear: 'sword', offhand: 'shield', neck: 'holy', pose: 'ready' },
+    ranger: { outfit: 'leathers', gear: 'bow', headwear: 'hood' },
+    rogue: { outfit: 'leathers', gear: 'dagger', offhand: 'dagger', headwear: 'hood' },
+    sorcerer: { outfit: 'robe', gear: 'staff', neck: 'pendant' },
+    warlock: { outfit: 'coat', gear: 'book', headwear: 'cowl', neck: 'skull' },
+    wizard: { outfit: 'robe', gear: 'staff', offhand: 'book', headwear: 'hat' },
+  };
   function matchRace(sheet = {}) {
     const name = String(sheet.race || '')
       .trim()
@@ -459,10 +474,11 @@
     const key = matchRace(sheet);
     return key && key !== 'other' ? key : null;
   }
+  // La figura que recibe un personaje de esa raza sin altura ni clase.
   function raceFigure(key) {
     if (typeof key !== 'string' || key === 'other' || !Object.hasOwn(parts.race, key)) return null;
     const profile = root.MiniatureAncestries.appearance(key);
-    return clean({ ...profile, race: key, height: profile.height, gear: 'none' });
+    return clean({ ...profile, race: key, height: profile.height });
   }
   function initial(sheet) {
     const race = matchRace(sheet) || (sheet.race ? 'other' : 'human');
@@ -477,7 +493,7 @@
       race,
       height: parsed >= 50 && parsed <= 300 ? parsed : profile.height,
       ...(parsed >= 50 && parsed <= 300 && parsed !== profile.height && { heightMode: 'custom' }),
-      gear: sheet.classId === 'bard' ? 'lute' : 'none',
+      ...(classPresets[sheet.classId] || {}),
     });
   }
   function draw(ctx, raw, size, headwear, closeUp = false) {
@@ -1391,6 +1407,80 @@
     model.height = Math.min(max, Math.max(min, model.height));
     return model;
   }
+  // Parte visual de un token enemigo, que viaja en stage (máximo 120 caracteres).
+  // El prefijo versiona el orden de las opciones. Se conserva la pintura si cabe completa.
+  const tokenFigureParts = [
+    'gender',
+    'build',
+    'ears',
+    'hair',
+    'outfit',
+    'headwear',
+    'eyewear',
+    'scar',
+    'beard',
+    'neck',
+    'belt',
+    'gear',
+    'offhand',
+    'pose',
+  ];
+  const tokenFigureColors = [
+    'skin',
+    'woodColor',
+    'cloth',
+    'hairColor',
+    'accent',
+    'headColor',
+    ...Object.keys(forgedColors),
+  ];
+  function tokenFigureOptions(race) {
+    const A = root.MiniatureAncestries;
+    return {
+      ...Object.fromEntries(tokenFigureParts.map(key => [key, Object.keys(parts[key])])),
+      feature: Object.keys(A.features[race] || {}),
+      hornStyle: Object.keys(A.faceOptions(race).horns || {}),
+      ancestry: Object.keys(A.ancestries),
+      crest: Object.keys(crestOptions),
+      size: ['medium', 'small'],
+      heightMode: ['custom'],
+    };
+  }
+  const tokenPart = (value, options) => paintAlphabet[options.indexOf(value) + 1];
+  function tokenFigureStage(raw, placed) {
+    const model = boardAppearance(raw);
+    if (!model) return placed ? 'placed' : null;
+    const choices = tokenFigureOptions(model.race);
+    const appearance =
+      tokenPart(model.race, Object.keys(parts.race)) +
+      Object.entries(choices)
+        .map(([key, options]) => tokenPart(model[key], options))
+        .join('') +
+      model.height.toString(36).padStart(2, '0') +
+      model.facing.toString(36).padStart(2, '0') +
+      tokenFigureColors.map(key => model[key]?.slice(1) || '_').join('');
+    const stage = (placed ? 'placed:' : '') + 'fig1:' + appearance;
+    return model.paint && stage.length + model.paint.length + 1 <= 120 ? stage + '.' + model.paint : stage;
+  }
+  function tokenFigure(stage) {
+    const match = /^(?:placed:)?fig1:([\w-]+)(?:\.(.+))?$/.exec(stage || '');
+    if (!match) return null;
+    const [, appearance, paint] = match;
+    const race = Object.keys(parts.race)[paintAlphabet.indexOf(appearance[0]) - 1];
+    if (!race) return null;
+    const raw = { race, paint };
+    let i = 1;
+    for (const [key, options] of Object.entries(tokenFigureOptions(race)))
+      raw[key] = options[paintAlphabet.indexOf(appearance[i++]) - 1];
+    if (!/^[0-9a-z]{4}$/.test(appearance.slice(i, i + 4))) return null;
+    raw.height = parseInt(appearance.slice(i, i + 2), 36);
+    raw.facing = parseInt(appearance.slice(i + 2, i + 4), 36);
+    i += 4;
+    const colors = appearance.slice(i).match(/_|[a-f0-9]{6}/g);
+    if (colors?.length !== tokenFigureColors.length || colors.join('') !== appearance.slice(i)) return null;
+    for (const [index, key] of tokenFigureColors.entries()) if (colors[index] !== '_') raw[key] = '#' + colors[index];
+    return clean(raw);
+  }
   const { pixelsPerSquare } = root.MiniatureMesh;
   const boardAngles = [0, 45, 90, 135, 180, 225, 270, 315];
   // Independent of setPixelStyle: one art-resolution canvas per appearance, view and visible facing.
@@ -1650,6 +1740,8 @@
     creatureSprite,
     appearanceKey,
     boardAppearance,
+    tokenFigureStage,
+    tokenFigure,
     boardPack,
     setPixelStyle,
     get pixelDensity() {

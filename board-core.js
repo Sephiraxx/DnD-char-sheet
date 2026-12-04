@@ -1058,10 +1058,12 @@
     show?.(RACE_MIGRATION_MSG);
     return true;
   }
-  function blockTokenAppearance(block) {
+  // La figura de la raza viaja en el stage de la ficha (fig1:…). Las fichas de un encuentro preparado ya usan el
+  // stage para el encuentro, así que esas piden `raceModel` y la llevan como creature_model race-<clave> (034).
+  function blockTokenAppearance(block, { raceModel = false } = {}) {
     const size = sizeFor(block.size);
     if (block.mini?.race) {
-      const key = block.race ? root.Miniatures?.raceKey?.({ raceId: block.race }) || null : null;
+      const key = raceModel && block.race ? root.Miniatures?.raceKey?.({ raceId: block.race }) || null : null;
       return { size, creature_model: key ? 'race-' + key : null, model_form: null };
     }
     return {
@@ -1081,6 +1083,18 @@
     };
   }
   function characterTokenSpec(row, spot, combatant = null) {
+    const data = row.data;
+    const C = root.CreatureMiniatures;
+    const appearance = data?.friendlyNpc || data?.enemyNpc ? C?.sheetChoice(data) : null;
+    const blockSize = data?.block?.size && !data.creatureModel ? sizeFor(data.block.size) : undefined;
+    const creature = appearance && C.selection(row.name, appearance.model, appearance.form, blockSize);
+    const size = blockSize ?? C?.footprints[creature?.size];
+    const form = appearance?.form ?? creature?.age ?? creature?.variant;
+    const mini = {
+      ...(appearance && { creature_model: appearance.model }),
+      ...((appearance || form != null) && { model_form: form ?? null }),
+      ...(size && { size }),
+    };
     if (row?.data?.enemyNpc === true) {
       return {
         kind: 'monster',
@@ -1090,15 +1104,17 @@
         name: row.name,
         stage: 'placed',
         hidden: combatant ? !!combatant.hidden : true,
+        ...mini,
         x: spot.x,
         y: spot.y,
       };
     }
     return {
-      kind: 'pc',
+      kind: appearance ? 'npc' : 'pc',
       character_id: row.id,
       name: row.name,
       hidden: false,
+      ...mini,
       x: spot.x,
       y: spot.y,
     };

@@ -24,11 +24,17 @@ test('raceKey y raceFigure resuelven toda raza del catálogo y coinciden con ini
   assert.equal(M.raceFigure(null), null);
 });
 
-test('blockTokenAppearance devuelve race-* con Miniatures y null sin él', () => {
+test('blockTokenAppearance devuelve race-* solo para fichas de encuentro, con Miniatures, y null sin él', () => {
   const g = load([...LOGIC, 'board-core.js']);
   const BC = g.BoardCore;
+  const race = { raceModel: true };
+  // Sin raceModel la figura viaja en el stage (fig1:…), no en creature_model.
   assert.deepEqual(
     { ...BC.blockTokenAppearance({ size: 'Mediano', race: 'orc-VGM', mini: { race: true } }) },
+    { size: 1, creature_model: null, model_form: null },
+  );
+  assert.deepEqual(
+    { ...BC.blockTokenAppearance({ size: 'Mediano', race: 'orc-VGM', mini: { race: true } }, race) },
     {
       size: 1,
       creature_model: 'race-orc',
@@ -36,7 +42,7 @@ test('blockTokenAppearance devuelve race-* con Miniatures y null sin él', () =>
     },
   );
   assert.deepEqual(
-    { ...BC.blockTokenAppearance({ size: 'Grande', race: 'half-orc-PHB', mini: { race: true } }) },
+    { ...BC.blockTokenAppearance({ size: 'Grande', race: 'half-orc-PHB', mini: { race: true } }, race) },
     {
       size: 2,
       creature_model: 'race-halfOrc',
@@ -44,7 +50,7 @@ test('blockTokenAppearance devuelve race-* con Miniatures y null sin él', () =>
     },
   );
   assert.deepEqual(
-    { ...BC.blockTokenAppearance({ size: 'Mediano', race: 'thri-kreen-AAG', mini: { race: true } }) },
+    { ...BC.blockTokenAppearance({ size: 'Mediano', race: 'thri-kreen-AAG', mini: { race: true } }, race) },
     {
       size: 1,
       creature_model: 'race-thri-kreen',
@@ -68,7 +74,7 @@ test('blockTokenAppearance devuelve race-* con Miniatures y null sin él', () =>
     },
   );
   assert.deepEqual(
-    { ...BC.blockTokenAppearance({ size: 'Mediano', race: '', mini: { race: true } }) },
+    { ...BC.blockTokenAppearance({ size: 'Mediano', race: '', mini: { race: true } }, race) },
     {
       size: 1,
       creature_model: null,
@@ -77,7 +83,7 @@ test('blockTokenAppearance devuelve race-* con Miniatures y null sin él', () =>
   );
 
   const standalone = require('../board-core');
-  assert.deepEqual(standalone.blockTokenAppearance({ size: 'Mediano', race: 'orc-VGM', mini: { race: true } }), {
+  assert.deepEqual(standalone.blockTokenAppearance({ size: 'Mediano', race: 'orc-VGM', mini: { race: true } }, race), {
     size: 1,
     creature_model: null,
     model_form: null,
@@ -151,4 +157,25 @@ test('campaign-archive valida tokens race-* válidos en npc y monster y rechaza 
   assert.ok(g.CampaignArchive.validate({ ...base, tokens: [tok('npc', 'race-thri-kreen')] }));
   assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('monster', 'race-other')] }));
   assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'race-orc')] }));
+});
+
+test('sin 034 el aviso de la migración sale una sola vez y reconoce el error de la restricción', () => {
+  const BC = require('../board-core');
+  const shown = [];
+  assert.equal(
+    BC.warnRaceMigration(msg => shown.push(msg)),
+    true,
+  );
+  assert.equal(
+    BC.warnRaceMigration(msg => shown.push(msg)),
+    false,
+  );
+  assert.deepEqual(shown, [BC.RACE_MIGRATION_MSG]);
+  assert.ok(
+    BC.isRaceModelCheckError(
+      Error('new row for relation "map_tokens" violates check constraint "map_tokens_creature_model_allowed"'),
+    ),
+  );
+  assert.equal(BC.isRaceModelCheckError(Error('No hay casillas libres en este mapa.')), false);
+  assert.ok(BC.isRaceModel('race-orc') && !BC.isRaceModel('orc') && !BC.isRaceModel(null));
 });

@@ -714,3 +714,20 @@
     grid-column: 1 / -1;
   }
 }
+
+.npc-mini [data-npc-creature][hidden] {
+  display: none;
+}
+.npc-mini-preview {
+  margin: 0;
+  text-align: center;
+}
+.npc-mini-preview canvas {
+  display: block;
+  margin-inline: auto;
+  max-inline-size: 100%;
+  image-rendering: pixelated;
+}
+.npc-mini-preview canvas[hidden] {
+  display: none;
+}
