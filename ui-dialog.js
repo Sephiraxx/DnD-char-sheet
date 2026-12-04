@@ -4,6 +4,7 @@ const UIDialog = (() => {
   const focusable = 'button, input, select, textarea, a[href], summary, iframe, [tabindex]';
   let clicked;
   let rule;
+  let nestedId = 0;
 
   const escape = value =>
     String(value ?? '').replace(
@@ -167,7 +168,13 @@ const UIDialog = (() => {
   }
 
   function show(title, html, submit, saveLabel = 'Guardar', options = {}) {
-    const dialog = document.getElementById('modal');
+    const id = options.nested ? 'nested-dialog-' + ++nestedId : 'dialog';
+    const dialog = options.nested ? document.createElement('dialog') : document.getElementById('modal');
+    if (options.nested) {
+      dialog.classList.add('ui-nested-dialog');
+      dialog.setAttribute('aria-labelledby', id + '-title');
+      document.body.append(dialog);
+    }
     const previous = dialog.open ? sessions.get(dialog) : null;
     const trigger = options.opener || clicked || document.activeElement;
     const opener = dialog.contains(trigger) ? previous?.opener : trigger;
@@ -184,12 +191,14 @@ const UIDialog = (() => {
         ? `<button class="ui-button ui-secondary" type="submit" name="dialog-submit" value="continue">${escape(options.repeatLabel)}</button>`
         : '';
     const cancelLabel = options.done || (submit ? 'Cancelar' : 'Listo');
-    const head = `<header class="modal-head ui-dialog-head"><h2 id="dialog-title">${escape(title)}</h2>${closeButton()}</header>`;
-    const contents = `<div class="modal-body ui-dialog-body">${html}<p class="form-error" id="form-error" role="alert"></p></div><footer class="modal-actions ui-dialog-actions"><button type="button" class="ui-button ui-quiet" data-close>${cancelLabel}</button>${primarySubmit}${repeatSubmit}</footer>`;
-    const container = document.getElementById('modal-content');
-    container.innerHTML = options.form === false ? head + contents : `<form id="dialog-form">${head}${contents}</form>`;
-    const form = container.querySelector('form#dialog-form');
-    const error = container.querySelector('#form-error');
+    const formId = id + '-form';
+    const errorId = options.nested ? id + '-error' : 'form-error';
+    const head = `<header class="modal-head ui-dialog-head"><h2 id="${id}-title">${escape(title)}</h2>${closeButton()}</header>`;
+    const contents = `<div class="modal-body ui-dialog-body">${html}<p class="form-error" id="${errorId}" role="alert"></p></div><footer class="modal-actions ui-dialog-actions"><button type="button" class="ui-button ui-quiet" data-close>${cancelLabel}</button>${primarySubmit}${repeatSubmit}</footer>`;
+    const container = options.nested ? dialog : document.getElementById('modal-content');
+    container.innerHTML = options.form === false ? head + contents : `<form id="${formId}">${head}${contents}</form>`;
+    const form = container.querySelector('form');
+    const error = container.querySelector('#' + errorId);
     form?.addEventListener('submit', async event => {
       event.preventDefault();
       const button = form.querySelector('button[type=submit]');
@@ -220,7 +229,16 @@ const UIDialog = (() => {
     }
     open(dialog, opener, previous);
     const session = sessions.get(dialog);
-    session.onClose = options.onClose;
+    const parent = options.nested && trigger?.closest('dialog');
+    const closeNested = () => {
+      if (!parent.open && dialog.open) dialog.close();
+    };
+    parent?.addEventListener('close', closeNested);
+    session.onClose = () => {
+      if (options.nested) dialog.remove();
+      parent?.removeEventListener('close', closeNested);
+      options.onClose?.();
+    };
     return form;
   }
 

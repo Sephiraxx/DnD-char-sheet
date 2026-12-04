@@ -371,7 +371,7 @@
 }
 
 /* Editor de conjuros. */
-[data-ui-style] #modal:modal:has(.hb-spell-tabs) {
+[data-ui-style] :is(#modal, .ui-nested-dialog):modal:has(.hb-spell-tabs) {
   width: min(700px, calc(100% - 32px));
 }
 .hb-spell-tabs {
@@ -471,13 +471,250 @@
   margin: 8px 0 4px;
 }
 @media (max-width: 599px) {
-  [data-ui-style] #modal:modal:has(.hb-spell-tabs) {
+  [data-ui-style] :is(#modal, .ui-nested-dialog):modal:has(.hb-spell-tabs) {
     width: 100%;
   }
   .hb-spell-area-preview {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* Constructor de enemigos. */
+[data-ui-style] #modal:modal:has(.hb-enemy-tabs) {
+  width: min(620px, calc(100% - 32px));
+}
+
+.hb-enemy-tabs {
+  position: sticky;
+  top: -12px;
+  z-index: 2;
+  display: flex;
+  gap: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: -12px calc(-1 * var(--dialog-gutter)) 0;
+  padding-inline: var(--dialog-gutter);
+  /* La superficie del diálogo es translúcida: debajo va el fondo de la página para que no se vea lo que se desplaza. */
+  background: linear-gradient(var(--ui-surface), var(--ui-surface)), var(--ui-page);
+}
+
+[data-ui-style] .hb-enemy-tabs .ui-tab {
+  flex: 0 0 auto;
+  padding-inline: clamp(7px, 1.2vw, 13px);
+  min-height: 40px;
+}
+
+#modal:has(.hb-enemy-tabs) .ui-dialog-actions [data-close] {
+  margin-inline-end: auto;
+}
+
+.hb-enemy-panel,
+.hb-enemy-grid,
+.hb-enemy-summary [data-enemy-summary],
+.hb-enemy-panel [data-enemy-names],
+.hb-enemy-panel [data-action-fx][open] {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hb-enemy-panel [hidden],
+.hb-enemy-panel[hidden] {
+  display: none !important;
+}
+
+.hb-enemy-panel fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.hb-enemy-panel legend,
+.hb-enemy-panel h4 {
+  margin: 8px 0 4px;
+}
+
+.hb-enemy-panel .ui-field :is(input, select, textarea),
+.hb-enemy-spell select {
+  width: 100%;
+  min-width: 0;
+}
+
+.hb-enemy-panel .ui-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.hb-enemy-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hb-enemy-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hb-enemy-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.hb-enemy-grid-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.hb-enemy-grid-9 {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+
+.hb-enemy-grid-6 .ui-field,
+.hb-enemy-grid-9 .ui-field {
+  text-align: center;
+}
+
+.hb-enemy-grid
+  :is([name^='slot-'], [name='str'], [name='dex'], [name='con'], [name='int'], [name='wis'], [name='cha']) {
+  padding-inline: 3px;
+  text-align: center;
+}
+
+.hb-enemy-grid [data-mod] {
+  color: var(--ui-gold);
+}
+
+.hb-enemy-picker details {
+  padding-block: 5px;
+  border-block-end: 1px solid var(--ui-line);
+}
+
+.hb-enemy-picker details .hb-enemy-mini-grid {
+  margin-top: 8px;
+}
+
+.hb-enemy-picker [data-mini-form] {
+  max-width: 15rem;
+}
+
+.hb-enemy-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+}
+
+[data-ui-style] .ui-button.hb-enemy-mini {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  gap: 3px;
+  padding: 6px 4px 8px;
+  text-align: center;
+  white-space: normal;
+  font-size: 0.77rem;
+  line-height: 1.2;
+}
+
+.hb-enemy-mini :is(canvas, .hb-enemy-sigil) {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.hb-enemy-sigil {
+  display: grid;
+  place-items: center;
+  font-size: 1.8rem;
+}
+
+.hb-enemy-action,
+.hb-enemy-trait,
+.hb-enemy-spell {
+  display: grid;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.hb-enemy-action {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-inset);
+}
+
+.hb-enemy-action > div {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.hb-enemy-action .hb-enemy-meta {
+  grid-column: 1;
+}
+
+.hb-enemy-meta,
+.hb-enemy-summary span {
+  font-size: 0.85rem;
+  color: var(--ui-muted);
+}
+
+.hb-enemy-summary [data-enemy-summary] {
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-control-radius);
+  background: var(--ui-inset);
+}
+
+.hb-enemy-trait {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+}
+
+.hb-enemy-spell {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) auto;
+}
+
+.hb-enemy-spell-results {
+  display: grid;
+  gap: 4px;
+  max-height: 13rem;
+  overflow-y: auto;
+}
+
+.hb-enemy-spell-results .ui-button {
+  height: auto;
+  justify-content: start;
+  text-align: start;
+  white-space: normal;
+}
+
+.hb-enemy-panel [data-defense-chips] {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 599px) {
+  [data-ui-style] #modal:modal:has(.hb-enemy-tabs) {
+    width: 100%;
+  }
+
+  .hb-enemy-grid-5,
+  .hb-enemy-grid-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hb-enemy-grid-9 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .hb-enemy-trait {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .hb-enemy-trait .ui-field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .npc-mini [data-npc-creature][hidden] {
   display: none;
 }

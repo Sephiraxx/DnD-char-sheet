@@ -256,8 +256,14 @@ const TableExtras = (() => {
       ({ bookId, data }) =>
         `<div class="list-row"><div><b>${esc(data.name)}</b><p class="small muted">${data.level ? 'Nivel ' + esc(data.level) : 'Truco'} · ${esc(Homebrew.book(bookId).title)}</p></div><div class="actions">${dmButton('Editar', 'homebrew-spell-edit', 'quiet', `data-id="${esc(data.id)}"`)}</div></div>`,
     );
-    const hbRows =
-      spells.length || hb.length ? `<div class="party-list">${spellRows.join('')}${legacyRows.join('')}</div>` : '';
+    const enemyRows = Homebrew.state.entries
+      .filter(e => e.kind === 'creature' && Homebrew.book(e.bookId)?.mine)
+      .map(({ data }) => {
+        const id = `data-id="${esc(data.id)}"`;
+        return `<div class="list-row"><div><b>${esc(data.name)}</b><p class="small muted">Enemigo · ${esc(data.type)}</p></div><div class="actions">${dmButton('Editar', 'homebrew-enemy-edit', 'quiet', id)}${dmButton('Sumar', 'homebrew-enemy-add', 'quiet', id)}${dmButton('✕', 'homebrew-enemy-remove', 'quiet', `${id} aria-label="Quitar ${esc(data.name)}"`)}</div></div>`;
+      });
+    const rows = [...enemyRows, ...spellRows, ...legacyRows].join('');
+    const hbRows = rows ? `<div class="party-list">${rows}</div>` : '';
     return (
       dmSection('Botín de la party', lootRows, {
         meta: lootRows ? '' : dmMeta('Sin botín para repartir.'),
@@ -278,6 +284,7 @@ const TableExtras = (() => {
             'Qué podés agregar a Homebrew',
             'Creá conjuros y elegí si los compartís con esta mesa. Desde Mesa los jugadores también pueden sumar objetos y leer las reglas propias.',
           ) +
+          dmButton('+ Nuevo enemigo', 'homebrew-enemy-new', 'quiet') +
           dmButton('+ Nuevo conjuro', 'homebrew-spell-new', 'quiet') +
           dmButton('+ Agregar', 'homebrew-new', 'quiet'),
       })
@@ -491,6 +498,32 @@ const TableExtras = (() => {
         homebrewForm();
       },
       'homebrew-spell-new': e => HomebrewSpellUI.open({ campaign: ctx.party.campaign, opener: e }),
+      'homebrew-enemy-new': async e => {
+        const campaign = ctx.party.campaign;
+        await OfficialContent.ready();
+        if (ctx.party?.campaign.id === campaign.id) HomebrewEnemyUI.open({ campaign, opener: e });
+      },
+      'homebrew-enemy-edit': async e => {
+        const campaign = ctx.party.campaign;
+        const entry = Homebrew.entry(e.dataset.id);
+        if (entry?.kind !== 'creature' || !Homebrew.book(entry.bookId)?.mine) return;
+        await OfficialContent.ready();
+        if (ctx.party?.campaign.id === campaign.id) HomebrewEnemyUI.open({ data: entry.data, campaign, opener: e });
+      },
+      'homebrew-enemy-add': e => {
+        const entry = Homebrew.entry(e.dataset.id);
+        if (entry?.kind === 'creature' && Homebrew.book(entry.bookId)?.mine)
+          HomebrewEnemyUI.addDialog(entry.data, ctx.party.campaign, e);
+      },
+      'homebrew-enemy-remove': async e => {
+        const entry = Homebrew.entry(e.dataset.id);
+        if (
+          entry?.kind === 'creature' &&
+          Homebrew.book(entry.bookId)?.mine &&
+          confirm(`¿Quitar «${entry.data.name}» de tu homebrew?`)
+        )
+          await Homebrew.remove(entry.bookId, 'creature', entry.data.id);
+      },
       'homebrew-spell-edit': e => {
         const entry = Homebrew.entry(e.dataset.id);
         if (entry && Homebrew.book(entry.bookId)?.mine)

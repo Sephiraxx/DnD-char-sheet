@@ -37,6 +37,7 @@ const Encounters = (() => {
   ];
   // El tablero usa estos ids para encontrar las fichas ocultas.
   const uid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const launches = new Map();
   let snapshot = { id: null, rows: [], error: '' };
   let queue = Promise.resolve();
   function enqueue(fn) {
@@ -104,7 +105,14 @@ const Encounters = (() => {
     );
   }
   function addMonsters(id, rows) {
-    return update(id, enc => enc.monsters.push(...rows.map(m => ({ ...m, uid: m.uid || uid() }))));
+    const members = rows.map(m => {
+      const data = m.monsterId && MonsterUI.byId(m.monsterId)?.homebrew?.data;
+      const appearance = Homebrew.hasCreatureBlock(data)
+        ? { homebrewId: data.id, size: data.size, mini: data.mini }
+        : {};
+      return { ...m, ...appearance, uid: m.uid || uid() };
+    });
+    return update(id, enc => enc.monsters.push(...members));
   }
   async function addGenerated(campaignId, target, draft) {
     if (!current || !party || campaignId !== current) throw Error('Abrí la mesa donde querés guardar el encuentro.');
@@ -270,24 +278,52 @@ const Encounters = (() => {
   async function launch(id, askInitiative = true) {
     const enc = get(id);
     if (!enc?.monsters.length) throw Error('Agregá criaturas al encuentro primero.');
-    if (enc.monsters.some(m => m.monsterId)) await MonsterUI.load();
-    const npcs = new Map(enc.monsters.filter(m => m.npcId).map(m => [m.npcId, DmFriendlyUI.rowFor(m.npcId)]));
+    const key = current + ':' + id;
+    const revision = JSON.stringify(enc);
+    let progress = launches.get(key);
+    if (progress?.pending) return;
+    if (progress?.revision !== revision) {
+      progress = { revision, links: new Map(), sheets: new Map(), names: new Map() };
+      launches.set(key, progress);
+    }
+    progress.pending = true;
+    try {
+      await launchPrepared(party.campaign, enc, askInitiative, progress);
+      launches.delete(key);
+    } finally {
+      progress.pending = false;
+    }
+  }
+  async function launchPrepared(campaign, enc, askInitiative, progress) {
+    const members = enc.monsters.map((m, i) => (m.uid ? m : { ...m, uid: 'member-' + i }));
+    if (members.some(m => m.monsterId)) await MonsterUI.load();
+    const templates = new Map();
+    for (const member of members) {
+      const data = member.homebrewId
+        ? Homebrew.entry(member.homebrewId)?.data
+        : MonsterUI.byId(member.monsterId)?.homebrew?.data;
+      if (Homebrew.hasCreatureBlock(data)) templates.set(member.uid, data);
+      else if (member.homebrewId) throw Error(`No encontré «${member.name}» en tus criaturas homebrew.`);
+    }
+    if (templates.size) await OfficialContent.ready();
+    if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
+    const npcs = new Map(members.filter(m => m.npcId).map(m => [m.npcId, DmFriendlyUI.rowFor(m.npcId)]));
     const active = party.encounter?.active;
     const custom = party.encounter?.initiative_mode && party.encounter.initiative_mode !== 'individual';
     if (active && !askInitiative) throw Error('Terminá el combate antes de cambiar la iniciativa.');
     const requestIndividual = askInitiative && !(active && custom);
     if (requestIndividual && custom) await encounterChange(() => Cloud.setInitiativeOrder(current, 'individual', []));
-    const links = [];
     await actions['init-party']();
     await encounterChange(async () => {
       const groups = new Map();
-      for (const m of enc.monsters) {
+      for (const m of members) {
+        if (progress.links.has(m.uid)) continue;
         if (!m.npcId) {
           groups.set(m.name, [...(groups.get(m.name) || []), m]);
           continue;
         }
         const row = npcs.get(m.npcId);
-        links.push({
+        progress.links.set(m.uid, {
           stage: 'enc:' + enc.id + ':' + m.uid,
           combatantId: await DmFriendlyUI.addToTracker(row.id),
           npcId: row.id,
@@ -296,30 +332,66 @@ const Encounters = (() => {
         });
       }
       for (const [name, ms] of groups) {
-        const names = await MonsterUI.claimNames(name, ms.length);
-        for (let i = 0; i < ms.length; i++) {
-          const m = ms[i];
+        const pending = ms.filter(m => !progress.names.has(m.uid));
+        const names = pending.length
+          ? await MonsterUI.claimNames(
+              name,
+              pending.length,
+              ms.some(m => templates.has(m.uid)),
+            )
+          : [];
+        pending.forEach((m, i) => progress.names.set(m.uid, names[i]));
+        for (const m of ms) {
+          if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
+          const name = progress.names.get(m.uid);
+          const data = templates.get(m.uid);
+          if (data) {
+            let row = progress.sheets.get(m.uid);
+            if (!row) {
+              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, { name: name.slice(0, 100), hp: m.hp });
+              row = await HomebrewEnemyUI.createSheet(campaign, sheet);
+              progress.sheets.set(m.uid, row);
+            }
+            progress.links.set(m.uid, {
+              stage: 'enc:' + enc.id + ':' + m.uid,
+              combatantId: await DmFriendlyUI.addToTracker(row.id, false, row),
+              npcId: row.id,
+              label: initials(row.name),
+              appearance: BoardCore.blockTokenAppearance(row.data.block),
+            });
+            continue;
+          }
           const block = m.monsterId && MonsterUI.byId(m.monsterId);
           const added = await Cloud.addCombatant(
             current,
-            { kind: 'monster', name: names[i], init: d20() + (m.initMod || 0), tiebreak: m.initMod || 0 },
+            { kind: 'monster', name, init: d20() + (m.initMod || 0), tiebreak: m.initMod || 0 },
             block
               ? MonsterUI.profile(block, m.hp)
               : { hp: m.hp, max_hp: m.hp, ac: m.ac, saves: m.saves || {}, monster_id: m.monsterId || null },
           );
-          links.push({
+          progress.links.set(m.uid, {
             stage: 'enc:' + enc.id + ':' + m.uid,
             combatantId: added.id,
-            name: names[i],
-            label: initials(names[i]),
+            name,
+            label: initials(name),
           });
         }
       }
     });
-    await placeOnBoard(enc, links);
-    await announce(enc.style, enc.cry, enc.monsters.length, await themeFor(enc));
-    if (requestIndividual) await send('roll-request', { type: 'initiative', id: '', label: 'Iniciativa' });
-    await update(id, e => (e.launched = true));
+    if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
+    if (!progress.placed) {
+      await placeOnBoard(enc, [...progress.links.values()]);
+      progress.placed = true;
+    }
+    if (!progress.announced) {
+      await announce(enc.style, enc.cry, enc.monsters.length, await themeFor(enc));
+      progress.announced = true;
+    }
+    if (requestIndividual && !progress.requested) {
+      await send('roll-request', { type: 'initiative', id: '', label: 'Iniciativa' });
+      progress.requested = true;
+    }
+    await update(enc.id, e => (e.launched = true), enc);
     toast(
       `«${enc.name}» en juego: ${enc.monsters.length} criatura(s).${requestIndividual ? ' Se pidió iniciativa.' : ''}`,
     );

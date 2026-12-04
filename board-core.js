@@ -1042,6 +1042,11 @@
           : /garg/i.test(s)
             ? 4
             : 1);
+  const blockTokenAppearance = block => ({
+    size: sizeFor(block.size),
+    creature_model: block.mini?.model || null,
+    model_form: block.mini?.form ?? null,
+  });
   // Separa la party y los PNJ guardados de la mesa en tres listas ordenadas.
   function boardRoster(party) {
     const byName = (a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'es');
@@ -1062,12 +1067,13 @@
     const form = appearance?.form ?? creature?.age ?? creature?.variant;
     const mini = {
       ...(appearance && { creature_model: appearance.model }),
-      ...(form != null && { model_form: form }),
+      ...((appearance || form != null) && { model_form: form ?? null }),
       ...(size && { size }),
     };
     if (row?.data?.enemyNpc === true) {
       return {
         kind: 'monster',
+        ...(row.data.block ? blockTokenAppearance(row.data.block) : {}),
         character_id: row.id,
         combatant_id: combatant?.id || null,
         name: row.name,
@@ -1204,6 +1210,7 @@
     sizeFor,
     boardRoster,
     characterTokenSpec,
+    blockTokenAppearance,
     parseUVTT,
     gridForImage,
     gap,

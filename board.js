@@ -5372,7 +5372,13 @@
   function sizedToken(t) {
     if (t.kind === 'object') return t;
     const model = !t.character_id && creatureFor(t);
-    const size = propSizes[model?.size] || ([0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1);
+    // Una ficha preparada de un enemigo homebrew guarda el tamaño de su bloque.
+    const stagedBlock =
+      !t.combatant_id &&
+      t.stage?.startsWith('enc:') &&
+      prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid));
+    const savedSize = [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1;
+    const size = t.character_id || stagedBlock ? savedSize : propSizes[model?.size] || savedSize;
     const tokenFigure = t.kind === 'monster' && t.character_id ? Miniatures.tokenFigure(t.stage) : null;
     return {
       ...t,
@@ -10043,9 +10049,10 @@
       if (here.some(k => k.stage === stage)) continue;
       const name = total[m.name] > 1 ? m.name + ' ' + count[m.name] : m.name;
       const prior = away.find(k => k.stage === stage);
-      const modelForm = variants.get(m.uid) ?? prior?.model_form;
+      const appearance = m.homebrewId ? BC.blockTokenAppearance(m) : null;
+      const modelForm = appearance ? appearance.model_form : (variants.get(m.uid) ?? prior?.model_form);
       const model = CreatureMiniatures.selection(name, prior?.creature_model, modelForm, prior?.size);
-      const size = propSizes[model?.size] || 1;
+      const size = appearance?.size || propSizes[model?.size] || 1;
       const occupied = [...mapTokens(), ...planned]
         .filter(k => k.kind !== 'object')
         .map(k => ({ ...k, x: k.x - origin.x, y: k.y - origin.y }));
@@ -10060,7 +10067,7 @@
           hidden: true,
           stage,
           size,
-          creature_model: prior?.creature_model,
+          creature_model: appearance ? appearance.creature_model : prior?.creature_model,
           model_form: modelForm,
           show_hp: prior?.show_hp,
           ...p,
@@ -10071,7 +10078,12 @@
       if (prior)
         transfers.push({
           prior,
-          patch: { map_id: row.map_id, size, ...p, ...(modelForm != null && { model_form: modelForm }) },
+          patch: {
+            map_id: row.map_id,
+            size,
+            ...p,
+            ...(appearance || (modelForm != null && { model_form: modelForm })),
+          },
         });
       else rows.push(row);
     }

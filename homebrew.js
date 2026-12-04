@@ -500,16 +500,26 @@
   };
   function cleanMini(v, race) {
     if (v == null) return null;
-    object(v, ['model', 'race'], 'la miniatura');
-    if (v.race === true && race && v.model === undefined) return { race: true };
+    object(v, ['model', 'race', 'form'], 'la miniatura');
+    if (v.race === true && race && v.model === undefined && v.form === undefined) return { race: true };
     if (
       typeof v.model === 'string' &&
       v.race === undefined &&
       (root.CreatureMiniatures
         ? Object.hasOwn(root.CreatureMiniatures.options, v.model)
         : /^[a-z][a-z0-9-]{0,79}$/.test(v.model))
-    )
-      return { model: v.model };
+    ) {
+      if (v.form === undefined) return { model: v.model };
+      const form = string(v.form, 80, 'la forma de la miniatura');
+      if (
+        form &&
+        (root.CreatureMiniatures
+          ? !root.CreatureMiniatures.forms(v.model).some(f => (f.age || f.variant) === form)
+          : !/^[a-z0-9][a-z0-9-]*$/.test(form))
+      )
+        bad('Elegí una forma de la miniatura disponible.');
+      return { model: v.model, form };
+    }
     bad('Elegí un modelo o una miniatura de su raza.');
   }
   const structured = (v, max, label, fn) => array(v, 0, max, label).map(fn);
@@ -1500,6 +1510,25 @@
     state,
     clean,
     blockFor,
+    cleanCreatureAction: (action, save) => (save ? cleanSaveAction(action) : cleanAttack(action)),
+    creatureActionText: actionText,
+    hasCreatureBlock: d =>
+      Boolean(
+        d &&
+        [
+          'race',
+          'mini',
+          'movement',
+          'saveBonuses',
+          'skillBonuses',
+          'acNote',
+          'attacks',
+          'saveActions',
+          'multiattack',
+          'spellcasting',
+          'defenses',
+        ].some(key => Object.hasOwn(d, key)),
+      ),
     creatureRace,
     validateBlock,
     moveText,
