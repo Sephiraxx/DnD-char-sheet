@@ -44,6 +44,10 @@ module.exports = async function neighbours(browser, base, check, errors) {
     tokens: [],
   };
   let serial = 0;
+  // Como la base real: cada escritura de una ficha lleva un updated_at creciente, así el tablero descarta los avisos
+  // viejos que llegan tarde (sin esto, un INSERT demorado devolvía una ficha recién movida a su casilla de origen).
+  let clock = Date.parse('2026-01-01T00:00:00Z');
+  const stamp = () => new Date(++clock).toISOString();
   const pages = {};
   const context = await browser.newContext({ viewport: { width: 1500, height: 1000 }, serviceWorkers: 'block' });
   const emit = (table, payload) => {
@@ -68,7 +72,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
   });
   await context.exposeFunction('neighbourAdd', rows =>
     rows.map(row => {
-      const t = { ...row, id: 'token-' + ++serial };
+      const t = { ...row, id: 'token-' + ++serial, updated_at: stamp() };
       store.tokens.push(t);
       emit('map_tokens', { eventType: 'INSERT', new: t });
       return structuredClone(t);
@@ -77,7 +81,7 @@ module.exports = async function neighbours(browser, base, check, errors) {
   await context.exposeFunction('neighbourPose', changes =>
     changes.map(({ id, patch }) => {
       const t = store.tokens.find(t => t.id === id);
-      Object.assign(t, patch);
+      Object.assign(t, patch, { updated_at: stamp() });
       emit('map_tokens', { eventType: 'UPDATE', new: t });
       return structuredClone(t);
     }),
