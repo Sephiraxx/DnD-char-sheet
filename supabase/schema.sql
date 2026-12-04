@@ -863,7 +863,9 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'golem','modron','clockwork','warforged',
     'giant-frost','giant-fire','giant-stone','giant-cloud','giant-storm',
     'drow','duergar','githyanki','githzerai','yuan-ti','kuo-toa',
-    'merfolk','birdfolk','gnome','dwarf','elf','dragonborn'
+    'merfolk','birdfolk','gnome','dwarf','elf','dragonborn',
+    'shark','crab','octopus','big-cat','ape','elephant','dinosaur','horse',
+    'wyvern','myconid','treant','shambling-mound'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.
