@@ -78,6 +78,9 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
     });
     contexts.push(context);
     context.setDefaultTimeout(15000);
+    await context.addInitScript(() => {
+      if (!localStorage.getItem('dnd-dice-mode')) localStorage.setItem('dnd-dice-mode', 'auto');
+    });
     await context.exposeFunction('checksParty', () => snapshot(who));
     await context.exposeFunction('checksBoard', () => board);
     await context.exposeFunction('checksEvents', () =>

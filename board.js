@@ -861,10 +861,66 @@
   }
   let partyTimer = 0,
     partyVersion = 0;
+  const boardTabId = 'board-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+  const claimedBoardSaves = new Set();
+  const boardSaveChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dnd-dm-autosave') : null;
+  boardSaveChannel?.addEventListener('message', e => {
+    if (e.data?.type === 'claim' && e.data.key) claimedBoardSaves.add(e.data.key);
+  });
+  async function autoResolveBoardSave(ev) {
+    if (!STANDALONE || !S.isDM || TV || !S.id || !S.party || !ev?.id) return;
+    if (globalThis.RollDice?.readDiceMode?.() !== 'auto') return;
+    const lockKey = S.id + ':' + ev.id;
+    if (claimedBoardSaves.has(lockKey)) return;
+    const recent = await Cloud.events(S.id, 30).catch(() => []);
+    const done = new Set(
+      recent.filter(e => e.kind === 'creature-save-result').map(e => e.payload?.requestId + ':' + e.payload?.targetId),
+    );
+    const targets = (ev.payload?.targets || []).filter(t => !done.has(ev.id + ':' + t.id));
+    if (!targets.length) return;
+    if (!RollDice.claimSaveLock(lockKey, { ownerId: boardTabId })) return;
+    claimedBoardSaves.add(lockKey);
+    boardSaveChannel?.postMessage({ type: 'claim', key: lockKey, owner: boardTabId });
+    const secrets = new Map((S.party.secrets || []).map(x => [x.combatant_id, x]));
+    for (const t of targets) {
+      const c = S.party.combatants?.find(x => x.id === t.id);
+      if (!c) continue;
+      const sec = secrets.get(c.id) || {};
+      const creature = {
+        ...c,
+        hp: sec.hp,
+        max: sec.max_hp,
+        saves: sec.saves || {},
+        damageTraits: sec.damage_traits,
+      };
+      const enemy = c.character_id ? S.party.enemyNpcs?.find(row => row.id === c.character_id)?.data : null;
+      try {
+        const res = await RollDice.resolveCreatureSave(ev, creature, {
+          target: t,
+          enemy,
+          campaignId: S.id,
+          defenses: Defenses,
+          cloud: Cloud,
+          resolveBoardSave: resolveSpellSave,
+        });
+        if (res.event) onRoll(res.event, ev);
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+  }
   function onParty(table, payload) {
     if (table === 'events' && payload?.eventType === 'INSERT') {
       const ev = payload.new;
       onRoll(ev, bubbleRequests.get(ev.payload?.requestId));
+      if (
+        STANDALONE &&
+        S.isDM &&
+        !TV &&
+        ev.kind === 'creature-save' &&
+        globalThis.RollDice?.readDiceMode?.() === 'auto'
+      )
+        setTimeout(() => void autoResolveBoardSave(ev).catch(() => {}), 150);
       if (ev.kind === 'roll' && ev.payload?.boardOnly === true) return;
     }
     if (table === 'presence') return;
@@ -3296,20 +3352,47 @@
       saveTargets: spell.id === 'bane' ? chosen.filter(t => t.character || t.combatant).map(t => t.id) : [],
     };
   }
-  function projectSpell(placement, kinds, spell, slot = spell?.level, zone) {
+  function prepareSpellMeta(placement, spell, slot = spell?.level) {
+    if (!placement || placement.error || placement.map !== S.mapId || placement.campaign !== S.id) return null;
+    const visual = spell && Spells.visualId(spell);
+    if (!Spells.implemented(visual)) return null;
+    const castId = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+    const cast = {
+      castId,
+      id: visual,
+      point: placement.point,
+      area: placement.area || null,
+      caster: placement.caster,
+      pulseMove: placement.pulseMove,
+      repellingBlast: placement.repellingBlast,
+    };
+    return spellBoardMeta(cast, placement.casterBase);
+  }
+  // Un fallo pasa de largo: el punto queda fuera del borde de la ficha (una criatura Grande ocupa 2×2).
+  function missPoint(placement, overshoot = 0.7) {
+    if (!placement?.point) return placement?.point || null;
+    const target = tokenById(placement.tokenId || placement.tokens?.[0]);
+    const span = target ? BC.tokenSpan(target) : 1;
+    return RollDice.missPoint(placement.casterBase, placement.point, span / 2 + overshoot - 0.2, S.grid);
+  }
+  function projectSpell(placement, kinds, spell, slot = spell?.level, zone, fxOpts = {}) {
     if (!placement || placement.error || placement.map !== S.mapId || placement.campaign !== S.id) return;
     const visual = spell && Spells.visualId(spell);
     if (Spells.implemented(visual)) {
       if (Spells.movingEffect(spell.id)) zone ||= RollUI.zoneRoll(spell, slot);
+      const isMiss = Boolean(fxOpts.missPoint);
       const cast = {
-        castId: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2),
+        castId:
+          fxOpts.castId ||
+          globalThis.crypto?.randomUUID?.() ||
+          Date.now().toString(36) + Math.random().toString(36).slice(2),
         id: visual,
         ...(spell.homebrew || spell.blockAction ? { spellId: spell.id } : {}),
         name: spell.name,
         school: spell.school,
         level: slot,
         element: BoardSceneFX.typeKey(kinds[0] || 'magic'),
-        point: placement.point,
+        point: fxOpts.missPoint || placement.point,
         area:
           placement.area ||
           (Spells.movingEffect(spell.id)
@@ -3326,11 +3409,11 @@
         casterOrigin: spell.id === 'gust-of-wind' ? placement.casterBase : undefined,
         pulseMove: placement.pulseMove,
         repellingBlast: placement.repellingBlast,
-        targets: placement.tokens,
+        targets: isMiss ? [] : Array.isArray(fxOpts.hitTokens) ? fxOpts.hitTokens : placement.tokens,
         saveTargets: placement.saveTargets,
         darts: placement.missiles?.map(dart => dart.id),
-        beams: placement.beams,
-        rays: placement.rays?.map(t => t.id),
+        beams: !isMiss && Array.isArray(fxOpts.hitRays) ? Math.max(1, fxOpts.hitRays.length) : placement.beams,
+        rays: isMiss ? [] : Array.isArray(fxOpts.hitRays) ? fxOpts.hitRays : placement.rays?.map(t => t.id),
         weaponForm: placement.weaponForm,
         wallSide: placement.wallSide,
         allies: placement.allies,
@@ -5937,12 +6020,49 @@
   }
   const rollBubbles = new Map(),
     bubbleEvents = new Set(),
-    bubbleRequests = new Map();
+    bubbleRequests = new Map(),
+    rollWaiters = new Map(),
+    settledRolls = new Set();
   let diceOverlay;
   function clearRollVisuals() {
     rollBubbles.clear();
     diceOverlay?.clear();
     S.dirty = true;
+  }
+  function markRollSettled(id) {
+    if (id == null) return;
+    settledRolls.add(id);
+    if (settledRolls.size > 200) settledRolls.delete(settledRolls.values().next().value);
+    const list = rollWaiters.get(id);
+    if (list) {
+      rollWaiters.delete(id);
+      for (const resolve of list) resolve();
+    }
+  }
+  function waitForRoll(evId) {
+    if (evId == null || !shown || !S.mapId || settledRolls.has(evId)) return Promise.resolve();
+    return new Promise(resolve => {
+      let done = false;
+      let timer;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        const list = rollWaiters.get(evId);
+        if (list) {
+          list.delete(finish);
+          if (!list.size) rollWaiters.delete(evId);
+        }
+        resolve();
+      };
+      let list = rollWaiters.get(evId);
+      if (!list) {
+        list = new Set();
+        rollWaiters.set(evId, list);
+      }
+      list.add(finish);
+      timer = setTimeout(finish, reduceEffects() ? 320 : 2200);
+    });
   }
   function onRoll(ev, request) {
     if (ev?.campaign_id && ev.campaign_id !== S.id) return;
@@ -5951,18 +6071,29 @@
       if (bubbleRequests.size > 200) bubbleRequests.delete(bubbleRequests.keys().next().value);
       return;
     }
-    if (!shown || !S.mapId) return;
+    if (!shown || !S.mapId) {
+      markRollSettled(ev?.id);
+      return;
+    }
     const p = ev?.payload;
-    if (!Number.isFinite(p?.total) || (p.boardMap && p.boardMap !== S.mapId)) return;
+    if (!Number.isFinite(p?.total) || (p.boardMap && p.boardMap !== S.mapId)) {
+      markRollSettled(ev?.id);
+      return;
+    }
     // Los ataques del RPC conservan su evento de impacto; el cliente manda las caras por separado.
     if (
       !['roll', 'roll-response', 'initiative', 'creature-save-result'].includes(ev.kind) &&
       !(ev.kind === 'attack' && (Array.isArray(p.dice) || Array.isArray(p.rolls)))
-    )
+    ) {
+      markRollSettled(ev?.id);
       return;
+    }
     request ||= bubbleRequests.get(ev.payload?.requestId);
     const privateRoll = Boolean((ev.visibility && ev.visibility !== 'all') || request?.payload?.secret);
-    if (privateRoll && !dmView()) return;
+    if (privateRoll && !dmView()) {
+      markRollSettled(ev.id);
+      return;
+    }
     if (bubbleEvents.has(ev.id)) return;
     const combatantId = p.combatantId || (ev.kind === 'creature-save-result' ? p.targetId : null);
     const token = mapTokens().find(
@@ -5971,9 +6102,18 @@
         (p.characterId && t.character_id === p.characterId) ||
         (combatantId && t.combatant_id === combatantId),
     );
-    if (!dmView() && combatantId && S.party?.combatants?.some(c => c.id === combatantId && c.hidden)) return;
-    if (token && (!visibleTokens().includes(token) || (playerView() && tokenInSpellCloud(token)))) return;
-    if (!token && !p.boardMap && S.mapId !== activeId()) return;
+    if (!dmView() && combatantId && S.party?.combatants?.some(c => c.id === combatantId && c.hidden)) {
+      markRollSettled(ev.id);
+      return;
+    }
+    if (token && (!visibleTokens().includes(token) || (playerView() && tokenInSpellCloud(token)))) {
+      markRollSettled(ev.id);
+      return;
+    }
+    if (!token && !p.boardMap && S.mapId !== activeId()) {
+      markRollSettled(ev.id);
+      return;
+    }
     bubbleEvents.add(ev.id);
     if (bubbleEvents.size > 200) bubbleEvents.delete(bubbleEvents.values().next().value);
     const dc = request?.kind === 'area-save' || request?.payload?.showDc ? request.payload.dc : null,
@@ -5989,6 +6129,7 @@
         privateRoll,
       });
       S.dirty = true;
+      markRollSettled(ev.id);
     };
     if (plan.dice.length) {
       const center = token && tokenCenter(token),
@@ -9627,6 +9768,7 @@
               boardCheck('Efectos reducidos', 'data-action="bd-fx-reduced"', fxPrefs.reduced) +
                 boardCheck('Vibración leve', 'data-action="bd-fx-shake"', fxPrefs.shake),
             ) +
+            boardSection('Dados', RollDice.diceModeField({ action: 'bd-dice-mode' })) +
             boardSection(
               '',
               `<div class="dialog-spread"><h3>Reacciones</h3>${UIDialog.help('Reacciones', 'Este tiempo indica cuántos segundos se espera una respuesta durante el combate.')}</div>` +
@@ -11595,6 +11737,7 @@
         teleport: finishSteelTeleport,
         focus: focusCasting,
         cast: (id, placement, options) => H.cast(id, false, placement, options),
+        dmEnemy: () => typeof TableUI !== 'undefined' && Boolean(TableUI.isDmEnemy?.()),
         online: () => navigator.onLine && Boolean(S.channel) && S.channel.connected !== false,
         scope: () => [S.id, S.mapId, H.actorId?.()].join(':'),
         status: html => {
@@ -11666,18 +11809,25 @@
     // La página avisa los cambios de la mesa (personajes, iniciativa…) y cuándo cambió su propia ficha.
     onParty: (table, payload) => S.id && onParty(table, payload),
     onRoll,
-    refresh: () => mounted && S.id && (dock(), card(), casting?.top()),
+    refresh: () => mounted && S.id && (dock(), card(), casting?.top(), casting?.sync()),
     context: () => combatContext(),
     selectedPlacement,
     spellPlacement,
+    prepareSpellMeta,
+    missPoint,
     projectSpell,
     projectAbility,
     prepareCompactCast,
     offerSpellReaction,
+    waitForRoll,
     showSpellSave(castId, save) {
-      const token = mapTokens().find(t => t.combatant_id === save.targetId);
+      const token = mapTokens().find(
+        t =>
+          (save.targetId && t.combatant_id === save.targetId) ||
+          (save.characterId && t.character_id === save.characterId),
+      );
       if (token)
-        casting?.updateSave(castId, token.id, save.success, {
+        casting?.updateSave(castId, token.id, save.success ?? save.saved, {
           damage: save.damage,
           roll: save.roll,
           total: save.total,

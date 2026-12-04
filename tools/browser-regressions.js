@@ -1771,6 +1771,7 @@ async function main() {
 
     // 9. Mapas: cada tipo del generador se dibuja completo, y las luces alumbran en la oscuridad.
     await page.evaluate(() => {
+      localStorage.setItem('dnd-dice-mode', 'auto');
       Cloud.enabled = false;
       TableUI.link = () => ({ campaignId: 'test-board' });
       const trigger = document.createElement('button');
@@ -1829,7 +1830,11 @@ async function main() {
         }),
         subscribeBoard: async () => ({ send: m => castMessages.push(m), close() {} }),
         spellZones: async () => [],
-        post: async (c, kind, payload) => castEvents.push({ kind, payload }),
+        post: async (c, kind, payload) => {
+          const ev = { id: 'ev-' + (castEvents.length + 1), kind, payload };
+          castEvents.push(ev);
+          return ev;
+        },
       });
       return BoardPlayer.openCast('shatter');
     });
@@ -1850,6 +1855,7 @@ async function main() {
     });
     await page.mouse.click(aim.x, aim.y);
     await page.locator('#board-casting [data-bc=confirm]').click();
+    await page.locator('#board-casting [data-bc=skip-wait]').click();
     await page.locator('#board-casting .bc-result').waitFor();
     await page.waitForFunction(() => castEvents.some(e => e.kind === 'creature-save'));
     const shatter = await page.evaluate(() => ({ spent: state.slotsSpent[1], messages: castMessages }));
@@ -2397,6 +2403,7 @@ async function main() {
       Cloud.addTokens = async () => [];
       Cloud.saveMap = window.saveMap;
       Cloud.setBoardMap = window.setMap;
+      localStorage.setItem('dnd-dice-mode', 'auto');
     });
     await dm.getByRole('button', { name: 'Tablero', exact: true }).click();
     await dm.locator('[data-action=bd-maps]').click();
@@ -2434,6 +2441,7 @@ async function main() {
     );
     await device.goto(base + 'dm.html');
     await device.evaluate(async snapshot => {
+      localStorage.setItem('dnd-dice-mode', 'auto');
       Cloud.enabled = true;
       Cloud.party = async () => snapshot;
       Cloud.user = async () => ({ id: 'dm' });
@@ -2737,6 +2745,7 @@ async function main() {
     await require('./browser-homebrew-spells')(browser, base, check, errors);
     await require('./browser-homebrew-enemies')(browser, base, check, errors);
     await require('./browser-stat-block')(browser, base, check, errors);
+    await require('./browser-dice-flow')(browser, base, check, errors);
     const homebrewFX = await require('./check-homebrew-fx')(browser, base);
     check(`Animaciones homebrew: ${homebrewFX.casts} lanzamientos, ${homebrewFX.visuals} animaciones`, true);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));

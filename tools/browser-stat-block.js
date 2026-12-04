@@ -96,6 +96,7 @@ module.exports = async function statBlock(browser, base, check, errors) {
     }
     await frame.waitForFunction(() => TableUI.targets().monsters.some(t => t.player));
     await frame.evaluate(() => {
+      localStorage.setItem('dnd-dice-mode', 'auto');
       Cloud.subscribeBoard = async () => ({ send: statBlockMessage, close() {} });
       Cloud.broadcastSpellTargets = async () => {};
       Cloud.spellZones = async () => [];
@@ -120,6 +121,12 @@ module.exports = async function statBlock(browser, base, check, errors) {
     };
     const confirm = async loc => {
       await loc.locator('#board-casting [data-bc=confirm]').click();
+      await Promise.race([
+        loc.locator('#board-casting [data-bc=skip-wait]').waitFor(),
+        loc.locator('#board-casting .bc-result').waitFor(),
+      ]);
+      if (await loc.locator('#board-casting [data-bc=skip-wait]').isVisible())
+        await loc.locator('#board-casting [data-bc=skip-wait]').click();
       await loc.locator('#board-casting .bc-result').waitFor();
     };
     await aim(frame, sheet, 'sacred-flame');
@@ -213,6 +220,7 @@ module.exports = async function statBlock(browser, base, check, errors) {
       return { name: data.name, pending: true };
     });
     await pc.evaluate(() => {
+      localStorage.setItem('dnd-dice-mode', 'auto');
       Cloud.subscribeBoard = async () => ({ send: statBlockMessage, close() {} });
       Cloud.broadcastSpellTargets = async () => {};
       Cloud.spellZones = async () => [];

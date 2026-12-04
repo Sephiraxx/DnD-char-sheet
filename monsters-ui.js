@@ -580,11 +580,12 @@ const MonsterUI = (() => {
         }
         ${notes.length && !noAttack ? UIDialog.note(esc(notes.join(' · '))) : ''}
         <details class="physical-dice"><summary>Uso mis propios dados</summary><div class="form-grid">${noAttack ? '' : field('Mi d20', 'myD20', '', 'number', 'min="1" max="20"')}${field('Suma del daño', 'myDamage', '', 'number', 'min="0" max="999"')}</div></details>
+        <label class="check"><input type="checkbox" name="publicRoll">Mostrar a la mesa</label>
         <div class="dialog-cluster">${noAttack ? '' : button('Tirar ataque', 'monster-roll-attack', '')}${button('Tirar daño', 'monster-roll-damage', 'secondary')}</div>
         <div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>`) +
         UIDialog.section(`<div class="form-grid apply-damage">${field('Daño a aplicar (podés ajustarlo)', 'applyAmount', '', 'number', 'min="0" max="9999" id="monster-amount" inputmode="numeric"')}<label class="check"><input type="checkbox" name="half">Mitad (salvación superada)</label></div>
       <div class="dialog-cluster">${button('Aplicar daño al objetivo', 'monster-apply', 'secondary', 'disabled id="monster-apply"')}</div>
-      ${UIDialog.note('Las tiradas del monstruo solo se ven en tu pantalla. La ficha objetivo aplica sus resistencias, inmunidades y vulnerabilidades.')}`),
+      ${UIDialog.note('Por defecto, las tiradas del monstruo solo se ven en tu pantalla salvo que marques «Mostrar a la mesa». La ficha objetivo aplica sus resistencias, inmunidades y vulnerabilidades.')}`),
       null,
     );
     UIDialog.primary(form, noAttack ? '[data-action=monster-roll-damage]' : '[data-action=monster-roll-attack]');
@@ -628,7 +629,7 @@ const MonsterUI = (() => {
         physical,
       },
       null,
-      'dm',
+      fd.has('publicRoll') ? 'all' : 'dm',
     ).catch(error => toast(error.message));
     panel.last = { crit, hit, target: t?.id, attack: { total, natural: kept, attackId: crypto.randomUUID() } };
     if (hit && t)
@@ -693,7 +694,7 @@ const MonsterUI = (() => {
         physical: Boolean(own),
       },
       null,
-      'dm',
+      fd.has('publicRoll') ? 'all' : 'dm',
     ).catch(error => toast(error.message));
     // Applying damage must not depend on an animation finishing successfully.
     const amountField = document.getElementById('monster-amount');
@@ -780,7 +781,7 @@ const MonsterUI = (() => {
       `<p class="small">${esc(a.d)}</p><p>Salvación de <b>${ABIL_ES[ability] || ability}</b> · CD <b>${dc}</b>${success === 'half' ? ' · mitad si la superan' : ''}</p>
       ${ts.length ? `<fieldset class="target-list"><legend>Quiénes quedan en el área</legend>${ts.map(t => `<label class="check"><input type="checkbox" name="who" value="${esc(t.id)}" checked>${esc(t.name)}</label>`).join('')}</fieldset>` : '<p class="muted">No hay fichas en la mesa.</p>'}
       ${creatures.length && (a.dmg || []).length ? `<fieldset class="target-list"><legend>Otras criaturas en el área (fuego amigo)</legend>${creatures.map(c => `<label class="check"><input type="checkbox" name="foe" value="${esc(c.id)}">${esc(c.name)}</label>`).join('')}<p class="small">Sus salvaciones quedan en «Salvaciones pendientes» para tirarlas con su bono.</p></fieldset>` : ''}
-      ${parts.length ? `<p class="small">Daño tirado: ${esc(text)} = <b>${rolled}</b></p>${field('Daño (cambialo si tiraste dados físicos o querés bajarlo)', 'damage', rolled, 'number', 'min="0" max="9999" inputmode="numeric"')}` : ''}
+      ${parts.length ? `<p class="small">Daño tirado: ${esc(text)} = <b>${rolled}</b></p>${field('Daño (cambialo si tiraste dados físicos o querés bajarlo)', 'damage', rolled, 'number', 'min="0" max="9999" inputmode="numeric"')}<label class="check"><input type="checkbox" name="publicRoll">Mostrar tirada de daño a la mesa</label>` : ''}
       <p class="small">${parts.length ? 'Cada jugador tira su salvación y su ficha se aplica el daño completo o la mitad. Los resultados llegan a «En la mesa».' : 'Las respuestas llegan a «En la mesa» con éxito o fallo.'}</p>`,
       async fd => {
         const who = fd.getAll('who'),
@@ -836,7 +837,7 @@ const MonsterUI = (() => {
               total: damage,
             },
             null,
-            'dm',
+            fd.has('publicRoll') ? 'all' : 'dm',
           ).catch(error => toast(error.message));
         toast(
           `${a.n}: ${[who.length ? who.length + (who.length === 1 ? ' ficha tira' : ' fichas tiran') + ' su salvación' : '', foes.length ? foes.length + ' criatura(s) en «Salvaciones pendientes»' : ''].filter(Boolean).join(' · ')}.`,

@@ -195,6 +195,7 @@
         if (TableUI.link()?.campaignId !== link.campaignId) return;
         document.getElementById('modal').close();
         if (!Board.isOpen()) Board.open(link.campaignId, hooks);
+        if (!RollDice.readDiceMode() && !document.getElementById('modal')?.open) await RollDice.askDiceMode(modal);
         await Board.startCasting(id);
       } catch (error) {
         toast(error.message);
@@ -228,10 +229,11 @@
         link = TableUI.link();
       if (!link) throw Error('Unite a una mesa para apuntar en el tablero.');
       loadVisibleBoard()
-        .then(() => {
+        .then(async () => {
           if (TableUI.link()?.campaignId !== link.campaignId) return;
           document.getElementById('modal').close();
           Board.open(link.campaignId, hooks);
+          if (!RollDice.readDiceMode() && !document.getElementById('modal')?.open) await RollDice.askDiceMode(modal);
           Board.startCasting(id).catch(err => toast(err.message));
         })
         .catch(err => toast(err.message));
@@ -242,7 +244,10 @@
       if (e) e.disabled = true;
       loadVisibleBoard()
         .then(() => {
-          if (TableUI.link()?.campaignId === l.campaignId) Board.open(l.campaignId, hooks);
+          if (TableUI.link()?.campaignId === l.campaignId) {
+            Board.open(l.campaignId, hooks);
+            if (!RollDice.readDiceMode() && !document.getElementById('modal')?.open) void RollDice.askDiceMode(modal);
+          }
         })
         .catch(error => toast(error.message))
         .finally(() => {

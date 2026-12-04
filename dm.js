@@ -26,6 +26,12 @@ let current = null, // id de la mesa abierta
   unsubscribe = null,
   online = [],
   toastTimer;
+const dmTabId = 'dm-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+const claimedSaves = new Set();
+const saveChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dnd-dm-autosave') : null;
+saveChannel?.addEventListener('message', e => {
+  if (e.data?.type === 'claim' && e.data.key) claimedSaves.add(e.data.key);
+});
 
 // ---------- Utilidades de interfaz ----------
 function toast(msg) {
@@ -286,7 +292,7 @@ function onChange(table, payload) {
       toast(`${ev.payload.character}: ${ev.payload.label} ${ev.payload.total}`);
     } else if (inserted) {
       if (ev.kind === 'creature-save' && pendingSaves().some(x => x.ev.id === ev.id))
-        toast('Salvaciones pendientes: ' + ev.payload.spell);
+        void handleCreatureSave(ev).catch(err => toast(err.message));
       if (ev.kind === 'spell-zone-trigger' && pendingZoneTriggers().includes(ev))
         toast('Zona pendiente: ' + ev.payload.spell);
       if (ev.kind === 'roll-request' && waitingForRoll(ev).length) toast('Tirada pendiente: ' + ev.payload.label);
@@ -484,6 +490,7 @@ function dmHeader(size) {
       '<hr class="ui-divider">' +
       dmButton('Ajustes de la mesa', 'settings', 'quiet', '', 'gear') +
       UIStyle.field() +
+      RollDice.diceModeField() +
       dmButton('Exportar campaña', 'export-campaign', 'quiet', '', 'props') +
       dmButton('Mis mesas', 'home', 'quiet', '', 'back') +
       `<a class="ui-button ui-quiet" href="./app.html">${UIIcons.html('journal')}Fichas</a>` +
@@ -808,83 +815,67 @@ async function resolveSave(req, targetId, own = null) {
   const p = req.payload,
     c = tracker().entries.find(x => x.id === targetId),
     t = (p.targets || []).find(x => x.id === targetId);
-  if (!c || !t) throw Error('Esa criatura ya no está en el encuentro.');
-  const bonus = Number(c.saves?.[p.ability] ?? 0),
-    natural = own ?? d20(),
-    total = natural + bonus,
-    // Paralizada, aturdida, inconsciente o petrificada: falla sola las salvaciones de FUE y DES.
-    out =
-      ['str', 'dex'].includes(p.ability) &&
-      ['Paralizado', 'Aturdido', 'Inconsciente', 'Petrificado'].some(x => (c.conditions || []).includes(x)),
-    success = !out && natural !== 1 && (natural === 20 || total >= Number(p.dc));
-  const lure = p.spellId === 'lightning-lure' && p.board;
-  let movement;
-  if (lure) {
+  const enemy =
+    c?.characterId && typeof party !== 'undefined'
+      ? party.enemyNpcs?.find(row => row.id === c.characterId)?.data
+      : null;
+  return RollDice.resolveCreatureSave(req, c, {
+    own,
+    target: t,
+    enemy,
+    campaignId: typeof current !== 'undefined' ? current : undefined,
+    rollD20: typeof d20 === 'function' ? d20 : undefined,
+    defenses: Defenses,
+    cloud: Cloud,
+    postResult: (payload, visibility) => send('creature-save-result', payload, null, visibility),
+    resolveBoardSave: (camp, payload, subject, outcome) =>
+      globalThis.Board?.resolveSpellSave(camp, payload, subject, outcome),
+    onBoardError: err => toast(err.message),
+  });
+}
+
+async function autoResolveCreatureSave(ev) {
+  if (!current || !party || !ev?.id) return;
+  const tableId = current;
+  const lockKey = tableId + ':' + ev.id;
+  if (claimedSaves.has(lockKey)) return;
+  const item = pendingSaves().find(x => x.ev.id === ev.id);
+  if (!item) return;
+  if (!RollDice.claimSaveLock(lockKey, { ownerId: dmTabId })) return;
+  claimedSaves.add(lockKey);
+  saveChannel?.postMessage({ type: 'claim', key: lockKey, owner: dmTabId });
+  const lines = [];
+  for (const t of item.targets) {
+    if (
+      feed.some(
+        e => e.kind === 'creature-save-result' && e.payload?.requestId === ev.id && e.payload?.targetId === t.id,
+      )
+    )
+      continue;
     try {
-      movement = await globalThis.Board?.resolveSpellSave(current, p, { combatant: targetId }, { saved: success });
+      const r = await resolveSave(ev, t.id);
+      lines.push(`${r.name} ${r.success ? 'supera' : 'falla'} (${r.total}) · ${r.damage} de daño`);
     } catch (err) {
       toast(err.message);
     }
   }
-  const parts = Defenses.partsAfterSave(
-    Defenses.partsOf({
-      ...p,
-      amount: lure && movement?.damageAllowed === false ? 0 : p.damage,
-      magical: p.magical ?? Boolean(p.spellId),
-    }),
-    success,
-    p.half,
-  );
-  const enemy = c.characterId ? party.enemyNpcs?.find(row => row.id === c.characterId)?.data : null;
-  const damage = enemy ? Defenses.apply(enemy, parts).total : Defenses.monsterDamage(c.damageTraits, parts),
-    hp = Math.max(0, (c.hp ?? 0) - damage);
-  if (enemy) {
-    const raw = parts.reduce((sum, part) => sum + part.amount, 0);
-    if (raw)
-      await Cloud.damageCombatant(c.id, raw, p.spell, p.caster, { parts, magical: p.magical ?? Boolean(p.spellId) });
-  } else if (damage) await Cloud.updateSecret(c.id, { hp });
-  if (!success && p.spellId === 'thunderous-smite')
-    await Cloud.updateCombatant(c.id, { conditions: [...new Set([...(c.conditions || []), 'Derribado'])] });
-  const max = c.max || 1,
-    status =
-      hp <= 0
-        ? 'derrotado'
-        : hp * 4 < max
-          ? 'a punto de caer'
-          : hp * 2 < max
-            ? 'malherido'
-            : hp < max
-              ? 'herido'
-              : 'ileso';
-  await send(
-    'creature-save-result',
-    {
-      requestId: req.id,
-      targetId,
-      combatantId: targetId,
-      name: t.name,
-      spell: p.spell,
-      roll: natural,
-      dice: RollDice.faces(20, [natural]),
-      total,
-      success,
-      damage,
-      status,
-    },
-    null,
-    c.hidden || p.secret ? 'dm' : 'all',
-  );
-  if (p.board && !lure)
-    globalThis.Board?.resolveSpellSave(
-      current,
-      p,
-      { combatant: targetId },
-      {
-        saved: success,
-        destroyed: damage > 0 && Number(c.hp) > 0 && hp === 0,
-      },
-    ).catch(err => toast(err.message));
-  return { name: t.name, natural, total, success, damage };
+  if (current === tableId) {
+    await refresh();
+    if (lines.length) toast(lines.join(' · '));
+  }
+}
+
+async function handleCreatureSave(ev) {
+  let mode = RollDice.readDiceMode();
+  if (!mode) {
+    if ($('#modal')?.open) {
+      toast('Salvaciones pendientes: ' + ev.payload.spell);
+      return;
+    }
+    mode = await RollDice.askDiceMode(modal);
+  }
+  if (mode === 'auto') await autoResolveCreatureSave(ev);
+  else toast('Salvaciones pendientes: ' + ev.payload.spell);
 }
 
 const STATUS_LABEL = {
@@ -1458,11 +1449,15 @@ const actions = {
     if (!item) return;
     const lines = [];
     for (const t of item.targets) {
-      const r = await resolveSave(req, t.id);
-      lines.push(`${r.name} ${r.success ? 'supera' : 'falla'} (${r.total}) · ${r.damage} de daño`);
+      try {
+        const r = await resolveSave(req, t.id);
+        lines.push(`${r.name} ${r.success ? 'supera' : 'falla'} (${r.total}) · ${r.damage} de daño`);
+      } catch (err) {
+        toast(err.message);
+      }
     }
     await refresh();
-    toast(lines.join(' · '));
+    if (lines.length) toast(lines.join(' · '));
   },
   'init-party': () =>
     encounterChange(async () => {

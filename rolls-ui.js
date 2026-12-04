@@ -181,16 +181,15 @@ const RollUI = (() => {
       const kept = die(n);
       return { rolls: [kept], dice: RollDice.faces(20, [n]), kept, physical: true, heroic };
     }
-    let mode = fd.get('adv') || '';
-    if (heroic) mode = mode === 'dis' ? '' : 'adv';
+    const mode = RollDice.combineAdvantage(fd.get('adv') || '', heroic);
     const a = die(),
       b = mode ? die() : null,
-      rolls = b === null ? [a] : [a, b],
-      kept = mode === 'adv' ? Math.max(a, b) : mode === 'dis' ? Math.min(a, b) : a;
+      raw = b === null ? [a] : [a, b],
+      keptInfo = RollDice.keepD20(raw, mode);
     return {
-      rolls,
-      dice: RollDice.d20(rolls, kept),
-      kept,
+      rolls: keptInfo.rolls,
+      dice: keptInfo.dice,
+      kept: keptInfo.kept,
       physical: false,
       heroic,
     };
@@ -859,7 +858,7 @@ const RollUI = (() => {
       ${
         info.dice || info.attack
           ? UIDialog.section(
-              `<h3>${info.heal ? 'Curación' : 'Daño'}${info.types ? ' · ' + esc(info.types) : ''}</h3><div class="form-grid">${field(info.fixed ? 'Curación fija (PG)' : 'Dados', 'spellDice', info.dice, 'text', 'maxlength="20" placeholder="2d8"')}<label class="check"><input type="checkbox" name="spellMod" ${info.addMod ? 'checked' : ''}>Sumar modificador de lanzamiento (${sign(mod)})</label></div>${empower}${fxFields(fx)}${info.notes.length ? `<p class="small">${esc(info.notes.join(' '))}</p>` : ''}<details class="physical-dice"><summary>Uso mis propios dados</summary>${field('Suma de mis dados', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}</details><div class="actions">${button(info.heal ? 'Tirar curación' : 'Tirar daño', 'spell-roll-damage', info.attack ? 'secondary' : '')}</div>${info.heal ? '' : UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades de cada objetivo.')}`,
+              `<h3>${info.heal ? 'Curación' : 'Daño'}${info.types ? ' · ' + esc(info.types) : ''}</h3><div class="form-grid">${field(info.fixed ? 'Curación fija (PG)' : 'Dados', 'spellDice', info.dice, 'text', 'maxlength="20" placeholder="2d8"')}<label class="check"><input type="checkbox" name="spellMod" ${info.addMod ? 'checked' : ''}>Sumar modificador de lanzamiento (${sign(mod)})</label></div>${empower}${fxFields(fx)}${info.notes.length ? `<p class="small">${esc(info.notes.join(' '))}</p>` : ''}${typeof TableUI !== 'undefined' && TableUI.isDmEnemy?.() ? '<label class="check"><input type="checkbox" name="publicRoll">Mostrar a la mesa</label>' : ''}<details class="physical-dice"><summary>Uso mis propios dados</summary>${field('Suma de mis dados', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}</details><div class="actions">${button(info.heal ? 'Tirar curación' : 'Tirar daño', 'spell-roll-damage', info.attack ? 'secondary' : '')}</div>${info.heal ? '' : UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades de cada objetivo.')}`,
             )
           : info.save
             ? `<div class="actions">${button('Pedir salvaciones', 'spell-request-save', '')}</div>`
@@ -929,11 +928,20 @@ const RollUI = (() => {
       if (field && ray) field.value = ray.combatant || ray.character || '';
     }
     spellSession.hitTarget = null;
+    const publicRoll = fd.has('publicRoll');
     const verdict = target
-      ? TableUI.resolveTarget(target, total, r.kept, 'Ataque con ' + sp.name, crit, {
-          rolls: r.rolls,
-          dice: r.dice,
-        }).catch(err => {
+      ? TableUI.resolveTarget(
+          target,
+          total,
+          r.kept,
+          'Ataque con ' + sp.name,
+          crit,
+          {
+            rolls: r.rolls,
+            dice: r.dice,
+          },
+          { publicRoll },
+        ).catch(err => {
           toast(err.message);
           return null;
         })
@@ -981,14 +989,17 @@ const RollUI = (() => {
     });
     document.querySelectorAll('#dialog-form [name=bonusDie]:checked').forEach(x => x.closest('.bonus-die').remove());
     if (!target)
-      TableUI.shareRoll({
-        label: 'Ataque con ' + sp.name + (crit ? ' (crítico)' : ''),
-        rolls: r.rolls,
-        dice: r.dice,
-        bonus: st.attack,
-        total,
-        physical: r.physical,
-      });
+      TableUI.shareRoll(
+        {
+          label: 'Ataque con ' + sp.name + (crit ? ' (crítico)' : ''),
+          rolls: r.rolls,
+          dice: r.dice,
+          bonus: st.attack,
+          total,
+          physical: r.physical,
+        },
+        fd.has('publicRoll') ? 'all' : undefined,
+      );
   }
   function spellDiceTypes(info, expression, crit, dice) {
     const groups = RollDice.groups(expression, crit ? 2 : 1);
@@ -1154,15 +1165,18 @@ const RollUI = (() => {
     Promise.all([landedDamage, applied]).then(([, note]) => logLine(line + (note || ''), 'damage'));
     commit(`${sp.name}: ${what.toLowerCase()} ${total}${rolls.length ? '' : ' (dados físicos)'}`, () => {});
     const sharedDice = [...physicalDice, ...each];
-    TableUI.shareRoll({
-      label: what + ' de ' + sp.name + (spellSession.crit ? ' (crítico)' : ''),
-      rolls,
-      dice: sharedDice,
-      ...spellDiceTypes(info, m, spellSession.crit, sharedDice),
-      bonus: mod + flat,
-      total,
-      physical: !rolls.length,
-    });
+    TableUI.shareRoll(
+      {
+        label: what + ' de ' + sp.name + (spellSession.crit ? ' (crítico)' : ''),
+        rolls,
+        dice: sharedDice,
+        ...spellDiceTypes(info, m, spellSession.crit, sharedDice),
+        bonus: mod + flat,
+        total,
+        physical: !rolls.length,
+      },
+      fd.has('publicRoll') ? 'all' : undefined,
+    );
     spellSession.crit = false;
   }
 
@@ -1334,18 +1348,22 @@ const RollUI = (() => {
             : [foes];
         for (const group of groups) {
           if (!group.length) continue;
-          await Cloud.post(l.campaignId, 'creature-save', {
+          const ev = await Cloud.post(l.campaignId, 'creature-save', {
             ...requestFor(null, group[0].id),
             characterId: l.characterId,
             targets: group.map(f => ({ id: f.id, name: f.name })),
           });
+          session.onRequestPosted?.(ev);
         }
         notes.push('el DM tira las salvaciones de ' + foes.map(f => f.name).join(', '));
       }
       // Aliados alcanzados: cada ficha recibe el pedido y aplica su propio daño.
       if (allies.length) {
         try {
-          for (const a of allies) await TableUI.sendTo(a.characterId, 'area-save', requestFor(a.characterId));
+          for (const a of allies) {
+            const ev = await TableUI.sendTo(a.characterId, 'area-save', requestFor(a.characterId));
+            session.onRequestPosted?.(ev);
+          }
           notes.push(allies.map(a => a.name).join(', ') + ' tiran su salvación');
         } catch (err) {
           notes.push('no se pudo avisar a los aliados (' + err.message + ')');
@@ -1470,6 +1488,25 @@ const RollUI = (() => {
       return result;
     }
     const selected = TableUI.targets();
+    const isPcTarget = id =>
+      Boolean(
+        id && (selected.allies.some(a => a.characterId === id) || selected.monsters.some(m => m.player && m.id === id)),
+      );
+    const isMonTarget = id => Boolean(id && selected.monsters.some(m => !m.player && m.id === id));
+    const saveKeyFor = target => {
+      if (target.character && target.character === selected.selfId) return 'self';
+      if (isPcTarget(target.character)) return 'pc:' + target.character;
+      if (isMonTarget(target.combatant)) return 'mon:' + target.combatant;
+      return null;
+    };
+    const formKeyFor = target => {
+      if (info.save) return saveKeyFor(target);
+      if (target.character && target.character === selected.selfId) return 'self';
+      if (isMonTarget(target.combatant) && !isPcTarget(target.character)) return 'mon:' + target.combatant;
+      if (target.character) return 'pc:' + target.character;
+      if (target.combatant) return 'mon:' + target.combatant;
+      return null;
+    };
     const formTargets = new FormData();
     for (const target of placement?.hits || []) {
       if (sp.id === 'scatter' && target.willing && boardCast) {
@@ -1482,10 +1519,9 @@ const RollUI = (() => {
         result.rows.push((target.name || 'Aliado') + ' · traslado voluntario');
         continue;
       }
-      if (target.character === selected.selfId) formTargets.append('who', 'self');
-      else if (target.character) formTargets.append('who', 'pc:' + target.character);
-      else if (target.combatant) formTargets.append('who', 'mon:' + target.combatant);
-      if (info.save && (target.character || target.combatant) && target.character !== selected.selfId)
+      const key = formKeyFor(target);
+      if (key) formTargets.append('who', key);
+      if (info.save && key && key !== 'self')
         result.saves[target.token || target.id] = { name: target.name || target.token, pending: true };
     }
     const session = {
@@ -1532,11 +1568,34 @@ const RollUI = (() => {
       return boardDamageDice(expression, mod, { crit, physical, fixed: info.fixed });
     };
     const consume = type => commit('Tirada: ' + sp.name, s => Combat.takeRoll(s, ...keys[type]));
+    const playFX = options.playFX || null;
+    const rollVisibility = options.publicRoll ? 'all' : undefined;
+    const waitForDice = ev =>
+      ev && ev.id != null && globalThis.Board?.waitForRoll ? globalThis.Board.waitForRoll(ev.id) : Promise.resolve();
+    const saveAbil = { str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
+    const formatSelfSave = (request, save) =>
+      'Vos: salvación ' +
+      (saveAbil[request.ability] || request.ability) +
+      ' ' +
+      save.face +
+      ' ' +
+      sign(save.bonus) +
+      ' = ' +
+      save.total +
+      ' · ' +
+      (save.success ? 'supera' : 'falla') +
+      ' · ' +
+      save.damage +
+      ' de daño';
     if (sp.id === 'spiritual-weapon') {
       result.rows.push('Arma invocada · elegí un objetivo para atacar desde el tablero.');
     } else if (info.attack) {
       const attacks =
         placement?.rays || placement?.hits?.slice(0, sp.homebrew && sp.target === 'multi' ? keys.atk[1] : 1) || [];
+      let anyHit = false;
+      const hitTokenIds = [];
+      const hitRayIds = [];
+      const pendingHits = [];
       for (const [i, target] of attacks.entries()) {
         consume('atk');
         const fd = new FormData();
@@ -1551,28 +1610,51 @@ const RollUI = (() => {
         result.total = total;
         result.formula = 'Ataque · d20 ' + r.kept;
         let verdict = null;
+        let atkEv = null;
         if (id)
-          verdict = await TableUI.resolveTarget(id, total, r.kept, 'Ataque con ' + sp.name, crit, {
-            rolls: r.rolls,
-            dice: r.dice,
-          });
-        else
-          TableUI.shareRoll({
-            label: 'Ataque con ' + sp.name,
+          verdict = await TableUI.resolveTarget(
+            id,
             total,
-            rolls: r.rolls,
-            dice: r.dice,
-            boardOnly: true,
-          });
+            r.kept,
+            'Ataque con ' + sp.name,
+            crit,
+            { rolls: r.rolls, dice: r.dice },
+            { publicRoll: Boolean(options.publicRoll) },
+          );
+        else
+          atkEv = await TableUI.shareRoll(
+            {
+              label: 'Ataque con ' + sp.name,
+              total,
+              rolls: r.rolls,
+              dice: r.dice,
+              boardOnly: true,
+            },
+            rollVisibility,
+          );
+        if (playFX) await waitForDice(verdict?.rollEvent || atkEv);
         const hit = r.kept !== 1 && verdict?.hit !== false;
-        if (verdict?.hit && (BoardSpells.forcedMove(sp.id)?.on === 'hit' || (away?.attack && hit)) && boardCast) {
-          const movement = globalThis.BoardPlayer?.spellHit(
-            TableUI.link()?.campaignId,
-            boardCast,
-            target.combatant ? { combatant: target.combatant } : { character: target.character },
-            sp.id,
-          ).catch(() => toast('No se pudo mover la figura en el tablero.'));
-          if (away?.attack || sp.id === 'eldritch-blast') await movement;
+        const tokId = target.token || target.id;
+        if (hit) {
+          anyHit = true;
+          if (tokId) {
+            hitTokenIds.push(tokId);
+            hitRayIds.push(tokId);
+          }
+          if (verdict?.hit && (BoardSpells.forcedMove(sp.id)?.on === 'hit' || (away?.attack && hit)) && boardCast) {
+            const runMove = () =>
+              globalThis.BoardPlayer?.spellHit(
+                TableUI.link()?.campaignId,
+                boardCast,
+                target.combatant ? { combatant: target.combatant } : { character: target.character },
+                sp.id,
+              ).catch(() => toast('No se pudo mover la figura en el tablero.'));
+            if (playFX) pendingHits.push(runMove);
+            else {
+              const movement = runMove();
+              if (away?.attack || sp.id === 'eldritch-blast') await movement;
+            }
+          }
         }
         const row =
           (target.name || 'Objetivo ' + (i + 1)) +
@@ -1595,14 +1677,18 @@ const RollUI = (() => {
         consume('dmg');
         const rolled = damage(crit);
         const sharedDice = rolled.physicalDice ?? rolled.dice;
-        TableUI.shareRoll({
-          label: 'Daño de ' + sp.name,
-          total: rolled.total,
-          rolls: rolled.dice.map(d => d.v),
-          dice: sharedDice,
-          ...spellDiceTypes(info, expression, crit, sharedDice),
-          boardOnly: true,
-        });
+        const dmgEv = await TableUI.shareRoll(
+          {
+            label: 'Daño de ' + sp.name,
+            total: rolled.total,
+            rolls: rolled.dice.map(d => d.v),
+            dice: sharedDice,
+            ...spellDiceTypes(info, expression, crit, sharedDice),
+            boardOnly: true,
+          },
+          rollVisibility,
+        );
+        if (playFX) await waitForDice(dmgEv);
         if (verdict?.hit) {
           session.crit = crit;
           session.hitTarget = id;
@@ -1611,6 +1697,141 @@ const RollUI = (() => {
         }
         result.rows.push(row + ' · ' + rolled.total + ' ' + info.types);
       }
+      if (playFX) {
+        if (!anyHit) {
+          const missPt = globalThis.Board?.missPoint
+            ? Board.missPoint(placement)
+            : RollDice.missPoint(placement.casterBase, placement.point, 0.7);
+          playFX({ missPoint: missPt, hitTokens: [], hitRays: [] });
+        } else if (placement?.rays) {
+          playFX({ hitTokens: [...new Set(hitTokenIds)], hitRays: hitRayIds });
+        } else {
+          playFX();
+        }
+        for (const runMove of pendingHits) await runMove();
+      }
+    } else if (info.save && playFX) {
+      if (info.dice) consume('dmg');
+      const rolled = info.dice ? damage(false) : { total: 0, dice: [] };
+      const sharedDice = rolled.physicalDice ?? rolled.dice;
+      const expectedKeys = [];
+      const keyToToken = new Map();
+      for (const target of placement?.hits || []) {
+        if (sp.id === 'scatter' && target.willing) continue;
+        const key = saveKeyFor(target);
+        if (!key) continue;
+        const tok = target.token || target.id;
+        expectedKeys.push(key);
+        if (key !== 'self' && tok) keyToToken.set(key, tok);
+      }
+      const requestIds = new Set();
+      let lastSaveEv = null;
+      const waiter = RollDice.createSaveWaiter(expectedKeys, {
+        timeoutMs: 25000,
+        onUpdate: waitStatus => options.onProgress?.(result, { ...waitStatus, skip: () => waiter.skip() }),
+      });
+      const unwatch = TableUI.watchSaves?.(requestIds, ev => {
+        if (ev.kind === 'creature-save-result') {
+          const key = 'mon:' + ev.payload.targetId;
+          const tok = keyToToken.get(key);
+          if (tok && result.saves[tok])
+            Object.assign(result.saves[tok], {
+              pending: false,
+              saved: ev.payload.success,
+              roll: ev.payload.roll,
+              total: ev.payload.total,
+              damage: ev.payload.damage,
+            });
+          lastSaveEv = ev;
+          waiter.mark(key);
+        } else if (ev.kind === 'roll-response') {
+          const key = 'pc:' + ev.payload.characterId;
+          const tok = keyToToken.get(key);
+          if (tok && result.saves[tok])
+            Object.assign(result.saves[tok], {
+              pending: false,
+              saved: ev.payload.saved,
+              roll: ev.payload.natural ?? ev.payload.rolls?.[0],
+              total: ev.payload.total,
+              damage: ev.payload.damage,
+            });
+          lastSaveEv = ev;
+          waiter.mark(key);
+        }
+      });
+      session.onRequestPosted = ev => {
+        if (ev && typeof ev === 'object' && ev.id != null) {
+          requestIds.add(ev.id);
+          TableUI.rememberRequest?.(ev);
+          unwatch?.replay?.(ev.id);
+        }
+      };
+      session.selfSave = async request => {
+        let modeChoice = RollDice.readDiceMode();
+        if (!modeChoice && !document.getElementById('modal')?.open) modeChoice = await RollDice.askDiceMode(modal);
+        if (modeChoice === 'physical') {
+          TableUI.areaSave({ id: 0, payload: request }, true, {
+            onResolved(save, ev) {
+              result.rows.push(formatSelfSave(request, save));
+              if (ev) lastSaveEv = ev;
+              waiter.mark('self');
+            },
+          });
+          return;
+        }
+        let heroic = false;
+        if (state.heroicInspiration && !document.getElementById('modal')?.open && TableUI.askSaveInspiration)
+          heroic = await TableUI.askSaveInspiration(request);
+        const save = TableUI.resolveAreaSave(request, { silent: false, heroic });
+        await save.done;
+        if (TableUI.link()) {
+          const ev = await TableUI.shareRoll(
+            {
+              label: 'Salvación contra ' + request.spell,
+              rolls: save.rolls,
+              dice: save.dice,
+              natural: save.face,
+              bonus: save.bonus,
+              total: save.total,
+              physical: false,
+              boardOnly: true,
+            },
+            'all',
+          );
+          if (ev) lastSaveEv = ev;
+        }
+        result.rows.push(formatSelfSave(request, save));
+        waiter.mark('self');
+      };
+      if (expectedKeys.length) options.onProgress?.(result, { ...waiter.status(), skip: () => waiter.skip() });
+      await applySpellResult(formTargets, rolled.total, rolled.dice, session);
+      try {
+        const outcome = await waiter.promise;
+        if (outcome.reason === 'all' && lastSaveEv) await waitForDice(lastSaveEv);
+      } finally {
+        unwatch?.();
+      }
+      result.total = info.dice ? rolled.total : null;
+      result.dice = rolled.dice;
+      result.die = rolled.dice[0]?.die;
+      result.formula = info.dice ? (info.heal ? 'Curación' : info.types) : 'Salvaciones';
+      options.onProgress?.(result, null);
+      if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
+      if (info.dice) {
+        const dmgEv = await TableUI.shareRoll(
+          {
+            label: sp.name,
+            total: rolled.total,
+            rolls: rolled.dice.map(d => d.v),
+            dice: sharedDice,
+            ...spellDiceTypes(info, expression, false, sharedDice),
+            bonus: mod,
+          },
+          rollVisibility,
+        );
+        await waitForDice(dmgEv);
+      }
+      playFX();
     } else if (info.dice || info.save) {
       if (info.dice) consume('dmg');
       const rolled = info.dice ? damage(false) : { total: 0, dice: [] };
@@ -1627,17 +1848,39 @@ const RollUI = (() => {
         for (const target of placement.hits)
           result.rows.push((target.name || 'Objetivo') + ' · +' + rolled.total + ' PG');
       }
-      await applySpellResult(formTargets, rolled.total, rolled.dice, session);
-      if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
-      if (info.dice)
-        TableUI.shareRoll({
-          label: sp.name,
-          total: rolled.total,
-          rolls: rolled.dice.map(d => d.v),
-          dice: sharedDice,
-          ...spellDiceTypes(info, expression, false, sharedDice),
-          bonus: mod,
-        });
+      if (playFX) {
+        if (info.dice) {
+          const dmgEv = await TableUI.shareRoll(
+            {
+              label: sp.name,
+              total: rolled.total,
+              rolls: rolled.dice.map(d => d.v),
+              dice: sharedDice,
+              ...spellDiceTypes(info, expression, false, sharedDice),
+              bonus: mod,
+            },
+            rollVisibility,
+          );
+          await waitForDice(dmgEv);
+        }
+        await applySpellResult(formTargets, rolled.total, rolled.dice, session);
+        playFX();
+      } else {
+        await applySpellResult(formTargets, rolled.total, rolled.dice, session);
+        if (!info.dice && Object.keys(result.saves).length) result.rows.push('Salvaciones pedidas a la mesa');
+        if (info.dice)
+          TableUI.shareRoll(
+            {
+              label: sp.name,
+              total: rolled.total,
+              rolls: rolled.dice.map(d => d.v),
+              dice: sharedDice,
+              ...spellDiceTypes(info, expression, false, sharedDice),
+              bonus: mod,
+            },
+            rollVisibility,
+          );
+      }
     } else if (away && !away.save) {
       result.rows.push(
         away.blink
