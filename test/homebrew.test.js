@@ -250,3 +250,96 @@ test('las criaturas llegan cuando carga el bestiario, sin duplicarse ni cambiar 
   const lib = fs.readFileSync(path.join(__dirname, '../library-ui.js'), 'utf8');
   assert.match(lib, /\/\^hb-cr-\/\.test\(m\.id\)/);
 });
+
+const spellDraft = {
+  name: 'Lanza de sangre',
+  level: 3,
+  school: 'Nigromancia',
+  time: 'Acción',
+  duration: 'Instantáneo',
+  text: 'Una lanza de sangre atraviesa el área.',
+  classes: ['wizard'],
+  roll: 'save',
+  save: 'con',
+};
+const line = { kind: 'line', feet: 60, width: 5, height: 0, self: true };
+
+test('conjuros homebrew: el área, los dados y la animación sobreviven a la carga de la colección', () => {
+  const g = world();
+  const H = g.Homebrew;
+  const data = H.clean('spell', {
+    ...spellDraft,
+    target: 'area',
+    rangeFeet: 0,
+    area: line,
+    onSave: 'half',
+    damage: [
+      ['6d8', 'necrótico'],
+      ['2d6', 'fuego'],
+    ],
+    scale: '1d8',
+    fx: 'lightning-bolt',
+  });
+  assert.deepEqual(json(H.clean('spell', json(data))), json(data));
+  assert.equal(data.range, 'Personal');
+  const [sp] = H.register([{ kind: 'spell', data, book: { id: 'red' } }]).spell;
+  assert.deepEqual(json(sp.area), line);
+  assert.equal(sp.onSave, 'half');
+  assert.equal(sp.fx, 'lightning-bolt');
+  assert.deepEqual(json(sp.saveAbility), ['Constitución']);
+  assert.deepEqual(json(sp.dice.dmg), [
+    ['6d8', 'necrótico'],
+    ['2d6', 'fuego'],
+  ]);
+  assert.deepEqual(json(sp.damageTypes), ['necrótico', 'fuego']);
+  assert.deepEqual(json(g.Rules.spellDice(sp, { slot: 4 }).rows.map(r => r.dice)), ['7d8', '2d6']);
+  assert.deepEqual(json(g.Rules.spellImpact(sp, 4).area), line);
+});
+
+test('conjuros homebrew: el daño de una fila anterior se convierte y conserva su tirada', () => {
+  const g = world();
+  const H = g.Homebrew;
+  const old = { ...spellDraft, roll: 'ranged', range: '120 pies', damage: '2d8+3', damageType: 'frío', scale: '1d8' };
+  const clean = H.clean('spell', old);
+  assert.deepEqual(json(clean.damage), [['2d8+3', 'frío']]);
+  const [sp] = H.register([{ kind: 'spell', data: old, book: { id: 'old' } }]).spell;
+  assert.equal(sp.range, old.range);
+  assert.equal(sp.target, 'single');
+  assert.equal(sp.onSave, undefined);
+  assert.deepEqual(json(sp.attackKind), ['R']);
+  assert.deepEqual(json(sp.dice), { dmg: [['2d8+3', 'frío']], up: ['1d8'] });
+  assert.equal(sp.fx, 'fire-bolt');
+  assert.equal(H.clean('spell', { ...old, rangeFeet: 5 }).range, 'Toque');
+  assert.equal(H.clean('spell', { ...old, rangeFeet: 95 }).range, '95 pies');
+});
+
+test('conjuros homebrew: valida dimensiones, límites, resolución y animaciones', () => {
+  const H = world().Homebrew;
+  const draft = { ...spellDraft, rangeFeet: 60 };
+  assert.throws(() => H.clean('spell', { ...draft, target: 'multi', area: line }), /objetivo de área/);
+  assert.throws(() => H.clean('spell', { ...draft, area: { ...line, kind: 'otro' } }), /forma del área/);
+  assert.throws(() => H.clean('spell', { ...draft, area: { ...line, width: 0 } }), /Ancho del área/);
+  assert.throws(() => H.clean('spell', { ...draft, area: { ...line, kind: 'cylinder' } }), /Altura del área/);
+  assert.throws(() => H.clean('spell', { ...draft, rangeFeet: 5281 }), /Alcance en pies/);
+  assert.throws(() => H.clean('spell', { ...draft, target: 'multi', targetsPerSlot: 6 }), /Objetivos por nivel/);
+  assert.throws(() => H.clean('spell', { ...draft, roll: 'melee', onSave: 'half' }), /Elegí una salvación/);
+  for (const fx of ['no-existe', 'magic-missile', 'wall-of-fire', 'thunderwave'])
+    assert.throws(() => H.clean('spell', { ...draft, fx }), /animación disponible/);
+});
+
+test('conjuros homebrew: cada forma y resolución tiene una animación permitida', () => {
+  const g = world();
+  const H = g.Homebrew;
+  const allowed = new Set(g.BoardSpells.homebrewVisuals().map(v => v.id));
+  const shapes = ['circle', 'cone', 'cube', 'line', 'cylinder', 'wall'].map(kind => ({
+    area: { ...line, kind, height: 20 },
+  }));
+  const casts = ['melee', 'ranged', 'heal', 'save', ''].map(roll => ({ roll }));
+  for (const extra of [...shapes, ...casts, { target: 'self', rangeFeet: 0 }]) {
+    const data = H.clean('spell', { ...spellDraft, rangeFeet: 60, ...extra, fx: '' });
+    const [sp] = H.register([{ kind: 'spell', data, book: { id: 'b' } }]).spell;
+    assert.ok(allowed.has(sp.fx), JSON.stringify(extra));
+  }
+  const multi = H.clean('spell', { ...spellDraft, rangeFeet: 60, target: 'multi', targets: 4, targetsPerSlot: 2 });
+  assert.deepEqual(json(H.clean('spell', multi)), json(multi));
+});

@@ -778,11 +778,14 @@
       if (m.spell && Spells.implemented(m.spell.id) && targets.length) {
         const caster = visibleTokens().find(t => t.character_id === m.spell.caster);
         const [first] = targets;
+        const point = tokenCenter(first);
+        const area = globalThis.Homebrew?.isId(m.spell.spellId, 'spell') && m.spell.areaSpec;
         addSpellCast({
           ...m.spell,
           caster: caster?.id,
           targets: targets.map(t => t.id),
-          point: { x: first.x + BC.tokenSpan(first) / 2, y: first.y + BC.tokenSpan(first) / 2 },
+          point,
+          area: area && syncableArea.has(area.kind) ? Spells.makeTemplate(S.grid, area, caster, point) : null,
           element: BoardSceneFX.typeKey(m.kinds[0]),
         });
         return;
@@ -1795,8 +1798,9 @@
     const distance = Math.hypot(point.x - (token.x + span), point.y - (token.y + span));
     return Math.max(150, Math.min(1150, (distance * 350) / 6));
   }
+  const castSpellId = cast => cast.spellId || cast.id;
   const ownsSpellEffect = (row, cast) =>
-    row?.data ? row.data.concentration === cast.id : summary(row).concentration === cast.name;
+    row?.data ? row.data.concentration === castSpellId(cast) : summary(row).concentration === cast.name;
   const spellZones = new Map();
   let zoneTurn = null;
   function restoreSpellZones(events) {
@@ -1805,9 +1809,12 @@
     for (const { payload } of events) if (!latest.has(payload.castId)) latest.set(payload.castId, payload);
     for (const payload of [...latest.values()].reverse()) {
       const rounds = zoneRoundsLeft(payload.zone || payload.life);
-      if (rounds > 0 || (Spells.movingEffect(payload.id) && Object.keys(payload.moveState?.held || {}).length))
+      if (
+        rounds > 0 ||
+        (Spells.movingEffect(castSpellId(payload)) && Object.keys(payload.moveState?.held || {}).length)
+      )
         addSpellCast({ ...payload, rounds: Math.max(1, rounds), restored: true });
-      else if (Spells.awayRule(payload.id))
+      else if (Spells.awayRule(castSpellId(payload)))
         for (const token of mapTokens()) if (token.away?.castId === payload.castId) token.away.ended = true;
     }
   }
@@ -1985,6 +1992,23 @@
     }
   }
   const syncableArea = new Set(['cone', 'circle', 'cube', 'line', 'cylinder', 'wall']);
+  function endVisualCast(event, now, persist) {
+    event.endedAt = now;
+    // Una marca de fin evita que se recupere un efecto descartado al recargar el tablero.
+    if (persist && event.life && !spellZones.has(event.castId))
+      Cloud.post(S.id, 'spell-zone', {
+        id: event.id,
+        spellId: event.spellId,
+        name: event.name,
+        castId: event.castId,
+        caster: event.caster,
+        map: S.mapId,
+        point: event.point,
+        rounds: 0,
+        life: { ...event.life, rounds: 0, expiry: 0 },
+      }).catch(err => toast(err.message));
+    return now;
+  }
   function spellCastExpiry(event, now) {
     if (event.endedAt != null) return event.endedAt;
     if (event.featureAura) return Infinity;
@@ -2009,26 +2033,13 @@
       const active = event.concentration
         ? ownsSpellEffect(row, event)
         : row.data
-          ? (row.data.timedEffects || []).some(e => e.rounds !== 0 && (e.spell === event.id || e.name === event.name))
+          ? (row.data.timedEffects || []).some(
+              e => e.rounds !== 0 && (e.spell === castSpellId(event) || e.name === event.name),
+            )
           : summary(row).effects?.some(e => e === event.name || e.startsWith(event.name + ' ('));
       if (active) event.observedDuration = true;
-      else if (event.observedDuration || (event.concentration && (event.restored || now - event.started > 12000))) {
-        event.endedAt = now;
-        // Visual-only casts also need a tombstone: reloading must not revive a dismissed buff/terrain effect.
-        // Moving zones persist their own end state, including passengers that still need releasing.
-        if (event.life && !spellZones.has(event.castId) && (own || dmView()))
-          Cloud.post(S.id, 'spell-zone', {
-            id: event.id,
-            name: event.name,
-            castId: event.castId,
-            caster: event.caster,
-            map: S.mapId,
-            point: event.point,
-            rounds: 0,
-            life: { ...event.life, rounds: 0, expiry: 0 },
-          }).catch(err => toast(err.message));
-        return now;
-      }
+      else if (event.observedDuration || (event.concentration && (event.restored || now - event.started > 12000)))
+        return endVisualCast(event, now, own || dmView());
     }
     return expires;
   }
@@ -2102,14 +2113,16 @@
       p.x <= S.grid.cols &&
       p.y <= S.grid.rows;
     if (!boundedPoint(raw.point)) return false;
-    if (raw.id === 'cloudkill') raw.moveState ||= { held: {}, used: false, age: 0 };
+    const spellId = globalThis.Homebrew?.isId(raw.spellId, 'spell') ? raw.spellId : undefined;
+    const rulesId = spellId || raw.id;
+    if (rulesId === 'cloudkill') raw.moveState ||= { held: {}, used: false, age: 0 };
     if (!raw.restored && raw.concentration)
       for (const life of awayEffects.values())
         if (life.caster === raw.caster && life.castId !== raw.castId) life.ended = true;
-    if (Spells.awayRule(raw.id) && !Spells.awayRule(raw.id).permanent && (raw.awayLife || raw.zone)) {
+    if (Spells.awayRule(rulesId) && !Spells.awayRule(rulesId).permanent && (raw.awayLife || raw.zone)) {
       if (!raw.restored)
         for (const life of awayEffects.values())
-          if (life.caster === raw.caster && life.id === raw.id && life.castId !== raw.castId) life.ended = true;
+          if (life.caster === raw.caster && life.id === rulesId && life.castId !== raw.castId) life.ended = true;
       awayEffects.set(raw.castId, awayLife(raw));
     }
     const area =
@@ -2125,6 +2138,7 @@
       area.self = raw.area.self === true;
       area.origin = raw.area.origin;
       area.height = Math.max(0, Math.min(600, Number(raw.area.height) || 0));
+      if (spellId) area.width = Math.max(0, Math.min(60, Number(raw.area.width) || 0));
     }
     if (!raw.restored && raw.concentration && !raw.zone) {
       for (const prior of spellZones.values())
@@ -2133,13 +2147,14 @@
           else spellZones.delete(prior.castId);
         }
     }
-    if (raw.zone && area) rememberSpellZone({ ...raw, area });
+    if (raw.zone && area && !spellId) rememberSpellZone({ ...raw, area });
     const clock = performance.now();
     const duration = Number(raw.rounds);
     const finite = Number.isFinite(duration) && duration > 0;
     const event = {
       castId: raw.castId,
       id: raw.id,
+      spellId,
       name: String(raw.name || '').slice(0, 120),
       kind:
         raw.featureAura === true && Object.hasOwn(Spells.featureAuras, raw.id)
@@ -2188,7 +2203,7 @@
         Array.isArray(raw.saveTargets) ? raw.saveTargets.filter(id => typeof id === 'string').slice(0, 80) : [],
       ),
     };
-    if ((event.id === 'misty-step' || raw.teleport) && event.caster && boundedPoint(raw.departure)) {
+    if ((rulesId === 'misty-step' || raw.teleport) && event.caster && boundedPoint(raw.departure)) {
       event.teleport = { from: raw.departure, to: event.point };
       if (Number.isFinite(raw.sentAt)) event.started -= Math.max(0, Math.min(850, Date.now() - raw.sentAt));
       teleportFrames.set(event.caster, event);
@@ -2197,12 +2212,15 @@
     else if (!event.until) event.until = Infinity;
     if (event.concentration && event.caster)
       for (const prior of S.spellCasts)
-        if (prior.caster === event.caster && prior.concentration && prior.until && prior.endedAt == null)
-          prior.endedAt = clock;
+        if (prior.caster === event.caster && prior.concentration && prior.until && prior.endedAt == null) {
+          const own = H.compactCast && tokenById(prior.caster)?.character_id === H.actorId?.();
+          endVisualCast(prior, clock, prior.spellId && (own || dmView()));
+        }
     globalThis.BoardInk?.prepare(event.id, event.kind);
-    if (event.id === 'spiritual-weapon')
+    if (rulesId === 'spiritual-weapon')
       for (const prior of S.spellCasts)
-        if (prior.id === event.id && prior.caster === event.caster && prior.endedAt == null) prior.endedAt = clock;
+        if (castSpellId(prior) === rulesId && prior.caster === event.caster && prior.endedAt == null)
+          prior.endedAt = clock;
     receivedCasts.add(event.castId);
     if (receivedCasts.size > 300) receivedCasts.delete(receivedCasts.values().next().value);
     if (event.featureAura) {
@@ -2456,7 +2474,7 @@
     const shape = Spells.areaFor(sp, slot, legacy);
     const travelRange = sp.id === 'freedom-of-the-winds' && !sp.teleportUse ? 0 : Spells.destinationRange(sp.id);
     const range = travelRange || Spells.targetRange(sp, slot) + (sp.id === 'produce-flame' ? 30 : 0);
-    const self = range === 0 || shape?.self === true;
+    const self = sp.target === 'self' || range === 0 || shape?.self === true;
     const subject = tokens.find(t => t.id === tokenId) || tokens.find(t => BC.inFootprint(t, aim.x, aim.y));
     const base = t => ({ x: t.x + BC.tokenSpan(t) / 2, y: t.y + BC.tokenSpan(t) / 2 });
     const square = Spells.placedSquare(sp.id);
@@ -2533,7 +2551,11 @@
     if (distance > range) return { ...placement, error: 'Fuera de alcance (' + distance + ' / ' + range + ' pies).' };
     if (!self && Spells.teleportSight(sp.id) && !Spells.unobstructed(base(me), targetPoint, targetingWalls()))
       return { ...placement, error: 'Hay cobertura total entre tu ficha y el punto elegido.' };
-    const eligible = tokens.filter(t => t.kind !== 'object');
+    const eligible = tokens.filter(
+      t =>
+        t.kind !== 'object' &&
+        !(sp.homebrew && area?.height && area.height <= (t.elev || 0) - (area.self ? me.elev || 0 : 0)),
+    );
     if (sp.id === 'gravity-fissure') placement.cells = Spells.affectedCells(S.grid, area, targetingWalls());
     const affected =
       sp.id === 'gravity-fissure'
@@ -2842,7 +2864,7 @@
     if (Spells.targetTeleport(sp.id)) return targetTeleportPlan(s, placement, max);
     const count = s.selected.length,
       rays = castRays.has(sp.id);
-    const tokenSpell = !shape && !destination && !groundPoint && range > 0;
+    const tokenSpell = sp.target !== 'self' && !shape && !destination && !groundPoint && range > 0;
     const valid = tokenSpell ? new Set(tokens.filter(t => compactToken(sp, t, s.object)).map(t => t.id)) : null;
     let ready = Boolean(
       placement &&
@@ -3144,7 +3166,7 @@
   }
   function selectedPlacement(sp, slot = sp.level) {
     if (Spells.destinationRange(sp.id)) return null;
-    const t = tokenById(S.target) || (Spells.targetRange(sp) === 0 ? actor() : null);
+    const t = sp.target === 'self' || Spells.targetRange(sp) === 0 ? actor() : tokenById(S.target);
     if (!t || t.map_id !== S.mapId) return null;
     const aim = { x: t.x + BC.tokenSpan(t) / 2, y: t.y + BC.tokenSpan(t) / 2 };
     return spellPlacement(sp, { x: Math.floor(aim.x), y: Math.floor(aim.y) }, slot, aim, t.id);
@@ -3230,15 +3252,17 @@
   }
   function projectSpell(placement, kinds, spell, slot = spell?.level, zone) {
     if (!placement || placement.error || placement.map !== S.mapId || placement.campaign !== S.id) return;
-    if (spell && Spells.implemented(spell.id)) {
+    const visual = spell && Spells.visualId(spell);
+    if (Spells.implemented(visual)) {
       if (Spells.movingEffect(spell.id)) zone ||= RollUI.zoneRoll(spell, slot);
       const cast = {
         castId: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2),
-        id: spell.id,
+        id: visual,
+        ...(spell.homebrew ? { spellId: spell.id } : {}),
         name: spell.name,
         school: spell.school,
         level: slot,
-        element: BoardSceneFX.typeKey(kinds[0]),
+        element: BoardSceneFX.typeKey(kinds[0] || 'magic'),
         point: placement.point,
         area:
           placement.area ||
@@ -3505,7 +3529,7 @@
     S.spellAim = placement && {
       world,
       placement,
-      color: SpellFX.colorFor(sp.id, kind, sp.school)[1],
+      color: SpellFX.colorFor(Spells.visualId(sp), kind, sp.school)[1],
       warn:
         effect.types.length > 0 ||
         ['web', 'grease', 'hypnotic', 'sleep', 'entangle', 'fear', 'color-spray'].includes(sp.id),
@@ -9690,7 +9714,8 @@
       drawLightPreview();
     } else if (a === 'bd-sheet-spell' && H.spells) {
       S.sheetSpell = e.target.value;
-      globalThis.BoardInk?.prepare(S.sheetSpell, Spells.kindFor(S.sheetSpell));
+      const visual = Spells.visualId(activeSpell() || { id: S.sheetSpell });
+      globalThis.BoardInk?.prepare(visual, Spells.kindFor(visual));
       if (S.spellAim) setSpellAim(S.spellAim.world);
     } else if (a === 'bd-reaction-seconds') {
       fxPrefs.reactionSeconds = Number(e.target.value);
@@ -11422,7 +11447,8 @@
     undoPose,
     aimSpell: id => {
       S.sheetSpell = id;
-      globalThis.BoardInk?.prepare(id, Spells.kindFor(id));
+      const visual = Spells.visualId(activeSpell() || { id });
+      globalThis.BoardInk?.prepare(visual, Spells.kindFor(visual));
       cancelSceneAim();
       S.tool = 'scene';
       S.panelMin = false;

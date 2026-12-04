@@ -270,64 +270,6 @@ const HomebrewUI = (() => {
       <fieldset><legend>Golpe sin armas</legend>${checks('unarmedFinesse', [['1', 'Puede usar Destreza en vez de Fuerza (como el monje)']], d.unarmedFinesse ? ['1'] : [])}</fieldset>
       ${levelBlocks(d)}`;
   }
-  function spellForm(d) {
-    const roll = d.roll || '';
-    return `${field('Nombre', input('name', d.name, 'maxlength="120" required'))}
-      <div class="form-grid">${field('Nivel', select('level', [['0', 'Truco'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, 'Nivel ' + n])], d.level ?? 1))}${field(
-        'Escuela',
-        select(
-          'school',
-          H.SCHOOLS.map(s => [s, s]),
-          d.school || 'Evocación',
-        ),
-      )}${field(
-        'Tiempo de lanzamiento',
-        select(
-          'time',
-          [
-            ['Acción', '1 acción'],
-            ['Adicional', '1 acción adicional'],
-            ['Reacción', '1 reacción'],
-            ['Especial', 'Otro (escribilo abajo)'],
-          ],
-          d.time || 'Acción',
-        ),
-      )}</div>
-      <div class="form-grid">${field('Tiempo, como se lee <span class="muted">(opcional)</span>', input('castingTimeEs', d.castingTimeEs, 'maxlength="80" placeholder="1 minuto, 1 reacción cuando…"'))}${field('Alcance', input('range', d.range || '60 pies', 'maxlength="80" required'))}${field('Duración', input('duration', d.duration || 'Instantáneo', 'maxlength="80" required'))}</div>
-      <fieldset><legend>Componentes</legend>${checks(
-        'components',
-        [
-          ['V', 'Verbal'],
-          ['S', 'Somático'],
-          ['M', 'Material'],
-        ],
-        d.components || ['V', 'S'],
-      )}${field('Materiales', input('material', d.material, 'maxlength="300"'))}${checks(
-        'flags',
-        [
-          ['concentration', 'Concentración'],
-          ['ritual', 'Ritual'],
-        ],
-        [d.concentration && 'concentration', d.ritual && 'ritual'].filter(Boolean),
-      )}</fieldset>
-      <fieldset><legend>Clases que lo pueden aprender</legend>${checks('classes', classOptions(), d.classes || [])}</fieldset>
-      ${field('Descripción', area('text', d.text, 6, 8000))}
-      ${field('A niveles superiores <span class="muted">(opcional)</span>', area('higher', d.higher, 2, 2000))}
-      <fieldset><legend>Tirada en combate <span class="muted">(opcional)</span></legend><p class="small muted">Si la completás, la ficha ofrece la tirada al lanzarlo.</p><div class="form-grid">${field(
-        'Resolución',
-        select(
-          'roll',
-          [
-            ['', 'Sin tirada'],
-            ['melee', 'Ataque de conjuro cuerpo a cuerpo'],
-            ['ranged', 'Ataque de conjuro a distancia'],
-            ['save', 'Tirada de salvación'],
-            ['heal', 'Curación'],
-          ],
-          roll,
-        ),
-      )}${field('Salvación de', select('save', [['', '—'], ...H.ABILITIES.map(k => [k, H.ABILITY_ES[k]])], d.save || ''))}${field('Dados', input('damage', d.damage, 'maxlength="20" placeholder="3d6"'))}${field('Tipo de daño', select('damageType', [['', '—'], ...H.DAMAGE.map(x => [x, x])], d.damageType || ''))}${field('Aumento <span class="muted">(por nivel de espacio; en trucos, a los niveles 5, 11 y 17)</span>', input('scale', d.scale, 'maxlength="20" placeholder="1d6"'))}</div></fieldset>`;
-  }
   function creatureForm(d) {
     const ab = d.ab || [10, 10, 10, 10, 10, 10];
     const crs = Object.keys(H.CR_XP)
@@ -453,16 +395,18 @@ const HomebrewUI = (() => {
         ),
       )}`;
   }
-  const FORMS = { class: classForm, subclass: subclassForm, spell: spellForm, feat: featForm, creature: creatureForm };
+  const FORMS = { class: classForm, subclass: subclassForm, feat: featForm, creature: creatureForm };
 
   function open(kind, data = {}, { bookId, copy = false } = {}) {
     const books = mine();
     if (!books.length) return say('Creá una colección primero.', 'error');
     const entry = data.id ? H.entry(data.id) : null;
-    editing = { kind, id: copy ? '' : data.id || '', bookId: bookId || entry?.bookId || books[0].id };
+    const collection = bookId || entry?.bookId || books[0].id;
     const d = copy ? { ...data, id: '', name: data.name + ' (copia)' } : data;
-    $('homebrew-editor-title').textContent =
-      `${editing.id ? 'Editar' : 'Nueva'} ${H.LABEL[kind].toLowerCase()}`.replace(/^Nueva (conjuro)/, 'Nuevo $1');
+    if (kind === 'spell')
+      return HomebrewSpellUI.open({ data: d, books, bookId: collection, saved: spell => savedEntry('spell', spell) });
+    editing = { kind, id: d.id || '', bookId: collection };
+    $('homebrew-editor-title').textContent = `${editing.id ? 'Editar' : 'Nueva'} ${H.LABEL[kind].toLowerCase()}`;
     $('homebrew-editor-body').innerHTML = `${
       books.length > 1
         ? field(
@@ -542,30 +486,6 @@ const HomebrewUI = (() => {
         summary: val('summary'),
         ...levelMechanics(),
       });
-    if (kind === 'spell') {
-      const flags = all('flags');
-      Object.assign(d, {
-        name: val('name'),
-        level: Number(val('level')),
-        school: val('school'),
-        time: val('time'),
-        castingTimeEs: val('castingTimeEs'),
-        range: val('range'),
-        duration: val('duration'),
-        components: all('components'),
-        material: val('material'),
-        concentration: flags.includes('concentration'),
-        ritual: flags.includes('ritual'),
-        classes: all('classes'),
-        text: val('text'),
-        higher: val('higher'),
-        roll: val('roll'),
-        save: val('save'),
-        damage: val('damage'),
-        damageType: val('damageType'),
-        scale: val('scale'),
-      });
-    }
     if (kind === 'feat')
       Object.assign(d, {
         name: val('name'),
@@ -641,6 +561,10 @@ const HomebrewUI = (() => {
     return { data: d, bookId: val('bookId') || editing.bookId };
   }
 
+  function savedEntry(kind, saved) {
+    say(`«${saved.name}» quedó guardado en tu homebrew.`);
+    document.dispatchEvent(new CustomEvent('homebrew-saved', { detail: { kind, id: saved.id } }));
+  }
   async function submit(e) {
     e.preventDefault();
     if (busy || !editing) return;
@@ -661,8 +585,7 @@ const HomebrewUI = (() => {
     try {
       const saved = await H.save(out.bookId, editing.kind, out.data);
       $('homebrew-editor').close();
-      say(`«${saved.name}» quedó guardado en tu homebrew.`);
-      document.dispatchEvent(new CustomEvent('homebrew-saved', { detail: { kind: editing.kind, id: saved.id } }));
+      savedEntry(editing.kind, saved);
     } catch (x) {
       err.textContent = x.message;
     } finally {

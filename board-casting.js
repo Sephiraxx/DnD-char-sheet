@@ -151,13 +151,9 @@
       if (sp.id === 'magic-missile') return BoardSpells.missileCount(slot.level);
       if (sp.id === 'eldritch-blast') return BoardSpells.beamCount(Rules.totalLevel(state));
       if (sp.id === 'scorching-ray') return 3 + Math.max(0, slot.level - sp.level);
-      return (
-        BoardSpells.wardCount(sp.id, slot.level) ||
-        Math.max(
-          1,
-          Math.min(20, RollUI.targetLimit(sp, slot.level) === Infinity ? 1 : RollUI.targetLimit(sp, slot.level)),
-        )
-      );
+      const targets = RollUI.targetLimit(sp, slot.level);
+      if (sp.homebrew && sp.target === 'multi') return targets;
+      return BoardSpells.wardCount(sp.id, slot.level) || Math.max(1, Math.min(20, targets === Infinity ? 1 : targets));
     }
     function plan() {
       if (screen !== 'aim' || !selection) return null;

@@ -2497,6 +2497,9 @@ async function main() {
     await require('./browser-creator').regressions(browser, base, check, errors);
     await require('./browser-dialogs')(browser, base, check, errors);
     await require('./browser-app-rest').regressions(browser, base, check, errors);
+    await require('./browser-homebrew-spells')(browser, base, check, errors);
+    const homebrewFX = await require('./check-homebrew-fx')(browser, base);
+    check(`Animaciones homebrew: ${homebrewFX.casts} lanzamientos, ${homebrewFX.visuals} animaciones`, true);
     check('Sin errores de JavaScript', !errors.length, errors.join(' | '));
   } finally {
     await browser.close();

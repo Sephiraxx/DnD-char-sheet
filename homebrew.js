@@ -6,6 +6,7 @@
    guarda una copia local para que estén disponibles al abrir, antes de que conteste el servidor. */
 (function (root) {
   'use strict';
+  const Spells = root.BoardSpells || (typeof module !== 'undefined' ? require('./board-spells.js') : null);
   const CACHE = 'dnd-homebrew-cache-v1';
   // Tipo de la interfaz → tipo en library_entries.
   const DB_KIND = { class: 'class', subclass: 'subclass', spell: 'spell', feat: 'feat', creature: 'monster' };
@@ -240,13 +241,42 @@
       ...mechanics(d),
     };
   }
+  const TARGETS = ['single', 'multi', 'area', 'self'];
+  const AREAS = ['circle', 'cone', 'cube', 'line', 'cylinder', 'wall'];
+  const rangeText = feet => (feet === 0 ? 'Personal' : feet === 5 ? 'Toque' : `${feet} pies`);
+  const spellTarget = d =>
+    d.target || (d.area ? 'area' : (d.rangeFeet ?? Spells.rangeFor(d.range)) === 0 ? 'self' : 'single');
+  const spellDamage = d => (Array.isArray(d.damage) ? d.damage : d.damage ? [[d.damage, d.damageType]] : []);
+  function cleanSpellArea(area) {
+    const kind = oneOf(area?.kind, AREAS, 'la forma del área');
+    return {
+      kind,
+      feet: int(area.feet, 5, 300, 'Tamaño del área'),
+      width: int(area.width ?? 0, ['line', 'wall'].includes(kind) ? 1 : 0, 60, 'Ancho del área'),
+      height: int(area.height ?? 0, kind === 'cylinder' ? 1 : 0, 300, 'Altura del área'),
+      self: Boolean(area.self),
+    };
+  }
   function cleanSpell(d) {
     const level = int(d.level, 0, 9, 'Nivel del conjuro');
     const components = subset(d.components, ['V', 'S', 'M']);
-    const roll = ['', 'melee', 'ranged', 'save', 'heal'].includes(d.roll) ? d.roll : '';
+    const roll = oneOf(d.roll ?? '', ['', 'melee', 'ranged', 'save', 'heal'], 'cómo se resuelve el conjuro');
     const save = roll === 'save' ? oneOf(d.save, ABILITIES, 'la característica de la salvación') : '';
-    const damage = dice(d.damage, 'Daño');
-    const damageType = damage && roll !== 'heal' ? (DAMAGE.includes(d.damageType) ? d.damageType : '') : '';
+    const rangeFeet = d.rangeFeet == null ? undefined : int(d.rangeFeet, 0, 5280, 'Alcance en pies');
+    const target = d.target == null ? spellTarget(d) : oneOf(d.target, TARGETS, 'el objetivo del conjuro');
+    if (d.area != null && target !== 'area') bad('Elegí un objetivo de área para usar una forma.');
+    const area = target === 'area' ? cleanSpellArea(d.area) : undefined;
+    const onSave = d.onSave == null ? undefined : oneOf(d.onSave, ['half', 'none'], 'qué pasa si supera la salvación');
+    if (onSave && roll !== 'save') bad('Elegí una salvación para definir qué pasa si la supera.');
+    const fx = text(d.fx, 80, 'la animación');
+    if (fx && !Spells.reusableVisual(fx)) bad('Elegí una animación disponible.');
+    const damage = rows(spellDamage(d), roll === 'heal' ? 1 : 3, 'Filas de dados', row => {
+      if (!Array.isArray(row)) bad('Revisá los dados y el tipo de daño.');
+      const [value, type] = row;
+      const formula = dice(value, roll === 'heal' ? 'Curación' : 'Daño');
+      if (!formula) return null;
+      return [formula, roll === 'heal' || !type ? '' : oneOf(type, DAMAGE, 'el tipo de daño')];
+    });
     return {
       id: d.id,
       name: text(d.name, 120, 'el nombre del conjuro', { empty: false }),
@@ -254,7 +284,18 @@
       school: oneOf(d.school, SCHOOLS, 'la escuela'),
       time: oneOf(d.time, TIMES, 'el tiempo de lanzamiento'),
       castingTimeEs: text(d.castingTimeEs, 80, 'el tiempo de lanzamiento'),
-      range: text(d.range, 80, 'el alcance', { empty: false }),
+      range: rangeFeet === undefined ? text(d.range, 80, 'el alcance', { empty: false }) : rangeText(rangeFeet),
+      ...(rangeFeet === undefined ? {} : { rangeFeet }),
+      ...(d.target == null ? {} : { target }),
+      ...(target === 'multi'
+        ? {
+            targets: int(d.targets ?? 2, 1, 20, 'Objetivos'),
+            targetsPerSlot: int(d.targetsPerSlot ?? 0, 0, 5, 'Objetivos por nivel de espacio'),
+          }
+        : {}),
+      ...(area ? { area } : {}),
+      ...(onSave ? { onSave } : {}),
+      ...(d.fx == null ? {} : { fx }),
       components,
       material: components.includes('M') ? text(d.material, 300, 'los materiales') : '',
       duration: text(d.duration, 80, 'la duración', { empty: false }),
@@ -269,7 +310,6 @@
       roll,
       save,
       damage,
-      damageType,
       // Dados extra por cada nivel de espacio por encima del mínimo (conjuros) o por nivel del lanzador (trucos).
       scale: dice(d.scale, 'Aumento'),
     };
@@ -498,16 +538,38 @@
     };
   }
   const SAVE_ES = Object.fromEntries(ABILITIES.map(k => [k, ABILITY_ES[k]]));
+  function spellVisual(d) {
+    const shape = {
+      circle: ['fireball', 'sphere'],
+      cone: ['burning-hands', 'cone'],
+      cube: ['erupting-earth', 'cube'],
+      line: ['lightning-bolt', 'line'],
+      cylinder: ['flame-strike', 'column'],
+      wall: ['wall-of-ice', 'wall'],
+    }[d.area?.kind];
+    const resolution = {
+      ranged: ['fire-bolt', 'projectile'],
+      melee: ['shocking-grasp', 'touch'],
+      save: ['sacred-flame', 'strike'],
+      heal: ['cure', 'heal'],
+    }[d.roll];
+    const buff = ['mage-armor', 'buff'];
+    const [id, kind] = shape || (spellTarget(d) === 'self' && d.roll !== 'heal' ? buff : resolution) || buff;
+    const visuals = Spells.homebrewVisuals();
+    return visuals.find(v => v.id === id)?.id || visuals.find(v => v.kind === kind)?.id || visuals[0]?.id;
+  }
   function asSpell(x, book) {
-    const dmg = x.damage && x.roll !== 'heal' ? [[x.damage, x.damageType]] : null;
+    const damage = spellDamage(x);
+    const dmg = damage.length && x.roll !== 'heal' ? damage : null;
+    const healing = x.roll === 'heal' && damage[0]?.[0];
     const diceInfo = dmg
-      ? { dmg, ...(x.scale ? (x.level ? { up: [x.scale] } : {}) : {}) }
-      : x.roll === 'heal' && x.damage
-        ? { heal: [x.damage, 1], ...(x.scale && x.level ? { up: [x.scale] } : {}) }
+      ? { dmg, ...(dmg.length > 1 ? { sum: true } : {}), ...(x.scale && x.level ? { up: [x.scale] } : {}) }
+      : healing
+        ? { heal: [healing, 1], ...(x.scale && x.level ? { up: [x.scale] } : {}) }
         : null;
     if (diceInfo && !x.level && x.scale && dmg) {
       // Truco: el daño sube a los niveles 5, 11 y 17.
-      const [n, die] = x.damage.split('d');
+      const [n, die] = dmg[0][0].split('d');
       diceInfo.tiers = [1, 2, 3, 4].map(k => `${Number(n) * k}d${die.split(/[+-]/)[0]}`);
     }
     return {
@@ -518,6 +580,13 @@
       time: x.time,
       castingTimeEs: x.castingTimeEs || x.time,
       range: x.range,
+      rangeFeet: x.rangeFeet,
+      area: x.area,
+      target: spellTarget(x),
+      targets: x.targets,
+      targetsPerSlot: x.targetsPerSlot,
+      onSave: x.onSave,
+      fx: x.fx || spellVisual(x),
       components: x.components.join(', ') || '—',
       materialEs: x.material,
       duration: x.duration,
@@ -537,7 +606,7 @@
       classes: x.classes,
       saveAbility: x.save ? [SAVE_ES[x.save]] : [],
       attackKind: x.roll === 'melee' ? ['M'] : x.roll === 'ranged' ? ['R'] : [],
-      damageTypes: x.damageType ? [x.damageType] : [],
+      damageTypes: [...new Set((dmg || []).map(row => row[1]).filter(Boolean))],
       ...(diceInfo ? { dice: diceInfo } : {}),
       homebrew: { book, data: x },
     };
@@ -801,7 +870,12 @@
     return Object.keys(out).length ? out : undefined;
   }
   // Lo que hay en la cuenta: colecciones propias y compartidas, con sus entradas.
-  async function load() {
+  let loading;
+  function load() {
+    loading ||= loadAccount().finally(() => (loading = null));
+    return loading;
+  }
+  async function loadAccount() {
     const Cloud = root.Cloud;
     if (!Cloud?.enabled || !Cloud.hasSession()) {
       state.loaded = true;
@@ -850,10 +924,16 @@
     writeCache({ me: state.me, books: state.books, entries: state.entries });
     emit();
   }
-  async function createBook(title) {
+  async function createBook(title, { shared = null } = {}) {
     const t = text(title, 120, 'el nombre de la colección', { empty: false });
     try {
-      const row = await root.Cloud.saveLibraryBook({ title: t, lang: 'es', counts: {}, homebrew: true });
+      const row = await root.Cloud.saveLibraryBook({
+        title: t,
+        lang: 'es',
+        counts: {},
+        homebrew: true,
+        ...(shared ? { shared_with: shared } : {}),
+      });
       state.books.push(bookOf(row, state.me || row.owner_id));
       commit();
       return state.books.at(-1);
@@ -887,12 +967,13 @@
     }
     // Si se cambió de colección, la copia anterior se borra.
     const moved = state.entries.filter(e => e.kind === kind && e.data.id === x.id && e.bookId !== bookId);
-    state.entries = state.entries.filter(e => !(e.kind === kind && e.data.id === x.id));
+    state.entries = state.entries.filter(e => !(e.kind === kind && e.data.id === x.id && e.bookId === bookId));
     state.entries.push({ kind, bookId, data: x });
     for (const e of moved) {
       await root.Cloud.deleteLibraryEntry(e.bookId, DB_KIND[kind], x.id);
-      await touchCounts(e.bookId);
+      state.entries = state.entries.filter(entry => entry !== e);
     }
+    for (const e of moved) await touchCounts(e.bookId);
     await touchCounts(bookId);
     commit();
     return x;
@@ -995,6 +1076,9 @@
     HINT,
     state,
     clean,
+    spellTarget,
+    spellDamage,
+    spellVisual,
     newId,
     isId,
     register,

@@ -168,6 +168,7 @@
     });
     return loading;
   }
+  const loadVisibleBoard = () => loadBoard().then(() => BoardSpells.loadPixelFX());
   window.BoardPlayer = {
     async weaponHit(target, { melee, reach = 5 }) {
       if (!melee || state.concentration !== 'thunderous-smite') return false;
@@ -189,7 +190,7 @@
       const link = TableUI.link();
       if (!link) return cast(id);
       try {
-        await loadBoard();
+        await loadVisibleBoard();
         if (TableUI.link()?.campaignId !== link.campaignId) return;
         document.getElementById('modal').close();
         if (!Board.isOpen()) Board.open(link.campaignId, hooks);
@@ -225,7 +226,7 @@
       const id = e.dataset.id,
         link = TableUI.link();
       if (!link) throw Error('Unite a una mesa para apuntar en el tablero.');
-      loadBoard()
+      loadVisibleBoard()
         .then(() => {
           if (TableUI.link()?.campaignId !== link.campaignId) return;
           document.getElementById('modal').close();
@@ -238,7 +239,7 @@
       const l = TableUI.link();
       if (!l) throw Error('Unite a una mesa para usar el tablero.');
       if (e) e.disabled = true;
-      loadBoard()
+      loadVisibleBoard()
         .then(() => {
           if (TableUI.link()?.campaignId === l.campaignId) Board.open(l.campaignId, hooks);
         })

@@ -188,6 +188,7 @@ async function open(id) {
     if (id !== current) return;
     if (data.campaign.dm_id !== me.id) throw Error('Esta mesa la dirige otra cuenta.');
     [party, feed] = [data, events];
+    if (!Homebrew.state.loaded) Homebrew.load();
     Cloud.rememberDmTable(party.campaign);
     const stop = await Cloud.subscribe(
       id,
@@ -1723,6 +1724,9 @@ window.addEventListener('hashchange', () => {
 });
 Cloud.onStatus(() => {});
 TableExtras.install({ refresh: () => refresh(), campaignId: () => current, characterId: () => null });
+addEventListener('homebrew-change', () => {
+  if (party && $('[data-dm-slot="extras"]')) dmSlot('extras', TableExtras.dmHtml(party));
+});
 // Al volver a la pestaña (o desbloquear el celular), se pone al día con la mesa.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && current) {

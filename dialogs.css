@@ -369,3 +369,112 @@
 .ui-dialog .dialog-section .check input[type='checkbox'] {
   margin-top: 0;
 }
+
+/* Editor de conjuros. */
+[data-ui-style] #modal:modal:has(.hb-spell-tabs) {
+  width: min(700px, calc(100% - 32px));
+}
+.hb-spell-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.hb-spell-tabs .ui-tab {
+  min-height: 36px;
+}
+.hb-spell-panel [hidden],
+.hb-spell-panel[hidden] {
+  display: none !important;
+}
+.hb-spell-panel fieldset {
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.hb-spell-panel legend {
+  margin-bottom: 5px;
+}
+.hb-spell-panel .ui-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.hb-spell-row,
+.hb-spell-area-preview,
+.hb-spell-tiles,
+.hb-spell-damage {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hb-spell-chips,
+.hb-spell-panel .ui-segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.hb-spell-area {
+  display: grid;
+  gap: 8px;
+}
+.hb-spell-area-preview {
+  align-items: center;
+  grid-template-columns: minmax(0, 160px) minmax(0, 1fr);
+}
+.hb-spell-area-preview svg,
+.hb-spell-fx-preview,
+.hb-spell-tile {
+  background: var(--ui-inset);
+  border: 1px solid var(--ui-line);
+}
+.hb-spell-area-preview svg,
+.hb-spell-fx-preview {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  border-radius: var(--ui-control-radius);
+}
+.hb-spell-area-preview polygon {
+  fill: color-mix(in srgb, var(--ui-danger) 35%, transparent);
+  stroke: var(--ui-danger);
+}
+.hb-spell-fx-preview {
+  image-rendering: pixelated;
+}
+.hb-spell-damage {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  margin-bottom: 6px;
+}
+.hb-spell-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ui-control-radius);
+  padding: 4px;
+}
+.hb-spell-tile > .ui-button:first-child {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  white-space: normal;
+}
+.hb-spell-tile > .ui-button[aria-pressed='true'] {
+  border-color: var(--ui-gold);
+  color: var(--ui-gold);
+}
+.hb-spell-tile svg {
+  width: 64px;
+  height: 38px;
+  shape-rendering: crispEdges;
+}
+.hb-spell-panel h4 {
+  margin: 8px 0 4px;
+}
+@media (max-width: 599px) {
+  [data-ui-style] #modal:modal:has(.hb-spell-tabs) {
+    width: 100%;
+  }
+  .hb-spell-area-preview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

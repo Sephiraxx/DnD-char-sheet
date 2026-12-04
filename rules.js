@@ -1038,10 +1038,13 @@
   // ---------- Números de cada conjuro (campo «dice» del catálogo) ----------
   // Una sola fuente para los dados: el texto, la tirada y el lanzamiento con espacio superior la usan.
   const parseDice = t => {
-    const m = /^(\d+)d(\d+)(?:\+(\d+))?$/.exec(String(t || ''));
+    const m = /^(\d+)d(\d+)([+-]\d+)?$/.exec(String(t || ''));
     return m ? { n: Number(m[1]), sides: Number(m[2]), flat: Number(m[3] || 0) } : null;
   };
-  const diceText = (n, sides, flat = 0) => (n ? n + 'd' + sides : '') + (flat ? (n ? ' + ' : '') + flat : '');
+  const diceText = (n, sides, flat = 0) => {
+    if (!n) return flat ? String(flat) : '';
+    return n + 'd' + sides + (flat ? (flat > 0 ? ' + ' : ' - ') + Math.abs(flat) : '');
+  };
   const tierOf = lvl => (lvl >= 17 ? 3 : lvl >= 11 ? 2 : lvl >= 5 ? 1 : 0);
   // opts: { level: nivel de personaje, slot: nivel del espacio, mod: modificador de lanzamiento }.
   function spellDice(sp, opts = {}) {
@@ -1274,7 +1277,7 @@
         /(?:recuper[aá]s?|cura)\s+(?:hasta\s+)?\d+(?:d\d+)?(?:\s*\+\s*(?:\d+|tu modificador))?\s+(?:PG|puntos de golpe)\b/i.test(
           description,
         ));
-    let area = footprints.get(sp.id);
+    let area = footprints.get(sp.id) || sp.area;
     if (sp.id === 'fog-cloud' && area) area = { ...area, feet: 20 * Math.max(sp.level, slot) };
     return {
       types,
