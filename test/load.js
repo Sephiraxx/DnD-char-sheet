@@ -57,6 +57,7 @@ const LOGIC = [
   'monster-miniatures-elementals.js',
   'monster-miniatures-humanoids.js',
   'monster-miniatures-families-1.js',
+  'monster-miniatures-families-2.js',
   'creature-miniatures.js',
   'miniature-ancestries.js',
   'miniature-wardrobe.js',

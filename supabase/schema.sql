@@ -858,7 +858,10 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'halaster','drow-matron-mother','lord-of-blades','hlam','zegana','githzerai-anarch',
     'jarlaxle','oracle-of-strixhaven','alyxian-absolved','alyxian-dispossessed',
     'githyanki-supreme-commander','warlord','rezmir','bol-bara',
-    'devil','demon','yugoloth','rakshasa','hag','angel','couatl','dryad','pixie','satyr','slaad','otyugh'
+    'devil','demon','yugoloth','rakshasa','hag','angel','couatl','dryad','pixie','satyr','slaad','otyugh',
+    'elemental-fire','elemental-water','elemental-air','elemental-earth','mephit','genie',
+    'golem','modron','clockwork','warforged',
+    'giant-frost','giant-fire','giant-stone','giant-cloud','giant-storm'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.

@@ -22,6 +22,7 @@ for (const file of [
   'monster-miniatures-elementals',
   'monster-miniatures-humanoids',
   'monster-miniatures-families-1',
+  'monster-miniatures-families-2',
   'creature-miniatures',
 ])
   require('../' + file);
