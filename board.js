@@ -622,7 +622,7 @@
         }
       }
       if (rows.length) {
-        const made = await Cloud.addTokens(rows);
+        const made = await addTokens(rows);
         S.tokens = [...S.tokens.filter(x => !made.some(y => y.id === x.id)), ...made];
       }
     } catch (e) {
@@ -635,6 +635,21 @@
     }
   }
   // Fichas recién creadas: el aviso en vivo puede llegar antes que la respuesta; sin duplicados.
+  async function addTokens(rows, onWarn) {
+    if (!rows.length) return [];
+    try {
+      return await Cloud.addTokens(rows);
+    } catch (err) {
+      if (rows.some(r => BC.isRaceModel(r.creature_model)) && BC.isRaceModelCheckError(err)) {
+        const made = await Cloud.addTokens(
+          rows.map(r => (BC.isRaceModel(r.creature_model) ? { ...r, creature_model: null } : r)),
+        );
+        if (BC.warnRaceMigration(toast)) onWarn?.();
+        return made;
+      }
+      throw err;
+    }
+  }
   function addLocal(rows) {
     S.tokens = [...S.tokens.filter(k => !rows.some(r => r.id === k.id)), ...rows.map(sizedToken)];
     S.dirty = true;
@@ -5335,11 +5350,19 @@
       // El tablero también abre sin un paquete de imágenes.
     }
   }
+  const raceModelKey = model =>
+    BC.isRaceModel(model) && Miniatures.raceFigure(model.slice(5)) ? model.slice(5) : null;
+  const raceFigureFor = t => {
+    const key = raceModelKey(t?.creature_model);
+    return key ? Miniatures.raceFigure(key) : null;
+  };
+  const tokenFigure = (t, d = info(t)) => raceFigureFor(t) || (!t.creature_model && d.miniature) || null;
   function modelFootprint(name) {
     return propSizes[CreatureMiniatures.selection(name)?.size] || 1;
   }
   function creatureFor(t, appearance = info(t)) {
     if (!['monster', 'npc'].includes(t.kind)) return null;
+    if (BC.isRaceModel(t.creature_model)) return null;
     if (!t.creature_model && (appearance.miniature || appearance.portrait)) return null;
     return CreatureMiniatures.selection(t.name, t.creature_model, t.model_form, t.size);
   }
@@ -5366,8 +5389,11 @@
       prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid));
     const savedSize = [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1;
     const size =
-      (t.kind === 'monster' && (t.character_id || stagedBlock) ? savedSize : propSizes[model?.size]) ||
-      (t.kind === 'pc' || t.character_id ? 1 : savedSize);
+      (t.kind === 'monster' && (t.character_id || stagedBlock)
+        ? savedSize
+        : BC.isRaceModel(t.creature_model)
+          ? savedSize
+          : propSizes[model?.size]) || (t.kind === 'pc' || t.character_id ? 1 : savedSize);
     return { ...t, size, savedXY: { x: t.x, y: t.y }, x: BC.snapToken(t.x, size), y: BC.snapToken(t.y, size) };
   }
   function tokenFoot(t, position = tokenPos(t)) {
@@ -5473,7 +5499,7 @@
         foot.y += r.y * cellPx();
       }
     const creature = model?.id,
-      figure = !t.creature_model && d.miniature;
+      figure = tokenFigure(t, d);
     const portrait = !t.creature_model && !figure && portraitImg(d.portrait);
     const pack = figure ? characterPack.get(Miniatures.appearanceKey(figure)) : creaturePack(model);
     const facing = BC.heading(S.rotationPreview.get(t.id) ?? tokenPos(t).facing ?? t.facing);
@@ -9783,8 +9809,18 @@
       S.dirty = true;
     } else if (a === 'bd-wall-snap') S.wallSnap = e.target.checked;
   });
-  async function patchToken(t, patch) {
-    const rows = await Cloud.updateToken(t.id, patch);
+  async function patchToken(t, patch, onWarn) {
+    let rows;
+    try {
+      rows = await Cloud.updateToken(t.id, patch);
+    } catch (err) {
+      if (BC.isRaceModel(patch?.creature_model) && BC.isRaceModelCheckError(err)) {
+        rows = await Cloud.updateToken(t.id, { ...patch, creature_model: null });
+        if (BC.warnRaceMigration(toast)) onWarn?.();
+      } else {
+        throw err;
+      }
+    }
     if (!rows.length) throw Error('No se pudo actualizar esa ficha.');
     S.tokens = S.tokens.map(x => (x.id === t.id ? sizedToken(rows[0]) : x));
     if (dmView() && t.combatant_id && Object.hasOwn(patch, 'hidden')) {
@@ -10047,10 +10083,16 @@
       if (here.some(k => k.stage === stage)) continue;
       const name = total[m.name] > 1 ? m.name + ' ' + count[m.name] : m.name;
       const prior = away.find(k => k.stage === stage);
-      const appearance = m.homebrewId ? BC.blockTokenAppearance(m) : null;
+      const appearance = m.homebrewId
+        ? BC.blockTokenAppearance(m.race ? m : { ...m, race: globalThis.Homebrew?.entry?.(m.homebrewId)?.data?.race })
+        : null;
       const modelForm = appearance ? appearance.model_form : (variants.get(m.uid) ?? prior?.model_form);
-      const model = CreatureMiniatures.selection(name, prior?.creature_model, modelForm, prior?.size);
-      const size = appearance?.size || propSizes[model?.size] || 1;
+      const model =
+        appearance || BC.isRaceModel(prior?.creature_model)
+          ? null
+          : CreatureMiniatures.selection(name, prior?.creature_model, modelForm, prior?.size);
+      const size =
+        appearance?.size || propSizes[model?.size] || (BC.isRaceModel(prior?.creature_model) ? prior?.size : 0) || 1;
       const occupied = [...mapTokens(), ...planned]
         .filter(k => k.kind !== 'object')
         .map(k => ({ ...k, x: k.x - origin.x, y: k.y - origin.y }));
@@ -10085,10 +10127,14 @@
         });
       else rows.push(row);
     }
-    addLocal(await Cloud.addTokens(rows));
-    for (const { prior, patch } of transfers) await patchToken(prior, patch);
+    let warned = false;
+    const onWarn = () => {
+      warned = true;
+    };
+    addLocal(await addTokens(rows, onWarn));
+    for (const { prior, patch } of transfers) await patchToken(prior, patch, onWarn);
     S.group = encId;
-    toast(`«${enc.name}» colocado. Arrastralo junto o criatura por criatura.`);
+    if (!warned) toast(`«${enc.name}» colocado. Arrastralo junto o criatura por criatura.`);
   }
   async function removeEncounter(encId) {
     const list = groupTokens(encId);
@@ -10973,12 +11019,15 @@
             c => c.kind === 'monster' && c.character_id === row.id && !S.tokens.some(t => t.combatant_id === c.id),
           )
         : null;
-    const [created] = await Cloud.addTokens([tokenRow(BC.characterTokenSpec(row, p, combatant), S.mapId)]);
+    let warned = false;
+    const [created] = await addTokens([tokenRow(BC.characterTokenSpec(row, p, combatant), S.mapId)], () => {
+      warned = true;
+    });
     addLocal([created]);
     S.sel = created.id;
     pick();
     S.channel?.send({ t: 'refresh' });
-    toast(`«${row.name}» colocado${created.hidden ? ' oculto' : ''} en el mapa.`);
+    if (!warned) toast(`«${row.name}» colocado${created.hidden ? ' oculto' : ''} en el mapa.`);
   }
   // Cualquier ficha puede llevar una luz (la antorcha del guerrero, el conjuro del mago).
   function lightDialog(t) {
@@ -11047,10 +11096,14 @@
       : '';
 
     const isNew = !t;
+    const currentRaceKey = raceModelKey(t?.creature_model);
+    const raceOption = currentRaceKey
+      ? `<option value="${esc(t.creature_model)}" selected>${esc(`Figura de la raza (${Miniatures.parts.race[currentRaceKey]})`)}</option>`
+      : '';
     const modelOption = key =>
       `<option value="${key}" ${t?.creature_model === key ? 'selected' : ''}>${esc(CreatureMiniatures.options[key])}</option>`;
     const modelField = ['npc', 'monster'].includes(kind)
-      ? `<label class="field">Miniatura<select name="creature_model"><option value="">Automática</option>${modelOption('sigil')}${Object.entries(
+      ? `<label class="field">Miniatura<select name="creature_model"><option value="">Automática</option>${raceOption}${modelOption('sigil')}${Object.entries(
           CreatureMiniatures.groups,
         )
           .map(([group, keys]) => `<optgroup label="${esc(group)}">${keys.map(modelOption).join('')}</optgroup>`)
@@ -11114,14 +11167,14 @@
         const form = fd.get('model_form');
         const appearance = t && info(t);
         const selected =
-          modelField && (model || !(appearance?.miniature || appearance?.portrait))
+          modelField && !BC.isRaceModel(model) && (model || !(appearance?.miniature || appearance?.portrait))
             ? CreatureMiniatures.selection(name, model, form)
             : null;
         const patch = {
           name,
           label: String(fd.get('label') || '').trim() || BC.initials(name),
           color: fd.get('color'),
-          size: propSizes[selected?.size] || (canSize ? Number(fd.get('size')) || 1 : 1),
+          size: propSizes[selected?.size] || (canSize ? Number(fd.get('size')) || 1 : t?.size || 1),
           hidden: fd.has('hidden'),
         };
         if (modelField && model !== (t?.creature_model || null)) patch.creature_model = model;
@@ -11136,7 +11189,7 @@
             if (!BC.roomFor(S.grid, S.terrain, { ...p, size: patch.size }, tokens))
               throw Error('No hay casillas libres para este tamaño.');
             const stage = kind === 'monster' ? 'placed' : null;
-            const [row] = await Cloud.addTokens([tokenRow({ ...patch, kind, stage, ...p }, S.mapId)]);
+            const [row] = await addTokens([tokenRow({ ...patch, kind, stage, ...p }, S.mapId)]);
             if (block) {
               try {
                 row.combatant_id = await Cloud.linkBoardMonster(row.id, MonsterUI.profile(block));
@@ -11199,12 +11252,14 @@
     const formField = $('#token-form-field');
     const appearance = t && info(t);
     function selection(value, initial = false) {
+      if (BC.isRaceModel(miniature.value)) return null;
       if (!miniature.value && (appearance?.miniature || appearance?.portrait)) return null;
       return CreatureMiniatures.selection(name.value, miniature.value, value, initial ? t?.size : undefined);
     }
     function syncSize(model) {
       size.disabled = !canSize || !!model;
       if (model) size.value = propSizes[model.size];
+      else if (!canSize) size.value = t?.size || 1;
     }
     function syncForms(initial = false) {
       const model = selection(initial ? t?.model_form : null, initial);
@@ -11213,7 +11268,7 @@
       syncSize(model);
     }
     miniature.addEventListener('change', () => {
-      if (!name.value.trim() && miniature.value && miniature.value !== 'sigil')
+      if (!name.value.trim() && miniature.value && miniature.value !== 'sigil' && !BC.isRaceModel(miniature.value))
         name.value = CreatureMiniatures.options[miniature.value];
       syncForms();
     });
@@ -11553,6 +11608,19 @@
       Cloud.changed(item.key, saved);
     },
     _state: () => S, // para pruebas y depuración
+    _tokenArt: id => {
+      const t = mapTokens().find(x => x.id === id);
+      if (!t) return null;
+      const d = info(t);
+      const figure = tokenFigure(t, d);
+      const item = presentToken(t, performance.now());
+      return {
+        creature: creatureFor(t, d)?.id || null,
+        figure: figure && Miniatures.appearanceKey(figure),
+        hasSprite: !!item.sprite,
+        size: t.size,
+      };
+    },
     _sightContext: () => sightCtx(),
     _vision: () => {
       const st = sightState(!playerView());

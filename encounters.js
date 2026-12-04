@@ -108,7 +108,7 @@ const Encounters = (() => {
     const members = rows.map(m => {
       const data = m.monsterId && MonsterUI.byId(m.monsterId)?.homebrew?.data;
       const appearance = Homebrew.hasCreatureBlock(data)
-        ? { homebrewId: data.id, size: data.size, mini: data.mini }
+        ? { homebrewId: data.id, size: data.size, mini: data.mini, ...(data.race ? { race: data.race } : {}) }
         : {};
       return { ...m, ...appearance, uid: m.uid || uid() };
     });
@@ -254,13 +254,32 @@ const Encounters = (() => {
     try {
       staged = await Cloud.stagedTokens(current, enc.id);
     } catch {
-      return; // Sin tablero (migraciones 008/010): el encuentro se lanza igual.
+      return false; // Sin tablero (migraciones 008/010): el encuentro se lanza igual.
     }
-    if (!staged.length) return;
-    await Cloud.linkStaged(
-      current,
-      links.filter(l => staged.some(s => s.stage === l.stage)),
-    );
+    if (!staged.length) return false;
+    const matched = links.filter(l => staged.some(s => s.stage === l.stage));
+    let warned = false;
+    try {
+      await Cloud.linkStaged(current, matched);
+    } catch (err) {
+      if (
+        typeof BoardCore !== 'undefined' &&
+        matched.some(l => BoardCore.isRaceModel(l.appearance?.creature_model)) &&
+        BoardCore.isRaceModelCheckError(err)
+      ) {
+        await Cloud.linkStaged(
+          current,
+          matched.map(l =>
+            BoardCore.isRaceModel(l.appearance?.creature_model)
+              ? { ...l, appearance: { ...l.appearance, creature_model: null } }
+              : l,
+          ),
+        );
+        warned = BoardCore.warnRaceMigration(toast);
+      } else {
+        throw err;
+      }
+    }
     const maps = [...new Set(staged.map(s => s.map_id))];
     try {
       const b = await Cloud.board(current);
@@ -274,6 +293,7 @@ const Encounters = (() => {
     } catch (e) {
       toast(e.message);
     }
+    return warned;
   }
   async function launch(id, askInitiative = true) {
     const enc = get(id);
@@ -380,7 +400,7 @@ const Encounters = (() => {
     });
     if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
     if (!progress.placed) {
-      await placeOnBoard(enc, [...progress.links.values()]);
+      progress.raceWarned = await placeOnBoard(enc, [...progress.links.values()]);
       progress.placed = true;
     }
     if (!progress.announced) {
@@ -392,9 +412,10 @@ const Encounters = (() => {
       progress.requested = true;
     }
     await update(enc.id, e => (e.launched = true), enc);
-    toast(
-      `«${enc.name}» en juego: ${enc.monsters.length} criatura(s).${requestIndividual ? ' Se pidió iniciativa.' : ''}`,
-    );
+    if (!progress.raceWarned)
+      toast(
+        `«${enc.name}» en juego: ${enc.monsters.length} criatura(s).${requestIndividual ? ' Se pidió iniciativa.' : ''}`,
+      );
     if (!askInitiative) DmInitiative.setup(party.encounter?.initiative_mode === 'boss' ? 'boss' : 'alternating');
   }
   // Aviso con animación en todas las pantallas (jugadores y DM).

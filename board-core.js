@@ -1042,11 +1042,34 @@
           : /garg/i.test(s)
             ? 4
             : 1);
-  const blockTokenAppearance = block => ({
-    size: sizeFor(block.size),
-    creature_model: block.mini?.model || null,
-    model_form: block.mini?.form ?? null,
-  });
+  const RACE_MIGRATION_MSG =
+    'Aplicá la migración 034_race_miniatures.sql en Supabase para que los jugadores vean la figura de la raza.';
+  const isRaceModel = model => typeof model === 'string' && model.startsWith('race-');
+  const isRaceModelCheckError = err => {
+    const msg = String(err?.message || '');
+    return (
+      /map_tokens_creature_model_allowed/i.test(msg) || (/creature_model/i.test(msg) && /check constraint/i.test(msg))
+    );
+  };
+  let raceMigrationWarned = false;
+  function warnRaceMigration(show) {
+    if (raceMigrationWarned) return false;
+    raceMigrationWarned = true;
+    show?.(RACE_MIGRATION_MSG);
+    return true;
+  }
+  function blockTokenAppearance(block) {
+    const size = sizeFor(block.size);
+    if (block.mini?.race) {
+      const key = block.race ? root.Miniatures?.raceKey?.({ raceId: block.race }) || null : null;
+      return { size, creature_model: key ? 'race-' + key : null, model_form: null };
+    }
+    return {
+      size,
+      creature_model: block.mini?.model || null,
+      model_form: block.mini?.form ?? null,
+    };
+  }
   // Separa la party y los PNJ guardados de la mesa en tres listas ordenadas.
   function boardRoster(party) {
     const byName = (a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'es');
@@ -1197,6 +1220,10 @@
     boardRoster,
     characterTokenSpec,
     blockTokenAppearance,
+    RACE_MIGRATION_MSG,
+    isRaceModel,
+    isRaceModelCheckError,
+    warnRaceMigration,
     parseUVTT,
     gridForImage,
     gap,

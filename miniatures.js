@@ -425,7 +425,7 @@
     return encodePaint(next);
   }
 
-  function initial(sheet) {
+  function matchRace(sheet = {}) {
     const name = String(sheet.race || '')
       .trim()
       .toLowerCase();
@@ -449,10 +449,23 @@
       ['deep-gnome', 'gnome'],
       ...Object.keys(parts.race).map(k => [k, k]),
     ].find(([prefix]) => raceId === prefix || raceId.startsWith(prefix + '-'));
-    const race =
+    return (
       match?.[1] ||
       Object.keys(parts.race).find(k => k.toLowerCase() === name || parts.race[k].toLowerCase() === name) ||
-      (sheet.race ? 'other' : 'human');
+      null
+    );
+  }
+  function raceKey(sheet = {}) {
+    const key = matchRace(sheet);
+    return key && key !== 'other' ? key : null;
+  }
+  function raceFigure(key) {
+    if (typeof key !== 'string' || key === 'other' || !Object.hasOwn(parts.race, key)) return null;
+    const profile = root.MiniatureAncestries.appearance(key);
+    return clean({ ...profile, race: key, height: profile.height, gear: 'none' });
+  }
+  function initial(sheet) {
+    const race = matchRace(sheet) || (sheet.race ? 'other' : 'human');
     const rawHeight = (sheet.persona?.height || '').trim().replace(',', '.');
     const h = /^(\d+(?:\.\d+)?)\s*(cm|m)?$/i.exec(rawHeight);
     const parsed = h
@@ -1619,6 +1632,8 @@
     crestOptions,
     boardCell: pixelsPerSquare,
     loadTerrainArt,
+    raceKey,
+    raceFigure,
     initial,
     clean,
     encodePaint,
