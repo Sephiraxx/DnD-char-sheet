@@ -762,3 +762,75 @@ test('fichas de la mesa: separa PJ, PNJ aliados y enemigos y arma sus datos de t
     y: 5,
   });
 });
+
+test('paleta de puntería: rojo y ámbar para áreas de daño, colores previos para curación y sin área', () => {
+  const dmgArea = B.castAimPalette({ damage: true });
+  assert.equal(dmgArea.danger, true);
+  assert.equal(dmgArea.outline, '#ff5a4a');
+  assert.equal(dmgArea.fill, '#ff5a4a47');
+  assert.equal(dmgArea.hit, '#ff5a4a');
+  assert.equal(dmgArea.ally, '#f5b841');
+  assert.equal(dmgArea.allyBadge, '!');
+  assert.equal(dmgArea.labelBorder, '#ff5a4a');
+
+  const dmgWall = B.castAimPalette({ damage: true, wall: true });
+  assert.equal(dmgWall.danger, true);
+  assert.equal(dmgWall.outline, '#ff5a4a');
+  assert.equal(dmgWall.fill, '#ff5a4a66');
+
+  const safeWall = B.castAimPalette({ damage: false, wall: true });
+  assert.equal(safeWall.danger, false);
+  assert.equal(safeWall.outline, '#f5ca78');
+  assert.equal(safeWall.fill, '#f171356f');
+  assert.equal(safeWall.direction, '#ff9b61');
+
+  const healArea = B.castAimPalette({ damage: false });
+  assert.equal(healArea.danger, false);
+  assert.equal(healArea.outline, '#f5ca78');
+  assert.equal(healArea.fill, '#f7c36846');
+  assert.equal(healArea.hit, '#82e3bf');
+  assert.equal(healArea.ally, '#ff9871');
+  assert.equal(healArea.allyBadge, '✓');
+
+  const tokenOnlyDmg = B.castAimPalette({ damage: true, area: false });
+  assert.equal(tokenOnlyDmg.danger, false);
+  assert.equal(tokenOnlyDmg.hit, '#82e3bf');
+});
+
+test('conteo y separación de objetivos en el área del conjuro', () => {
+  assert.equal(B.castAimCount(0, 0), 'Nadie en el área');
+  assert.equal(B.castAimCount(1, 0), '1 criatura');
+  assert.equal(B.castAimCount(3, 1), '3 criaturas · 1 aliado');
+  assert.equal(B.castAimCount(2, 2), '2 criaturas · 2 aliados');
+
+  const placement = { caster: 'hero', tokens: ['hero', 'ally', 'foe'], allies: ['ally'] };
+  const danger = B.castAimTargets(placement, { includeCasterAsAlly: true });
+  assert.deepEqual(danger.hits, ['foe']);
+  assert.deepEqual(danger.allies, ['hero', 'ally']);
+
+  const safe = B.castAimTargets(placement, { includeCasterAsAlly: false });
+  assert.deepEqual(safe.hits, ['hero', 'foe']);
+  assert.deepEqual(safe.allies, ['ally']);
+});
+
+test('ubicación del control flotante de lanzamiento junto al área', () => {
+  const box = { width: 190, height: 76 };
+  const viewport = { width: 390, height: 600, top: 56, margin: 8, gap: 10 };
+
+  const above = B.castConfirmPosition({ minX: 110, maxX: 270, minY: 200, maxY: 360, cx: 190, cy: 280 }, box, viewport);
+  assert.deepEqual(above, { left: 95, top: 114 });
+
+  const below = B.castConfirmPosition({ minX: 110, maxX: 270, minY: 70, maxY: 210, cx: 190, cy: 140 }, box, viewport);
+  assert.deepEqual(below, { left: 95, top: 220 });
+
+  const clamped = B.castConfirmPosition({ minX: 0, maxX: 60, minY: 200, maxY: 320, cx: 20, cy: 260 }, box, viewport);
+  assert.equal(clamped.left, 8);
+
+  const huge = B.castConfirmPosition({ minX: 20, maxX: 370, minY: 10, maxY: 590, cx: 195, cy: 300 }, box, viewport);
+  assert.ok(huge.top + box.height <= 300 - 14 || huge.top >= 300 + 14);
+
+  assert.equal(
+    B.castConfirmPosition({ minX: -200, maxX: -10, minY: 100, maxY: 200, cx: -100, cy: 150 }, box, viewport),
+    null,
+  );
+});

@@ -154,6 +154,11 @@ module.exports = async function statBlock(browser, base, check, errors) {
         request.payload.half &&
         !request.payload.magical,
     );
+    check(
+      'PNJ de bloque: para un enemigo que lanza, los PJ en el área no cuentan como aliados',
+      Array.isArray(breath?.allies) && !breath.allies.includes('pc-token'),
+      JSON.stringify(breath?.allies),
+    );
 
     await frame.evaluate(() => Board.startCasting());
     await sheet.locator('#board-casting [data-bc=close]').first().click();
