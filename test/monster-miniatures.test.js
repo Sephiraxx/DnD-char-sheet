@@ -196,7 +196,7 @@ test('los cuatro infernales tienen nombres propios en castellano y aliases de en
   for (const [id, label, ...aliases] of [
     ['merregon', 'Merregón', 'Merregon'],
     ['cambion', 'Cambion', 'Cambión'],
-    ['spined-devil', 'Diablo espinoso', 'Spined Devil'],
+    ['spined-devil', 'Diablo de espinas', 'Spined Devil'],
     ['imp', 'Diablillo', 'Imp'],
   ]) {
     assert.equal(CreatureMiniatures.options[id], label);
@@ -248,3 +248,9 @@ for (const [variant, size, label, english] of [
     }
   });
 }
+
+test('«Diablo espinoso» es el diablo barbado del SRD, no el diablo de espinas', () => {
+  assert.equal(CreatureMiniatures.resolve('Diablo espinoso').id, 'devil');
+  assert.equal(CreatureMiniatures.resolve('Barbed Devil').id, 'devil');
+  assert.equal(CreatureMiniatures.resolve('Spined Devil').id, 'spined-devil');
+});

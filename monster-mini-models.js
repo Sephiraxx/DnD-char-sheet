@@ -21,13 +21,13 @@
     },
     {
       id: 'spined-devil',
-      label: 'Diablo espinoso',
+      label: 'Diablo de espinas',
       group: 'Infernales',
       size: 'small',
       shape: 'monster',
       facing: 30,
       stand: true,
-      aliases: ['spined devil', 'diablo espinoso'],
+      aliases: ['spined devil', 'diablo de espinas'],
     },
     {
       id: 'imp',

@@ -6,7 +6,7 @@ Para regenerar `monster-mini-aliases.js`, corré `node tools/build-mini-aliases.
 
 ## Cobertura
 
-Las 2525 fichas tienen miniatura. 784 ya tenían escultura por nombre, 1326 se asignaron por regla y 415 por tipo. Los 1562 alias generados incluyen traducciones, ajustes de tamaño y nombres que llevan el tamaño entre paréntesis. Cada ficha cuenta una vez en la tabla.
+Las 2525 fichas tienen miniatura. 782 ya tenían escultura por nombre, 1328 se asignaron por regla y 415 por tipo. Los 1562 alias generados incluyen traducciones, ajustes de tamaño y nombres que llevan el tamaño entre paréntesis. Cada ficha cuenta una vez en la tabla.
 
 ## Excepciones
 
@@ -66,7 +66,7 @@ Ninguna ficha queda sin miniatura. Tres nombres se repiten con distintos tamaño
 | `chromatic-greatwyrm`       |      1 | `hlam`                        |      1 | `snake`                       |     25 |
 | `claw`                      |      2 | `hobgoblin`                   |     10 | `solar`                       |      2 |
 | `clockwork`                 |     21 | `hollow-dragon`               |      1 | `spider`                      |     18 |
-| `cosmic-horror`             |      1 | `horse`                       |     22 | `spined-devil`                |      4 |
+| `cosmic-horror`             |      1 | `horse`                       |     22 | `spined-devil`                |      2 |
 | `couatl`                    |      2 | `horse-skeleton`              |      2 | `star-spawn-emissary-greater` |      1 |
 | `crab`                      |     17 | `hutijin`                     |      1 | `star-spawn-emissary-lesser`  |     12 |
 | `crocodile`                 |      9 | `hydra`                       |      3 | `star-spawn-larva-mage`       |      1 |
@@ -78,7 +78,7 @@ Ninguna ficha queda sin miniatura. Tres nombres se repiten con distintos tamaño
 | `demilich`                  |      1 | `jarad-vod-savo`              |      1 | `tarrasque`                   |      3 |
 | `demogorgon`                |      1 | `jarlaxle`                    |      1 | `tarul-var`                   |      1 |
 | `demon`                     |     76 | `juiblex`                     |      1 | `thessalhydra`                |      1 |
-| `devil`                     |     40 | `ki-rin`                      |      2 | `thessalkraken`               |      1 |
+| `devil`                     |     42 | `ki-rin`                      |      2 | `thessalkraken`               |      1 |
 | `devkarin-lich`             |      1 | `kobold`                      |     13 | `thousand-teeth`              |      1 |
 | `dinosaur`                  |     38 | `kostchtchie`                 |      1 | `tiamat`                      |      2 |
 | `dragon-amethyst`           |      3 | `kraken`                      |      3 | `titivilus`                   |      1 |
