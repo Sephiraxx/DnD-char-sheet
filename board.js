@@ -582,7 +582,11 @@
           continue;
         }
         if (!tok) {
-          const size = modelFootprint(c.name);
+          const block = S.party?.enemyNpcs?.find(row => row.id === c.character_id)?.data?.block;
+          const model = block?.mini?.model;
+          const size = block
+            ? { Diminuto: 0.5, Grande: 2, Enorme: 3, Gargantuesco: 4 }[block.size] || 1
+            : modelFootprint(c.name);
           const occupied = [...on, ...rows];
           const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, size);
           if (!BC.roomFor(g, t, { ...p, size }, occupied)) continue;
@@ -593,6 +597,7 @@
                 combatant_id: c.id,
                 character_id: c.character_id,
                 name: c.name,
+                creature_model: model,
                 size,
                 hidden: c.hidden,
                 ...p,
@@ -1021,9 +1026,11 @@
     const enc = S.party?.encounter,
       current = enc?.active ? (S.party.combatants || []).find(c => c.id === enc.current_id) : null;
     if (t.character_id) {
-      const rows = playerView()
-        ? S.party?.characters || []
-        : [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])];
+      const ownEnemy = S.isDM && t.character_id === H.actorId?.();
+      const rows =
+        playerView() && !ownEnemy
+          ? S.party?.characters || []
+          : [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])];
       const row = rows.find(c => c.id === t.character_id);
       if (row) {
         const x = summary(row);
@@ -2565,7 +2572,11 @@
     const eligible = tokens.filter(
       t =>
         t.kind !== 'object' &&
-        !(sp.homebrew && area?.height && area.height <= (t.elev || 0) - (area.self ? me.elev || 0 : 0)),
+        !(
+          (sp.homebrew || sp.blockAction) &&
+          area?.height &&
+          area.height <= (t.elev || 0) - (area.self ? me.elev || 0 : 0)
+        ),
     );
     if (sp.id === 'gravity-fissure') placement.cells = Spells.affectedCells(S.grid, area, targetingWalls());
     const affected =
@@ -3269,7 +3280,7 @@
       const cast = {
         castId: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2),
         id: visual,
-        ...(spell.homebrew ? { spellId: spell.id } : {}),
+        ...(spell.homebrew || spell.blockAction ? { spellId: spell.id } : {}),
         name: spell.name,
         school: spell.school,
         level: slot,

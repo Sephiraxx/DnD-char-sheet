@@ -4,16 +4,18 @@
   'use strict';
   const D = root.ClassData,
     R = () => root.Rules;
-  const id = s => s.classId || 'bard',
-    info = s => D.classes[id(s)],
+  // Solo para los consumidores de la ficha. No entra en el catálogo ni en los selectores.
+  const blockClass = Object.freeze({ id: 'stat-block', name: 'Criatura', saves: [], features: [], choices: [] });
+  const id = s => (s.block ? blockClass.id : s.classId || 'bard'),
+    info = s => (s.block ? blockClass : D.classes[id(s)]),
     sub = s =>
-      D.subclasses.find(x => x.id === s.classSubclass) ||
+      (!s.block && D.subclasses.find(x => x.id === s.classSubclass)) ||
       (id(s) === 'bard' && s.subclass === 'eloquence'
         ? D.subclasses.find(x => x.id === 'bard-college-of-eloquence')
         : null);
   // Multiclase: cada clase secundaria se evalúa como una «vista» con su propio nivel de clase.
-  const mcList = s => (Array.isArray(s.multiclass) ? s.multiclass : []);
-  const totalLevel = s => s._total || s.level + mcList(s).reduce((a, x) => a + x.level, 0);
+  const mcList = s => (!s.block && Array.isArray(s.multiclass) ? s.multiclass : []);
+  const totalLevel = s => (s.block ? 0 : s._total || s.level + mcList(s).reduce((a, x) => a + x.level, 0));
   function view(s, mc) {
     return {
       ...s,
@@ -32,11 +34,28 @@
       _total: totalLevel(s),
     };
   }
-  const views = s => [s, ...mcList(s).map(mc => view(s, mc))];
+  const views = s => (s.block ? [] : [s, ...mcList(s).map(mc => view(s, mc))]);
   const at = (arr, l) => arr?.[l - 1] || 0,
     mod = n => Math.floor((n - 10) / 2),
     clone = x => JSON.parse(JSON.stringify(x));
   function casting(s) {
+    if (s.block) {
+      const sc = s.block.spellcasting;
+      const repertory = new Set((sc?.spells || []).map(sp => sp.id));
+      const spells = sc
+        ? R()
+            .allSpells(s)
+            .filter(sp => repertory.has(sp.id))
+        : [];
+      const cantrips = spells.filter(sp => sp.level === 0).length;
+      return {
+        caster: '',
+        ability: sc?.ability || 'int',
+        type: sc ? 'known' : 'none',
+        cantrips,
+        known: spells.length - cantrips,
+      };
+    }
     const c = info(s),
       sc = sub(s),
       caster = sc?.caster || c.caster,
@@ -104,6 +123,7 @@
     return out || base;
   }
   function slots(s) {
+    if (s.block) return s.block.spellcasting?.slots.slice() || Array(9).fill(0);
     return extraSlots(s, tableSlots(s));
   }
   function tableSlots(s) {
@@ -143,7 +163,7 @@
     return out;
   }
   function spendHitDice(s, die, n) {
-    if (!n) return;
+    if (s.block || !n) return;
     const row = hitDiceLeft(s).find(x => x.die === die);
     if (!row || !Number.isInteger(n) || n < 0 || n > row.left) throw Error(`Te quedan ${row ? row.left : 0}d${die}.`);
     s.hdSpentByDie = { ...(s.hdSpentByDie || {}), [die]: ((s.hdSpentByDie || {})[die] || 0) + n };
@@ -151,6 +171,7 @@
   }
   // Descanso largo: recupera n dados gastados, primero los más grandes.
   function recoverHitDice(s, n) {
+    if (s.block) return;
     const by = { ...(s.hdSpentByDie || {}) };
     let left = n;
     for (const die of Object.keys(by)
@@ -168,6 +189,7 @@
   // PG que dan los rasgos por nivel: Dureza enana (por nivel de personaje) y Resistencia dracónica
   // (por nivel de hechicero). Se suman solos cuando la ficha lo confirma (s.hpAuto).
   function traitHp(s) {
+    if (s.block) return { value: 0, sources: [] };
     const out = [];
     const race = root.Campaign?.race(s);
     if (race?.traits?.includes('Dwarven Toughness')) out.push(['Dureza enana', totalLevel(s)]);
@@ -176,6 +198,35 @@
     return { value: out.reduce((a, [, n]) => a + n, 0), sources: out };
   }
   function stats(s) {
+    if (s.block) {
+      const b = s.block,
+        sc = b.spellcasting,
+        cast = casting(s);
+      const mods = Object.fromEntries(Object.entries(R().scores(s)).map(([key, value]) => [key, mod(value)]));
+      return {
+        mods,
+        prof: Math.max(2, 2 + Math.floor((b.cr - 1) / 4)),
+        maxHP: Math.max(1, Math.floor(b.hp / (s.exhaustion >= 4 ? 2 : 1))),
+        ac: b.ac,
+        dc: sc?.dc ?? 0,
+        attack: sc?.attack ?? 0,
+        casterLevel: sc?.casterLevel ?? 0,
+        inspirationMax: 0,
+        inspirationDie: 0,
+        hitDice: 0,
+        hitDie: 0,
+        hitDiceSet: [],
+        totalLevel: 0,
+        slots: slots(s),
+        pact: null,
+        known: cast.known,
+        cantrips: cast.cantrips,
+        prepared: 0,
+        initiative: mods.dex,
+        speed: b.speed.walk,
+        songDie: 0,
+      };
+    }
     const c = info(s),
       l = s.level,
       total = totalLevel(s),
@@ -240,6 +291,10 @@
   // Saved spell IDs predate the class-list slugs (for example faeriefire / faerie-fire).
   const spellClassesByToken = new Map(Object.entries(D.spellClasses).map(([key, lists]) => [spellToken(key), lists]));
   function member(sp, s) {
+    if (s.block)
+      return R()
+        .allSpells(s)
+        .some(x => x.id === sp.id);
     if (root.Campaign?.expanded(s).includes(sp.id) && casting(s).type !== 'none') return true;
     if (!root.Grants && sp.level === 0 && (s.classChoices?.['Pact Boon'] || []).includes('pact-of-the-tome-PHB'))
       return true;
@@ -270,6 +325,7 @@
     'druid-circle-of-the-moon': 'Círculo de la Luna',
   };
   function granted(s) {
+    if (s.block) return { known: [], prepared: [], details: {} };
     const result = { prepared: [], known: [], expanded: [], choices: [], details: {} },
       sc = sub(s);
     for (const grant of [...(root.FeatFX?.spellGrants(s) || []), ...(root.Grants?.spells(s) || [])]) {
@@ -341,7 +397,7 @@
   }
   // Qué clase lanza un conjuro (para la CD y el ataque): la principal o una secundaria de la multiclase.
   function spellCaster(s, spellId, slot = 0) {
-    if (s._total) return s;
+    if (s.block || s._total) return s;
     const sp = R()
         .allSpells(s)
         .find(sp => sp.id === spellId),
@@ -369,6 +425,7 @@
     return views(s).find(v => ownUsable(v).includes(spellId)) || s;
   }
   function usable(s) {
+    if (s.block) return (s.block.spellcasting?.spells || []).map(sp => sp.id);
     const mode = casting(s).type,
       g = granted(s);
     return [
@@ -388,7 +445,7 @@
     ];
   }
   function ritualAllowed(s, sp) {
-    if (!sp.ritual) return false;
+    if (s.block || !sp.ritual) return false;
     if (
       !s._total &&
       views(s)
@@ -419,6 +476,7 @@
   }
   // Recursos de clase (de cada clase con multiclase) y de dotes.
   function resources(s) {
+    if (s.block) return [];
     return s._total
       ? ownResources(s)
       : [
@@ -614,6 +672,7 @@
     return (s.classSpent || {})[res.id] ?? (s.classResourcesConfirmed === false ? null : 0);
   }
   function spend(s, rid, n) {
+    if (s.block) return;
     const res = resources(s).find(x => x.id === rid);
     if (!res || spent(s, res) === null || !Number.isInteger(n) || n < 1 || spent(s, res) + n > res.max)
       throw Error('No alcanza ese recurso.');
@@ -737,6 +796,7 @@
     };
   }
   function breakOath(s, reason = '', date = new Date().toISOString()) {
+    if (s.block) return s;
     const p = paladin(s);
     if (!p || p.level < 3 || !p.subclass) throw Error('Solo un paladín con juramento (nivel 3 o más) puede romperlo.');
     if (p.subclass === OATHBREAKER) throw Error('Tu juramento ya está roto.');
@@ -746,6 +806,7 @@
     return s;
   }
   function atone(s) {
+    if (s.block) return s;
     const p = paladin(s),
       o = oath(s);
     if (!o?.canAtone) throw Error('No hay un juramento anterior para recuperar.');
@@ -754,6 +815,7 @@
     return s;
   }
   function asiLevels(s) {
+    if (s.block) return [];
     return id(s) === 'fighter'
       ? [4, 6, 8, 12, 14, 16, 19]
       : id(s) === 'rogue'
@@ -761,6 +823,7 @@
         : [4, 8, 12, 16, 19];
   }
   function taskDetails(s) {
+    if (s.block) return [];
     const d = stats(s),
       cast = casting(s),
       counts = spellCounts(s),
@@ -814,6 +877,11 @@
     return taskDetails(s).map(t => t.text);
   }
   function validate(s) {
+    if (s.block) {
+      if (s.classId !== blockClass.id || s.level !== 1 || s.classSubclass || s.multiclass?.length)
+        throw Error('El bloque de estadísticas no lleva clases.');
+      return;
+    }
     if (!D.classes[id(s)]) throw Error('Clase desconocida.');
     if (s.multiclass !== undefined) {
       if (!Array.isArray(s.multiclass) || s.multiclass.length > 12) throw Error('Multiclase inválida.');
@@ -892,6 +960,7 @@
       throw Error('Velocidad inválida.');
   }
   function levelUp(s, choice) {
+    if (s.block) return clone(s);
     const next = clone(s);
     if (totalLevel(s) >= 20) throw Error('Ya estás en nivel 20 de personaje.');
     const l = s.level + 1,
@@ -952,6 +1021,7 @@
   }
   // Subir un nivel en una clase secundaria o empezar una nueva.
   function levelUpSecondary(s, choice) {
+    if (s.block) return clone(s);
     const next = clone(s);
     if (totalLevel(s) >= 20) throw Error('Ya estás en nivel 20 de personaje.');
     if (!D.classes[choice.classId] || choice.classId === id(s)) throw Error('Elegí otra clase.');
@@ -1022,6 +1092,7 @@
   };
   // «Mago 3 / Guerrero 2»; con subclases si withSub.
   function label(s, withSub = false) {
+    if (s.block) return s.block.type || blockClass.name;
     return views(s)
       .map(v => {
         const sc = withSub ? sub(v) : null;
@@ -1032,7 +1103,7 @@
   // Clase homebrew: 13 en su característica de lanzamiento o, si no lanza, en la de su primera salvación.
   const prereqOf = cid =>
     PREREQ[cid] || (D.classes[cid]?.homebrew ? [[D.classes[cid].ability || D.classes[cid].saves[0]]] : []);
-  const meetsPrereq = (s, cid) => prereqOf(cid).some(group => group.every(a => s.abilities[a] >= 13));
+  const meetsPrereq = (s, cid) => !s.block && prereqOf(cid).some(group => group.every(a => s.abilities[a] >= 13));
   root.Classes = {
     totalLevel,
     views,

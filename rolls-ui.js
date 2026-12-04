@@ -467,7 +467,7 @@ const RollUI = (() => {
     return m ? Object.keys(ABILITY_ES).find(name => name.toLowerCase() === m[1].toLowerCase()) || '' : '';
   }
   function catalogInfo(sp, slot) {
-    const r = R.spellDice(sp, { level: R.totalLevel(state), slot });
+    const r = R.spellDice(sp, { level: R.spellLevel(state), slot });
     if (!r || (!r.rows.length && !r.heal)) return null;
     const D = sp.dice,
       notes = [];
@@ -485,16 +485,16 @@ const RollUI = (() => {
       dice = r.rows[0].dice.replace(/ /g, '');
       addMod = sp.id === 'green-flame-blade';
       types = r.rows[0].type;
-      notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
+      notes.push(R.spellNumbers(sp, { level: R.spellLevel(state), slot })[0]);
     } else {
       dice = rows.map(x => x.dice.replace(/ /g, '')).join('+');
-      if (sp.homebrew) {
+      if (sp.homebrew || sp.blockAction) {
         const flat = rows.reduce((sum, row) => sum + row.flat, 0);
         dice = rows.map(row => row.n + 'd' + row.sides).join('+') + (flat ? (flat > 0 ? '+' : '') + flat : '');
       }
       addMod = rows.some(x => x.mod);
       types = [...new Set(rows.map(x => x.type).filter(Boolean))].join(' y ');
-      if (r.rows.length > 1 && !D.sum) notes.push(R.spellNumbers(sp, { level: R.totalLevel(state), slot })[0]);
+      if (r.rows.length > 1 && !D.sum) notes.push(R.spellNumbers(sp, { level: R.spellLevel(state), slot })[0]);
     }
     if (r.count) {
       const each = dice,
@@ -506,8 +506,7 @@ const RollUI = (() => {
         notes.push(`${r.count} dardos de ${shown} (asignables en el tablero).`);
       } else notes.push(`${r.count} ${D.multi.unit}s: cada uno es un ataque aparte de ${shown}.`);
     }
-    if (sp.level === 0 && D.tiers && !D.blade)
-      notes.push(`Truco escalado por nivel de personaje ${R.totalLevel(state)}.`);
+    if (sp.level === 0 && D.tiers && !D.blade) notes.push(`Truco escalado por nivel ${R.spellLevel(state)}.`);
     if (r.steps) notes.push(`Espacio de nivel ${slot}: dados ya sumados.`);
     return {
       attack: (sp.attackKind || []).length > 0,
@@ -519,7 +518,7 @@ const RollUI = (() => {
       addMod,
       types: types || (sp.damageTypes || []).join(', '),
       diceTypes: rows.flatMap(row => RollDice.groups(row.dice).map(() => row.type)),
-      ...(sp.homebrew && rows.length > 1 ? { damageRows: rows } : {}),
+      ...((sp.homebrew || sp.blockAction) && rows.length > 1 ? { damageRows: rows } : {}),
       notes,
     };
   }
@@ -576,7 +575,7 @@ const RollUI = (() => {
       notes = [];
     const sides = m ? Number(m[2]) : 0;
     let flat = m ? Number(m[3] || 0) : 0;
-    const total = R.totalLevel ? R.totalLevel(state) : state.level;
+    const total = R.spellLevel(state);
     if (sp.level === 0 && m) {
       const tier = 1 + (total >= 5) + (total >= 11) + (total >= 17);
       if (/rayo|beam/i.test(all) || hint.beam)
@@ -645,6 +644,7 @@ const RollUI = (() => {
     'banishment',
   ]);
   function targetLimit(sp, slot = sp.level) {
+    if (sp.blockAction) return sp.area ? Infinity : 1;
     const data = sp.homebrew?.data;
     if (sp.homebrew && (!data || data.target || data.rangeFeet != null || sp.area)) {
       if (sp.target === 'single' || sp.target === 'self') return 1;
@@ -760,13 +760,16 @@ const RollUI = (() => {
     sp.castAbility
       ? { ...Classes.spellCaster(state, sp.id), castingAbility: sp.castAbility }
       : Classes.spellCaster(state, sp.id);
-  const spellStats = sp => R.stats(caster(sp));
+  const spellStats = sp => {
+    const stats = R.stats(caster(sp));
+    return sp.blockAction ? { ...stats, dc: sp.blockAction.dc } : stats;
+  };
   // Un pergamino lanza con su propia CD y su propio bono de ataque.
   const withOverride = (st, o) => (o ? { ...st, dc: o.dc, attack: o.attack } : st);
   // Ataques por lanzamiento: Descarga sobrenatural suma rayos por nivel; Rayo abrasador, 3 y uno más por nivel extra.
   function beams(sp, slot) {
     if (sp.srd?.beam || sp.id === 'eldritch-blast') {
-      const L = R.totalLevel ? R.totalLevel(state) : state.level;
+      const L = R.spellLevel(state);
       return 1 + (L >= 5) + (L >= 11) + (L >= 17);
     }
     if (sp.id === 'scorching-ray') return 3 + Math.max(0, slot - 2);
@@ -1183,7 +1186,7 @@ const RollUI = (() => {
     const { sp, slot } = spellSession;
     const spell = {
       id: BoardSpells.visualId(sp),
-      ...(sp.homebrew ? { spellId: sp.id, areaSpec: sp.area } : {}),
+      ...(sp.homebrew || sp.blockAction ? { spellId: sp.id, areaSpec: sp.area } : {}),
       name: sp.name,
       school: sp.school,
       level: slot,
@@ -1228,6 +1231,7 @@ const RollUI = (() => {
             amount: dart.amount,
             source: sp.name,
             type: 'fuerza',
+            magical: true,
             magicMissile: true,
           });
         notes.push(
@@ -1305,6 +1309,7 @@ const RollUI = (() => {
         abilityName: info.saveName,
         dc: st.dc,
         half: halfOnSave(sp),
+        magical: !sp.blockAction,
         damage: total,
         ...(parts ? { parts } : {}),
         types: info.types,

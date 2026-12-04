@@ -773,7 +773,11 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
     } else if (p.ability && target.character) {
       await send('area-save', request, target.character);
     } else if (target.character && damage) {
-      await send('damage', { ...request, amount: damage, type: Defenses.normalize(p.types) }, target.character);
+      await send(
+        'damage',
+        { ...request, amount: damage, type: Defenses.normalize(p.types), magical: true },
+        target.character,
+      );
     } else if (target.id && damage) {
       const applied = await Cloud.damageCombatant(target.id, damage, p.spell, p.caster, {
         type: Defenses.normalize(p.types),
@@ -822,19 +826,23 @@ async function resolveSave(req, targetId, own = null) {
       toast(err.message);
     }
   }
-  const damage = Defenses.monsterDamage(
-      c.damageTraits,
-      Defenses.partsAfterSave(
-        Defenses.partsOf({ ...p, amount: lure && movement?.damageAllowed === false ? 0 : p.damage }).map(part => ({
-          ...part,
-          magical: p.magical === true || !!p.spellId,
-        })),
-        success,
-        p.half,
-      ),
-    ),
+  const parts = Defenses.partsAfterSave(
+    Defenses.partsOf({
+      ...p,
+      amount: lure && movement?.damageAllowed === false ? 0 : p.damage,
+      magical: p.magical ?? Boolean(p.spellId),
+    }),
+    success,
+    p.half,
+  );
+  const enemy = c.characterId ? party.enemyNpcs?.find(row => row.id === c.characterId)?.data : null;
+  const damage = enemy ? Defenses.apply(enemy, parts).total : Defenses.monsterDamage(c.damageTraits, parts),
     hp = Math.max(0, (c.hp ?? 0) - damage);
-  if (damage) await Cloud.updateSecret(c.id, { hp });
+  if (enemy) {
+    const raw = parts.reduce((sum, part) => sum + part.amount, 0);
+    if (raw)
+      await Cloud.damageCombatant(c.id, raw, p.spell, p.caster, { parts, magical: p.magical ?? Boolean(p.spellId) });
+  } else if (damage) await Cloud.updateSecret(c.id, { hp });
   if (!success && p.spellId === 'thunderous-smite')
     await Cloud.updateCombatant(c.id, { conditions: [...new Set([...(c.conditions || []), 'Derribado'])] });
   const max = c.max || 1,

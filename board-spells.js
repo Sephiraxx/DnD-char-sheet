@@ -449,7 +449,7 @@
   // Validated against the static list, not the loaded pixel files: a page without a pixel definition still
   // broadcasts the borrowed id, and every client draws it with whatever renderer it has.
   const reusableVisual = id => reusableVisuals.some(v => v.id === id);
-  const visualId = sp => (sp.homebrew && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
+  const visualId = sp => ((sp.homebrew || sp.blockAction) && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
   // Keep in step with fx/spells (test/board-spells.test.js checks the folder).
   const pixelSpellFiles = Array.from(
     { length: 70 },

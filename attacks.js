@@ -46,6 +46,7 @@
 
   // Datos del arma: catálogo de equipo o, para objetos propios, las notas «1d8 cortante · propiedades».
   function weaponOf(item) {
+    if (item.natural) return item.weapon;
     const base = item.equipmentId && root.EquipmentData?.items[item.equipmentId];
     const notes = base?.weapon ? base.notes : item.category === 'Armas' ? item.notes : '';
     const m = /^(\d+d\d+|\d+)\s+([a-záéíóúñ]+)/i.exec(notes || '');
@@ -115,6 +116,30 @@
 
   // Bonos de una opción de ataque. `mode`: 'action' | 'bonus' (mano torpe) | 'reaction'.
   function profile(s, item, { twoHands = false, mode = 'action' } = {}) {
+    if (item.natural) {
+      const a = item.natural;
+      const [[formula, type], ...extraRows] = a.dmg;
+      const [dice, mod = '0'] = formula.split(/(?=[+-])/);
+      return {
+        name: item.name,
+        itemId: item.id,
+        ability: a.kind === 'ranged' ? 'dex' : 'str',
+        proficient: true,
+        toHit: a.atk,
+        dice,
+        dmgMod: Number(mod),
+        type,
+        extra: extraRows.map(row => row.join(' ')).join(' + '),
+        extraRows,
+        reach: a.reach,
+        range: a.range,
+        magical: a.magical,
+        crit: 20,
+        weapon: item.weapon,
+        notes: [],
+        riders: [],
+      };
+    }
     const w = item.unarmed ? item.weapon : weaponOf(item);
     if (!w) return null;
     const st = R().stats(s),
@@ -229,6 +254,7 @@
 
   // Ataque adicional de clase o de subclase (Valor, Espadas, Herrero de batalla, Armero, Canto del filo…).
   function attacksPerAction(s) {
+    if (s.block) return s.block.multiattack;
     return Math.max(...parts(s).map(classAttacks), root.SubclassFX?.attacks(s) || 1);
   }
   function classAttacks(s) {
@@ -281,6 +307,22 @@
   }
   function options(s) {
     const items = s.inventory.filter(x => x.qty > 0 && weaponOf(x));
+    if (s.block)
+      return [
+        ...s.block.attacks.map((a, i) => ({
+          id: 'block-attack-' + i,
+          name: a.name,
+          natural: a,
+          weapon: {
+            id: 'natural',
+            ranged: a.kind === 'ranged',
+            reachFeet: a.reach,
+            range: a.range?.join('/'),
+            props: [],
+          },
+        })),
+        ...items,
+      ];
     return [...items, unarmed(s)];
   }
 
@@ -305,11 +347,13 @@
     return m ? { n: Number(m[1]), sides: Number(m[2]) } : { n: 0, sides: 0, flat: Number(expr) || 0 };
   }
   // riders: los daños extra marcados ({ dice, flat, label }); en un crítico sus dados también se duplican.
-  function rollDamage(p, crit, rnd, riders = []) {
+  function rollDamage(p, crit, rnd, riders = [], physical = []) {
     const parts = [];
-    const roll = (expr, label, gwf) => {
-      const x = parseDice(expr);
+    const roll = (expr, label, gwf, own) => {
+      const [base, flat = '0'] = expr.split(/(?=[+-])/);
+      const x = parseDice(base);
       if (!x.sides) return { label, rolls: [], sum: x.flat };
+      if (own != null) return { label, rolls: [], sum: own + Number(flat) };
       const n = crit ? x.n * 2 : x.n,
         rolls = [];
       for (let i = 0; i < n; i++) {
@@ -317,9 +361,17 @@
         if (gwf && r <= 2) r = d(x.sides, rnd);
         rolls.push(r);
       }
-      return { label, rolls, sides: x.sides, sum: rolls.reduce((a, b) => a + b, 0) };
+      return { label, rolls, sides: x.sides, sum: rolls.reduce((a, b) => a + b, Number(flat)) };
     };
-    parts.push(roll(p.dice, p.type, p.gwf));
+    parts.push(roll(p.dice, p.type, p.gwf, physical[0]));
+    if (p.extraRows) {
+      parts[0].sum = Math.max(0, parts[0].sum + p.dmgMod);
+      for (const [i, [expr, type]] of p.extraRows.entries()) {
+        const part = roll(expr, type, false, physical[i + 1]);
+        parts.push({ ...part, sum: Math.max(0, part.sum) });
+      }
+      return { parts, total: parts.reduce((n, part) => n + part.sum, 0) };
+    }
     const extra = /^\+?\s*(\d+d\d+)\s*(.*)$/.exec(p.extra.trim());
     if (extra) parts.push(roll(extra[1], extra[2] || 'extra', false));
     if (p.bonus) parts.push(roll(p.bonus.dice, p.bonus.label, false));

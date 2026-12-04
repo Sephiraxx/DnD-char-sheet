@@ -11,7 +11,8 @@ const SpellUI = (() => {
 
   function repertoire(s) {
     const grants = C.granted(s);
-    const classes = C.views(s)
+    const views = s.block ? [s] : C.views(s);
+    const classes = views
       .map((owner, index) => {
         const own = index ? owner : { ...s, multiclass: [] };
         return {
@@ -26,7 +27,7 @@ const SpellUI = (() => {
       })
       .filter(c => c.cast.type !== 'none');
     const ids = new Set([
-      ...C.views(s).flatMap(v => [...v.known, ...(v.prepared || [])]),
+      ...views.flatMap(v => [...v.known, ...(v.prepared || [])]),
       ...s.extras,
       ...grants.prepared,
       ...grants.known,
@@ -53,7 +54,7 @@ const SpellUI = (() => {
       })
       .map(sp => (sp.id === 'counter' ? spellById(sp.id) : sp))
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es-AR'));
-    const racial = new Set(Campaign.raceSpells(s).spells.map(sp => sp.id));
+    const racial = new Set(s.block ? [] : Campaign.raceSpells(s).spells.map(sp => sp.id));
     return { classes, grants, spells, prepare, racial, usable: new Set(C.usable(s)) };
   }
 
@@ -277,7 +278,7 @@ const SpellUI = (() => {
           <div class="spell-filters">
             <div class="spell-toolbar sheet-cluster">
               <input class="ui-control" id="spell-search" type="search" aria-label="Buscar conjuros" placeholder="Buscá un conjuro…" maxlength="150" value="${esc(query)}">
-              ${sheetButton('+ Agregar conjuro', 'spell-add')}
+              ${state.block ? '' : sheetButton('+ Agregar conjuro', 'spell-add')}
               <a class="ui-button ui-quiet" href="./compendium.html?kind=spell">${UIIcons.html('library')} Biblioteca</a>
               ${sheetButton('Libros habilitados', 'campaign-sources')}
               ${sheetButton('Dados y siglas', 'rules-help')}

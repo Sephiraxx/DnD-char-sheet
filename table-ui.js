@@ -430,6 +430,7 @@ const TableUI = (() => {
         return `El DM te dio ${n(p.amount)} PG temporales.`;
       case 'condition': {
         if (!CONDITIONS.includes(p.name)) return '';
+        if (p.on && Defenses.conditionImmune(state, p.name)) return 'Sos inmune a ' + p.name + '.';
         apply(`DM: ${p.on ? 'estado' : 'fin de estado'} ${p.name}`, s => {
           Combat.condition(s, p.name, !!p.on);
         });
@@ -437,6 +438,8 @@ const TableUI = (() => {
       }
       case 'exhaustion': {
         const level = Math.max(0, Math.min(6, n(p.level)));
+        if (level > R.exhaustion(state) && Defenses.conditionImmune(state, 'Agotamiento'))
+          return 'Sos inmune al agotamiento.';
         apply('DM: agotamiento ' + level, s => {
           s.exhaustion = level;
           if (s.hp !== null) s.hp = Math.min(s.hp, R.stats(s).maxHP);
@@ -494,6 +497,7 @@ const TableUI = (() => {
         setTimeout(() => actions[p.type === 'long' ? 'long-rest' : 'short-rest']?.(), 50);
         return `El DM anunció un descanso ${p.type === 'long' ? 'largo' : 'corto'}. Confirmá cómo lo resolvés.`;
       case 'level':
+        if (state.block) return '';
         return 'El DM te habilitó a subir de nivel. Usá «Subir de nivel» en Clase.';
       case 'xp': {
         const amount = n(p.amount);
@@ -547,6 +551,7 @@ const TableUI = (() => {
         });
         return 'El DM te habilitó otra tirada.';
       case 'inspiration':
+        if (state.block) return '';
         apply(p.on === false ? 'DM: Inspiración retirada' : 'DM: Inspiración recibida', s => {
           s.heroicInspiration = p.on !== false;
         });
@@ -1001,7 +1006,11 @@ const TableUI = (() => {
     const success = !out && r.kept !== 1 && (r.kept === 20 || r.total >= Number(p.dc));
     if (!success && p.spellId === 'thunderous-smite')
       commit('Castigo atronador: derribado', s => Combat.condition(s, 'Derribado', true));
-    const parts = Defenses.partsAfterSave(Defenses.partsOf({ ...p, amount: p.damage }), success, p.half);
+    const parts = Defenses.partsAfterSave(
+      Defenses.partsOf({ ...p, amount: p.damage, magical: p.magical ?? Boolean(p.spellId) }),
+      success,
+      p.half,
+    );
     const amount = parts.reduce((sum, part) => sum + part.amount, 0);
     const resolved = Defenses.apply(state, parts).total;
     const conc = state.concentration;

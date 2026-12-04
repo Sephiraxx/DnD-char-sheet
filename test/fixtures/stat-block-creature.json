@@ -1,0 +1,94 @@
+{
+  "id": "hb-cr-orco-brasa",
+  "name": "Orco de la brasa",
+  "size": "Mediano",
+  "type": "humanoide",
+  "race": "orc-VGM",
+  "align": "caótico neutral",
+  "cr": 5,
+  "ac": 14,
+  "acNote": "armadura de pieles",
+  "hp": 45,
+  "hd": "7d8+14",
+  "speed": { "walk": 30, "fly": 20, "swim": 0, "climb": 10, "burrow": 0, "hover": true },
+  "ab": [14, 12, 14, 9, 16, 11],
+  "saves": { "con": 4, "wis": 5 },
+  "skills": { "religion": 1, "intimidation": 2, "perception": 6 },
+  "senses": "Visión en la oscuridad 60 pies",
+  "lang": "Común y orco",
+  "attacks": [
+    {
+      "name": "Garra",
+      "kind": "melee",
+      "atk": 4,
+      "reach": 10,
+      "range": null,
+      "dmg": [
+        ["1d8+2", "cortante"],
+        ["1d4+1", "fuego"]
+      ],
+      "magical": true,
+      "slot": "action"
+    },
+    {
+      "name": "Púa",
+      "kind": "ranged",
+      "atk": 2,
+      "reach": 0,
+      "range": [30, 120],
+      "dmg": [["1d6-1", "perforante"]],
+      "magical": false,
+      "slot": "bonus"
+    }
+  ],
+  "multiattack": 2,
+  "saveActions": [
+    {
+      "name": "Soplo de brasa",
+      "ability": "dex",
+      "dc": 12,
+      "onSave": "half",
+      "dmg": [["3d6", "fuego"]],
+      "area": { "kind": "cone", "feet": 15, "width": 0, "height": 0, "self": true },
+      "fx": "burning-hands",
+      "recharge": "5-6",
+      "slot": "action"
+    },
+    {
+      "name": "Espinas",
+      "ability": "con",
+      "dc": 11,
+      "onSave": "none",
+      "dmg": [["2d4", "perforante"]],
+      "area": null,
+      "fx": "",
+      "recharge": "1/day",
+      "slot": "reaction"
+    }
+  ],
+  "traits": [["Agresivo", "Se acerca a un enemigo que pueda ver."]],
+  "bonus": [["Salto", "Salta un obstáculo."]],
+  "reactions": [["Aviso", "Grita al advertir un peligro."]],
+  "legendary": [["Paso", "Se mueve hasta 10 pies."]],
+  "spellcasting": {
+    "ability": "wis",
+    "dc": 13,
+    "attack": 5,
+    "casterLevel": 5,
+    "slots": [4, 3, 2, 0, 0, 0, 0, 0, 0],
+    "spells": [
+      { "id": "sacred-flame", "use": "will" },
+      { "id": "magic-missile", "use": "will" },
+      { "id": "scorching-ray", "use": "slot" },
+      { "id": "burning-hands", "use": "2/day" }
+    ]
+  },
+  "defenses": {
+    "resist": ["fire", "slashing"],
+    "immune": ["poison"],
+    "vulnerable": ["cold"],
+    "conditions": ["poisoned", "Asustado"],
+    "magicBypass": true
+  },
+  "mini": { "race": true }
+}

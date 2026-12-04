@@ -195,6 +195,7 @@
     return { ...block, innate: drop(block.innate) };
   }
   function sources(s) {
+    if (s.block) return [];
     const out = originRows(s).map(([kind, row]) => ({
       key: choicesKey(kind, row),
       kind,

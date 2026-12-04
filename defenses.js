@@ -102,16 +102,28 @@
     }, 0);
   }
   const CONDITIONS = {
+    blinded: 'cegado',
     poisoned: 'envenenado',
     charmed: 'hechizado',
+    deafened: 'ensordecido',
     frightened: 'asustado',
+    grappled: 'agarrado',
+    incapacitated: 'incapacitado',
+    invisible: 'invisible',
     disease: 'enfermedades',
     exhaustion: 'agotamiento',
     paralyzed: 'paralizado',
     petrified: 'petrificado',
+    prone: 'derribado',
+    restrained: 'restringido',
     sleep: 'sueño mágico',
+    stunned: 'aturdido',
+    unconscious: 'inconsciente',
   };
   const conditionLabel = c => CONDITIONS[canon(c)] || c;
+  const conditionImmune = (s, name) =>
+    of(s).conditions.some(c => canon(conditionLabel(c)) === canon(conditionLabel(name)));
+  const physical = new Set(['bludgeoning', 'piercing', 'slashing']);
 
   // Resistencias de una ficha, con la razón de cada una (para mostrarlas).
   function of(s) {
@@ -123,7 +135,7 @@
         if (t && !out[kind].has(t)) out[kind].set(t, why);
       }
     };
-    const race = root.Campaign?.race?.(s);
+    const race = !s.block && root.Campaign?.race?.(s);
     if (race) {
       add('resist', race.resist, race.name);
       add('immune', race.immune, race.name);
@@ -135,6 +147,8 @@
     add('resist', own.resist, 'anotada');
     add('immune', own.immune, 'anotada');
     add('vulnerable', own.vulnerable, 'anotada');
+    out.conditions.push(...(own.conditions || []));
+    out.magicBypass = own.magicBypass === true;
     if (s.raging) add('resist', ['bludgeoning', 'piercing', 'slashing'], 'Furia');
     for (const c of root.Spores?.conditionImmune(s) || []) if (!out.conditions.includes(c)) out.conditions.push(c);
     const items = root.MagicItems?.defenses(s);
@@ -163,6 +177,7 @@
     for (const p of parts) {
       const n = Math.max(0, Math.floor(Number(p.amount) || 0)),
         t = normalize(p.type);
+      const resists = d.resist.has(t) && !(d.magicBypass && physical.has(t) && p.magical === true);
       let v = n;
       for (const c of d.conditional)
         if (t && !d.immune.has(t) && !d.resist.has(t) && (c.types === 'all' || c.types.includes(t)))
@@ -171,7 +186,7 @@
         v = 0;
         notes.push(`inmune a ${label(t)} (${d.immune.get(t)})`);
       } else {
-        if (t && d.resist.has(t)) {
+        if (resists) {
           v = Math.floor(v / 2);
           notes.push(`resistencia a ${label(t)} (${d.resist.get(t)}): ${n} → ${v}`);
         }
@@ -187,9 +202,10 @@
   }
   // Partes del pedido de daño: varias tipadas, una con tipo o solo un número.
   function partsOf(p) {
-    if (Array.isArray(p.parts) && p.parts.length) return p.parts;
+    if (Array.isArray(p.parts) && p.parts.length)
+      return p.magical === undefined ? p.parts : p.parts.map(part => ({ ...part, magical: part.magical ?? p.magical }));
     const first = String(p.type || p.types || '').split(/,\s*/)[0];
-    return [{ amount: p.amount, type: first }];
+    return [{ amount: p.amount, type: first, ...(p.magical === undefined ? {} : { magical: p.magical }) }];
   }
   function validate(s) {
     const d = s.defenses;
@@ -197,6 +213,12 @@
     if (
       !d ||
       typeof d !== 'object' ||
+      Array.isArray(d) ||
+      (d.magicBypass !== undefined && typeof d.magicBypass !== 'boolean') ||
+      (d.conditions !== undefined &&
+        (!Array.isArray(d.conditions) ||
+          d.conditions.length > 20 ||
+          d.conditions.some(c => typeof c !== 'string' || !c.trim() || c.length > 80))) ||
       ['resist', 'immune', 'vulnerable'].some(
         k => d[k] !== undefined && (!Array.isArray(d[k]) || d[k].some(t => !ES[t])),
       )
@@ -208,6 +230,7 @@
     normalize,
     label,
     conditionLabel,
+    conditionImmune,
     of,
     apply,
     partsOf,
