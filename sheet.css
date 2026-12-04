@@ -1439,6 +1439,13 @@
   color: var(--ui-gold);
   font: 650 clamp(1.65rem, 3vw, 2.05rem)/1.16 var(--ui-display);
 }
+.stat-block-vitals {
+  max-width: 360px;
+  margin-block: 10px;
+}
+.stat-block .sheet-part-facts dd {
+  margin: 0;
+}
 .sheet-part-facts > div,
 .sheet-line,
 .sheet-check-row,

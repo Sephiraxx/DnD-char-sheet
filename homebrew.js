@@ -318,7 +318,7 @@
   const flat = a =>
     a && Array.isArray(a.dmg) ? { ...a, dmg: a.dmg[0]?.[0] || '', type: a.type || a.dmg[0]?.[1] || '' } : a;
   const named = (label, max) => (raw, i) => {
-    const a = flat(raw);
+    const a = flat(Array.isArray(raw) ? { n: raw[0], d: raw[1] } : raw);
     return a && (String(a.n || '').trim() || String(a.d || '').trim())
       ? {
           n: text(a.n, 120, `el nombre de ${label} ${i + 1}`, { empty: false }),
@@ -335,11 +335,237 @@
         }
       : null;
   };
+  const MOVE = { walk: '', fly: 'volar', swim: 'nadar', climb: 'trepar', burrow: 'excavar' };
+  const SLOTS = ['action', 'bonus', 'reaction', 'legendary'];
+  const SECTION = { action: 'actions', bonus: 'bonus', reaction: 'reactions', legendary: 'legendary' };
+  const record = v => v && typeof v === 'object' && !Array.isArray(v);
+  const object = (v, keys, label) => {
+    if (!record(v) || Object.keys(v).some(k => !keys.includes(k))) bad('Revisá ' + label + '.');
+    return v;
+  };
+  const array = (v, min, max, label) => {
+    if (
+      !Array.isArray(v) ||
+      v.length < min ||
+      v.length > max ||
+      Array.from({ length: v.length }, (_, i) => i).some(i => !Object.hasOwn(v, i))
+    )
+      bad('Revisá ' + label + '.');
+    return v;
+  };
+  const number = (v, min, max, label) => {
+    if (typeof v !== 'number') bad('Revisá ' + label + '.');
+    return int(v, min, max, label);
+  };
+  const boolean = (v, label) => {
+    if (typeof v !== 'boolean') bad('Revisá ' + label + '.');
+    return v;
+  };
+  const string = (v, max, label, empty = true) => {
+    if (typeof v !== 'string') bad('Revisá ' + label + '.');
+    return text(v, max, label, { empty });
+  };
+  const signed = n => (n < 0 ? String(n) : '+' + n);
+  const movement = v => {
+    object(v, [...Object.keys(MOVE), 'hover'], 'la velocidad');
+    return {
+      ...Object.fromEntries(Object.keys(MOVE).map(k => [k, number(v[k] ?? 0, 0, 500, 'Velocidad')])),
+      hover: boolean(v.hover ?? false, 'el vuelo estacionario'),
+    };
+  };
+  const bonuses = (v, keys) =>
+    Object.fromEntries(
+      Object.entries(object(v, keys, 'los bonificadores')).map(([k, n]) => [k, number(n, -30, 40, k)]),
+    );
+  const damageRows = v =>
+    array(v, 1, 10, 'las filas de daño').map(row => {
+      const [expr, type] = array(row, 2, 2, 'los dados y el tipo de daño');
+      const formula = string(expr, 20, 'los dados', false);
+      if (!/^[1-9]\d{0,2}$/.test(formula) && (!dice(formula, 'Daño') || /^0d/.test(formula)))
+        bad('Revisá los dados de daño.');
+      return [formula.replace(/\s+/g, ''), oneOf(type, DAMAGE, 'el tipo de daño')];
+    });
+  function cleanAttack(v) {
+    object(v, ['name', 'kind', 'atk', 'reach', 'range', 'dmg', 'magical', 'slot'], 'el ataque');
+    const kind = oneOf(v.kind, ['melee', 'ranged'], 'el tipo de ataque');
+    const reach = number(v.reach ?? (kind === 'melee' ? 5 : 0), kind === 'melee' ? 5 : 0, 500, 'Alcance');
+    const range =
+      v.range == null ? null : array(v.range, 2, 2, 'las distancias').map(n => number(n, 5, 5280, 'Distancia'));
+    if ((kind === 'ranged' && !range) || (range && range[0] > range[1])) bad('Revisá las distancias del ataque.');
+    return {
+      name: string(v.name, 120, 'el nombre del ataque', false),
+      kind,
+      atk: number(v.atk, -30, 40, 'Bonificador de ataque'),
+      reach,
+      range,
+      dmg: damageRows(v.dmg),
+      magical: boolean(v.magical ?? false, 'si el ataque es mágico'),
+      slot: oneOf(v.slot ?? 'action', SLOTS, 'cuándo se usa el ataque'),
+    };
+  }
+  function cleanSaveAction(v) {
+    object(v, ['name', 'ability', 'dc', 'onSave', 'dmg', 'area', 'fx', 'recharge', 'slot'], 'la acción de salvación');
+    const fx = string(v.fx ?? '', 80, 'la animación');
+    if (fx && !Spells.reusableVisual(fx)) bad('Elegí una animación disponible.');
+    const area =
+      v.area == null ? null : cleanSpellArea(object(v.area, ['kind', 'feet', 'width', 'height', 'self'], 'el área'));
+    if (area) {
+      for (const k of ['feet', 'width', 'height']) if (v.area[k] !== undefined) number(v.area[k], 0, 300, 'Área');
+      if (v.area.self !== undefined) boolean(v.area.self, 'el origen del área');
+    }
+    const dmg = damageRows(v.dmg);
+    const counts = dmg.map(([formula]) => Number(/^(\d+)d/.exec(formula)?.[1] || 0));
+    if (counts.includes(0) || counts.reduce((sum, n) => sum + n, 0) > 60) bad('Revisá los dados de la acción.');
+    return {
+      name: string(v.name, 120, 'el nombre de la acción', false),
+      ability: oneOf(v.ability, ABILITIES, 'la característica de la salvación'),
+      dc: number(v.dc, 1, 40, 'CD'),
+      onSave: oneOf(v.onSave, ['half', 'none'], 'qué pasa si supera la salvación'),
+      dmg,
+      area,
+      fx,
+      recharge: oneOf(v.recharge ?? '', ['', '5-6', '6', '1/day'], 'la recarga'),
+      slot: oneOf(v.slot ?? 'action', SLOTS, 'cuándo se usa la acción'),
+    };
+  }
+  function cleanSpellcasting(v) {
+    if (v == null) return null;
+    object(v, ['ability', 'dc', 'attack', 'casterLevel', 'slots', 'spells'], 'el lanzamiento de conjuros');
+    const spells = array(v.spells, 0, 60, 'los conjuros').map(sp => {
+      object(sp, ['id', 'use'], 'el conjuro');
+      const id = string(sp.id, 100, 'el identificador del conjuro', false);
+      return { id, use: oneOf(sp.use, ['slot', 'will', '1/day', '2/day', '3/day'], 'los usos del conjuro') };
+    });
+    if (new Set(spells.map(sp => sp.id)).size !== spells.length) bad('Cada conjuro se registra una sola vez.');
+    return {
+      ability: oneOf(v.ability, ABILITIES, 'la característica de lanzamiento'),
+      dc: number(v.dc, 1, 40, 'CD de conjuros'),
+      attack: number(v.attack, -30, 40, 'Ataque de conjuro'),
+      casterLevel: number(v.casterLevel, 0, 30, 'Nivel de lanzador'),
+      slots: array(v.slots, 9, 9, 'los espacios').map(n => number(n, 0, 99, 'Espacios')),
+      spells,
+    };
+  }
+  function cleanDefenses(v) {
+    object(v, ['resist', 'immune', 'vulnerable', 'conditions', 'magicBypass'], 'las defensas');
+    const types = key => [
+      ...new Set(
+        array(v[key] ?? [], 0, 13, key).map(t => {
+          const normalized =
+            root.Defenses?.normalize(t) || (RESIST.includes(t) ? t : DAMAGE.includes(t) ? RESIST_ES[t] : '');
+          if (!normalized) bad('Elegí un tipo de daño válido.');
+          return normalized;
+        }),
+      ),
+    ];
+    return {
+      resist: types('resist'),
+      immune: types('immune'),
+      vulnerable: types('vulnerable'),
+      conditions: [
+        ...new Set(
+          array(v.conditions ?? [], 0, 20, 'las inmunidades a estados').map(c => string(c, 80, 'el estado', false)),
+        ),
+      ],
+      magicBypass: boolean(v.magicBypass ?? false, 'la resistencia al daño mágico'),
+    };
+  }
+  const RESIST_ES = Object.fromEntries(
+    DAMAGE.map((t, i) => [
+      t,
+      [
+        'acid',
+        'bludgeoning',
+        'slashing',
+        'cold',
+        'fire',
+        'force',
+        'necrotic',
+        'piercing',
+        'psychic',
+        'radiant',
+        'lightning',
+        'thunder',
+        'poison',
+      ][i],
+    ]),
+  );
+  const creatureRace = id =>
+    root.CampaignData?.races.find(r => r.id === id) ||
+    root.CampaignData?.races.find(r => r.id.includes('-base-') && r.id.replace('-base-', '-') === id);
+  const raceId = v => {
+    const id = string(v, 100, 'la raza');
+    if (id && !creatureRace(id)) bad('Elegí una raza disponible.');
+    return id;
+  };
+  function cleanMini(v, race) {
+    if (v == null) return null;
+    object(v, ['model', 'race'], 'la miniatura');
+    if (v.race === true && race && v.model === undefined) return { race: true };
+    if (
+      typeof v.model === 'string' &&
+      v.race === undefined &&
+      (root.CreatureMiniatures
+        ? Object.hasOwn(root.CreatureMiniatures.options, v.model)
+        : /^[a-z][a-z0-9-]{0,79}$/.test(v.model))
+    )
+      return { model: v.model };
+    bad('Elegí un modelo o una miniatura de su raza.');
+  }
+  const structured = (v, max, label, fn) => array(v, 0, max, label).map(fn);
+  const moveText = speed =>
+    Object.entries(MOVE)
+      .filter(([k]) => k === 'walk' || speed[k])
+      .map(
+        ([k, label]) =>
+          `${label ? label + ' ' : ''}${speed[k]} pies${k === 'fly' && speed.hover ? ' (estacionario)' : ''}`,
+      )
+      .join(', ');
+  const bonusText = (v, labels) =>
+    Object.entries(v)
+      .map(([id, n]) => `${labels[id] || id} ${signed(n)}`)
+      .join(', ');
+  const skillLabels = () => Object.fromEntries((root.Rules?.skills || []).map(([id, name]) => [id, name]));
+  const defenseText = types =>
+    types.map(t => root.Defenses?.label(t) || Object.keys(RESIST_ES).find(k => RESIST_ES[k] === t)).join(', ');
+  function actionText(a) {
+    const dmg = a.dmg.map(row => row.join(' ')).join(' + ');
+    if ('ability' in a)
+      return {
+        n: a.name,
+        d: `Salvación de ${ABILITY_ES[a.ability]} CD ${a.dc}. Daño: ${dmg}.`,
+        dc: a.dc,
+        save: a.ability,
+        dmg: a.dmg,
+      };
+    const range =
+      a.kind === 'ranged' ? `a distancia, ${a.range.join('/')} pies` : `cuerpo a cuerpo, alcance ${a.reach} pies`;
+    return { n: a.name, d: `Ataque ${range}, ${signed(a.atk)} al impacto. Daño: ${dmg}.`, atk: a.atk, dmg: a.dmg };
+  }
   function cleanCreature(d) {
     const cr = Number(d.cr);
     if (!(cr in CR_XP)) bad('Elegí el valor de desafío.');
     const ab = ABILITIES.map((k, i) => int(d.ab?.[i] ?? 10, 1, 30, ABILITY_ES[k]));
     const action = named('la acción', 20);
+    const speed = d.movement || (record(d.speed) ? d.speed : null);
+    const saves = d.saveBonuses || (record(d.saves) ? d.saves : null);
+    const skills = d.skillBonuses || (record(d.skills) ? d.skills : null);
+    const race = d.race === undefined ? undefined : raceId(d.race);
+    const attacks = d.attacks === undefined ? undefined : structured(d.attacks, 40, 'los ataques', cleanAttack);
+    const saveActions =
+      d.saveActions === undefined
+        ? undefined
+        : structured(d.saveActions, 40, 'las acciones de salvación', cleanSaveAction);
+    const defenses = d.defenses === undefined ? undefined : cleanDefenses(d.defenses);
+    const sections = Object.fromEntries(
+      Object.entries(SECTION).map(([slot, key]) => {
+        const generated = [...(attacks || []), ...(saveActions || [])].filter(a => a.slot === slot).map(actionText);
+        const authored = Array.isArray(d[key])
+          ? d[key].filter(row => !generated.some(a => row?.n === a.n && row.d === a.d))
+          : d[key];
+        return [key, [...rows(authored, key === 'actions' ? 20 : 10, key, action), ...generated]];
+      }),
+    );
     return {
       id: d.id,
       name: text(d.name, 120, 'el nombre de la criatura', { empty: false }),
@@ -349,14 +575,14 @@
       ac: int(d.ac, 1, 40, 'CA'),
       hp: int(d.hp, 1, 2000, 'Puntos de golpe'),
       hd: dice(d.hd, 'Dados de golpe') || '',
-      speed: text(d.speed, 120, 'la velocidad') || '30 pies',
+      speed: speed ? moveText(movement(speed)) : text(d.speed, 120, 'la velocidad') || '30 pies',
       ab,
-      saves: text(d.saves, 200, 'las salvaciones'),
-      skills: text(d.skills, 300, 'las habilidades'),
-      vuln: text(d.vuln, 200, 'las vulnerabilidades'),
-      res: text(d.res, 300, 'las resistencias'),
-      imm: text(d.imm, 300, 'las inmunidades'),
-      cimm: text(d.cimm, 300, 'las inmunidades a estados'),
+      saves: saves ? bonusText(bonuses(saves, ABILITIES), ABILITY_ES) : text(d.saves, 200, 'las salvaciones'),
+      skills: skills ? bonusText(bonuses(skills, SKILL_IDS), skillLabels()) : text(d.skills, 300, 'las habilidades'),
+      vuln: defenses ? defenseText(defenses.vulnerable) : text(d.vuln, 200, 'las vulnerabilidades'),
+      res: defenses ? defenseText(defenses.resist) : text(d.res, 300, 'las resistencias'),
+      imm: defenses ? defenseText(defenses.immune) : text(d.imm, 300, 'las inmunidades'),
+      cimm: defenses ? defenses.conditions.join(', ') : text(d.cimm, 300, 'las inmunidades a estados'),
       senses: text(d.senses, 200, 'los sentidos'),
       lang: text(d.lang, 200, 'los idiomas') || '—',
       cr,
@@ -366,10 +592,18 @@
         const x = named('el rasgo', 20)(pair, i);
         return x ? [x.n, x.d] : null;
       }),
-      actions: rows(d.actions, 20, 'Acciones', action),
-      bonus: rows(d.bonus, 10, 'Acciones adicionales', named('la acción adicional', 10)),
-      reactions: rows(d.reactions, 10, 'Reacciones', named('la reacción', 10)),
-      legendary: rows(d.legendary, 10, 'Acciones legendarias', named('la acción legendaria', 10)),
+      ...sections,
+      ...(speed ? { movement: movement(speed) } : {}),
+      ...(saves ? { saveBonuses: bonuses(saves, ABILITIES) } : {}),
+      ...(skills ? { skillBonuses: bonuses(skills, SKILL_IDS) } : {}),
+      ...(d.acNote === undefined ? {} : { acNote: string(d.acNote, 120, 'la nota de CA') }),
+      ...(race === undefined ? {} : { race }),
+      ...(d.mini === undefined ? {} : { mini: cleanMini(d.mini, race) }),
+      ...(defenses === undefined ? {} : { defenses }),
+      ...(attacks === undefined ? {} : { attacks }),
+      ...(saveActions === undefined ? {} : { saveActions }),
+      ...(d.multiattack === undefined ? {} : { multiattack: number(d.multiattack, 1, 20, 'Ataques por acción') }),
+      ...(d.spellcasting === undefined ? {} : { spellcasting: cleanSpellcasting(d.spellcasting) }),
     };
   }
   // Ids de habilidades como los usa la ficha (Rules.skills).
@@ -393,6 +627,195 @@
     'survival',
     'animal',
   ];
+  const BLOCK_FIELDS = [
+    'templateId',
+    'name',
+    'size',
+    'type',
+    'race',
+    'align',
+    'cr',
+    'ac',
+    'acNote',
+    'hp',
+    'hd',
+    'speed',
+    'ab',
+    'saves',
+    'skills',
+    'senses',
+    'lang',
+    'attacks',
+    'multiattack',
+    'saveActions',
+    'traits',
+    'bonus',
+    'reactions',
+    'legendary',
+    'spellcasting',
+    'mini',
+    'defenses',
+  ];
+  const conditionList = text =>
+    text
+      .split(/[,;]/)
+      .map(part => part.trim())
+      .filter(Boolean);
+  const unaccent = s =>
+    s
+      .normalize('NFD')
+      .replace(/\p{Mark}/gu, '')
+      .toLowerCase();
+  function legacyBonuses(value, labels, short = false) {
+    const keys = Object.entries(labels).flatMap(([key, name]) => {
+      const label = unaccent(name);
+      return [[key, key], [label, key], ...(short ? [[label.slice(0, 3), key]] : [])];
+    });
+    return Object.fromEntries(
+      conditionList(value).flatMap(part => {
+        const match = /^(.+?)\s*([+−-]\s*\d+)$/.exec(unaccent(part));
+        const key = match && new Map(keys).get(match[1].trim());
+        return key ? [[key, Number(match[2].replace('−', '-').replace(/\s/g, ''))]] : [];
+      }),
+    );
+  }
+  function legacyMovement(value) {
+    const result = { walk: 0, fly: 0, swim: 0, climb: 0, burrow: 0, hover: /estacion|hover/i.test(value) };
+    for (const part of conditionList(unaccent(value))) {
+      const n = /\d+/.exec(part);
+      if (!n) continue;
+      const kind = [/vol|vuel|fly/, /nad|swim/, /trep|escal|climb/, /excav|burrow/].findIndex(re => re.test(part));
+      result[Object.keys(MOVE)[kind + 1]] = Number(n[0]);
+    }
+    return movement(result);
+  }
+  function legacyAttack(a, slot) {
+    if (!a.dmg?.[0]?.[1] || a.atk === undefined) return [];
+    const range = /(?:distancia|alcance)\s+(\d+)(?:\s*\/\s*(\d+))?/i.exec(a.d);
+    const ranged = /a distancia/i.test(a.d) && !/cuerpo a cuerpo/i.test(a.d);
+    if (ranged && !range) return [];
+    return [
+      cleanAttack({
+        name: a.n,
+        kind: ranged ? 'ranged' : 'melee',
+        atk: a.atk,
+        reach: ranged ? 0 : (/alcance\s+(\d+)/i.exec(a.d)?.[1] ?? 5) * 1,
+        range: ranged || range?.[2] ? [Number(range[1]), Number(range[2] || range[1])] : null,
+        dmg: a.dmg,
+        slot,
+      }),
+    ];
+  }
+  function blockFor(creatureData) {
+    const input = creatureData?.homebrew?.data || creatureData;
+    const d = clean('creature', input);
+    const old = root.Defenses?.monsterTraits(d) || {};
+    const attacks =
+      d.attacks ?? Object.entries(SECTION).flatMap(([slot, key]) => d[key].flatMap(a => legacyAttack(a, slot)));
+    const prose = key =>
+      d[key]
+        .filter(
+          row =>
+            ![...(d.attacks || []), ...(d.saveActions || [])].some(
+              a => SECTION[a.slot] === key && row.n === a.name && row.d === actionText(a).d,
+            ),
+        )
+        .map(a => [a.n, a.d]);
+    return {
+      templateId: /^cr-[\w-]+$/.test(input?.id) ? input.id : d.id,
+      name: d.name,
+      size: d.size,
+      type: d.type,
+      race: d.race || '',
+      align: d.align,
+      cr: d.cr,
+      ac: d.ac,
+      acNote: d.acNote || '',
+      hp: d.hp,
+      hd: d.hd,
+      speed: d.movement || legacyMovement(d.speed),
+      ab: d.ab,
+      saves: d.saveBonuses || legacyBonuses(d.saves, ABILITY_ES, true),
+      skills: d.skillBonuses || legacyBonuses(d.skills, skillLabels()),
+      senses: d.senses,
+      lang: d.lang,
+      attacks,
+      multiattack: d.multiattack || 1,
+      saveActions: d.saveActions || [],
+      traits: [
+        ...d.traits,
+        ...prose('actions').filter(([name]) => !attacks.some(a => a.slot === 'action' && a.name === name)),
+      ],
+      bonus: prose('bonus'),
+      reactions: prose('reactions'),
+      legendary: prose('legendary'),
+      spellcasting: d.spellcasting || null,
+      mini: d.mini || null,
+      defenses:
+        d.defenses ||
+        cleanDefenses({
+          resist: [...(old.resist || []), ...(old.weapon || []).filter(a => a.kind === 'resist').map(a => a.type)],
+          immune: old.immune,
+          vulnerable: old.vulnerable,
+          conditions: conditionList(d.cimm),
+          magicBypass: (old.weapon || []).some(a => a.kind === 'resist' && a.nonmagical),
+        }),
+    };
+  }
+  const same = (a, b) =>
+    a === b ||
+    (a &&
+      b &&
+      typeof a === 'object' &&
+      typeof b === 'object' &&
+      Array.isArray(a) === Array.isArray(b) &&
+      Object.keys(a).length === Object.keys(b).length &&
+      Object.keys(a).every(k => Object.hasOwn(b, k) && same(a[k], b[k])));
+  function validateBlock(v, spells) {
+    object(v, BLOCK_FIELDS, 'el bloque de estadísticas');
+    const pair = row => {
+      array(row, 2, 2, 'el nombre y la descripción');
+      return [string(row[0], 120, 'el nombre', false), string(row[1], 3000, 'la descripción')];
+    };
+    const expected = {
+      templateId: string(v.templateId, 100, 'el identificador de la criatura', false),
+      name: string(v.name, 120, 'el nombre', false),
+      size: oneOf(v.size, SIZES, 'el tamaño'),
+      type: string(v.type, 60, 'el tipo', false),
+      race: raceId(v.race),
+      align: string(v.align, 60, 'el alineamiento'),
+      cr: v.cr,
+      ac: number(v.ac, 1, 40, 'CA'),
+      acNote: string(v.acNote, 120, 'la nota de CA'),
+      hp: number(v.hp, 1, 2000, 'PG'),
+      hd: dice(string(v.hd, 20, 'los dados de golpe'), 'Dados de golpe'),
+      speed: movement(v.speed),
+      ab: array(v.ab, 6, 6, 'las características').map(n => number(n, 1, 30, 'Característica')),
+      saves: bonuses(v.saves, ABILITIES),
+      skills: bonuses(v.skills, SKILL_IDS),
+      senses: string(v.senses, 200, 'los sentidos'),
+      lang: string(v.lang, 200, 'los idiomas'),
+      attacks: structured(v.attacks, 80, 'los ataques', cleanAttack),
+      multiattack: number(v.multiattack, 1, 20, 'Ataques por acción'),
+      saveActions: structured(v.saveActions, 40, 'las acciones de salvación', cleanSaveAction),
+      traits: structured(v.traits, 40, 'los rasgos', pair),
+      bonus: structured(v.bonus, 10, 'las acciones adicionales', pair),
+      reactions: structured(v.reactions, 10, 'las reacciones', pair),
+      legendary: structured(v.legendary, 10, 'las acciones legendarias', pair),
+      spellcasting: cleanSpellcasting(v.spellcasting),
+      mini: cleanMini(v.mini, v.race),
+      ...(v.defenses === undefined ? {} : { defenses: cleanDefenses(v.defenses) }),
+    };
+    if (
+      !same(v, expected) ||
+      typeof v.cr !== 'number' ||
+      !Object.hasOwn(CR_XP, v.cr) ||
+      !(isId(v.templateId, 'creature') || /^cr-[\w-]+$/.test(v.templateId))
+    )
+      bad('Revisá el bloque de estadísticas.');
+    if (v.spellcasting?.spells.some(({ id }) => !spells.some(sp => sp.id === id)))
+      bad('Revisá los conjuros del bloque.');
+  }
   const RESIST = [
     'acid',
     'bludgeoning',
@@ -1076,6 +1499,10 @@
     HINT,
     state,
     clean,
+    blockFor,
+    creatureRace,
+    validateBlock,
+    moveText,
     spellTarget,
     spellDamage,
     spellVisual,

@@ -416,6 +416,7 @@
   }
   // Puntuaciones efectivas: las de la ficha o las que fija un objeto mágico (Amuleto de salud…), la mayor.
   function scores(s) {
+    if (s.block) return Object.fromEntries(Object.keys(attrs).map((key, i) => [key, s.block.ab[i]]));
     const set = root.MagicItems?.setScores(s) || {},
       bonus = root.Grants?.abilityBonuses(s) || {};
     return Object.fromEntries(
@@ -465,9 +466,9 @@
     0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000,
     265000, 305000, 355000,
   ];
-  const xpNext = s => XP[totalLevel(s)] ?? null;
+  const xpNext = s => (s.block ? null : (XP[totalLevel(s)] ?? null));
   // Valor pasivo: 10 + bono de la habilidad (+5 de Observador en Percepción e Investigación).
-  const passive = (s, id) => 10 + skillBonus(s, id) + (root.FeatFX?.passive(s, id) || 0);
+  const passive = (s, id) => 10 + skillBonus(s, id) + (s.block ? 0 : root.FeatFX?.passive(s, id) || 0);
   function skillBonus(s, id) {
     const own = ownSkillBonus(s, id),
       beast = s.wildShape?.skills?.[id];
@@ -483,6 +484,7 @@
   // Mitad de la competencia en pruebas sin competencia: Polivalente (bardo 2, hacia abajo) o Atleta
   // excepcional (campeón 7, hacia arriba, solo FUE, DES y CON). No se acumulan: vale la mayor.
   function halfProf(s, ability) {
+    if (s.block) return null;
     const p = prof(totalLevel(s)),
       views = root.Classes?.views ? root.Classes.views(s) : [s],
       out = [];
@@ -498,6 +500,13 @@
   }
   // Desglose de una prueba de característica (con habilidad o sin ella): [{ label, value }].
   function checkParts(s, ability, skill = '') {
+    if (s.block)
+      return [
+        {
+          label: Object.hasOwn(s.block.skills, skill) ? 'Bloque' : short(ability),
+          value: s.block.skills[skill] ?? mod(scores(s)[ability]),
+        },
+      ];
     const p = prof(totalLevel(s)),
       parts = [{ label: short(ability), value: mod(formScores(s)[ability]) }];
     if (skill && hasExpertise(s, skill)) parts.push({ label: 'Pericia', value: 2 * p });
@@ -580,19 +589,23 @@
   }
   const partsText = parts => parts.map(x => (x.value < 0 ? '−' : '+') + Math.abs(x.value) + ' ' + x.label).join(' ');
   const hasSkill = (s, id) =>
-    s.proficiencies.includes(id) ||
-    Boolean(root.Grants?.proficiencies(s, 'skill').includes(id)) ||
-    Boolean(root.SubclassFX?.skills(s).includes(id));
+    s.block
+      ? Object.hasOwn(s.block.skills, id)
+      : s.proficiencies.includes(id) ||
+        Boolean(root.Grants?.proficiencies(s, 'skill').includes(id)) ||
+        Boolean(root.SubclassFX?.skills(s).includes(id));
   const hasExpertise = (s, id) =>
-    s.expertise.includes(id) ||
-    Boolean(root.Grants?.proficiencies(s, 'expertise').includes(id)) ||
-    Boolean(root.SubclassFX?.expertise(s).includes(id));
+    !s.block &&
+    (s.expertise.includes(id) ||
+      Boolean(root.Grants?.proficiencies(s, 'expertise').includes(id)) ||
+      Boolean(root.SubclassFX?.expertise(s).includes(id)));
   function saveBonus(s, a) {
     const own = ownSaveBonus(s, a),
       beast = s.wildShape?.saves?.[a];
     return Number.isInteger(beast) ? Math.max(own, beast) : own;
   }
   function ownSaveBonus(s, a) {
+    if (s.block) return s.block.saves[a] ?? mod(scores(s)[a]);
     return (
       mod(formScores(s)[a]) +
       (root.MagicItems?.save(s) || 0) +
@@ -613,6 +626,7 @@
     return [...spells, ...(root.Catalog?.spells || []).filter(x => x.homebrew), ...s.customSpells];
   }
   function features(s) {
+    if (s.block) return s.features.map(x => [x.name, x.text]);
     let l = s.level,
       d = stats(s),
       f = [
@@ -737,6 +751,10 @@
     const finite = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
     if (!o || o.schema !== 1 || !int(o.level, 1, 20) || !txt(o.name, 100)) fail();
     for (const flag of ['friendlyNpc', 'enemyNpc']) if (o[flag] !== undefined && typeof o[flag] !== 'boolean') fail();
+    if (o.block !== undefined) {
+      if (o.enemyNpc !== true || o.friendlyNpc || !o.block || !Array.isArray(o.customSpells) || !root.Homebrew) fail();
+      root.Homebrew.validateBlock(o.block, allSpells(o));
+    }
     if (o.miniature != null && root.Miniatures) {
       const miniature = root.Miniatures.clean(o.miniature);
       if (!miniature) fail();
@@ -1182,8 +1200,9 @@
       caster = sp.castAbility ? { ...s, castingAbility: sp.castAbility } : C?.spellCaster ? C.spellCaster(s, sp.id) : s,
       ability = C?.casting ? C.casting(caster).ability : 'cha',
       mod = ability ? stats(caster).mods[ability] : undefined;
-    return { level: totalLevel(s), slot, mod };
+    return { level: spellLevel(s), slot, mod };
   }
+  const spellLevel = s => (s.block ? s.block.spellcasting?.casterLevel || 0 : totalLevel(s));
   // Huella de un efecto sobre la cuadrícula, en pies. No se deduce del alcance:
   // espadas, saltos secundarios y auras que solo permiten elegir un objetivo no lo golpean todo.
   const footprints = new Map();
@@ -1365,6 +1384,7 @@
     hasExpertise,
     spellDice,
     spellOpts,
+    spellLevel,
     spellNumbersFor,
     spellImpact,
     castDamageTypes,

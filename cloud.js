@@ -1193,7 +1193,12 @@
       const normalize = type => globalThis.Defenses?.normalize(type) || type || '';
       details = { ...details, type: normalize(details.type) };
       if (Array.isArray(details.parts))
-        details.parts = details.parts.map(part => ({ ...part, type: normalize(part.type) }));
+        details.parts = details.parts.map(part => ({
+          ...part,
+          type: normalize(part.type),
+          ...(details.magical === undefined ? {} : { magical: part.magical ?? details.magical }),
+        }));
+      else if (details.magical === true) details.parts = [{ amount, type: details.type, magical: true }];
       const r = await c.rpc('damage_combatant', { ...args, p_details: details });
       if (r.error?.code !== 'PGRST202') return check(r);
     }

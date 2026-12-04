@@ -2,7 +2,13 @@
 (function (root) {
   'use strict';
   const esc = PartyView.esc;
-  const types = { action: 'Acción', bonus: 'Adicional', reaction: 'Reacción', special: 'Especial' };
+  const types = {
+    action: 'Acción',
+    bonus: 'Adicional',
+    reaction: 'Reacción',
+    legendary: 'Legendaria',
+    special: 'Especial',
+  };
   const icons = { action: '◆', bonus: '✦', reaction: '↯', special: '◷' };
   const shapes = { circle: '◯', cylinder: '◉', cube: '□', cone: '◁', line: '↗', wall: '━' };
   const filters = [
@@ -32,6 +38,8 @@
     return why;
   };
   const slots = sp => {
+    const block = Combat.blockPayment(state, sp);
+    if (block) return block.left === 0 ? [] : [{ value: 0, level: sp.level, label: block.label }];
     const special = Combat.specialCast(state, sp),
       grant = Grants.castingGrant(state, sp);
     const paid = grant?.slotRequired ? Combat.invocationSlots(state, sp) : Combat.availableSlots(state, sp);
@@ -149,7 +157,7 @@
       if (away) return away.max;
       const { sp, slot } = s;
       if (sp.id === 'magic-missile') return BoardSpells.missileCount(slot.level);
-      if (sp.id === 'eldritch-blast') return BoardSpells.beamCount(Rules.totalLevel(state));
+      if (sp.id === 'eldritch-blast') return BoardSpells.beamCount(Rules.spellLevel(state));
       if (sp.id === 'scorching-ray') return 3 + Math.max(0, slot.level - sp.level);
       const targets = RollUI.targetLimit(sp, slot.level);
       if (sp.homebrew && sp.target === 'multi') return targets;
@@ -191,7 +199,7 @@
         levels
           .map(level => {
             const pips = level ? resourcePips(s.slots[level - 1] || 0, state.slotsSpent[level - 1]) : '';
-            return `<section class="bc-level"><h3>${level ? 'Nivel ' + level : 'Trucos'} <span aria-label="Espacios disponibles">${pips}</span></h3>${rows
+            return `<section class="bc-level"><h3>${level ? 'Nivel ' + level : state.block ? 'Trucos y acciones' : 'Trucos'} <span aria-label="Espacios disponibles">${pips}</span></h3>${rows
               .filter(sp => sp.level === level)
               .map(sp => {
                 const why = combatBlock(sp),
@@ -290,7 +298,7 @@
             `<span class="${used ? 'spent' : ''}" title="${used ? 'Gastada' : 'Disponible'}">${label}</span>`,
         )
         .join('')}</span></div>
-      ${sp.level ? `<div class="bc-slots" aria-label="Nivel de lanzamiento">${alternatives.map(x => chip((x.free ? 'Rasgo' : x.value === 'pact' ? 'Pacto ' + x.level : x.level) + (formula(sp, x.level, '', true) ? ' · ' + formula(sp, x.level, '', true) : ''), 'slot', x.value, x.value === s.slot.value)).join('')}</div>` : ''}
+      ${sp.level || s.slot.label ? `<div class="bc-slots" aria-label="Uso">${alternatives.map(x => chip(esc(x.label || (x.free ? 'Rasgo' : x.value === 'pact' ? 'Pacto ' + x.level : x.level)) + (formula(sp, x.level, '', true) ? ' · ' + esc(formula(sp, x.level, '', true)) : ''), 'slot', x.value, x.value === s.slot.value)).join('')}</div>` : ''}
       ${extra.length ? `<div class="bc-options">${extra.join('')}</div>` : ''}${
         info.attack && !s.teleportAfter
           ? `<div class="bc-options">${[

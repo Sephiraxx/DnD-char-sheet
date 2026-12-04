@@ -9,6 +9,7 @@
   function reach() {
     if (!state) return 5;
     try {
+      if (state.block) return Math.max(5, ...state.block.attacks.filter(a => a.kind === 'melee').map(a => a.reach));
       return Attacks.options(state).some(i => !i.unarmed && Attacks.profile(state, i).weapon?.reach) ? 10 : 5;
     } catch {
       return 5;
@@ -74,7 +75,7 @@
   const hooks = {
     actorId,
     doorData: () => state,
-    spells: () => [...new Set(Classes.usable(state))].map(spellById).filter(Boolean),
+    spells: () => [...new Set(Classes.usable(state))].map(spellById).filter(Boolean).concat(Combat.blockActions(state)),
     cast,
     compactCast: true,
     spiritualTurn: () => Combat.data(state).turn,

@@ -145,10 +145,12 @@ function combatChoice(o) {
 function combatSpell(sp) {
   const stats = RollUI.spellStats(sp);
   const save = Object.entries(R.attrs).find(([, name]) => name === sp.saveAbility?.[0])?.[0];
+  const payment = Combat.blockPayment(state, sp);
   return combatRow({
     name: sp.name,
     meta:
-      (sp.level ? 'Nv. ' + sp.level : 'Truco') +
+      (sp.blockAction ? 'Salvación' : sp.level ? 'Nv. ' + sp.level : 'Truco') +
+      (payment ? ' · ' + payment.label : '') +
       (sp.concentration ? ' · Concentración' : '') +
       (state.extras.includes(sp.id) ? ' · Extra DM' : ''),
     impact: sp.attackKind?.length
@@ -160,7 +162,7 @@ function combatSpell(sp) {
           : '',
     effect: esc(R.spellHeadline(state, sp).replace(/^A tu nivel \d+: /, '')),
     reason: Combat.spellBlock(state, sp),
-    action: [sp.level ? 'Lanzar' : 'Usar truco', 'cast', `data-id="${esc(sp.id)}"`],
+    action: [sp.blockAction ? 'Usar' : sp.level ? 'Lanzar' : 'Usar truco', 'cast', `data-id="${esc(sp.id)}"`],
     spell: sp.id,
   });
 }
@@ -308,18 +310,85 @@ function combatResources(d) {
         control,
       );
     }),
-    pool(
-      'Dados de Golpe',
-      'hd',
-      '',
-      d.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + '),
-      help('Dados de Golpe', 'hd'),
-    ),
+    !state.block &&
+      pool(
+        'Dados de Golpe',
+        'hd',
+        '',
+        d.hitDiceSet.map(x => x.count + 'd' + x.die).join(' + '),
+        help('Dados de Golpe', 'hd'),
+      ),
     MagicUI.pills(combatPoolRow),
     state.level >= 6 && state.subclass === 'eloquence' ? pool('Discurso universal', 'universal') : '',
     state.level >= 14 && state.subclass === 'eloquence' ? pool('Inspiración contagiosa', 'infectious') : '',
     ...state.extraResources.map(x => pool(x.name, 'extra', x.id)),
-  ].join('');
+  ]
+    .filter(Boolean)
+    .join('');
+}
+function statBlockHeader() {
+  const b = state.block,
+    st = R.stats(state),
+    defenses = Defenses.of(state);
+  const rows = (values, labels) => values.map(([key, value]) => `${labels[key]} ${sign(value)}`).join(', ');
+  const field = (label, value) => (value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '');
+  const skills = Object.fromEntries(R.skills.map(([id, name]) => [id, name]));
+  return `<header class="ui-section sheet-section stat-block">
+    <h2 class="ui-heading">Bloque de estadísticas</h2>
+    <p class="sheet-meta">${esc(b.size)} · ${esc(b.type)} · ${esc(b.align)} · VD ${esc({ 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }[b.cr] ?? b.cr)}</p>
+    <dl class="ui-medals sheet-medals stat-block-vitals" style="--ui-columns:3">
+      <div class="ui-medal"><dt>CA</dt><dd class="ui-medal-face"><b>${st.ac}</b></dd>${b.acNote ? `<dd><small>${esc(b.acNote)}</small></dd>` : ''}</div>
+      <div class="ui-medal"><dt>PG</dt><dd class="ui-medal-face"><b>${state.hp ?? st.maxHP}</b></dd><dd><small>de ${st.maxHP}${b.hd ? ' · ' + esc(b.hd) : ''}</small></dd></div>
+      <div class="ui-medal"><dt>Velocidad</dt><dd class="ui-medal-face"><b>${st.speed}</b></dd><dd><small>pies</small></dd></div>
+    </dl>
+    <dl class="sheet-part-facts">
+      ${field('Movimiento', Homebrew.moveText(b.speed))}
+    </dl>
+    <dl class="ui-medals sheet-medals" aria-label="Características" style="--ui-columns:6">
+      ${Object.entries(R.attrs)
+        .map(
+          ([id, name]) =>
+            `<div class="ui-medal"><dt><abbr title="${esc(name)}">${esc(name.slice(0, 3).toUpperCase())}</abbr></dt><dd class="ui-medal-face">${R.scores(state)[id]}</dd><dd>${sign(st.mods[id])}</dd></div>`,
+        )
+        .join('')}
+    </dl>
+    <dl class="sheet-part-facts">
+      ${field(
+        'Salvaciones',
+        rows(
+          Object.keys(R.attrs).map(id => [id, R.saveBonus(state, id)]),
+          R.attrs,
+        ),
+      )}
+      ${field('Habilidades', rows(Object.entries(b.skills), skills))}
+      ${field('Sentidos', [b.senses, 'Percepción pasiva ' + R.passive(state, 'perception')].filter(Boolean).join(' · '))}
+      ${field('Idiomas', b.lang)}
+      ${field('Resistencias', [...defenses.resist.keys()].map(Defenses.label).join(', ') + (defenses.magicBypass ? ' (el daño físico mágico ignora estas resistencias)' : ''))}
+      ${field('Inmunidades', [...defenses.immune.keys()].map(Defenses.label).join(', '))}
+      ${field('Vulnerabilidades', [...defenses.vulnerable.keys()].map(Defenses.label).join(', '))}
+      ${field('Inmunidades a estados', defenses.conditions.map(Defenses.conditionLabel).join(', '))}
+    </dl>
+  </header>`;
+}
+function blockTraits() {
+  return (
+    Object.entries({
+      traits: 'Rasgos',
+      bonus: 'Acciones adicionales',
+      reactions: 'Reacciones',
+      legendary: 'Acciones legendarias',
+    })
+      .filter(([key]) => state.block[key].length)
+      .map(([key, title]) =>
+        sheetSection(
+          title,
+          state.block[key]
+            .map(([name, text]) => `<div class="feature"><h3>${esc(name)}</h3><p>${esc(text)}</p></div>`)
+            .join(''),
+        ),
+      )
+      .join('') || sheetSection('Rasgos', '<p class="sheet-meta">Sin rasgos registrados.</p>')
+  );
 }
 function combatVitals(d, v, magic) {
   const speed = combatSpeedInfo();
@@ -332,7 +401,7 @@ function combatVitals(d, v, magic) {
       <meter class="ui-hp-bar" min="0" max="${v.maxHP}" value="${v.hp ?? 0}" aria-hidden="true"></meter><span class="sheet-meta">Daño / Curación</span>
     </button>
     <dl class="ui-medals sheet-medals" aria-label="Vitales de combate" style="--ui-columns:${magic ? 5 : 4}">
-      ${medal('<abbr title="Clase de armadura">CA</abbr>', `<b>${v.ac}</b>`, state.wildShape ? 'bestia' : armor?.name || (state.equipmentDefense ? 'sin armadura' : 'armadura'))}
+      ${medal('<abbr title="Clase de armadura">CA</abbr>', `<b>${v.ac}</b>`, state.block ? state.block.acNote : state.wildShape ? 'bestia' : armor?.name || (state.equipmentDefense ? 'sin armadura' : 'armadura'))}
       ${medal('Inic.', sheetButton(`<b>${sign(d.initiative)}</b>`, 'roll', 'quiet', `data-bonus="${d.initiative}" data-label="Iniciativa" aria-label="Tirar iniciativa"`), 'iniciativa')}
       ${magic ? medal('<abbr title="Clase de dificultad">CD</abbr>', `<b>${d.dc}</b>`, 'conjuros') : ''}
       ${medal('Vel.', `<b>${speed.speed}${speed.notes.length ? '*' : ''}</b>`, 'pies', `title="${esc(speed.notes.join(' · '))}"`)}
@@ -403,7 +472,7 @@ function combatContext(c) {
     ${sheetButton('<span class="sheet-wide-label">Condiciones</span><span class="sheet-phone-label">Estados</span>', 'combat-conditions', 'quiet', 'aria-haspopup="dialog" aria-label="Condiciones"')}
     ${state.conditions.map(x => sheetButton(esc(x) + ' ×', 'condition', 'secondary', `data-condition="${esc(x)}" aria-label="Quitar ${esc(x)}"`)).join('')}
     ${n ? `<button type="button" class="ui-chip" data-action="combat-conditions" aria-haspopup="dialog">${UIIcons.html('warning')} Agotamiento ${n}</button>` : ''}
-    ${sheetButton(UIIcons.html(state.heroicInspiration ? 'favorite' : 'unfavorite') + '<span>Inspiración<span class="sheet-wide-label"> del DM</span></span>', 'heroic-toggle', 'quiet sheet-inspiration', `aria-pressed="${Boolean(state.heroicInspiration)}" aria-label="Inspiración del DM" title="Ventaja en una tirada. Se gasta al usarla."`)}
+    ${state.block ? '' : sheetButton(UIIcons.html(state.heroicInspiration ? 'favorite' : 'unfavorite') + '<span>Inspiración<span class="sheet-wide-label"> del DM</span></span>', 'heroic-toggle', 'quiet sheet-inspiration', `aria-pressed="${Boolean(state.heroicInspiration)}" aria-label="Inspiración del DM" title="Ventaja en una tirada. Se gasta al usarla."`)}
   </div>`;
 }
 const combatShortLabels = { action: 'Acción', bonus: 'Adicional', reaction: 'Reacción' };
@@ -442,10 +511,11 @@ function combatActions(all, compact) {
   const levels = [
     ...new Set([...R.stats(state).slots.flatMap((max, i) => (max ? [i + 1] : [])), ...ordered.map(sp => sp.level)]),
   ].sort((a, b) => a - b);
-  const rows = Object.entries(combatShortLabels).map(([kind, label]) => {
+  const labels = state.block ? { ...combatShortLabels, legendary: 'Legendaria' } : combatShortLabels;
+  const rows = Object.entries(labels).map(([kind, label]) => {
     const choices = [
       ...AttackUI.choices(kind, combatRow),
-      ...PartyUI.combatAbilities(kind, combatRow),
+      ...(state.block ? [] : PartyUI.combatAbilities(kind, combatRow)),
       ...options.filter(o => o.kind === kind && (kind !== 'action' || o.weapon)).map(combatChoice),
       ...spells
         .filter(sp => Combat.kind(sp) === kind && (combatLevel === 'all' || sp.level === Number(combatLevel)))
@@ -492,6 +562,7 @@ function combatLayout(compact, drawer = false) {
     c = Combat.data(state);
   const spells = [...new Set(Classes.usable(state))].map(spellById).filter(Boolean);
   const magic = combatHasMagic(d, spells);
+  const recharge = Combat.pendingRecharge(state);
   const companions = CompanionsUI.combat();
   const needsConfirmation =
     !state.hpConfirmed ||
@@ -503,13 +574,16 @@ function combatLayout(compact, drawer = false) {
     <div class="sheet-view-head"><h1 class="ui-heading">${drawer ? 'Combate de ' + esc(state.name) : 'Combate'}</h1><small class="sheet-phase sheet-meta" role="status" data-active="${c.active}">${c.active ? (c.onTurn ? 'Tu turno' : 'Turno ajeno') + ' · ' + c.turn : 'Fuera de combate'}</small></div>
     <div class="sheet-columns">
       <div class="sheet-primary">
+        ${state.block && !drawer ? statBlockHeader() : ''}
         ${combatVitals(d, v, magic)}${combatContext(c)}
         ${deathControls(true)}${ritualControls()}${ammoBanner()}
         ${needsConfirmation ? `<div class="sheet-pending"><p class="sheet-meta">Recursos sin confirmar.</p>${sheetButton('Ajustar recursos', 'resources')}</div>` : ''}
         ${state.wildShape ? `<div class="sheet-combat-cards stack">${companions}</div>` : ''}
         <section class="ui-section sheet-section" aria-label="Acciones">
-          <h2 class="ui-heading">Acciones</h2>${combatTurnBar(c)}${combatActions(spells, compact)}
-          <div class="sheet-cluster sheet-action-links">${sheetButton('Otra opción del DM', 'combat-custom')}${magic ? sheetButton('Gestionar conjuros', 'spell-manage') : ''}</div>
+          <h2 class="ui-heading">Acciones</h2>${combatTurnBar(c)}
+          ${recharge.map(sp => `<p>${esc(sp.name)} · ${sheetButton('Tirar recarga', 'block-recharge', 'secondary', `data-id="${esc(sp.id)}"`)}</p>`).join('')}
+          ${combatActions([...spells, ...Combat.blockActions(state)], compact)}
+          <div class="sheet-cluster sheet-action-links">${sheetButton('Otra opción del DM', 'combat-custom')}${magic && !state.block ? sheetButton('Gestionar conjuros', 'spell-manage') : ''}</div>
         </section>
         <div class="sheet-combat-cards stack">${SubclassUI.statesCard()}${state.wildShape ? '' : companions}${Cannon.card()}</div>
       </div>
@@ -517,7 +591,7 @@ function combatLayout(compact, drawer = false) {
         <section class="ui-section sheet-section sheet-section-first" aria-label="Recursos">
           <div class="sheet-section-head"><h2 class="ui-heading">Recursos</h2>${sheetButton('Ajustar', 'resources')}</div>
           <div class="sheet-resource-list">${combatResources(d)}</div>
-          <div class="sheet-cluster sheet-quick">${sheetButton(UIIcons.html('rest') + ' Descanso corto', 'short-rest')}${sheetButton(UIIcons.html('moon') + ' Descanso largo', 'long-rest')}</div>
+          <div class="sheet-cluster sheet-quick">${state.block ? '' : sheetButton(UIIcons.html('rest') + ' Descanso corto', 'short-rest')}${sheetButton(UIIcons.html('moon') + ' Descanso largo', 'long-rest')}</div>
         </section>
         <section class="ui-section sheet-section" aria-label="Tiradas">
           <h2 class="ui-heading">Tiradas</h2><div class="sheet-quick">${drawer ? '' : sheetButton(UIIcons.html('table') + ' Pruebas y salvaciones', 'board-check', 'quiet', 'aria-label="Tiradas · Pruebas y salvaciones"')}${sheetButton(UIIcons.html('dice') + ' Tirar dados', 'dice')}</div>
@@ -527,7 +601,7 @@ function combatLayout(compact, drawer = false) {
         <details class="sheet-extra" data-combat-detail="options"><summary>Opciones de combate</summary>
           ${magic ? '<p>Los trucos no gastan espacios. El filtro indica el nivel del conjuro. Al lanzarlo elegís qué nivel de espacio gastar.</p><p>Si lanzás un conjuro de acción adicional, los otros conjuros de ese turno solo pueden ser trucos de una acción. En el turno de otra criatura podés volver a lanzar una reacción si te queda disponible.</p>' : ''}
           <p>Los pips ajustan recursos manualmente. «Elegir» y «Lanzar» registran el uso de la acción y su recurso.</p>
-          <div class="sheet-cluster">${sheetButton('Dados y siglas', 'rules-help')}${sheetButton('Descansar', 'rest')}${drawer ? '' : sheetButton(compact ? 'Vista completa' : 'Vista compacta', 'combat-compact')}${c.onTurn && c.active ? sheetButton('Reiniciar turno', 'turn') : ''}${c.active ? sheetButton('Salir de combate', 'combat-finish') : ''}</div>
+          <div class="sheet-cluster">${sheetButton('Dados y siglas', 'rules-help')}${state.block ? '' : sheetButton('Descansar', 'rest')}${drawer ? '' : sheetButton(compact ? 'Vista completa' : 'Vista compacta', 'combat-compact')}${c.onTurn && c.active ? sheetButton('Reiniciar turno', 'turn') : ''}${c.active ? sheetButton('Salir de combate', 'combat-finish') : ''}</div>
         </details>
         ${typeof Metamagic !== 'undefined' ? Metamagic.panel(state) : ''}
         ${combatResourceActions()}
@@ -745,6 +819,15 @@ function installCombatActions() {
     if (layout && layout.classList.contains('sheet-combat-compact') !== combatCompactOn()) render();
   });
   Object.assign(actions, {
+    'block-recharge': e => {
+      const sp = Combat.pendingRecharge(state).find(sp => sp.id === e.dataset.id);
+      if (!sp) throw Error('Esa recarga se tira al iniciar el turno.');
+      const face = roll(6)[0];
+      const success = face >= Number(sp.blockAction.recharge[0]);
+      const result = `${sp.name} · recarga ${face}: ${success ? 'disponible' : 'sigue gastada'}`;
+      commit(result, s => Combat.recharge(s, sp.id, face));
+      toast(result);
+    },
     'effect-repeat-heat': () => {
       const reason = Effects.repeatBlock(state);
       if (reason) throw Error(reason);

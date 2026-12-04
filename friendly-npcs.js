@@ -139,5 +139,47 @@
     return root.Rules.validate(s);
   }
 
-  root.FriendlyNPC = { choices, ownedByDM, enemyOfDM, baseSheet, spellOptions, create };
+  function fromBlock(block, { name, campaignSources = ['PHB'], customSpells = [], homebrew } = {}) {
+    const s = root.Rules.initial();
+    const race = root.Homebrew.creatureRace(block.race);
+    const books = [...new Set(campaignSources)];
+    Object.assign(s, {
+      block,
+      name: name == null ? block.name.slice(0, 100).trim() : name.trim(),
+      enemyNpc: true,
+      classId: 'stat-block',
+      creationConfirmed: true,
+      classResourcesConfirmed: true,
+      hpConfirmed: true,
+      goldConfirmed: true,
+      abilities: Object.fromEntries(Object.keys(s.abilities).map((key, i) => [key, block.ab[i]])),
+      hp: block.hp,
+      hpBase: block.hp,
+      acBase: block.ac,
+      speed: block.speed.walk,
+      raceId: race?.id || '',
+      race: race?.name || '',
+      languages: block.lang,
+      defenses: block.defenses || {},
+      features: [...block.traits, ...block.bonus, ...block.reactions, ...block.legendary].map(([name, text]) => ({
+        name,
+        text,
+      })),
+      campaignSources: books,
+      slotsSpent: Array(9).fill(0),
+      hdSpent: 0,
+      inspirationSpent: 0,
+      known: (block.spellcasting?.spells || []).map(sp => sp.id),
+      customSpells,
+      ...(homebrew ? { homebrew } : {}),
+      miniature: block.mini?.race ? root.Miniatures.initial({ raceId: race?.id }) : null,
+    });
+    if (!s.name) throw Error('Poné un nombre para la criatura.');
+    s.progression.sources = books.slice();
+    root.Homebrew.adopt(s);
+    s.extraResources = root.Combat.blockResources(s);
+    return root.Rules.validate(s);
+  }
+
+  root.FriendlyNPC = { choices, ownedByDM, enemyOfDM, baseSheet, spellOptions, create, fromBlock };
 })(typeof window !== 'undefined' ? window : globalThis);

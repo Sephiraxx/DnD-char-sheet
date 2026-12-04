@@ -12,9 +12,105 @@
     checks: [],
   });
   const data = s => s.combatState || (s.combatState = fresh());
-  const kind = sp => ({ Acción: 'action', Adicional: 'bonus', Reacción: 'reaction' })[sp.time] || 'special';
+  const kind = sp =>
+    sp.blockAction?.slot || { Acción: 'action', Adicional: 'bonus', Reacción: 'reaction' }[sp.time] || 'special';
+  const spellUse = (s, sp) => s.block?.spellcasting?.spells.find(row => row.id === sp.id)?.use;
+  const actionId = index => 'block-save-' + index;
+  const spellResourceId = index => 'block-spell-' + index;
+  const saveAbility = {
+    str: 'Fuerza',
+    dex: 'Destreza',
+    con: 'Constitución',
+    int: 'Inteligencia',
+    wis: 'Sabiduría',
+    cha: 'Carisma',
+  };
+  const actionTime = { action: 'Acción', bonus: 'Adicional', reaction: 'Reacción', legendary: 'Legendaria' };
+  function blockActions(s) {
+    return (s.block?.saveActions || []).map((a, index) => ({
+      id: actionId(index),
+      name: a.name,
+      level: 0,
+      time: actionTime[a.slot],
+      range: a.area?.self ? 'Personal' : a.area ? a.area.feet + ' pies' : '5 pies',
+      rangeFeet: a.area?.self ? 0 : (a.area?.feet ?? 5),
+      area: a.area,
+      target: a.area ? 'area' : 'single',
+      saveAbility: [saveAbility[a.ability]],
+      onSave: a.onSave,
+      fx: a.fx,
+      components: '—',
+      duration: 'Instantánea',
+      text: `${saveAbility[a.ability]} CD ${a.dc}. ${a.dmg.map(row => row.join(' ')).join(' + ')}.`,
+      dice: { dmg: a.dmg, sum: true },
+      damageTypes: a.dmg.map(([, type]) => type),
+      blockAction: a,
+    }));
+  }
+  function blockResources(s) {
+    const spells = root.Rules.allSpells(s);
+    return [
+      ...(s.block.spellcasting?.spells || []).flatMap((sp, index) =>
+        sp.use.endsWith('/day')
+          ? [
+              {
+                id: spellResourceId(index),
+                name: (spells.find(x => x.id === sp.id)?.name || sp.id).slice(0, 100),
+                max: Number(sp.use[0]),
+                spent: 0,
+                reset: 'long',
+              },
+            ]
+          : [],
+      ),
+      ...blockActions(s)
+        .filter(sp => sp.blockAction.recharge)
+        .map(sp => ({
+          id: sp.id,
+          name: sp.name.slice(0, 100),
+          max: 1,
+          spent: 0,
+          reset: sp.blockAction.recharge === '1/day' ? 'long' : 'short',
+        })),
+    ];
+  }
+  function blockPayment(s, sp) {
+    if (!s.block) return null;
+    const use = sp.blockAction ? sp.blockAction.recharge : spellUse(s, sp);
+    if (!sp.blockAction && (!use || use === 'slot')) return null;
+    const id = sp.blockAction
+      ? sp.id
+      : spellResourceId(s.block.spellcasting.spells.findIndex(entry => entry.id === sp.id));
+    if (use === 'will') return { label: 'A voluntad' };
+    if (sp.blockAction && !use) return { label: 'Sin recarga' };
+    const resource = s.extraResources.find(r => r.id === id);
+    const left = resource ? resource.max - resource.spent : 0;
+    const label = use.endsWith('/day') ? `${use[0]}/día · quedan ${left}` : 'Recarga ' + use;
+    return { label, left, resource };
+  }
+  function pendingRecharge(s) {
+    const c = data(s);
+    if (!s.block || !c.onTurn || c.action || c.bonus) return [];
+    return blockActions(s).filter(
+      sp =>
+        ['5-6', '6'].includes(sp.blockAction.recharge) &&
+        blockPayment(s, sp).left === 0 &&
+        !c.rolled?.['recharge:' + sp.id] &&
+        !c.rolled?.['used:' + sp.id],
+    );
+  }
+  function recharge(s, id, roll) {
+    const sp = pendingRecharge(s).find(sp => sp.id === id);
+    if (!sp || !Number.isInteger(roll) || roll < 1 || roll > 6) throw Error('Esa recarga se tira al iniciar el turno.');
+    const c = data(s);
+    c.rolled = { ...c.rolled, ['recharge:' + id]: 1 };
+    const success = roll >= Number(sp.blockAction.recharge[0]);
+    if (success) blockPayment(s, sp).resource.spent = 0;
+    return success;
+  }
   // Las dos reservas pueden pagar conjuros de cualquiera de las clases.
   function availableSlots(s, sp) {
+    if (s.block && (sp.blockAction || spellUse(s, sp) !== 'slot' || !sp.level)) return [];
     if (root.Grants && !root.Grants.slotAllowed(s, sp)) return [];
     const d = root.Rules.stats(s);
     // Espacios creados con Fuente de magia (por encima del máximo hasta el descanso largo).
@@ -42,9 +138,11 @@
     root.Effects?.sync(s);
   }
   function condition(s, name, on) {
+    if (on && root.Defenses?.conditionImmune(s, name)) return false;
     s.conditions = s.conditions.filter(x => x !== name);
     if (on) s.conditions.push(name);
     if (incapacitated(s)) endConcentration(s);
+    return true;
   }
   function takeDamage(s, amount, critical = false) {
     const before = s.hp;
@@ -53,6 +151,7 @@
     if (s.hp === 0) {
       condition(s, 'Inconsciente', true);
       condition(s, 'Derribado', true);
+      if (s.concentration || s.ritualCasting) endConcentration(s);
       const max = root.Rules.stats(s).maxHP;
       if (!dead(s) && result.toCharacter > 0) {
         if (result.toCharacter - before >= max) s.death = { success: 0, failure: 3 };
@@ -85,6 +184,8 @@
     const c = data(s);
     if (incapacitated(s)) return 'No podés actuar mientras estés incapacitado o a 0 PG.';
     if (k === 'reaction') return s.reactionUsed ? 'Ya gastaste la reacción. Vuelve al inicio de tu próximo turno.' : '';
+    if (k === 'legendary')
+      return c.active && c.onTurn ? 'Usá la acción legendaria al terminar el turno de otra criatura.' : '';
     if (c.active) {
       if (!c.onTurn) return 'Esperá tu turno y tocá «Iniciar turno». La reacción sí puede usarse en turnos ajenos.';
       if (c[k]) return 'Ya usaste tu ' + (k === 'bonus' ? 'acción adicional' : 'acción') + ': ' + c[k] + '.';
@@ -93,6 +194,11 @@
   }
   function spellBlock(s, sp, ritual = false) {
     if (!sp) return 'Conjuro no encontrado.';
+    if (sp.blockAction) {
+      if (ritual || !blockActions(s).some(a => a.id === sp.id)) return 'Acción no disponible.';
+      return blocked(s, kind(sp)) || (blockPayment(s, sp).left === 0 ? 'Sin usos disponibles.' : '');
+    }
+    if (s.block && blockPayment(s, sp)?.left === 0) return 'Sin usos disponibles.';
     if (root.Classes) {
       if (ritual ? !root.Classes.ritualAllowed(s, sp) : !root.Classes.usable(s).includes(sp.id))
         return 'Este conjuro no está preparado o disponible para este lanzamiento.';
@@ -132,9 +238,10 @@
     if (reason) throw Error(reason);
     const c = data(s);
     if (k === 'reaction') s.reactionUsed = true;
-    else if (c.active) c[k] = label;
+    else if (c.active && k !== 'legendary') c[k] = label;
   }
   function specialCast(s, sp) {
+    if (s.block) return blockPayment(s, sp) ? 'block' : null;
     if (s.extras.includes(sp.id) && s.spellModes?.[sp.id] === 'free') return 'free';
     const level = Object.keys(s.arcanum || {}).find(l => s.arcanum[l] === sp.id);
     if (level) return 'arcanum' + level;
@@ -168,6 +275,14 @@
         (slot === 'pact' || (Number.isInteger(slot) && slot >= sp.level))
           ? null
           : special;
+    const block = blockPayment(s, sp);
+    if (block && slot !== 0) throw Error('Usá la opción indicada en la ficha de la criatura.');
+    if (sp.blockAction) {
+      use(s, k, sp.name);
+      if (block.resource) block.resource.spent++;
+      c.rolled = { ...c.rolled, ['used:' + sp.id]: 1 };
+      return;
+    }
     if (!ritual && grant?.ritualOnly && !root.Grants.normalSpell(s, sp))
       throw Error('Este rasgo solo permite lanzarlo como ritual.');
     if (!ritual && grant?.slotRequired && !invocationSlots(s, sp).some(x => x.value === slot))
@@ -176,6 +291,7 @@
       if (!availableSlots(s, sp).some(x => x.value === slot)) throw Error('No queda un espacio válido de ese nivel.');
     }
     if (!ritual && k !== 'special') use(s, k, sp.name);
+    if (block?.resource) block.resource.spent++;
     if (!ritual && sp.level) {
       if (payment?.startsWith('arcanum') || payment?.startsWith('feat-') || payment?.startsWith('grant:'))
         root.Classes.spend(s, payment, 1);
@@ -280,6 +396,11 @@
     });
   }
   const api = {
+    blockActions,
+    blockResources,
+    blockPayment,
+    pendingRecharge,
+    recharge,
     fresh,
     dead,
     stable,

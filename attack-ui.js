@@ -6,6 +6,7 @@ const AttackUI = (() => {
     action: 'Acción · Atacar',
     bonus: 'Acción adicional · otra mano',
     reaction: 'Reacción · oportunidad',
+    legendary: 'Legendaria',
   };
   let session = null; // ataque abierto: { itemId, mode, attacks, last }
 
@@ -18,6 +19,8 @@ const AttackUI = (() => {
     /d/.test(p.dice) ? p.dice + (p.dmgMod ? ' ' + sign(p.dmgMod) : '') : String(Math.max(0, Number(p.dice) + p.dmgMod));
 
   function eligible(item, mode) {
+    if (item.natural) return item.natural.slot === mode;
+    if (mode === 'legendary') return false;
     const w = item.unarmed ? item.weapon : A.weaponOf(item);
     if (mode === 'bonus') return !item.unarmed && w.light && !w.ranged;
     if (mode === 'reaction') return !w.ranged;
@@ -38,7 +41,13 @@ const AttackUI = (() => {
         const p = A.profile(state, item, { mode: tab });
         const w = p.weapon;
         const meta = [
-          w.range ? (w.ranged ? 'Distancia ' : 'Arrojadiza ') + w.range + ' pies' : w.reach ? 'Alcance 10 pies' : '',
+          w.range
+            ? (w.ranged ? 'Distancia ' : 'Arrojadiza ') + w.range + ' pies'
+            : w.reachFeet
+              ? 'Alcance ' + w.reachFeet + ' pies'
+              : w.reach
+                ? 'Alcance 10 pies'
+                : '',
           w.versatile ? 'Versátil ' + w.versatile : '',
           ...(w.props || []).filter(x => !['Versátil', 'Arrojadiza', 'Alcance'].includes(x) && x),
         ].filter(Boolean);
@@ -55,10 +64,10 @@ const AttackUI = (() => {
               .map(x => `<p>${esc(x.join(' · '))}</p>`)
               .join(
                 '',
-              )}${item.unarmed ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}`,
+              )}${item.unarmed || item.natural ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}`,
             action: ['Atacar', 'attack-open', `data-id="${esc(item.id)}" data-mode="${tab}"`],
           });
-        return `<article class="battle-choice attack-choice"><div><span class="eyebrow">${MODES[tab]}${tab === 'action' && n > 1 ? ' · ' + n + ' ataques' : ''}</span><h3>${esc(item.name)}</h3><div class="attack-stats"><span><small>Impacto</small><b>${sign(p.toHit)}</b></span><span><small>Daño</small><b>${dmgDice(p)}</b><em>${esc(p.type)}${p.extra ? ' + ' + esc(p.extra) : ''}${p.bonus ? ' + ' + esc(p.bonus.dice) + ' necrótico' : ''}</em></span></div>${meta.length ? `<p class="small">${esc(meta.join(' · '))}</p>` : ''}${p.notes.length ? `<p class="small muted">${esc(p.notes.join(' · '))}</p>` : ''}</div><div class="choice-bottom">${why ? `<p class="choice-reason">${esc(why)}</p>` : ''}<div class="actions">${item.unarmed ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}${button('Atacar', 'attack-open', '', `data-id="${esc(item.id)}" data-mode="${tab}" ${why ? 'disabled' : ''}`)}</div></div></article>`;
+        return `<article class="battle-choice attack-choice"><div><span class="eyebrow">${MODES[tab]}${tab === 'action' && n > 1 ? ' · ' + n + ' ataques' : ''}</span><h3>${esc(item.name)}</h3><div class="attack-stats"><span><small>Impacto</small><b>${sign(p.toHit)}</b></span><span><small>Daño</small><b>${dmgDice(p)}</b><em>${esc(p.type)}${p.extra ? ' + ' + esc(p.extra) : ''}${p.bonus ? ' + ' + esc(p.bonus.dice) + ' necrótico' : ''}</em></span></div>${meta.length ? `<p class="small">${esc(meta.join(' · '))}</p>` : ''}${p.notes.length ? `<p class="small muted">${esc(p.notes.join(' · '))}</p>` : ''}</div><div class="choice-bottom">${why ? `<p class="choice-reason">${esc(why)}</p>` : ''}<div class="actions">${item.unarmed || item.natural ? '' : button('Ajustes', 'attack-settings', 'secondary', `data-id="${esc(item.id)}"`)}${button('Atacar', 'attack-open', '', `data-id="${esc(item.id)}" data-mode="${tab}" ${why ? 'disabled' : ''}`)}</div></div></article>`;
       });
     return row ? list : list.join('');
   }
@@ -127,13 +136,17 @@ const AttackUI = (() => {
       commit('Acción: Atacar con ' + name, s => Combat.use(s, 'action', 'Atacar'));
     } else if (session.mode === 'bonus')
       commit('Adicional: ataque con ' + name, s => Combat.use(s, 'bonus', 'Ataque con ' + name));
-    else commit('Reacción: ataque de oportunidad con ' + name, s => Combat.use(s, 'reaction', 'Ataque de oportunidad'));
+    else if (session.mode === 'reaction') {
+      const label = itemById(session.itemId)?.natural ? 'Ataque' : 'Ataque de oportunidad';
+      commit('Reacción: ' + label.toLowerCase() + ' con ' + name, s => Combat.use(s, 'reaction', label));
+    }
     session.spent = true;
   }
 
   function open(id, mode) {
     const item = itemById(id);
     if (!item) throw Error('Arma no encontrada.');
+    if (!eligible(item, mode)) throw Error('Ese ataque no se puede usar en ese momento.');
     const why = reason(mode);
     if (why) throw Error(why);
     // Reabrir la misma arma en el mismo turno conserva lo tirado (un impacto sin daño sigue pendiente).
@@ -148,15 +161,31 @@ const AttackUI = (() => {
       n = mode === 'action' ? A.attacksPerAction(state) : 1;
     const pendingSmite = session.last?.smite && session.last.profile.riders?.find(r => r.id === 'thunderous-smite');
     if (pendingSmite && !p.riders.some(r => r.id === pendingSmite.id)) p.riders.push(pendingSmite);
+    const reach = w.reachFeet ?? (w.reach ? 10 : 5);
+    const ownDamage = item.natural
+      ? [[p.dice, p.type], ...p.extraRows]
+          .map(([formula, type], i) =>
+            /d/.test(formula)
+              ? field(
+                  'Suma de mis dados · ' + type,
+                  i ? 'myDamage' + i : 'myDamage',
+                  '',
+                  'number',
+                  'min="0" max="9999" inputmode="numeric"',
+                )
+              : '',
+          )
+          .join('')
+      : field('Suma de mis dados de daño', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"');
     modal(
-      (mode === 'reaction' ? 'Ataque de oportunidad con ' : 'Atacar con ') + item.name,
-      `<p>${mode === 'action' && n > 1 ? `Tu acción de Atacar permite <b>${n} ataques</b>; podés repartirlos entre objetivos y moverte entre ellos.` : mode === 'bonus' ? 'Ataque con la otra mano: requiere haber atacado con un arma ligera en la otra mano en este turno.' : mode === 'reaction' ? 'Cuando un enemigo sale de tu alcance usando su movimiento.' : 'Un ataque con tu acción de Atacar.'}</p>
+      (mode === 'reaction' && !item.natural ? 'Ataque de oportunidad con ' : 'Atacar con ') + item.name,
+      `<p>${mode === 'action' && n > 1 ? `Tu acción de Atacar permite <b>${n} ataques</b>; podés repartirlos entre objetivos y moverte entre ellos.` : item.natural ? esc(dmgText(p)) : mode === 'bonus' ? 'Ataque con la otra mano: requiere haber atacado con un arma ligera en la otra mano en este turno.' : mode === 'reaction' ? 'Cuando un enemigo sale de tu alcance usando su movimiento.' : 'Un ataque con tu acción de Atacar.'}</p>
       ${foes.length ? select('Objetivo', 'target', [...foes.map(f => [f.id, f.name + ' · ' + TableUI.statusLabel(f.status)]), ['', 'Otro objetivo (lo resuelve la mesa)']], TableUI.preferredTarget(foes)) : ''}
-      ${RollUI.d20Fields(RollUI.boardMods(RollUI.conditionMods(state, 'attack', p.ability), { ranged: !!w.ranged || (!!w.range && (TableUI.boardContext()?.distance || 0) > (w.reach ? 10 : 5)), reach: w.reach ? 10 : 5 }), '', { kind: 'attack', physical: false })}
+      ${RollUI.d20Fields(RollUI.boardMods(RollUI.conditionMods(state, 'attack', p.ability), { ranged: !!w.ranged || (!!w.range && (TableUI.boardContext()?.distance || 0) > reach), reach }), '', { kind: 'attack', physical: false })}
       <div id="attack-ammo">${ammoField(item)}</div>
       ${riderFields(p)}
       ${w.versatile && mode !== 'bonus' ? `<label class="check"><input type="checkbox" name="twoHands">A dos manos (${esc(w.versatile)})</label>` : ''}
-      <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${field('Suma de mis dados de daño', 'myDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div></details>
+      <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${ownDamage}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div></details>
       ${UIDialog.section(`<h3>Daño</h3>${UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades del objetivo.')}<div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>
       <div class="actions">${button('Tirar daño', 'attack-damage', 'secondary', 'disabled')}</div>`)}`,
       () => {
@@ -192,7 +221,16 @@ const AttackUI = (() => {
     const input = takeInput('myD20', 1, 20);
     const mine = input === null ? null : characterD20(input);
     // En combate, cada ataque se tira una sola vez (el DM puede habilitar otra tirada).
-    commit('Tirada de ataque con ' + item.name, s => Combat.takeRoll(s, rollKey(), cap()));
+    if (item.natural) {
+      const ctx = TableUI.boardContext();
+      if (target && [ctx?.characterId, ctx?.combatantId].includes(target)) {
+        const range = p.weapon.ranged || ctx.distance > p.reach ? p.range : null;
+        if (ctx.distance > (range?.[1] ?? p.reach)) throw Error('El objetivo está fuera de alcance.');
+        if (range && ctx.distance > range[0]) adv = adv === 'adv' ? '' : 'dis';
+      }
+    }
+    if (session.mode !== 'legendary')
+      commit('Tirada de ataque con ' + item.name, s => Combat.takeRoll(s, rollKey(), cap()));
     spendAction(item.name);
     const r =
         mine === null
@@ -248,7 +286,7 @@ const AttackUI = (() => {
           const last = session.last;
           last.smitePromise = globalThis.BoardPlayer?.weaponHit(target, {
             melee: !item.unarmed && !p.weapon.ranged,
-            reach: p.weapon.reach ? 10 : 5,
+            reach: p.reach ?? (p.weapon.reach ? 10 : 5),
           }).catch(err => toast(err.message));
           last.smite = await last.smitePromise;
         }
@@ -295,22 +333,31 @@ const AttackUI = (() => {
     else if (!session.target && session.last.smite === undefined)
       session.last.smite = await globalThis.BoardPlayer?.weaponHit(null, {
         melee: !item.unarmed && !p.weapon.ranged,
-        reach: p.weapon.reach ? 10 : 5,
+        reach: p.reach ?? (p.weapon.reach ? 10 : 5),
       });
     const smite = session.last.profile.riders?.find(r => r.id === 'thunderous-smite');
     p.riders = (p.riders || []).filter(r => r.id !== 'thunderous-smite');
     if (session.last.smite && smite) p.riders.push(smite);
+    const physical = item.natural
+      ? [p.dice, ...p.extraRows.map(([formula]) => formula)].map((_, i) =>
+          takeInput(i ? 'myDamage' + i : 'myDamage', 0, 9999, false),
+        )
+      : [];
+    if (physical.some(n => n !== null)) physical.forEach((_, i) => takeInput(i ? 'myDamage' + i : 'myDamage', 0, 9999));
     const crit = session.last.crit,
-      mine = takeInput('myDamage', 0, 999),
+      mine = item.natural ? null : takeInput('myDamage', 0, 999),
       picked = [...document.querySelectorAll('#dialog-form [name=rider]:checked')].map(x => x.value),
       riders = (p.riders || []).filter(r => r.available && picked.includes(r.id)),
       flat = riders.reduce((a, r) => a + (r.flat || 0), 0),
       dmg =
         mine === null
-          ? A.rollDamage(p, crit, rnd, riders)
+          ? A.rollDamage(p, crit, rnd, riders, physical)
           : { parts: [{ rolls: [], sum: mine }], total: Math.max(0, mine + p.dmgMod + flat), physical: true };
     const smiteRider = riders.find(r => r.id === 'thunderous-smite');
-    let damageParts;
+    let damageParts =
+      item.natural && !dmg.physical
+        ? dmg.parts.map(part => ({ amount: part.sum, type: part.label, magical: p.magical }))
+        : undefined;
     if (smiteRider) {
       let thunder;
       try {
@@ -349,7 +396,7 @@ const AttackUI = (() => {
           .map(x => `${x.rolls.join('+')} ${esc(x.label)}`)
           .join(' · ');
     const entry = {
-      html: `<b>Daño${crit ? ' crítico' : ''}:</b> ${parts || 'fijo'}${p.dmgMod ? ' ' + sign(p.dmgMod) : ''} = <b>${dmg.total}</b>`,
+      html: `<b>Daño${crit ? ' crítico' : ''}:</b> ${parts || 'fijo'}${p.dmgMod && (!item.natural || dmg.physical) ? ' ' + sign(p.dmgMod) : ''} = <b>${dmg.total}</b>`,
       cls: 'damage',
     };
     const target = session.target;
@@ -402,7 +449,7 @@ const AttackUI = (() => {
       ),
       bonus: p.dmgMod,
       total: dmg.total,
-      physical: Boolean(dmg.physical),
+      physical: Boolean(dmg.physical) || physical.some(n => n !== null),
       ...(target ? { boardOnly: true } : {}),
     });
     const btn = document.querySelector('[data-action=attack-damage]');
@@ -410,12 +457,12 @@ const AttackUI = (() => {
   }
 
   // Lee y vacía un campo de dado físico; null si quedó vacío.
-  function takeInput(name, min, max) {
+  function takeInput(name, min, max, clear = true) {
     const el = document.querySelector(`#dialog-form [name=${name}]`);
     if (!el || el.value === '') return null;
     const n = Number(el.value);
     if (!Number.isInteger(n) || n < min || n > max) throw Error(`Revisá tu dado: entre ${min} y ${max}.`);
-    el.value = '';
+    if (clear) el.value = '';
     return n;
   }
 

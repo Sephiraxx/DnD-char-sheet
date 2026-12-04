@@ -240,7 +240,7 @@ function setPool(s, type, index, value) {
   else s.extraResources.find(x => x.id === index).spent = value;
 }
 function spellById(id) {
-  const spell = R.allSpells(state).find(s => s.id === id);
+  const spell = Combat.blockActions(state).find(sp => sp.id === id) || R.allSpells(state).find(s => s.id === id);
   if (id !== 'counter' || !spell) return spell;
   return {
     ...spell,
@@ -470,13 +470,16 @@ function renderSheetFrame() {
   $('#sheet-board').hidden = !TableUI.link();
   $('#sheet-undo').disabled = !history.length;
   const nav = $('#nav');
-  if (!nav.children.length) {
+  if (!nav.children.length || nav.dataset.block !== String(Boolean(state.block))) {
+    nav.dataset.block = String(Boolean(state.block));
     nav.innerHTML = navGroups
       .map(
         ([title, links], i) =>
-          `<div role="group" aria-labelledby="sheet-nav-title-${i}"><small class="sheet-meta sheet-nav-title" id="sheet-nav-title-${i}">${title}</small><div class="ui-tabs">${links
+          `<div role="group" aria-labelledby="sheet-nav-title-${i}"><small class="sheet-meta sheet-nav-title" id="sheet-nav-title-${i}">${state.block && i === 1 ? 'Criatura' : title}</small><div class="ui-tabs">${links
+            .filter(([id]) => !state.block || !['class', 'gear'].includes(id))
             .map(
-              ([id, icon, label]) => `<a class="ui-tab" href="#${id}">${UIIcons.html(icon)}<span>${label}</span></a>`,
+              ([id, icon, label]) =>
+                `<a class="ui-tab" href="#${id}">${UIIcons.html(icon)}<span>${state.block && id === 'character' ? 'Ficha' : label}</span></a>`,
             )
             .join('')}</div></div>`,
       )
@@ -502,7 +505,12 @@ function render() {
     return;
   }
   // Los conjuros fijos de tu raza entran solos a la ficha (antes había que tocar «Agregar»).
-  if (typeof SheetStatus !== 'undefined' && !render.raceBusy && SheetStatus.missingRaceSpells(state).length) {
+  if (
+    !state.block &&
+    typeof SheetStatus !== 'undefined' &&
+    !render.raceBusy &&
+    SheetStatus.missingRaceSpells(state).length
+  ) {
     render.raceBusy = true;
     try {
       commit('Conjuros de tu raza agregados', s => SheetStatus.addRaceSpells(s));
@@ -513,6 +521,7 @@ function render() {
       render.raceBusy = false;
     }
   }
+  if (state.block && ['class', 'gear'].includes(view)) view = 'combat';
   PartyUI.decorate();
   if ($('#save-status').textContent === 'Sin personaje abierto')
     $('#save-status').textContent = 'Guardado en este dispositivo';
@@ -546,7 +555,7 @@ function render() {
         spells: SpellUI.render,
         gear: GearUI.render,
         character,
-        traits: PartyUI.traitsPage,
+        traits: state.block ? blockTraits : PartyUI.traitsPage,
         journal,
         class: PartyUI.classPage,
         table: TableUI.page,
@@ -616,6 +625,33 @@ $('.skip').addEventListener('click', e => {
 });
 function editResources() {
   let d = R.stats(state);
+  if (state.block) {
+    const slots = d.slots
+      .map((max, i) =>
+        max
+          ? field(
+              'Espacios disponibles de nivel ' + (i + 1),
+              'slot' + i,
+              max - (state.slotsSpent[i] ?? max),
+              'number',
+              `min="0" max="${max}" required`,
+            )
+          : '',
+      )
+      .join('');
+    return modal(
+      'Recursos de la criatura',
+      `<div class="form-grid">${field('PG actuales', 'PG', state.hp, 'number', `min="0" max="${d.maxHP}" required`)}${field('PG temporales', 'temporales', state.temp, 'number', 'min="0" max="9999" required')}${slots}</div>`,
+      fd =>
+        commit('Ajuste de recursos actuales', s => {
+          s.hp = number(fd, 'PG', 0, d.maxHP);
+          s.temp = number(fd, 'temporales', 0, 9999);
+          d.slots.forEach((max, i) => {
+            if (max) s.slotsSpent[i] = max - number(fd, 'slot' + i, 0, max);
+          });
+        }),
+    );
+  }
   modal(
     'Recursos actuales',
     `<p class="small">Ingresá lo que te queda ahora. El máximo de PG sugerido (${d.maxHP}) usa los aumentos fijos hasta nivel ${state.level} salvo ajustes previos.</p><div class="form-grid">${field('PG máximos', 'máximo', d.maxHP, 'number', 'min="1" max="2000" required')}${field('PG actuales', 'PG', state.hp ?? '', 'number', 'min="0" max="2000" required')}${field('PG temporales', 'temporales', state.temp, 'number', 'min="0" max="9999" required')}${field('Inspiraciones disponibles', 'inspiración', state.inspirationSpent === null ? '' : d.inspirationMax - state.inspirationSpent, 'number', `min="0" max="${d.inspirationMax}" required`)}${field('Dados de Golpe disponibles', 'dados', state.hdSpent === null ? '' : R.totalLevel(state) - state.hdSpent, 'number', `min="0" max="${R.totalLevel(state)}" required`)}${d.slots.map((max, i) => (max ? field('Espacios disponibles de nivel ' + (i + 1), 'slot' + i, state.slotsSpent[i] === null ? '' : max - state.slotsSpent[i], 'number', `min="0" max="${max}" required`) : '')).join('')}</div>`,
@@ -658,6 +694,7 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
     !Combat.spellBlock(state, { ...sp, time: 'Adicional' }, ritual);
   if (reason && !onlyQuick) throw Error(reason);
   const special = Combat.specialCast(state, sp),
+    blockPayment = Combat.blockPayment(state, sp),
     grant = Grants.castingGrant(state, sp),
     featFree = special?.startsWith('feat-') || (special?.startsWith('grant') && !grant?.slotRequired),
     grantLabel = grant
@@ -683,7 +720,9 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
         [...new Set(eligible.map(x => (x[0] === 'pact' ? d.pact.level : Number(x[0]))))].sort((a, b) => a - b),
       )
     : '';
-  let html = `<p>${esc(sp.text || sp.brief)}</p>${spellNumbersHtml(sp)}${table ? `<p class="small">${esc(table)}</p>` : ''}<p class="small">Dados: 1d4 = un dado de 4 caras; 2d6 = dos dados de 6 caras. «Modificador de lanzamiento» de este conjuro: ${sign(casterStats.mods[Classes.casting(caster).ability])}. ${esc(sp.materialEs || '')}</p><p class="small">${sp.level ? 'Conjuro de nivel ' + sp.level : 'Truco · no gasta espacio'} · ${esc(sp.time)} · ${esc(sp.range)}<br>${esc(sp.components)} · ${esc(sp.duration)}${ritual ? ' · Ritual: añade 10 minutos al lanzamiento.' : ''}</p>`;
+  let html = `<p>${esc(sp.text || sp.brief)}</p>${spellNumbersHtml(sp)}${table ? `<p class="small">${esc(table)}</p>` : ''}`;
+  if (!sp.blockAction)
+    html += `<p class="small">Dados: 1d4 = un dado de 4 caras; 2d6 = dos dados de 6 caras. «Modificador de lanzamiento» de este conjuro: ${sign(casterStats.mods[Classes.casting(caster).ability])}. ${esc(sp.materialEs || '')}</p><p class="small">${sp.level ? 'Conjuro de nivel ' + sp.level : 'Truco · no gasta espacio'} · ${esc(sp.time)} · ${esc(sp.range)}<br>${esc(sp.components)} · ${esc(sp.duration)}${ritual ? ' · Ritual: añade 10 minutos al lanzamiento.' : ''}</p>`;
   const impact = R.spellImpact(sp);
   if (!ritual && TableUI.link()) {
     html += placement
@@ -708,7 +747,9 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
       [...(featFree ? [[0, grantLabel]] : []), ...eligible],
       featFree ? 0 : eligible[0]?.[0],
     );
-  if (special)
+  if (blockPayment)
+    html += select(sp.blockAction ? 'Uso de la acción' : 'Cómo lanzarlo', 'espacio', [[0, blockPayment.label]], 0);
+  else if (special)
     html +=
       '<p class="tag">' +
       (special === 'free'
@@ -784,7 +825,7 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
   }
   const wardOptions = placement && !ritual ? globalThis.Board?.wardTargets(placement, sp, sp.level) || [] : [];
   const rayCount =
-    !ritual && sp.id === 'eldritch-blast' ? globalThis.BoardSpells?.beamCount(R.totalLevel(state)) || 1 : 0;
+    !ritual && sp.id === 'eldritch-blast' ? globalThis.BoardSpells?.beamCount(R.spellLevel(state)) || 1 : 0;
   const rayOptions = rayCount > 1 && placement ? globalThis.Board?.missileOptions(placement, sp) || [] : [];
   if (rayOptions.length) {
     const options = rayOptions.map(t => [t.id, t.name]);
@@ -878,7 +919,7 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
       s => {
         Combat.cast(s, now, slot, ritual);
         if (mm?.cost) MM.pay(s, mm.cost);
-        if (!ritual)
+        if (!ritual && !sp.blockAction)
           Effects.fromSpell(s, now, {
             slot: castLevel,
             object: fd.get('heatObject') || '',
@@ -931,7 +972,12 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
       );
   };
   if (boardCastOptions) return register(boardCastOptions.form);
-  modal(ritual ? 'Lanzamiento ritual' : sp.name, html, register, ritual ? 'Iniciar ritual' : 'Registrar lanzamiento');
+  modal(
+    ritual ? 'Lanzamiento ritual' : sp.name,
+    html,
+    register,
+    ritual ? 'Iniciar ritual' : sp.blockAction ? 'Usar acción' : 'Registrar lanzamiento',
+  );
   if (missileOptions.length) {
     const form = document.getElementById('dialog-form');
     const updateDarts = () => {
@@ -1017,16 +1063,18 @@ function longRest() {
     'Descanso largo completado',
     UIDialog.section(`<div class="dialog-spread"><h3>${esc(state.name)}</h3>${UIDialog.help('Descanso largo', 'Completá al menos 8 horas de descanso. Solo podés beneficiarte una vez cada 24 horas y necesitás al menos 1 PG al empezar.')}</div>
       <dl class="dialog-summary"><div><dt>Puntos de golpe</dt><dd>${state.hp ?? '—'} → ${max} PG</dd></div>
-      <div><dt>Dados de Golpe</dt><dd>Hasta ${recover} gastados</dd></div>
+      ${state.block ? '' : `<div><dt>Dados de Golpe</dt><dd>Hasta ${recover} gastados</dd></div>`}
       <div><dt>Espacios y recursos</dt><dd>Se recuperan los gastados</dd></div></dl>
-      ${state.hdSpent === null ? field('Dados de Golpe disponibles antes del descanso', 'dados', '', 'number', `min="0" max="${R.totalLevel(state)}" required`) : ''}`) +
+      ${!state.block && state.hdSpent === null ? field('Dados de Golpe disponibles antes del descanso', 'dados', '', 'number', `min="0" max="${R.totalLevel(state)}" required`) : ''}`) +
       UIDialog.section(`<label class="check"><input name="completo" type="checkbox" required>Confirmo que completé un descanso válido y lo inicié con al menos 1 PG.</label>${exhausted ? '<label class="check"><input name="ateAndDrank" type="checkbox">Comí y bebí durante el descanso. Reduce el agotamiento en un nivel.</label><p class="dialog-result" data-long-result aria-live="polite"></p>' : ''}
       ${UIDialog.note('Se limpian PG temporales y concentración. Las condiciones se conservan para que revises su duración.')}`),
     fd => {
       let charged = [];
       commit('Descanso largo completado', s => {
-        if (s.hdSpent === null) s.hdSpent = R.totalLevel(s) - number(fd, 'dados', 0, R.totalLevel(s));
-        Classes.recoverHitDice(s, recover);
+        if (!s.block) {
+          if (s.hdSpent === null) s.hdSpent = R.totalLevel(s) - number(fd, 'dados', 0, R.totalLevel(s));
+          Classes.recoverHitDice(s, recover);
+        }
         s.temp = 0;
         s.inspirationSpent = 0;
         s.slotsSpent = Array(9).fill(0);
@@ -1197,9 +1245,15 @@ function levelup() {
   PartyUI.levelup();
 }
 function character() {
-  return PartyUI.character();
+  return state.block ? statBlockHeader() : PartyUI.character();
 }
 function settings() {
+  if (state.block)
+    return modal(
+      'Ficha de la criatura',
+      `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Exportar JSON', 'backup')}</div>`,
+      fd => commit('Nombre actualizado', s => (s.name = String(fd.get('nombre')).trim())),
+    );
   modal(
     'Mi ficha',
     `${field('Nombre', 'nombre', state.name, 'text', 'required maxlength="100"')}${UIStyle.field()}<div class="actions">${button('Ajustar recursos', 'resources')}${button('Características', 'stats')}${button('Foto del personaje', 'portrait-edit')}${button('Recurso personalizado', 'resource-new')}</div><div class="divider"></div><h3>Copias y dispositivos</h3><p class="settings-copy">${typeof AccountUI !== 'undefined' ? AccountUI.copyTag(KEY) : ''}</p><p class="small">${esc(PartyUI.storageHelp())}</p><div class="actions">${PartyUI.accountReady() ? button('Tu cuenta', 'account', '') : ''}${button('Imprimir / PDF', 'print-sheet', '')}${button('Exportar JSON', 'backup', '')}${button('Importar JSON', 'import')}${button('Recuperar copia anterior', 'recover')}${rawBroken ? button('Descargar datos no legibles', 'raw-backup') : ''}</div><div class="divider"></div><p class="small">El nivel actual es ${state.level}. Los PG máximos ${state.hpConfirmed ? 'fueron confirmados' : 'están sugeridos con aumento fijo'}. Para impresiones, usá la versión PDF de tu ficha o la función del navegador.</p>${button('Eliminar personaje', 'reset', 'danger')}`,
@@ -1372,6 +1426,8 @@ const actions = {
   exhaustion: e => {
     const next = Math.max(0, Math.min(6, Number(e.dataset.level ?? R.exhaustion(state) + Number(e.dataset.delta))));
     if (next === R.exhaustion(state)) return;
+    if (next > R.exhaustion(state) && Defenses.conditionImmune(state, 'Agotamiento'))
+      throw Error('Sos inmune al agotamiento.');
     const apply = () =>
       commit(`Agotamiento ${next}`, s => {
         s.exhaustion = next;
@@ -1394,9 +1450,11 @@ const actions = {
     else apply();
   },
   condition: e => {
-    let c = e.dataset.condition;
-    commit((state.conditions.includes(c) ? 'Quitada: ' : 'Añadida: ') + c, s => {
-      Combat.condition(s, c, !s.conditions.includes(c));
+    const c = e.dataset.condition,
+      on = !state.conditions.includes(c);
+    if (on && Defenses.conditionImmune(state, c)) throw Error('Sos inmune a ' + c + '.');
+    commit((on ? 'Añadida: ' : 'Quitada: ') + c, s => {
+      Combat.condition(s, c, on);
     });
   },
   'death-stabilize': () =>
