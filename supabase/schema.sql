@@ -460,6 +460,26 @@ create policy events_insert on public.events for insert with check (
   )
 );
 
+-- Ataques entre jugadores (migración 033): el ataque se publica y el daño le llega a la ficha atacada, de esta mesa.
+-- Un jugador no ve las fichas ajenas: esta consulta sí, solo para saber si la ficha es de esta mesa.
+create or replace function public.character_in_campaign(p_character uuid, p_campaign uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from characters where id = p_character and campaign_id = p_campaign)
+$$;
+drop policy if exists events_player_combat_insert on public.events;
+create policy events_player_combat_insert on public.events for insert with check (
+  author_id = auth.uid() and public.is_member(campaign_id) and visibility = 'all' and (
+    (kind = 'attack' and target_character is null)
+    or (
+      kind = 'damage'
+      and target_character is not null
+      and public.character_in_campaign(target_character, campaign_id)
+      and case when jsonb_typeof(payload->'amount') = 'number'
+        then (payload->>'amount')::numeric between 1 and 9999 else false end
+    )
+  )
+);
+
 do $$
 begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'encounters') then
@@ -830,7 +850,47 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'owl','stirge','wasp','rat-swarm','bat-swarm','raven-swarm','insect-swarm',
     'mimic','cube','ooze','flying-sword','armor','grick','nothic',
     'grell','claw','minotaur','hill-giant','ettin','griffon','hippogriff',
-    'manticore','beholder','mind-flayer','lich'
+    'manticore','beholder','mind-flayer','lich',
+    'merregon','cambion','spined-devil','imp',
+    'tiamat','sul-khatesh','demogorgon','orcus','zariel','bel',
+    'kostchtchie','yeenoghu','rakdos','graz-zt','baphomet','fraz-urb-luu',
+    'juiblex','zuggtmoy','geryon','hutijin','moloch','molydeus','bael','sibriex',
+    'daemogoth-titan','titivilus','mordakhesh',
+    'relentless-impaler','relentless-juggernaut','relentless-slasher',
+    'dragon-amethyst','dragon-sapphire','dragon-emerald','dragon-topaz','dragon-crystal',
+    'dragon-moonstone','dragon-deep','dragon-lunar','dragon-solar',
+    'chromatic-greatwyrm','metallic-greatwyrm','gem-greatwyrm',
+    'aspect-of-bahamut','aspect-of-tiamat','adult-blue-dracolich','hollow-dragon','greater-death-dragon',
+    'niv-mizzet','velomachus-lorehold','beledros-witherbloom',
+    'tanazir-quandrix','galazeth-prismari','shadrix-silverquill',
+    'ember','orinix','jabberwock','bakunawa','dragon-turtle','sea-serpent',
+    'acererak','lady-illmarrow','jarad-vod-savo','lord-soth','demilich','strahd',
+    'skull-lord','death-tyrant','devkarin-lich','atropal','tarul-var',
+    'undying-councilor','dullahan','obzedat-ghost',
+    'aboleth','alyxian-aboleth','alyxian-tormented','elder-brain','elder-brain-dragon',
+    'dyrrn','belashyrra','ygorl',
+    'star-spawn-emissary-greater','star-spawn-emissary-lesser','star-spawn-larva-mage',
+    'cosmic-horror','refraction-of-ilvaash','balhannoth',
+    'tarrasque','kraken','kraken-juvenile','thessalkraken','thessalhydra',
+    'astral-dreadnought','isperia','androsphinx','gynosphinx',
+    'lazav','hertilod','nightmare-beast','borthak','muiral',
+    'loup-garou','peryton-monstrous','maw-of-sekolah','thousand-teeth',
+    'solar','empyrean','aurelia','archaic','archon-of-the-triumvirate','ki-rin',
+    'alyxian-callous','unicorn','vampiric-jade-statue','trostani','riverine','sea-fury',
+    'maegera','elder-tempest','zaratan','leviathan','phoenix','auril','borborygmos','storm-giant-quintessent',
+    'halaster','drow-matron-mother','lord-of-blades','hlam','zegana','githzerai-anarch',
+    'jarlaxle','oracle-of-strixhaven','alyxian-absolved','alyxian-dispossessed',
+    'githyanki-supreme-commander','warlord','rezmir','bol-bara',
+    'devil','demon','yugoloth','rakshasa','hag','angel','couatl','dryad','pixie','satyr','slaad','otyugh',
+    'elemental-fire','elemental-water','elemental-air','elemental-earth','mephit','genie',
+    'golem','modron','clockwork','warforged',
+    'giant-frost','giant-fire','giant-stone','giant-cloud','giant-storm',
+    'drow','duergar','githyanki','githzerai','yuan-ti','kuo-toa',
+    'merfolk','birdfolk','gnome','dwarf','elf','dragonborn',
+    'shark','crab','octopus','big-cat','ape','elephant','dinosaur','horse',
+    'wyvern','myconid','treant','shambling-mound',
+    'hydra','chimera','basilisk','medusa','harpy','naga',
+    'purple-worm','roc','drider','centaur','yeti','umber-hulk'
   )));
 
 -- Un jugador sigue moviendo solo x/y de su ficha.

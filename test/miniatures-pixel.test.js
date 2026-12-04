@@ -9,7 +9,22 @@ function setup() {
     'miniature-wardrobe.js',
     'miniatures.js',
     'campaign-mini-models.js',
+    'monster-mini-models.js',
+    'monster-mini-aliases.js',
     'campaign-miniatures.js',
+    'monster-miniatures-fiends.js',
+    'monster-miniatures-dragons.js',
+    'monster-miniatures-undead.js',
+    'monster-miniatures-aberrations.js',
+    'monster-miniatures-monstrosities.js',
+    'monster-miniatures-celestials.js',
+    'monster-miniatures-elementals.js',
+    'monster-miniatures-humanoids.js',
+    'monster-miniatures-families-1.js',
+    'monster-miniatures-families-2.js',
+    'monster-miniatures-families-3.js',
+    'monster-miniatures-families-5.js',
+    'monster-miniatures-families-4.js',
     'creature-miniatures.js',
     'party-view.js',
   ]);
@@ -57,6 +72,16 @@ function setup() {
   };
   return { g, M: g.Miniatures, canvases };
 }
+
+test('live creature sprites cache Small and Medium separately on a one-square base', () => {
+  const { g, M } = setup();
+  const small = g.CreatureMiniatures.selection('Brain in a Jar (Pequeño)');
+  const medium = g.CreatureMiniatures.selection('Brain in a Jar (Mediano)');
+  const smallSprite = M.creatureSprite(small.id, 1, small);
+  const mediumSprite = M.creatureSprite(medium.id, 1, medium);
+  assert.notEqual(smallSprite, mediumSprite);
+  assert.equal(M.creatureSprite(small.id, 1, small), smallSprite);
+});
 
 test('pixelFigure renders only the requested facing, caches appearance/density/rotation and leaves board state alone', () => {
   const { M, canvases } = setup();

@@ -12,6 +12,15 @@
     copper: ['#b66d4e', '#e8a383'],
     gold: ['#d49824', '#e7b142', '#f1bc4d'],
     silver: ['#868686', '#a7a7a7', '#cccccc'],
+    amethyst: ['#71388f', '#a759b1', '#c79ad9'],
+    sapphire: ['#25468e', '#3a68bc', '#8bb6ee'],
+    emerald: ['#16776e', '#439d88', '#98d8aa'],
+    topaz: ['#ae682f', '#cda85c', '#f4d294'],
+    crystal: ['#a6d7dc', '#c0e7ea', '#edf7ee'],
+    moonstone: ['#acc1d4', '#8d7cba', '#dfcadf'],
+    deep: ['#52365f', '#734b83', '#a478a1'],
+    lunar: ['#b7c2cd', '#7e8b9c', '#cad6dc'],
+    solar: ['#f0d77c', '#f5a237', '#fff5ca'],
   };
   const colors = {
     rojo: 'red',
@@ -24,6 +33,17 @@
     cobre: 'copper',
     oro: 'gold',
     plata: 'silver',
+  };
+  const exoticDragonNames = {
+    amethyst: 'de amatista',
+    sapphire: 'de zafiro',
+    emerald: 'de esmeralda',
+    topaz: 'de topacio',
+    crystal: 'de cristal',
+    moonstone: 'de piedra lunar',
+    deep: 'de las profundidades',
+    lunar: 'lunar',
+    solar: 'solar',
   };
   const options = {
     sigil: 'Emblema',
@@ -77,6 +97,11 @@
     spider: { normal: ['Araña', 'tiny', 'spider'] },
     bat: { giant: ['Murciélago gigante', 'large', 'giant bat'] },
     ooze: { 'black-pudding': ['Pudín negro', 'large', 'black pudding', 'pudín negro gigante'] },
+    auril: {
+      form1: ['Auril (primera forma)', 'medium', 'Auril (First Form)'],
+      form2: ['Auril (segunda forma)', 'large', 'Auril (Second Form)'],
+      form3: ['Auril (tercera forma)', 'small', 'Auril (Third Form)'],
+    },
   };
   for (const name of ['esqueleto', 'skeleton', 'humanoid skeleton']) known.set(name, 'skeleton');
   for (const name of ['esqueleto de minotauro', 'minotaur skeleton']) known.set(name, 'bull-skeleton');
@@ -92,11 +117,21 @@
   ])
     known.set(name, 'goblin');
   known.set('dragon', 'dragon-red');
-  for (const [es, en] of Object.entries(colors)) {
+  const dragonNames = {
+    ...Object.fromEntries(
+      Object.entries(colors).map(([es, en]) => [
+        en,
+        (['brass', 'bronze', 'copper', 'gold', 'silver'].includes(en) ? 'de ' : '') + (es === 'laton' ? 'latón' : es),
+      ]),
+    ),
+    ...exoticDragonNames,
+  };
+  const dragonColors = new Map();
+  for (const [en, es] of Object.entries(dragonNames)) {
     const key = 'dragon-' + en;
-    const metal = ['brass', 'bronze', 'copper', 'gold', 'silver'].includes(en);
-    options[key] = 'Dragón ' + (metal ? 'de ' : '') + (es === 'laton' ? 'latón' : es);
-    const spanish = 'dragon ' + (metal ? 'de ' : '') + es;
+    dragonColors.set(key, en);
+    options[key] = 'Dragón ' + es;
+    const spanish = normalize(options[key]);
     for (const age of ['', ' joven', ' adulto', ' anciano']) known.set(spanish + age, key);
     known.set('cria de ' + spanish, key);
     for (const age of ['', 'young ', 'adult ', 'ancient ']) known.set(age + en + ' dragon', key);
@@ -115,18 +150,21 @@
     }
   }
   function normalize(name) {
-    return String(name || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase()
-      .replace(/\s+#?\d+$/, '')
-      .replace(/\s+/g, ' ');
+    return (
+      String(name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase()
+        // Un nombre del bestiario puede terminar en número antes del índice de la ficha.
+        .replace(/(?:\s+#?\d+)+$/, '')
+        .replace(/\s+/g, ' ')
+    );
   }
   const campaign = new Map();
   const groups = {
-    'Goblins y esqueletos': Object.keys(options).filter(key => key !== 'sigil' && !key.startsWith('dragon-')),
-    Dragones: Object.keys(options).filter(key => key.startsWith('dragon-')),
+    'Goblins y esqueletos': Object.keys(options).filter(key => key !== 'sigil' && !dragonColors.has(key)),
+    Dragones: [...dragonColors.keys()],
   };
   for (const model of root.CampaignMiniModels) {
     campaign.set(model.id, model);
@@ -140,51 +178,65 @@
     for (const [variant, [name, , ...aliases]] of Object.entries(forms))
       for (const alias of [name, ...aliases]) namedForms.set(normalize(alias), { id, variant });
 
+  function bestiaryAlias(key) {
+    const aliases = root.MonsterMiniAliases;
+    return aliases && Object.hasOwn(aliases, key) ? aliases[key] : null;
+  }
+  function resolveKey(key, alias) {
+    const form = namedForms.get(key);
+    const id = form?.id || known.get(key);
+    if (!id) return alias ? { ...alias } : null;
+    return { id, ...form, ...(alias?.id === id && alias.size && { size: alias.size }) };
+  }
   function resolve(name) {
     const key = normalize(name);
-    const form = namedForms.get(key);
-    if (form) return { ...form };
-    const id = known.get(key);
-    return id ? { id } : null;
+    return resolveKey(key, bestiaryAlias(key));
   }
   function identify(name) {
     return resolve(name)?.id || null;
   }
   function forms(id) {
-    if (id.startsWith('dragon-'))
-      return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
+    if (dragonColors.has(id)) return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
     return Object.entries(variants[id] || {}).map(([variant, [label, size]]) => ({ variant, label, size }));
   }
-  function metadata(id, { age, variant, footprint, base = false } = {}) {
-    const dragon = id.startsWith('dragon-');
-    if (dragon) {
+  function metadata(id, { age, variant, footprint, size, base = false } = {}) {
+    if (dragonColors.has(id)) {
       age = Object.hasOwn(dragonAges, age)
         ? age
-        : forms(id).find(form => footprints[form.size] === footprint)?.age || 'young';
-      return { id, name: options[id], size: dragonAges[age].size, faction: 'enemy', age };
+        : forms(id).find(form => (size ? form.size === size : footprints[form.size] === footprint))?.age || 'young';
+      return { id, name: options[id], size: size ?? dragonAges[age].size, faction: 'enemy', age };
     }
     const baseSize = sizeById.get(id) || campaign.get(id)?.size || 'medium';
     const form =
       !base &&
       forms(id).find(form =>
-        variant ? form.variant === variant : footprint !== footprints[baseSize] && footprints[form.size] === footprint,
+        variant
+          ? form.variant === variant
+          : !size && footprint !== footprints[baseSize] && footprints[form.size] === footprint,
       );
-    const size = form?.size || baseSize;
     return {
       id,
       name: form?.label || options[id] || id,
-      size,
+      size: size ?? form?.size ?? baseSize,
       faction: 'enemy',
       ...(form && { variant: form.variant }),
     };
   }
   function selection(name, model, form, footprint) {
-    const named = resolve(name),
-      explicit = Object.hasOwn(options, model);
-    const id = explicit ? model : named?.id;
+    const key = normalize(name);
+    const alias = bestiaryAlias(key);
+    const named = resolveKey(key, alias);
+    const id = Object.hasOwn(options, model) ? model : named?.id;
     if (!id || id === 'sigil') return null;
-    if (form != null) return metadata(id, { age: form, variant: form, base: form === '' });
-    return metadata(id, { footprint, ...(named?.id === id && named) });
+    const descriptor = named?.id === id ? named : {};
+    if (form != null)
+      return metadata(id, {
+        age: form,
+        variant: form,
+        base: form === '',
+        size: form === '' || form === (descriptor.age || descriptor.variant) ? descriptor.size : undefined,
+      });
+    return metadata(id, { footprint: alias?.id === id ? undefined : footprint, ...descriptor });
   }
   const ivory = '#e9d8b1',
     shadow = '#343039',
@@ -546,43 +598,45 @@
       if (color === 'black') oval(s * 0.118, 1.898, 0.767, 0.085, 0.075, 0.145, '#8c8c83');
     }
   }
-  function dragon(mesh, color, palette) {
+  function dragon(mesh, color, palette, style = {}) {
     const { oval, rod, membrane } = mesh,
       [skin, wingColor, bellyColor = wingColor] = palette;
-    const metallic = ['brass', 'bronze', 'copper', 'gold', 'silver'].includes(color);
+    const metallic = style.metallic || ['brass', 'bronze', 'copper', 'gold', 'silver'].includes(color);
     const metal = root.MiniatureMesh.metal;
     const matte = color => ({ color, shine: 0 });
     const hide = metallic ? metal(skin, color === 'gold' ? 0.94 : 0.85, 0.22) : matte(skin);
     const frill = metallic ? metal(wingColor, 0.72, 0.24) : matte(wingColor);
-    const wing = matte(color === 'bronze' ? '#688070' : wingColor);
+    const wing = { ...matte(color === 'bronze' ? '#688070' : wingColor), ...style.wing };
     const belly = metallic ? metal(bellyColor, 0.7, 0.34) : matte(bellyColor);
-    const wingTips = {
-      blue: [
-        [1.5, 2.04, 0.26],
-        [1.21, 1.49, -0.36],
-      ],
-      black: [
-        [1.44, 1.9, 0.3],
-        [1.34, 1.32, -0.22],
-        [1.17, 1.08, -0.63],
-      ],
-      white: [
-        [1.36, 2.09, 0.1],
-        [1.17, 1.54, -0.37],
-        [0.82, 1.37, -0.61],
-      ],
-      bronze: [
-        [1.45, 1.94, 0.43],
-        [1.23, 1.54, -0.08],
-        [1.06, 1.05, -0.82],
-      ],
-      silver: [
-        [1.39, 2.06, 0.15],
-        [1.37, 1.52, -0.45],
-        [1.1, 1.2, -0.78],
-        [0.66, 1.04, -0.85],
-      ],
-    }[color];
+    const wingTips =
+      style.wingTips ||
+      {
+        blue: [
+          [1.5, 2.04, 0.26],
+          [1.21, 1.49, -0.36],
+        ],
+        black: [
+          [1.44, 1.9, 0.3],
+          [1.34, 1.32, -0.22],
+          [1.17, 1.08, -0.63],
+        ],
+        white: [
+          [1.36, 2.09, 0.1],
+          [1.17, 1.54, -0.37],
+          [0.82, 1.37, -0.61],
+        ],
+        bronze: [
+          [1.45, 1.94, 0.43],
+          [1.23, 1.54, -0.08],
+          [1.06, 1.05, -0.82],
+        ],
+        silver: [
+          [1.39, 2.06, 0.15],
+          [1.37, 1.52, -0.45],
+          [1.1, 1.2, -0.78],
+          [0.66, 1.04, -0.85],
+        ],
+      }[color];
     oval(0, 0.8, -0.06, 0.29, 0.31, 0.54, hide);
     oval(0, 0.89, 0.19, 0.29, 0.34, 0.295, hide);
     chain(
@@ -640,7 +694,7 @@
     for (const s of [-1, 1]) {
       const eye = sleek ? 0.134 : 0.166;
       oval(s * eye, 2.002, 0.671, 0.065, 0.054, 0.048, shadow);
-      oval(s * (eye + 0.016), 2.008, 0.701, 0.039, 0.027, 0.028, sleek ? '#8fdef9' : '#f3cf65');
+      oval(s * (eye + 0.016), 2.008, 0.701, 0.039, 0.027, 0.028, style.eye || (sleek ? '#8fdef9' : '#f3cf65'));
       oval(s * (eye + 0.025), 2.013, 0.722, 0.01, 0.025, 0.015, shadow);
       rod([s * (eye + 0.038), 2.054, 0.573], [s * (eye - 0.026), 2.034, 0.749], 0.053, 0.019, hide);
       for (const z of [0.73, 0.84]) rod([s * 0.124, 1.927, z], [s * 0.128, 1.852, z + 0.018], 0.023, 0.002, ivory, 5);
@@ -680,15 +734,22 @@
           b = edge[i];
         const notch = a.map((n, axis) => (n + b[axis]) * 0.5 * 0.88 + wrist[axis] * 0.12);
         const ridge = a.map((n, axis) => (n + b[axis] + wrist[axis]) / 3 + (axis === 2 ? 0.085 : 0));
-        membrane(wrist, a, ridge, wing);
-        membrane(a, notch, ridge, wing);
-        membrane(notch, b, ridge, wing);
-        membrane(b, wrist, ridge, wing);
+        const panel = style.bands?.[i - 1] || wing;
+        membrane(wrist, a, ridge, panel);
+        membrane(a, notch, ridge, panel);
+        membrane(notch, b, ridge, panel);
+        membrane(b, wrist, ridge, panel);
+        if (color === 'lunar') {
+          const [x, y, z] = ridge;
+          oval(x, y, z + 0.008, 0.04, 0.048, 0.033, '#526477');
+          oval(x - s * 0.006, y + 0.012, z + 0.028, 0.026, 0.024, 0.021, '#a7b9c4');
+        }
       }
       const inner = [s * 0.29, 1.17, -0.55];
-      membrane(root, wrist, inner, wing);
-      membrane(inner, wrist, edge.at(-1), wing);
-      membrane(inner, edge.at(-1), edge.at(-2), wing);
+      const innerPanel = style.bands?.[4] || wing;
+      membrane(root, wrist, inner, innerPanel);
+      membrane(inner, wrist, edge.at(-1), innerPanel);
+      membrane(inner, edge.at(-1), edge.at(-2), innerPanel);
       rod(root, wrist, 0.089, 0.06, hide);
       for (const tip of edge) rod(wrist, tip, 0.04, 0.009, hide, 6);
       rod(wrist, [s * 0.53, 2.05, -0.15], 0.045, 0.003, ivory, 6);
@@ -701,31 +762,183 @@
       [1.11, -0.2, 0.078],
       [1.01, -0.4, 0.06],
     ])
-      rod([0, y, z], [0, y + 0.14, z - 0.095], r, 0.002, ivory, 6);
+      rod([0, y, z], [0, y + 0.14, z - 0.095], r, 0.002, style.spines || ivory, 6);
+  }
+
+  const gemCrowns = {
+    amethyst: { color: '#e5aafa', tip: [0.34, 2.61, 0.04], width: 0.091 },
+    sapphire: { color: '#81c5ff', tip: [0.58, 2.32, 0.02], width: 0.076 },
+    emerald: { color: '#83f4c5', tip: [0.32, 2.46, -0.19], width: 0.071 },
+    topaz: { color: '#ffdc8b', tip: [0.49, 2.39, 0.47], width: 0.087 },
+    crystal: { color: '#f1ffff', tip: [0.29, 2.56, 0.29], width: 0.105, alpha: 0.76 },
+  };
+  const exoticDragonStyles = {
+    sapphire: {
+      wingTips: [
+        [1.58, 2.05, 0.35],
+        [1.44, 1.51, -0.37],
+        [1.03, 1.21, -0.86],
+      ],
+    },
+    emerald: {
+      wingTips: [
+        [1.47, 1.91, 0.37],
+        [1.24, 1.61, -0.01],
+        [0.95, 1.58, -0.65],
+      ],
+    },
+    topaz: {
+      wingTips: [
+        [1.52, 2.19, 0.28],
+        [1.41, 1.25, -0.15],
+        [1.22, 1.03, -0.66],
+      ],
+    },
+    crystal: { wing: { alpha: 0.73, emission: 0.3 } },
+    moonstone: {
+      wingTips: [
+        [1.5, 2.1, 0.23],
+        [1.36, 1.9, -0.79],
+        [1.12, 1.38, -0.97],
+      ],
+    },
+    deep: {
+      wingTips: [
+        [1.67, 1.65, 0.34],
+        [1.43, 1.2, -0.47],
+        [1.01, 1.08, -0.84],
+      ],
+      spines: '#bf88b4',
+    },
+    lunar: {
+      wingTips: [
+        [1.53, 1.99, 0.18],
+        [1.33, 1.9, -0.39],
+        [0.98, 1.63, -0.64],
+      ],
+      spines: '#7d8c9a',
+    },
+    solar: {
+      bands: ['#ffd96d', '#f9ab37', '#e48b37', '#cf6331', '#ffda88'].map(color => ({ color, emission: 0.35 })),
+      eye: { color: '#fff3c3', emission: 0.8 },
+    },
+  };
+
+  function exoticDragon(mesh, color, palette) {
+    const { oval, rod, membrane } = mesh;
+    const gem = gemCrowns[color];
+    const shard = gem && { color: gem.color, shine: 10, emission: 0.55, alpha: gem.alpha };
+    dragon(mesh, color, palette, { ...exoticDragonStyles[color], ...(gem && { eye: shard, spines: shard }) });
+    if (gem) {
+      for (const s of [-1, 1]) {
+        const [x, y, z] = gem.tip;
+        rod([s * 0.155, 2.03, 0.42], [s * x, y, z], gem.width, 0.003, shard, 4);
+        rod([s * 0.161, 2.017, 0.37], [s * (x + 0.105), y - 0.22, z - 0.11], gem.width * 0.75, 0.002, shard, 4);
+        rod([s * 0.193, 1.889, 0.52], [s * (x + 0.04), 1.83, 0.22], gem.width * 0.72, 0.002, shard, 4);
+      }
+    }
+    if (color === 'sapphire') rod([0, 1.997, 0.857], [0, 2.21, 1.011], 0.063, 0.003, shard, 4);
+    if (color === 'emerald') rod([-0.65, 0.61, -0.82], [-0.93, 0.97, -0.57], 0.071, 0.002, shard, 4);
+    if (color === 'moonstone') {
+      const pearl = { color: '#ece0f5', emission: 0.35 };
+      for (const s of [-1, 1]) {
+        chain(
+          mesh,
+          [
+            [s * 0.15, 2.03, 0.4],
+            [s * 0.28, 2.25, 0.26],
+            [s * 0.28, 2.46, 0.25],
+            [s * 0.17, 2.59, 0.31],
+          ],
+          [0.094, 0.069, 0.04, 0.002],
+          pearl,
+        );
+        membrane([s * 0.15, 1.89, 0.56], [s * 0.48, 2.11, 0.21], [s * 0.26, 1.69, 0.22], pearl);
+      }
+    }
+    if (color === 'deep') {
+      for (const s of [-1, 1]) {
+        chain(
+          mesh,
+          [
+            [s * 0.17, 2.002, 0.47],
+            [s * 0.32, 2.23, 0.3],
+            [s * 0.51, 2.27, 0.03],
+            [s * 0.6, 2.04, -0.16],
+          ],
+          [0.082, 0.056, 0.031, 0.002],
+          '#98577e',
+        );
+        for (const [y, z, r] of [
+          [1.82, 0.47, 0.067],
+          [1.57, 0.32, 0.058],
+          [1.35, 0.24, 0.075],
+        ]) {
+          oval(s * 0.12, y, z, r, 0.024, r * 0.74, '#a56f95');
+          oval(s * 0.15, y + 0.025, z + 0.02, r * 0.52, 0.017, r * 0.47, '#ce96a8');
+        }
+      }
+    }
+    if (color === 'lunar') {
+      for (const s of [-1, 1]) {
+        rod([s * 0.17, 2.02, 0.4], [s * 0.36, 2.23, 0.11], 0.08, 0.005, '#9aaebf', 6);
+        for (const [x, y, z, r] of [
+          [0.14, 2.084, 0.49, 0.053],
+          [0.18, 1.09, -0.12, 0.09],
+          [0.23, 1.025, -0.33, 0.069],
+        ]) {
+          oval(s * x, y, z, r, r * 0.35, r, '#758597');
+          oval(s * (x - 0.013), y + 0.018, z + 0.007, r * 0.56, r * 0.2, r * 0.58, '#a5b3bf');
+        }
+      }
+    }
+    if (color === 'solar') {
+      const ray = { color: '#fff5b7', emission: 0.66 };
+      oval(0, 2.08, 0.31, 0.267, 0.29, 0.087, { color: '#eaa541', emission: 0.34 });
+      for (let i = 0; i < 9; i++) {
+        const theta = (i * Math.PI) / 8;
+        const x = Math.cos(theta),
+          y = Math.sin(theta);
+        rod([x * 0.2, 2.09 + y * 0.2, 0.31], [x * 0.43, 2.09 + y * 0.48, 0.22], 0.073, 0.003, ray, 5);
+      }
+    }
   }
   function draw(ctx, key, size, descriptor) {
     const record = metadata(key, descriptor);
-    const color = key.startsWith('dragon-') ? key.slice('dragon-'.length) : '';
+    const color = dragonColors.get(key) || '';
+    const model = campaign.get(key);
     ctx.miniFigureScale = color
       ? dragonAges[record.age].figureScale
       : record.size === 'small'
-        ? 0.74
+        ? (model?.figureScale ?? 0.74)
         : record.size === 'tiny'
-          ? (tinyFigureScale[key] ?? 1)
+          ? (model?.figureScale ?? tinyFigureScale[key] ?? 1)
           : ({ bugbear: 1.36, gnoll: 1.4, cyclops: 1.045 }[key] ?? 1);
     ctx.miniRim = ['dragon-black', 'wraith', 'spider', 'raven-swarm', 'ooze'].includes(key) ? 65 : 31;
-    const model = campaign.get(key);
     if (model) return root.CampaignMiniatures.draw(ctx, model, size, record.variant);
     const palette = scales[color];
     const facing = key === 'horse-skeleton' ? 54 : palette ? (ctx.miniBoard ? 14 : 11) : 22;
     const mesh = root.MiniatureMesh.create(facing, ctx);
     mesh.base('#bd9b60');
-    if (palette) dragon(mesh, color, palette);
+    if (Object.hasOwn(exoticDragonNames, color)) exoticDragon(mesh, color, palette);
+    else if (palette) dragon(mesh, color, palette);
     else if (key === 'horse-skeleton') horse(mesh);
     else if (key === 'goblin') goblin(mesh);
     else if (key === 'skeleton' || key === 'bull-skeleton') skeleton(mesh, key === 'bull-skeleton');
     else return;
     mesh.paint(ctx, size, 0.376);
   }
-  root.CreatureMiniatures = { options, groups, resolve, identify, metadata, forms, footprints, selection, draw };
+  root.CreatureMiniatures = {
+    options,
+    groups,
+    normalize,
+    resolve,
+    identify,
+    metadata,
+    forms,
+    footprints,
+    selection,
+    draw,
+    dragon,
+  };
 })(globalThis);
