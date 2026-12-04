@@ -30,6 +30,7 @@ test('campaign restore preserves map links, copies the image, and cleans up on f
   const g = load([
     'campaign-mini-models.js',
     'monster-mini-models.js',
+    'monster-mini-aliases.js',
     'creature-miniatures.js',
     'campaign-archive.js',
   ]);

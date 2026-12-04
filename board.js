@@ -5298,9 +5298,9 @@
   function creaturePack(model) {
     if (!model) return null;
     const form = model.age || model.variant;
-    return (
-      miniPack.get(form ? `${model.id}-${form}` : model.id) || (model.age === 'young' ? miniPack.get(model.id) : null)
-    );
+    const pack =
+      miniPack.get(form ? `${model.id}-${form}` : model.id) || (model.age === 'young' ? miniPack.get(model.id) : null);
+    return pack?.size === model.size ? pack : null;
   }
   function displayTokenName(t, model) {
     if (!model || CreatureMiniatures.resolve(t.name)?.id !== model.id) return t.name || '';

@@ -12,6 +12,7 @@ for (const file of [
   'miniatures',
   'campaign-mini-models',
   'monster-mini-models',
+  'monster-mini-aliases',
   'campaign-miniatures',
   'monster-miniatures-fiends',
   'monster-miniatures-dragons',

@@ -1331,7 +1331,15 @@
   function creatureSprite(key, footprint, descriptor = { footprint }) {
     if (!footprint) return pixelCreatureFigure(key, descriptor);
     return cachedSprite(
-      JSON.stringify([key, footprint, descriptor.age, descriptor.variant, descriptor.rotation, descriptor.layer]),
+      JSON.stringify([
+        key,
+        footprint,
+        descriptor.size,
+        descriptor.age,
+        descriptor.variant,
+        descriptor.rotation,
+        descriptor.layer,
+      ]),
       key,
       root.CreatureMiniatures.draw,
       footprint,

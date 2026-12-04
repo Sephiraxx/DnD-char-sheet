@@ -150,13 +150,16 @@
     }
   }
   function normalize(name) {
-    return String(name || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase()
-      .replace(/\s+#?\d+$/, '')
-      .replace(/\s+/g, ' ');
+    return (
+      String(name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase()
+        // Un nombre del bestiario puede terminar en número antes del índice de la ficha.
+        .replace(/(?:\s+#?\d+)+$/, '')
+        .replace(/\s+/g, ' ')
+    );
   }
   const campaign = new Map();
   const groups = {
@@ -175,12 +178,19 @@
     for (const [variant, [name, , ...aliases]] of Object.entries(forms))
       for (const alias of [name, ...aliases]) namedForms.set(normalize(alias), { id, variant });
 
+  function bestiaryAlias(key) {
+    const aliases = root.MonsterMiniAliases;
+    return aliases && Object.hasOwn(aliases, key) ? aliases[key] : null;
+  }
+  function resolveKey(key, alias) {
+    const form = namedForms.get(key);
+    const id = form?.id || known.get(key);
+    if (!id) return alias ? { ...alias } : null;
+    return { id, ...form, ...(alias?.id === id && alias.size && { size: alias.size }) };
+  }
   function resolve(name) {
     const key = normalize(name);
-    const form = namedForms.get(key);
-    if (form) return { ...form };
-    const id = known.get(key);
-    return id ? { id } : null;
+    return resolveKey(key, bestiaryAlias(key));
   }
   function identify(name) {
     return resolve(name)?.id || null;
@@ -189,35 +199,44 @@
     if (dragonColors.has(id)) return Object.entries(dragonAges).map(([age, { label, size }]) => ({ age, label, size }));
     return Object.entries(variants[id] || {}).map(([variant, [label, size]]) => ({ variant, label, size }));
   }
-  function metadata(id, { age, variant, footprint, base = false } = {}) {
+  function metadata(id, { age, variant, footprint, size, base = false } = {}) {
     if (dragonColors.has(id)) {
       age = Object.hasOwn(dragonAges, age)
         ? age
-        : forms(id).find(form => footprints[form.size] === footprint)?.age || 'young';
-      return { id, name: options[id], size: dragonAges[age].size, faction: 'enemy', age };
+        : forms(id).find(form => (size ? form.size === size : footprints[form.size] === footprint))?.age || 'young';
+      return { id, name: options[id], size: size ?? dragonAges[age].size, faction: 'enemy', age };
     }
     const baseSize = sizeById.get(id) || campaign.get(id)?.size || 'medium';
     const form =
       !base &&
       forms(id).find(form =>
-        variant ? form.variant === variant : footprint !== footprints[baseSize] && footprints[form.size] === footprint,
+        variant
+          ? form.variant === variant
+          : !size && footprint !== footprints[baseSize] && footprints[form.size] === footprint,
       );
-    const size = form?.size || baseSize;
     return {
       id,
       name: form?.label || options[id] || id,
-      size,
+      size: size ?? form?.size ?? baseSize,
       faction: 'enemy',
       ...(form && { variant: form.variant }),
     };
   }
   function selection(name, model, form, footprint) {
-    const named = resolve(name),
-      explicit = Object.hasOwn(options, model);
-    const id = explicit ? model : named?.id;
+    const key = normalize(name);
+    const alias = bestiaryAlias(key);
+    const named = resolveKey(key, alias);
+    const id = Object.hasOwn(options, model) ? model : named?.id;
     if (!id || id === 'sigil') return null;
-    if (form != null) return metadata(id, { age: form, variant: form, base: form === '' });
-    return metadata(id, { footprint, ...(named?.id === id && named) });
+    const descriptor = named?.id === id ? named : {};
+    if (form != null)
+      return metadata(id, {
+        age: form,
+        variant: form,
+        base: form === '',
+        size: form === '' || form === (descriptor.age || descriptor.variant) ? descriptor.size : undefined,
+      });
+    return metadata(id, { footprint: alias?.id === id ? undefined : footprint, ...descriptor });
   }
   const ivory = '#e9d8b1',
     shadow = '#343039',
@@ -912,6 +931,7 @@
   root.CreatureMiniatures = {
     options,
     groups,
+    normalize,
     resolve,
     identify,
     metadata,

@@ -10,6 +10,7 @@ function setup() {
     'miniatures.js',
     'campaign-mini-models.js',
     'monster-mini-models.js',
+    'monster-mini-aliases.js',
     'campaign-miniatures.js',
     'monster-miniatures-fiends.js',
     'monster-miniatures-dragons.js',
@@ -71,6 +72,16 @@ function setup() {
   };
   return { g, M: g.Miniatures, canvases };
 }
+
+test('live creature sprites cache Small and Medium separately on a one-square base', () => {
+  const { g, M } = setup();
+  const small = g.CreatureMiniatures.selection('Brain in a Jar (Pequeño)');
+  const medium = g.CreatureMiniatures.selection('Brain in a Jar (Mediano)');
+  const smallSprite = M.creatureSprite(small.id, 1, small);
+  const mediumSprite = M.creatureSprite(medium.id, 1, medium);
+  assert.notEqual(smallSprite, mediumSprite);
+  assert.equal(M.creatureSprite(small.id, 1, small), smallSprite);
+});
 
 test('pixelFigure renders only the requested facing, caches appearance/density/rotation and leaves board state alone', () => {
   const { M, canvases } = setup();

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { load } = require('./load');
 const pack = require('../assets/minis-pixel/index.json');
 
@@ -9,6 +10,7 @@ const g = load([
   'miniature-mesh.js',
   'campaign-mini-models.js',
   'monster-mini-models.js',
+  'monster-mini-aliases.js',
   'campaign-miniatures.js',
   'monster-miniatures-fiends.js',
   'monster-miniatures-dragons.js',
@@ -24,9 +26,72 @@ const g = load([
   'monster-miniatures-families-5.js',
   'monster-miniatures-families-4.js',
   'creature-miniatures.js',
+  'monsters-data.js',
+  'official-monsters-data.js',
 ]);
 const { CreatureMiniatures, MonsterMiniModels, MonsterSculptures } = g;
 const angles = Array.from({ length: 8 }, (_, i) => i * 45);
+
+test('cada criatura del bestiario 2014 tiene un modelo y el tamaño de su ficha en ambos idiomas', () => {
+  const sizes = {
+    Diminuto: 'tiny',
+    Pequeño: 'small',
+    Mediano: 'medium',
+    Grande: 'large',
+    Enorme: 'huge',
+    Gargantuesco: 'gargantuan',
+    'Pequeño / Mediano': 'medium',
+  };
+  const sharedNames = { 'Ki-rin': 'Enorme', Morkoth: 'Grande', 'Brain in a Jar': 'Pequeño' };
+  for (const monster of [...g.MonsterData, ...g.OfficialMonsterData.monsters]) {
+    for (const name of new Set([monster.name, monster.english])) {
+      const message = monster.id + ' / ' + name;
+      const id = CreatureMiniatures.identify(name);
+      assert.ok(Object.hasOwn(CreatureMiniatures.options, id), message);
+      const preferredSize = sharedNames[name];
+      const base = CreatureMiniatures.selection(name);
+      assert.equal(base.size, sizes[preferredSize ?? monster.size], message);
+      const qualified = preferredSize ? name + ' (' + monster.size + ')' : name;
+      const selection = CreatureMiniatures.selection(qualified + ' #3');
+      assert.equal(selection?.id, id, message);
+      assert.equal(selection.size, sizes[monster.size], message);
+    }
+  }
+});
+
+test('los alias generados usan modelos existentes y solo declaran tamaños distintos al del modelo', () => {
+  for (const [name, { id, size }] of Object.entries(g.MonsterMiniAliases)) {
+    assert.ok(Object.hasOwn(CreatureMiniatures.options, id), name);
+    assert.equal(CreatureMiniatures.normalize(name), name);
+    if (size) {
+      assert.ok(Object.hasOwn(CreatureMiniatures.footprints, size), name);
+      assert.notEqual(size, CreatureMiniatures.metadata(id).size, name);
+    }
+  }
+});
+
+test('el generador reproduce el archivo de alias', () => {
+  const generated = execFileSync(process.execPath, [
+    path.join(__dirname, '../tools/build-mini-aliases.js'),
+    '--stdout',
+  ]);
+  assert.deepEqual(generated, fs.readFileSync(path.join(__dirname, '../monster-mini-aliases.js')));
+});
+
+test('la selección conserva el tamaño y la edad al reutilizar una escultura en el tablero', () => {
+  const { resolve, metadata, selection, footprints } = CreatureMiniatures;
+  const frost = selection('Frost Giant Everlasting One #3', null, null, 1);
+  assert.equal(frost.id, 'giant-frost');
+  assert.equal(footprints[frost.size], 3);
+  const spider = selection('Giant Wolf Spider 2', 'spider', '', 2);
+  assert.deepEqual({ ...resolve('Giant Wolf Spider 2') }, { id: 'spider', size: 'medium' });
+  assert.equal(metadata('spider', resolve('Giant Wolf Spider 2')).size, 'medium');
+  assert.equal(footprints[spider.size], 1);
+  assert.equal(selection('Giant Wolf Spider 2', 'spider', 'normal').size, 'tiny');
+  assert.equal(selection('Giant Wolf Spider 2', 'goblin').size, 'small');
+  const shadow = selection('Young Red Shadow Dragon 2', null, null, 3);
+  assert.deepEqual([shadow.id, shadow.age, shadow.size], ['dragon-red', 'young', 'large']);
+});
 
 function render(id, size, rotation, layer, form) {
   const canvas = {};
