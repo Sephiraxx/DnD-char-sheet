@@ -92,10 +92,14 @@
       death: s.death,
       onTurn: Boolean(c.active && c.onTurn),
       heroic: Boolean(s.heroicInspiration),
-      miniature: root.Miniatures?.clean(s.miniature) || null,
+      miniature:
+        root.Miniatures?.clean(s.miniature) ||
+        (s.portraitMode === 'mini' && root.Miniatures?.initial ? root.Miniatures.initial(s) : null),
       ...(s.friendlyNpc || s.enemyNpc ? { creatureModel: creatureModel(s) } : {}),
       portrait:
-        typeof s.portrait?.data === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s.portrait.data)
+        s.portraitMode !== 'mini' &&
+        typeof s.portrait?.data === 'string' &&
+        /^data:image\/(jpeg|png|webp);base64,/.test(s.portrait.data)
           ? s.portrait.data
           : '',
       caster: root.Classes.casting(s).type !== 'none',
@@ -177,7 +181,6 @@
     if (
       !x.broken &&
       !x.miniature &&
-      !x.portrait &&
       (row.data?.friendlyNpc === true || row.data?.enemyNpc === true || x.friendlyNpc === true) &&
       root.Miniatures
     ) {

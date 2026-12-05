@@ -2,6 +2,14 @@
 const Portrait = (() => {
   'use strict';
   const LIMIT = 160000;
+  const escapeHtml = v =>
+    typeof esc === 'function'
+      ? esc(v)
+      : String(v ?? '').replace(
+          /[&<>"']/g,
+          c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+  const miniCache = new Map();
   function valid(p) {
     return (
       !!p &&
@@ -13,18 +21,56 @@ const Portrait = (() => {
       p.position <= 100
     );
   }
-  function source(s) {
+  function photoSource(s) {
     if (valid(s?.portrait)) return s.portrait.data;
     return s && s.legacyPortrait && s.portrait === undefined ? './assets/darien.webp' : '';
+  }
+  function mode(s) {
+    if (s?.portraitMode === 'mini' || s?.portraitMode === 'photo') return s.portraitMode;
+    return photoSource(s) ? 'photo' : 'mini';
+  }
+  function source(s) {
+    return mode(s) === 'mini' ? '' : photoSource(s);
   }
   function position(s) {
     return valid(s?.portrait) ? s.portrait.position : 12;
   }
+  function miniUrl(s) {
+    const M = globalThis.Miniatures;
+    if (!M?.drawPixel || !globalThis.MiniatureMesh || typeof document === 'undefined') return '';
+    const CM = globalThis.CreatureMiniatures;
+    const choice = CM?.sheetChoice?.(s) || null;
+    const creature = choice && CM.selection?.(s?.name, choice.model, choice.form);
+    const model = creature ? null : M.clean(s?.miniature) || M.initial?.(s || {});
+    if (!creature && !model) return '';
+    const key = creature
+      ? 'c:' + creature.id + ':' + (choice.form || '')
+      : 'm:' + JSON.stringify(M.boardAppearance(model));
+    if (!miniCache.has(key)) {
+      if (miniCache.size >= 64) miniCache.delete(miniCache.keys().next().value);
+      let url = '';
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        if (creature) CM.draw(ctx, creature.id, canvas.width, creature);
+        else M.drawPixel(ctx, model, canvas.width, { view: 'front' });
+        url = canvas.toDataURL('image/png');
+      } catch {
+        url = '';
+      }
+      miniCache.set(key, url);
+    }
+    return miniCache.get(key);
+  }
   function thumb(s, cls = 'character-thumb') {
     const src = source(s);
-    return src
-      ? `<img class="${cls}" src="${esc(src)}" alt="Retrato de ${esc(s.name)}" style="object-position:50% ${position(s)}%">`
-      : `<span class="${cls} portrait-placeholder" aria-hidden="true">${esc((s?.name || '?').trim().slice(0, 1).toUpperCase())}</span>`;
+    if (src)
+      return `<img class="${cls}" src="${escapeHtml(src)}" alt="Retrato de ${escapeHtml(s.name)}" style="object-position:50% ${position(s)}%">`;
+    const mini = miniUrl(s);
+    if (mini)
+      return `<img class="${cls} mini-face portrait-mini" src="${mini}" alt="Mini pixel de ${escapeHtml(s?.name || '')}">`;
+    return `<span class="${cls} portrait-placeholder" aria-hidden="true">${escapeHtml((s?.name || '?').trim().slice(0, 1).toUpperCase())}</span>`;
   }
   function savedThumb(key, name) {
     try {
@@ -48,7 +94,24 @@ const Portrait = (() => {
     pic.querySelector('span').textContent = s.name;
   }
   function card(s) {
-    return `<section class="card character-photo-card">${thumb(s, 'character-photo')}<div><p class="eyebrow">RETRATO DEL PERSONAJE</p><h2>${esc(s.name)}</h2><p class="small">Tu foto se guarda con esta ficha y se incluye al exportarla.</p>${button(source(s) ? 'Cambiar foto' : 'Agregar foto', 'portrait-edit')}</div></section>`;
+    const current = mode(s),
+      hasPhoto = Boolean(photoSource(s)),
+      help =
+        current === 'mini'
+          ? hasPhoto
+            ? 'Se muestra tu mini pixel en la ficha, el inicio y la mesa. Tu foto sigue guardada.'
+            : 'Se muestra tu mini pixel en la ficha, el inicio y la mesa.'
+          : hasPhoto
+            ? 'Tu foto se guarda con esta ficha y se incluye al exportarla.'
+            : 'Todavía no agregaste una foto; mientras tanto se muestra tu mini pixel.';
+    return `<section class="card ui-card character-photo-card">${thumb(s, 'character-photo')}<div class="character-photo-body"><p class="eyebrow">RETRATO DEL PERSONAJE</p><h2>${escapeHtml(s.name)}</h2><div class="ui-segment portrait-mode-switch" role="group" aria-label="Imagen del personaje"><button type="button" class="ui-button" data-action="portrait-mode" data-mode="photo" aria-pressed="${current === 'photo'}">Foto</button><button type="button" class="ui-button" data-action="portrait-mode" data-mode="mini" aria-pressed="${current === 'mini'}">Mini pixel</button></div><p class="small">${help}</p><div class="sheet-cluster"><button type="button" class="ui-button ui-secondary" data-action="portrait-edit">${hasPhoto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div></section>`;
+  }
+  function setMode(next) {
+    if (next !== 'photo' && next !== 'mini') return;
+    if (mode(state) === next && state.portraitMode === next) return;
+    commit(next === 'mini' ? 'Retrato cambiado a mini pixel' : 'Retrato cambiado a foto', s => {
+      s.portraitMode = next;
+    });
   }
   async function encode(file) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
@@ -95,7 +158,10 @@ const Portrait = (() => {
         if (!draft && !removed) return;
         commit(
           draft ? 'Foto del personaje actualizada' : 'Foto del personaje eliminada',
-          s => (s.portrait = draft ? { ...draft } : null),
+          s => {
+            s.portrait = draft ? { ...draft } : null;
+            if (draft) s.portraitMode = 'photo';
+          },
           true,
         );
       },
@@ -108,10 +174,14 @@ const Portrait = (() => {
       remove = form.querySelector('#portrait-remove'),
       save = form.querySelector('[type=submit]');
     const draw = () => {
-      const shown = draft ? { ...state, portrait: draft } : removed ? { ...state, portrait: null } : state;
+      const shown = draft
+        ? { ...state, portrait: draft, portraitMode: 'photo' }
+        : removed
+          ? { ...state, portrait: null, portraitMode: 'photo' }
+          : { ...state, portraitMode: 'photo' };
       preview.innerHTML = thumb(shown, 'portrait-preview-image');
       slider.disabled = !draft;
-      remove.disabled = !source(shown) || busy;
+      remove.disabled = !photoSource(shown) || busy;
       save.disabled = busy;
     };
     draw();
@@ -158,5 +228,6 @@ const Portrait = (() => {
       draw();
     });
   }
-  return { source, thumb, savedThumb, decorate, card, edit, encode };
+  return { source, photoSource, mode, position, thumb, savedThumb, decorate, card, edit, setMode, encode };
 })();
+if (typeof globalThis !== 'undefined') globalThis.Portrait = Portrait;
