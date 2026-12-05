@@ -2745,6 +2745,7 @@ async function main() {
     await require('./browser-homebrew-spells')(browser, base, check, errors);
     await require('./browser-homebrew-enemies')(browser, base, check, errors);
     await require('./browser-stat-block')(browser, base, check, errors);
+    await require('./browser-bestiary-sheets')(browser, base, check, errors);
     await require('./browser-dice-flow')(browser, base, check, errors);
     const homebrewFX = await require('./check-homebrew-fx')(browser, base);
     check(`Animaciones homebrew: ${homebrewFX.casts} lanzamientos, ${homebrewFX.visuals} animaciones`, true);

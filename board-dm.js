@@ -104,7 +104,8 @@
       arr.length
         ? `<h3 class="small eyebrow section-space">${title}</h3>${arr.map(a => `<div class="dm-dock-action"><p class="small"><b>${esc(a.n)}.</b> ${esc(short(a.d || ''))}</p>${actionButtons(entry, a, kind) ? `<div class="actions">${actionButtons(entry, a, kind)}</div>` : ''}</div>`).join('')}`
         : '';
-    return `${head}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>${next}`;
+    const canMakeSheet = typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m);
+    return `${head}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', '', `data-entry="${entry.id}"`) : ''}${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>${next}`;
   }
   function pick(c) {
     window.boardPick = c.actor?.combatantId
@@ -160,7 +161,14 @@
       onDone,
     });
   }
-  const hooks = { pick, dock, reach, opportunity, doorRoll };
+  const canMakeSheet = t => {
+    const e = entryOf(t);
+    if (!e || e.characterId || e.kind !== 'monster') return false;
+    const m = monsterOf(e);
+    return Boolean(m && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m));
+  };
+  const makeSheet = id => actions['monster-make-sheet']({ dataset: { entry: id } });
+  const hooks = { pick, dock, reach, opportunity, doorRoll, canMakeSheet, makeSheet };
   Object.assign(actions, {
     'board-check-dismiss': e => {
       const ids = dismissed();

@@ -319,11 +319,20 @@ const Encounters = (() => {
     if (members.some(m => m.monsterId)) await MonsterUI.load();
     const templates = new Map();
     for (const member of members) {
-      const data = member.homebrewId
+      const hbData = member.homebrewId
         ? Homebrew.entry(member.homebrewId)?.data
         : MonsterUI.byId(member.monsterId)?.homebrew?.data;
-      if (Homebrew.hasCreatureBlock(data)) templates.set(member.uid, data);
+      if (Homebrew.hasCreatureBlock(hbData)) templates.set(member.uid, { data: hbData, combatSheet: null });
       else if (member.homebrewId) throw Error(`No encontré «${member.name}» en tus criaturas homebrew.`);
+      else if (member.monsterId) {
+        const m = MonsterUI.byId(member.monsterId);
+        if (m && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m)) {
+          templates.set(member.uid, {
+            data: BestiaryBlocks.toCreature(m),
+            combatSheet: { temp: true, monsterId: m.id },
+          });
+        }
+      }
     }
     if (templates.size) await OfficialContent.ready();
     if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
@@ -364,11 +373,15 @@ const Encounters = (() => {
         for (const m of ms) {
           if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
           const name = progress.names.get(m.uid);
-          const data = templates.get(m.uid);
-          if (data) {
+          const template = templates.get(m.uid);
+          if (template) {
             let row = progress.sheets.get(m.uid);
             if (!row) {
-              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, { name: name.slice(0, 100), hp: m.hp });
+              const sheet = HomebrewEnemyUI.sheetFor(template.data, campaign, {
+                name: name.slice(0, 100),
+                hp: m.hp,
+                ...(template.combatSheet ? { combatSheet: template.combatSheet } : {}),
+              });
               row = await HomebrewEnemyUI.createSheet(campaign, sheet);
               progress.sheets.set(m.uid, row);
             }
@@ -478,7 +491,7 @@ const Encounters = (() => {
         const existing = new Set(get(id).monsters.map(m => m.npcId));
         const roster = [
           ...party.characters.filter(row => FriendlyNPC.ownedByDM(row, party.campaign)),
-          ...(party.enemyNpcs || []),
+          ...(party.enemyNpcs || []).filter(row => !FriendlyNPC.isTempCombatSheet(row)),
         ].filter(row => !existing.has(row.id));
         if (!roster.length) return toast('No hay más PNJ guardados para agregar.');
         modal(

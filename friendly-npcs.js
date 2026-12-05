@@ -21,6 +21,7 @@
   const byName = (a, b) => a.name.localeCompare(b.name, 'es');
   const ownedByDM = (row, camp) => row.owner_id === camp.dm_id && row.data?.friendlyNpc === true;
   const enemyOfDM = (row, camp) => row.owner_id === camp.dm_id && row.data?.enemyNpc === true;
+  const isTempCombatSheet = row => (row?.data || row)?.combatSheet?.temp === true;
 
   function choices() {
     return {
@@ -141,7 +142,7 @@
     return root.Rules.validate(s);
   }
 
-  function fromBlock(block, { name, campaignSources = ['PHB'], customSpells = [], homebrew } = {}) {
+  function fromBlock(block, { name, campaignSources = ['PHB'], customSpells = [], homebrew, combatSheet } = {}) {
     const s = root.Rules.initial();
     const race = root.Homebrew.creatureRace(block.race);
     const books = [...new Set(campaignSources)];
@@ -174,6 +175,7 @@
       known: (block.spellcasting?.spells || []).map(sp => sp.id),
       customSpells,
       ...(homebrew ? { homebrew } : {}),
+      ...(combatSheet ? { combatSheet } : {}),
       miniature: block.mini?.race ? root.Miniatures.initial({ raceId: race?.id }) : null,
     });
     if (!s.name) throw Error('Poné un nombre para la criatura.');
@@ -183,5 +185,5 @@
     return root.Rules.validate(s);
   }
 
-  root.FriendlyNPC = { choices, ownedByDM, enemyOfDM, baseSheet, spellOptions, create, fromBlock };
+  root.FriendlyNPC = { choices, ownedByDM, enemyOfDM, isTempCombatSheet, baseSheet, spellOptions, create, fromBlock };
 })(typeof window !== 'undefined' ? window : globalThis);

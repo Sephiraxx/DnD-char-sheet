@@ -2704,7 +2704,7 @@
       t =>
         sp.id === 'gravity-fissure' ||
         t !== me ||
-        !(excluded.has(sp.id) || (self && (area?.kind === 'cone' || area?.kind === 'line'))),
+        !(excluded.has(sp.id) || (self && (sp.blockAction || area?.kind === 'cone' || area?.kind === 'line'))),
     );
     placement.hits = hits.map(t => ({
       character: t.character_id,
@@ -3167,7 +3167,7 @@
     if (p.shape?.kind === 'wall' && drag && !s.ring) s.wallEnd = aim;
     return true;
   }
-  function focusCasting(sp) {
+  function focusCasting(sp, { onlyIfHidden = false } = {}) {
     const me = actor();
     if (!me || !canvas.clientWidth) return;
     resize();
@@ -3175,12 +3175,22 @@
       c = cellPx(),
       center = tokenCenter(me),
       size = worldSize();
+    if (onlyIfHidden) {
+      const { s, x, y } = S.view;
+      const px = (o.x + center.x * c) * s + x,
+        py = (o.y + center.y * c) * s + y;
+      if (px >= 0 && px <= canvas.clientWidth && py >= 0 && py <= canvas.clientHeight) return;
+    }
     const min = Math.max(canvas.clientWidth / size.w, canvas.clientHeight / size.h);
     const range = sp
       ? (Spells.destinationRange(sp.id) || Spells.targetRange(sp)) / S.grid.feet
       : Math.max(S.grid.cols, S.grid.rows);
-    const span = Math.max(6, Math.min(Math.max(S.grid.cols, S.grid.rows), range * 2 + 2));
-    const scale = Math.max(min, canvas.clientWidth / (Math.min(13, span) * c));
+    // Un área que sale de quien lanza (aliento, Manos ardientes, Onda atronadora…) tiene alcance «personal» = 0:
+    // la vista se ajusta al tamaño del área para que entre entera, no a un alcance de cero.
+    const shape = sp && Spells.areaFor(sp, sp.level || 0, Rules.spellImpact(sp).area);
+    const reach = shape && (shape.self || !range) ? shape.feet / S.grid.feet : 0;
+    const span = Math.max(6, Math.min(Math.max(S.grid.cols, S.grid.rows), Math.max(range, reach) * 2 + 2));
+    const scale = Math.max(min, canvas.clientWidth / (Math.min(reach ? span : 13, span) * c));
     S.view = {
       s: scale,
       x: Math.min(
@@ -9577,6 +9587,7 @@
     const selectionCount = rotationGroup().length;
     const actions = [
       H.compactCast && mine(t) && button('Lanzar', 'cast-picker'),
+      dm && H.canMakeSheet?.(t) && button('Crear ficha', 'token-make-sheet', 'secondary', attrs),
       canMove(t) &&
         t.kind !== 'object' &&
         button('Altura', 'token-elev', 'secondary', `${attrs} title="Altura: ${Number(t.elev) || 0} pies"`),
@@ -9595,7 +9606,7 @@
     const kindLabel =
       linkedRow?.data?.friendlyNpc === true
         ? 'PNJ aliado'
-        : linkedRow?.data?.enemyNpc === true
+        : linkedRow?.data?.enemyNpc === true && linkedRow?.data?.combatSheet?.temp !== true
           ? 'PNJ enemigo'
           : { pc: 'Personaje', monster: 'Criatura', npc: 'PNJ', object: 'Objeto' }[t.kind];
     el.hidden = false;
@@ -9980,7 +9991,10 @@
       else if (a === 'light-new') await addLight(el.dataset.light);
       else if (a === 'token-light') return lightDialog(S.tokens.find(t => t.id === el.dataset.id));
       else if (a === 'token-edit') return tokenDialog(S.tokens.find(t => t.id === el.dataset.id));
-      else if (a === 'token-hide') {
+      else if (a === 'token-make-sheet') {
+        const t = S.tokens.find(x => x.id === el.dataset.id);
+        if (t?.combatant_id) await H.makeSheet?.(t.combatant_id);
+      } else if (a === 'token-hide') {
         const t = S.tokens.find(x => x.id === el.dataset.id);
         await patchToken(t, { hidden: !t.hidden });
         S.channel?.send({ t: 'refresh' });

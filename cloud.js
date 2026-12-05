@@ -1136,6 +1136,9 @@
   async function updateCombatant(id, patch) {
     check(await (await api()).from('combatants').update(patch).eq('id', id));
   }
+  async function updateEncounter(campaignId, patch) {
+    check(await (await api()).from('encounters').update(patch).eq('campaign_id', campaignId));
+  }
   async function updateSecret(id, patch) {
     check(await (await api()).from('combatant_secrets').update(patch).eq('combatant_id', id));
   }
@@ -1709,6 +1712,7 @@
     addCombatant,
     linkBoardMonster,
     updateCombatant,
+    updateEncounter,
     updateSecret,
     removeCombatant,
     advanceTurn,
