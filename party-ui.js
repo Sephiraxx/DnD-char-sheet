@@ -133,8 +133,14 @@ const PartyUI = (() => {
     };
     const tables = cloud ? Cloud.dmTables() : [];
     const hp = active ? R.stats(state).maxHP : 0;
+    const homePhoto = active ? Portrait.source(state) : '';
+    const homeBox = !active
+      ? ''
+      : homePhoto
+        ? `<img src="${esc(homePhoto)}" alt="Retrato de ${esc(state.name)}" style="object-position:50% ${Portrait.position(state)}%">`
+        : `<canvas width="80" height="80" role="img" aria-label="Mini de ${esc(state.name)}"></canvas>`;
     const continueCard = active
-      ? `<section class="ui-card home-continue" aria-label="Último personaje"><div class="home-mini"><canvas width="80" height="80" role="img" aria-label="Mini de ${esc(state.name)}"></canvas></div><div><p class="home-kicker">Último personaje</p><h2>${esc(state.name)}</h2><p class="sheet-meta">${esc(sheetLabel(state))}</p><div class="home-health">${state.hp == null ? '<span class="sheet-meta">PG actuales pendientes</span>' : `<span><b>${state.hp}</b> / ${hp} PG</span><meter class="ui-hp-bar" min="0" max="${hp}" value="${state.hp}" aria-label="Puntos de golpe"></meter>`}</div></div><a class="ui-button ui-primary" href="#combat" data-home-continue>${UIIcons.html('play')}Seguir con ${esc(state.name)}</a></section>`
+      ? `<section class="ui-card home-continue" aria-label="Último personaje"><div class="home-mini">${homeBox}</div><div><p class="home-kicker">Último personaje</p><h2>${esc(state.name)}</h2><p class="sheet-meta">${esc(sheetLabel(state))}</p><div class="home-health">${state.hp == null ? '<span class="sheet-meta">PG actuales pendientes</span>' : `<span><b>${state.hp}</b> / ${hp} PG</span><meter class="ui-hp-bar" min="0" max="${hp}" value="${state.hp}" aria-label="Puntos de golpe"></meter>`}</div></div><a class="ui-button ui-primary" href="#combat" data-home-continue>${UIIcons.html('play')}Seguir con ${esc(state.name)}</a></section>`
       : '';
     document.getElementById('main').innerHTML =
       `<div class="app-home"><header class="home-title"><p class="home-kicker">D&amp;D 5e · Reglas 2014</p><h1 class="ui-heading">Inicio</h1></header>
@@ -1510,6 +1516,7 @@ const PartyUI = (() => {
   function install() {
     Object.assign(actions, {
       'portrait-edit': () => Portrait.edit(),
+      'portrait-mode': e => Portrait.setMode(e.dataset.mode),
       resources: resourcesEdit,
       'party-feature': e => useFeature(e.dataset.id),
       party: list,

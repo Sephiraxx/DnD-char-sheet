@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { serve } = require('./browser-regressions');
 const { baselineFiles, openSheet } = require('./browser-sheet');
+const SAMPLE_PHOTO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const wizard = require('../test/fixtures/wizard-3.json');
 
 const OUT = path.join(__dirname, '..', '.tmp-test', 'sheet-part3');
@@ -201,7 +203,10 @@ async function mockTable(page) {
       },
       reconcile: async () => ({ action: 'same' }),
       acceptRemote: () => {},
-      changed: () => {},
+      changed: (_key, next) => {
+        const mine = snapshot.characters.find(c => c.id === characterId);
+        if (mine && next) mine.data = Rules.validate(structuredClone(next));
+      },
       subscribe: async () => () => {},
       pendingCommands: async () => [],
       party: async () => snapshot,
@@ -589,6 +594,320 @@ async function regressions(browser, base, check, errors) {
     } finally {
       await mc.context().close();
     }
+
+    const portraitPage = await start({ ...lyra, portrait: { data: SAMPLE_PHOTO, position: 40 } }, style);
+    try {
+      const checkHomePhoto = async label => {
+        await portraitPage.locator('#active-character-name').click();
+        await portraitPage.locator('.home-continue').waitFor();
+        const ok = await portraitPage.evaluate(expected => {
+          const box = document.querySelector('.home-mini');
+          const img = box?.querySelector('img');
+          const canvas = box?.querySelector('canvas');
+          const rect = box?.getBoundingClientRect();
+          const style = img && getComputedStyle(img);
+          const listPics = document.querySelectorAll('#home-characters img, #home-characters canvas').length;
+          return (
+            !!box &&
+            !!img &&
+            !canvas &&
+            listPics === 0 &&
+            Math.abs(rect.width - 78) <= 2 &&
+            Math.abs(rect.height - 78) <= 2 &&
+            img.getAttribute('src') === expected &&
+            style.objectFit === 'cover' &&
+            style.objectPosition.includes('40%')
+          );
+        }, SAMPLE_PHOTO);
+        record(label, (await layout(portraitPage)) && ok);
+      };
+
+      await checkHomePhoto('en Inicio, Último personaje muestra la foto en el recuadro al volver de una ficha vieja');
+      await portraitPage.locator('[data-home-continue]').click();
+      await portraitPage.waitForFunction(
+        () => location.hash === '#combat' && !document.body.classList.contains('no-character'),
+      );
+
+      await visit(portraitPage, 'table');
+      await mockTable(portraitPage);
+      await joinTable(portraitPage);
+      record(
+        'con foto y sin portraitMode, el avatar en Mesa muestra la foto',
+        await portraitPage
+          .locator('.sheet-party-row.mine .party-avatar img')
+          .evaluate(
+            (img, expected) => !img.classList.contains('mini-face') && img.getAttribute('src') === expected,
+            SAMPLE_PHOTO,
+          ),
+      );
+
+      await visit(portraitPage, 'character');
+      const portraitBox = portraitPage.locator('details[data-sheet-detail="character-portrait"]');
+      await portraitBox.locator(':scope > summary').click();
+      const photoBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="photo"]');
+      const miniBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="mini"]');
+      const cardPhoto = portraitBox.locator('.character-photo');
+      const touchFits = await portraitBox.locator('.portrait-mode-switch .ui-button').evaluateAll(buttons =>
+        buttons.every(btn => {
+          const rect = btn.getBoundingClientRect();
+          return rect.height >= 39.9 && rect.width >= 39.9;
+        }),
+      );
+      record(
+        'la tarjeta Retrato del personaje muestra Foto elegida, entra en celular y cumple 40 px',
+        (await layout(portraitPage)) &&
+          touchFits &&
+          (await photoBtn.getAttribute('aria-pressed')) === 'true' &&
+          (await miniBtn.getAttribute('aria-pressed')) === 'false' &&
+          (await portraitBox.getByRole('button', { name: 'Cambiar foto' }).isVisible()) &&
+          (await cardPhoto.evaluate((img, expected) => img.getAttribute('src') === expected, SAMPLE_PHOTO)),
+      );
+
+      await miniBtn.click();
+      record(
+        'al elegir Mini pixel, la tarjeta muestra la mini, conserva la foto y entra en celular',
+        (await layout(portraitPage)) &&
+          (await miniBtn.getAttribute('aria-pressed')) === 'true' &&
+          (await photoBtn.getAttribute('aria-pressed')) === 'false' &&
+          (await cardPhoto.evaluate(
+            (img, expected) =>
+              img.classList.contains('mini-face') &&
+              (img.getAttribute('src') || '').startsWith('data:image/png;base64,') &&
+              img.getAttribute('src') !== expected,
+            SAMPLE_PHOTO,
+          )) &&
+          (await portraitPage.evaluate(
+            expected =>
+              state.portraitMode === 'mini' &&
+              state.portrait?.data === expected &&
+              state.log[0]?.text === 'Retrato cambiado a mini pixel',
+            SAMPLE_PHOTO,
+          )),
+      );
+
+      await visit(portraitPage, 'table');
+      await action(portraitPage, 'table-refresh').click();
+      await portraitPage.locator('.sheet-party-row.mine .party-avatar img.mini-face').waitFor();
+      record(
+        'en modo Mini pixel, el avatar en Mesa muestra la mini',
+        await portraitPage.locator('.sheet-party-row.mine .party-avatar img.mini-face').isVisible(),
+      );
+
+      await visit(portraitPage, 'character');
+      if ((await portraitBox.getAttribute('open')) === null) await portraitBox.locator(':scope > summary').click();
+      await photoBtn.click();
+      record(
+        'al volver a Foto, la tarjeta recupera la foto guardada',
+        (await photoBtn.getAttribute('aria-pressed')) === 'true' &&
+          (await cardPhoto.evaluate(
+            (img, expected) => !img.classList.contains('mini-face') && img.getAttribute('src') === expected,
+            SAMPLE_PHOTO,
+          )) &&
+          (await portraitPage.evaluate(
+            expected => state.portraitMode === 'photo' && state.portrait?.data === expected,
+            SAMPLE_PHOTO,
+          )),
+      );
+
+      await visit(portraitPage, 'table');
+      await action(portraitPage, 'table-refresh').click();
+      await portraitPage.locator('.sheet-party-row.mine .party-avatar img:not(.mini-face)').waitFor();
+      record(
+        'al volver a Foto, el avatar en Mesa recupera la foto',
+        await portraitPage
+          .locator('.sheet-party-row.mine .party-avatar img')
+          .evaluate(
+            (img, expected) => !img.classList.contains('mini-face') && img.getAttribute('src') === expected,
+            SAMPLE_PHOTO,
+          ),
+      );
+
+      await checkHomePhoto('en Inicio, modo Foto muestra la foto en Último personaje y sin fotos en la lista');
+      await portraitPage.getByRole('button', { name: 'Gestionar fichas', exact: true }).click();
+      await portraitPage.locator('#modal[open] .party-list .character-thumb').first().waitFor();
+      record(
+        'en Gestionar fichas, modo Foto muestra la foto',
+        await portraitPage
+          .locator('#modal[open] .party-list .character-thumb')
+          .first()
+          .evaluate(
+            (img, expected) => !img.classList.contains('mini-face') && img.getAttribute('src') === expected,
+            SAMPLE_PHOTO,
+          ),
+      );
+      await portraitPage.keyboard.press('Escape');
+      await portraitPage.locator('#modal:not([open])').waitFor({ state: 'attached' });
+
+      await portraitPage.locator('[data-home-continue]').click();
+      await portraitPage.waitForFunction(
+        () => location.hash === '#combat' && !document.body.classList.contains('no-character'),
+      );
+      await visit(portraitPage, 'character');
+      if ((await portraitBox.getAttribute('open')) === null) await portraitBox.locator(':scope > summary').click();
+      await miniBtn.click();
+      await portraitPage.locator('#active-character-name').click();
+      await portraitPage.locator('.home-continue').waitFor();
+      const homeMiniOk = await portraitPage.evaluate(() => {
+        const box = document.querySelector('.home-mini');
+        const img = box?.querySelector('img');
+        const canvas = box?.querySelector('canvas');
+        const rect = box?.getBoundingClientRect();
+        const pixels = canvas?.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data || [];
+        return (
+          !!box &&
+          !img &&
+          !!canvas &&
+          Math.abs(rect.width - 78) <= 2 &&
+          Math.abs(rect.height - 78) <= 2 &&
+          Array.prototype.some.call(pixels, (v, i) => i % 4 === 3 && v > 0)
+        );
+      });
+      record(
+        'en Inicio, modo Mini pixel muestra la mini en Último personaje y entra en celular',
+        (await layout(portraitPage)) && homeMiniOk,
+      );
+      await portraitPage.getByRole('button', { name: 'Gestionar fichas', exact: true }).click();
+      await portraitPage.locator('#modal[open] .party-list .character-thumb.mini-face').first().waitFor();
+      record(
+        'en Gestionar fichas, modo Mini pixel muestra la mini',
+        await portraitPage.locator('#modal[open] .party-list .character-thumb.mini-face').first().isVisible(),
+      );
+      await portraitPage.keyboard.press('Escape');
+      await portraitPage.locator('#modal:not([open])').waitFor({ state: 'attached' });
+    } finally {
+      await portraitPage.context().close();
+    }
+  }
+
+  const boardContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    const withPhoto = { ...lyra, portrait: { data: SAMPLE_PHOTO, position: 40 } };
+    const tokenIds = ['t-foto', 't-sin-modo', 't-mini'];
+    const partyPayload = {
+      campaign: { id: 'mesa-retrato', name: 'Mesa Retrato', dm_id: 'dm', settings: {} },
+      characters: [
+        {
+          id: 'pc-foto',
+          owner_id: 'p1',
+          name: lyra.name,
+          updated_at: '1',
+          data: { ...withPhoto, portraitMode: 'photo' },
+        },
+        { id: 'pc-sin-modo', owner_id: 'p2', name: lyra.name, updated_at: '2', data: withPhoto },
+        {
+          id: 'pc-mini',
+          owner_id: 'p3',
+          name: lyra.name,
+          updated_at: '3',
+          data: { ...withPhoto, portraitMode: 'mini' },
+        },
+      ],
+      enemyNpcs: [],
+      combatants: [],
+      members: [],
+      secrets: [],
+      encounter: null,
+    };
+    const boardPayload = {
+      board: { campaign_id: 'mesa-retrato', map_id: 'mesa-retrato' },
+      maps: [{ id: 'mesa-retrato', name: 'Sala', grid: { cols: 16, rows: 10 }, fog: { on: false } }],
+      tokens: [
+        {
+          id: 't-foto',
+          map_id: 'mesa-retrato',
+          kind: 'pc',
+          character_id: 'pc-foto',
+          name: lyra.name,
+          x: 2,
+          y: 3,
+          size: 1,
+        },
+        {
+          id: 't-sin-modo',
+          map_id: 'mesa-retrato',
+          kind: 'pc',
+          character_id: 'pc-sin-modo',
+          name: lyra.name,
+          x: 5,
+          y: 3,
+          size: 1,
+        },
+        {
+          id: 't-mini',
+          map_id: 'mesa-retrato',
+          kind: 'pc',
+          character_id: 'pc-mini',
+          name: lyra.name,
+          x: 8,
+          y: 3,
+          size: 1,
+        },
+      ],
+    };
+    await boardContext.route('**/config.js', route =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+    );
+    await boardContext.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          fs.readFileSync(path.join(__dirname, '..', 'cloud.js'), 'utf8') +
+          `
+          Object.assign(Cloud, {
+            enabled: true,
+            user: async () => ({ id: 'dm' }),
+            party: async () => (${JSON.stringify(partyPayload)}),
+            board: async () => (${JSON.stringify(boardPayload)}),
+            subscribe: async () => () => {},
+            subscribeBoard: async () => ({ send() {}, close() {} }),
+            preparedEncounters: async () => [],
+            spellZones: async () => [],
+            hiddenTurnsReady: async () => true,
+          });`,
+      }),
+    );
+    const boardPage = await boardContext.newPage();
+    boardPage.on('pageerror', err => errors.push('Tablero retrato: ' + err.message));
+    await boardPage.goto(base + 'board.html#mesa-retrato');
+    await boardPage.waitForFunction(
+      ids => Board._state().mapId === 'mesa-retrato' && ids.every(id => !!Board._tokenArt(id)?.hasSprite),
+      tokenIds,
+    );
+    const boardCheck = await boardPage.evaluate(
+      ({ ids, baseSheet }) =>
+        new Promise(resolve =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const expected = Miniatures.appearanceKey(Miniatures.initial(Rules.validate(baseSheet)));
+              const canvas = document.getElementById('board');
+              const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+              let painted = false;
+              for (let i = 3; i < pixels.length; i += 4) {
+                if (pixels[i]) {
+                  painted = true;
+                  break;
+                }
+              }
+              resolve({
+                expected,
+                painted,
+                art: ids.map(id => Board._tokenArt(id)),
+              });
+            }),
+          ),
+        ),
+      { ids: tokenIds, baseSheet: lyra },
+    );
+    check(
+      'Tablero: las fichas con foto y sin mini personalizada dibujan siempre la mini pixel (en Foto, sin modo y en Mini pixel)',
+      boardCheck.painted &&
+        boardCheck.art.every(
+          art => art && art.creature === null && art.figure === boardCheck.expected && art.hasSprite,
+        ),
+      JSON.stringify(boardCheck),
+    );
+  } finally {
+    await boardContext.close();
   }
 }
 

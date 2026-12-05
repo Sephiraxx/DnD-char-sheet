@@ -795,6 +795,8 @@
       )
         throw Error('Foto de personaje inválida. Usá una imagen desde Editar foto.');
     }
+    if (o.portraitMode !== undefined && o.portraitMode !== 'photo' && o.portraitMode !== 'mini')
+      throw Error('Modo de retrato inválido. Elegí Foto o Mini pixel.');
     if (root.Classes) root.Classes.validate(o);
     if (root.Campaign) root.Campaign.validate(o);
     if (root.Defenses) root.Defenses.validate(o);

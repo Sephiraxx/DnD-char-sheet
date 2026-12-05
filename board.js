@@ -1090,12 +1090,11 @@
 
   // ---------- Dibujo ----------
   function info(t) {
-    // Datos vivos de la ficha: PG, estados, retrato, turno.
+    // Datos vivos de la ficha: PG, estados, miniatura, turno.
     const out = {
       ring: null,
       dead: false,
       conditions: [],
-      portrait: '',
       turn: false,
       status: '',
       speed: 30,
@@ -1117,7 +1116,6 @@
         if (!x.broken) {
           out.ring = x.maxHP ? Math.max(0, Math.min(1, (x.hp ?? x.maxHP) / x.maxHP)) : null;
           out.conditions = x.conditions;
-          out.portrait = x.portrait;
           out.traits = x.boardTraits;
           out.miniature ||= x.miniature;
           out.name = x.name || row.name;
@@ -1149,13 +1147,16 @@
     if (playerView() && t.kind === 'monster') out.ring = t.show_hp ? (t.hp_fraction ?? out.ring) : null;
     return out;
   }
-  // Resumen de la ficha (PG, retrato…): se calcula una vez por versión, no en cada cuadro.
+  // Resumen de la ficha (PG, miniatura…): se calcula una vez por versión, no en cada cuadro.
   const summaries = new Map();
   function summary(row) {
     const key = row.id + '@' + row.updated_at;
     if (!summaries.has(key)) {
       for (const k of summaries.keys()) if (k.startsWith(row.id + '@')) summaries.delete(k);
-      summaries.set(key, PartyView.boardSummary(row));
+      const x = PartyView.boardSummary(row);
+      if (!x.broken && !x.miniature && Miniatures.initial)
+        x.miniature = Miniatures.initial(row.data || { race: x.race, classId: x.cls });
+      summaries.set(key, x);
     }
     return summaries.get(key);
   }
@@ -5475,7 +5476,7 @@
   function creatureFor(t, appearance = info(t)) {
     if (!['monster', 'npc'].includes(t.kind)) return null;
     if (BC.isRaceModel(t.creature_model)) return null;
-    if (!t.creature_model && (appearance.miniature || appearance.portrait)) return null;
+    if (!t.creature_model && appearance.miniature) return null;
     return CreatureMiniatures.selection(t.name, t.creature_model, t.model_form, t.size);
   }
   function creaturePack(model) {
@@ -5616,7 +5617,6 @@
       }
     const creature = model?.id,
       figure = drawnFigure(t, d);
-    const portrait = !t.creature_model && !figure && portraitImg(d.portrait);
     const pack = figure ? characterPack.get(Miniatures.appearanceKey(figure)) : creaturePack(model);
     const facing = BC.heading(S.rotationPreview.get(t.id) ?? tokenPos(t).facing ?? t.facing);
     const rotation =
@@ -5652,7 +5652,6 @@
       const base = Miniatures.creatureSprite(creature, t.size || 1, { ...model, layer: 'fixture' });
       fixture = { image: base, anchor: base.anchor };
     }
-    if (portrait) frame = null;
     const lift = landingAmount(t, now),
       zoom = 1 + 0.06 * lift;
     const rise = (t.elev > 0 ? CELL * 0.16 : 0) + (lift * 6) / S.view.s;
@@ -5692,7 +5691,6 @@
       d,
       sprite: frame?.image,
       frame,
-      portrait,
       fixture,
       bounds: boundsFor(frame),
       previous: current?.previous,
@@ -5778,7 +5776,7 @@
     ctx.restore();
   }
   function drawToken(
-    { t, foot, d, sprite, frame, portrait, bounds, fixture, previous, prevBounds, blend, direction, motion },
+    { t, foot, d, sprite, frame, bounds, fixture, previous, prevBounds, blend, direction, motion },
     opacity = 1,
     silhouette = false,
   ) {
@@ -5809,9 +5807,6 @@
       const turn = direction * 0.045;
       if (previous) drawFrame(previous, prevBounds, 1 - blend, turn * blend);
       drawFrame(frame, bounds, blend, -turn * (1 - blend));
-    } else if (portrait) {
-      ctx.drawImage(portrait, bounds.x, bounds.y, bounds.w, bounds.h);
-      if (motion?.flash) Motion.flash(ctx, portrait, bounds.x, bounds.y, bounds.w, bounds.h, motion.flash);
     } else if (!silhouette) {
       const glyph = isPartyToken(t) ? d.cls : globalThis.Sigils?.forName(t.name);
       const hasGlyph =
@@ -11446,7 +11441,7 @@
         const sameModel = t && model === (t.creature_model || null) && form === (t.model_form ?? null);
         const appearance = t && info(t);
         const selected =
-          modelField && !BC.isRaceModel(model) && (model || !(appearance?.miniature || appearance?.portrait))
+          modelField && !BC.isRaceModel(model) && (model || !appearance?.miniature)
             ? CreatureMiniatures.selection(name, model, form)
             : null;
         const patch = {
@@ -11535,7 +11530,7 @@
     const appearance = t && info(t);
     function selection(value, initial = false) {
       if (BC.isRaceModel(miniature.value)) return null;
-      if (!miniature.value && (appearance?.miniature || appearance?.portrait)) return null;
+      if (!miniature.value && appearance?.miniature) return null;
       return CreatureMiniatures.selection(name.value, miniature.value, value, initial ? t?.size : undefined);
     }
     function syncSize(model) {
