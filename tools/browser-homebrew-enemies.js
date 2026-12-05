@@ -823,4 +823,311 @@ module.exports = async function homebrewEnemies(browser, base, check, errors) {
   } finally {
     await context.close();
   }
+  await checkSlowStagedLaunch(browser, base, check, errors);
 };
+
+async function checkSlowStagedLaunch(browser, base, check, errors) {
+  const { context, page: dm, filled } = await screenContext(browser, { viewport: desktop, errors });
+  context.setDefaultTimeout(15000);
+  dm.on('console', message => {
+    if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico'))
+      errors.push('Lanzamiento lento (DM): ' + message.text());
+  });
+  filled.characters = filled.characters.slice(0, 1);
+  filled.combatants = filled.combatants.slice(0, 1);
+  filled.secrets = [];
+  filled.enemyNpcs = [];
+  filled.encounter = null;
+
+  const encId = 'enc-slow';
+  const encounter = {
+    id: encId,
+    name: 'Guardia infernal',
+    style: 'battle',
+    cry: '',
+    theme: '',
+    launched: false,
+    monsters: [
+      { uid: 'u-cult', monsterId: 'cultist', name: 'Sectario', hp: 9, ac: 12, initMod: 1 },
+      { uid: 'u-imp', monsterId: 'imp', name: 'Diablillo', hp: 10, ac: 13, initMod: 3 },
+      { uid: 'u-mage', monsterId: 'mage', name: 'Mago', hp: 40, ac: 12, initMod: 2 },
+    ],
+  };
+  const encounters = [{ id: encId, revision: 1, data: encounter }];
+  const stagedCoords = {
+    'staged-cult': { x: 4, y: 4 },
+    'staged-imp': { x: 8, y: 6 },
+    'staged-mage': { x: 12, y: 5 },
+  };
+  const tokens = [
+    { id: 'lyra-token', kind: 'pc', character_id: 'pc-1', name: 'Lyra', map_id: 'cueva', size: 1, x: 2, y: 6 },
+    {
+      id: 'staged-cult',
+      kind: 'monster',
+      name: 'Sectario',
+      map_id: 'cueva',
+      size: 1,
+      x: 4,
+      y: 4,
+      hidden: true,
+      stage: `enc:${encId}:u-cult`,
+      combatant_id: null,
+    },
+    {
+      id: 'staged-imp',
+      kind: 'monster',
+      name: 'Diablillo',
+      map_id: 'cueva',
+      size: 1,
+      x: 8,
+      y: 6,
+      hidden: true,
+      stage: `enc:${encId}:u-imp`,
+      combatant_id: null,
+    },
+    {
+      id: 'staged-mage',
+      kind: 'monster',
+      name: 'Mago',
+      map_id: 'cueva',
+      size: 1,
+      x: 12,
+      y: 5,
+      hidden: true,
+      stage: `enc:${encId}:u-mage`,
+      combatant_id: null,
+    },
+  ];
+  const board = {
+    board: { map_id: 'cueva' },
+    maps: [{ id: 'cueva', name: 'Cueva', grid: { cols: 24, rows: 16 }, fog: { on: false } }],
+    tokens,
+  };
+  const boardAddedTokens = [];
+  let serial = 0;
+  let boardPage;
+
+  const notifyParty = () =>
+    boardPage?.evaluate(() => window.boardOnParty?.('combatants', { eventType: 'INSERT' })).catch(() => {});
+  const notifyToken = token =>
+    boardPage
+      ?.evaluate(row => window.boardOnBoard?.('map_tokens', { eventType: 'UPDATE', new: row }), structuredClone(token))
+      .catch(() => {});
+
+  await context.exposeFunction('slowLaunchServer', async (method, ...args) => {
+    switch (method) {
+      case 'party':
+        return structuredClone(filled);
+      case 'board':
+        return structuredClone(board);
+      case 'encounters':
+        return structuredClone(encounters);
+      case 'saveEncounter': {
+        const [, id, data] = args;
+        const row = { id, data, revision: encounters[0].revision + 1 };
+        encounters[0] = row;
+        return row;
+      }
+      case 'staged':
+        return structuredClone(tokens.filter(t => t.stage?.startsWith('enc:' + args[1] + ':')));
+      case 'plainMonster': {
+        const [, combatant, profile] = args;
+        const row = { ...combatant, id: 'plain-' + ++serial, monster_id: profile.monster_id, status: 'ileso' };
+        filled.combatants.push(row);
+        notifyParty();
+        return row;
+      }
+      case 'createSheet': {
+        await new Promise(r => setTimeout(r, 3700));
+        const [table, data] = args;
+        const id = 'temp-sheet-' + ++serial;
+        filled.enemyNpcs.push({ id, owner_id: table.dm_id, name: data.name, data, updated_at: String(serial) });
+        return id;
+      }
+      case 'tracker': {
+        const [id, init, hidden] = args;
+        const row = filled.enemyNpcs.find(x => x.id === id);
+        filled.combatants.push({
+          id,
+          name: row.name,
+          character_id: id,
+          kind: 'monster',
+          init,
+          hidden: !!hidden,
+          status: 'ileso',
+        });
+        filled.secrets.push({
+          combatant_id: id,
+          hp: row.data.hp,
+          max_hp: row.data.block.hp,
+          ac: row.data.block.ac,
+        });
+        notifyParty();
+        return id;
+      }
+      case 'link': {
+        const [, links] = args;
+        for (const l of links) {
+          const token = tokens.find(t => t.stage === l.stage);
+          if (!token) continue;
+          if (l.npcId) {
+            const row = filled.enemyNpcs.find(r => r.id === l.npcId);
+            Object.assign(token, {
+              ...l.appearance,
+              combatant_id: l.combatantId,
+              character_id: row.id,
+              name: row.name,
+              label: l.label ?? token.label,
+              hidden: false,
+              updated_at: new Date().toISOString(),
+            });
+          } else {
+            Object.assign(token, {
+              combatant_id: l.combatantId,
+              name: l.name,
+              label: l.label,
+              hidden: !!l.hidden,
+              updated_at: new Date().toISOString(),
+            });
+            for (let i = tokens.length - 1; i >= 0; i--) {
+              if (tokens[i].id !== token.id && tokens[i].combatant_id === l.combatantId) tokens.splice(i, 1);
+            }
+          }
+          notifyToken(token);
+        }
+        return null;
+      }
+      case 'boardAddTokens': {
+        const [rows] = args;
+        boardAddedTokens.push(...structuredClone(rows));
+        const created = rows.map(r => ({ ...r, id: 'auto-' + ++serial }));
+        tokens.push(...created);
+        return structuredClone(created);
+      }
+      case 'updateToken': {
+        const [id, patch] = args;
+        const token = tokens.find(t => t.id === id);
+        if (!token) return [];
+        Object.assign(token, patch, { updated_at: new Date().toISOString() });
+        return [structuredClone(token)];
+      }
+      case 'removeToken': {
+        const [id] = args;
+        const i = tokens.findIndex(t => t.id === id);
+        if (i >= 0) tokens.splice(i, 1);
+        return null;
+      }
+      default:
+        return null;
+    }
+  });
+
+  try {
+    boardPage = await context.newPage();
+    boardPage.on('pageerror', e => errors.push('Lanzamiento lento (Tablero): ' + e.message));
+    await boardPage.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+          `
+          const slowService = method => (...args) => slowLaunchServer(method, ...args);
+          Object.assign(Cloud, {
+            enabled: true,
+            user: async () => ({ id: 'dm' }),
+            party: slowService('party'),
+            board: slowService('board'),
+            preparedEncounters: slowService('encounters'),
+            subscribe: async (_, handler) => {
+              window.boardOnParty = handler;
+              return () => {};
+            },
+            subscribeBoard: async (_, handler) => {
+              window.boardOnBoard = handler;
+              return { send() {}, close() {} };
+            },
+            addTokens: slowService('boardAddTokens'),
+            updateToken: slowService('updateToken'),
+            removeToken: slowService('removeToken'),
+            hiddenTurnsReady: async () => true,
+            spellZones: async () => [],
+            libraryBooks: async () => [],
+            libraryEntries: async () => [],
+          });`,
+      }),
+    );
+    await boardPage.goto(base + dmUrl().replace('dm.html', 'board.html'));
+    await boardPage.waitForFunction(
+      () =>
+        window.Board?._state().mapId === 'cueva' &&
+        typeof window.boardOnParty === 'function' &&
+        typeof window.boardOnBoard === 'function',
+    );
+
+    await dm.goto(base + dmUrl());
+    await dm.evaluate(() => {
+      const slowService =
+        method =>
+        (...args) =>
+          slowLaunchServer(method, ...args);
+      Object.assign(Cloud, {
+        hasSession: () => true,
+        libraryBooks: async () => [],
+        libraryEntries: async () => [],
+        createEnemyNpc: slowService('createSheet'),
+        addEnemyNpcToInitiative: slowService('tracker'),
+        addCombatant: slowService('plainMonster'),
+        board: slowService('board'),
+        preparedEncounters: slowService('encounters'),
+        savePreparedEncounter: slowService('saveEncounter'),
+        stagedTokens: slowService('staged'),
+        linkStaged: slowService('link'),
+      });
+      return Promise.all([Homebrew.load(), Encounters.sync()]);
+    });
+
+    await dm.getByRole('tab', { name: 'Preparar', exact: true }).click();
+    const card = dm.locator(`details.prepared[data-id="${encId}"]`);
+    if (!(await card.evaluate(d => d.open))) await card.locator('summary').click();
+    await card.locator('[data-action=prep-launch]').click();
+    await dm.waitForFunction(id => Encounters.get(id)?.launched, encId, { timeout: 15000 });
+    await boardPage.waitForFunction(
+      () => Board._state().party?.combatants?.filter(c => c.kind === 'monster').length === 3,
+      null,
+      { timeout: 15000 },
+    );
+    await boardPage.waitForTimeout(400);
+
+    const boardMonsters = await boardPage.evaluate(() => Board._state().tokens.filter(t => t.kind === 'monster'));
+    const serverMonsters = tokens.filter(t => t.kind === 'monster');
+    const allMatchStaged =
+      boardMonsters.length === 3 &&
+      serverMonsters.length === 3 &&
+      boardAddedTokens.length === 0 &&
+      filled.enemyNpcs.length === 1 &&
+      filled.enemyNpcs[0].data?.combatSheet?.temp === true &&
+      Object.entries(stagedCoords).every(([id, pos]) => {
+        const b = boardMonsters.find(t => t.id === id);
+        const s = serverMonsters.find(t => t.id === id);
+        return (
+          b &&
+          s &&
+          b.x === pos.x &&
+          b.y === pos.y &&
+          s.x === pos.x &&
+          s.y === pos.y &&
+          !b.hidden &&
+          !s.hidden &&
+          Boolean(b.combatant_id) &&
+          b.combatant_id === s.combatant_id
+        );
+      });
+    check(
+      'Encuentros preparados: lanzar con ficha temporal lenta no duplica las fichas en el tablero',
+      allMatchStaged,
+      JSON.stringify({ boardAddedTokens, boardMonsters, serverMonsters }),
+    );
+  } finally {
+    await context.close();
+  }
+}

@@ -248,38 +248,32 @@ const Encounters = (() => {
 
   const initials = n =>
     typeof BoardCore !== 'undefined' ? BoardCore.initials(n) : String(n).slice(0, 2).toUpperCase();
-  // Si el DM dejó el encuentro colocado en un mapa, las criaturas aparecen ahí (y se ofrece mostrar ese mapa).
-  async function placeOnBoard(enc, links) {
-    let staged;
+  async function readStaged(encId) {
     try {
-      staged = await Cloud.stagedTokens(current, enc.id);
+      return await Cloud.stagedTokens(current, encId);
     } catch {
-      return false; // Sin tablero (migraciones 008/010): el encuentro se lanza igual.
+      return []; // Sin tablero (migraciones 008/010): el encuentro se lanza igual.
     }
-    if (!staged.length) return false;
-    const matched = links.filter(l => staged.some(s => s.stage === l.stage));
-    let warned = false;
+  }
+  async function linkStagedOne(link) {
     try {
-      await Cloud.linkStaged(current, matched);
+      await Cloud.linkStaged(current, [link]);
+      return false;
     } catch (err) {
       if (
         typeof BoardCore !== 'undefined' &&
-        matched.some(l => BoardCore.isRaceModel(l.appearance?.creature_model)) &&
+        BoardCore.isRaceModel(link.appearance?.creature_model) &&
         BoardCore.isRaceModelCheckError(err)
       ) {
-        await Cloud.linkStaged(
-          current,
-          matched.map(l =>
-            BoardCore.isRaceModel(l.appearance?.creature_model)
-              ? { ...l, appearance: { ...l.appearance, creature_model: null } }
-              : l,
-          ),
-        );
-        warned = BoardCore.warnRaceMigration(toast);
-      } else {
-        throw err;
+        await Cloud.linkStaged(current, [{ ...link, appearance: { ...link.appearance, creature_model: null } }]);
+        return BoardCore.warnRaceMigration(toast);
       }
+      throw err;
     }
+  }
+  // Si el DM dejó el encuentro colocado en otro mapa, se ofrece mostrarlo en la mesa.
+  async function showStagedMap(enc, staged) {
+    if (!staged.length) return;
     const maps = [...new Set(staged.map(s => s.map_id))];
     try {
       const b = await Cloud.board(current);
@@ -293,7 +287,6 @@ const Encounters = (() => {
     } catch (e) {
       toast(e.message);
     }
-    return warned;
   }
   async function launch(id, askInitiative = true) {
     const enc = get(id);
@@ -303,7 +296,7 @@ const Encounters = (() => {
     let progress = launches.get(key);
     if (progress?.pending) return;
     if (progress?.revision !== revision) {
-      progress = { revision, links: new Map(), sheets: new Map(), names: new Map() };
+      progress = { revision, links: new Map(), linked: new Set(), sheets: new Map(), names: new Map() };
       launches.set(key, progress);
     }
     progress.pending = true;
@@ -343,22 +336,36 @@ const Encounters = (() => {
     const requestIndividual = askInitiative && !(active && custom);
     if (requestIndividual && custom) await encounterChange(() => Cloud.setInitiativeOrder(current, 'individual', []));
     await actions['init-party']();
+    if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
+    const staged = await readStaged(enc.id);
+    const linkMember = async (uid, link) => {
+      if (progress.linked.has(uid) || !staged.some(s => s.stage === link.stage)) return;
+      if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
+      if (await linkStagedOne(link)) progress.raceWarned = true;
+      progress.linked.add(uid);
+    };
     await encounterChange(async () => {
       const groups = new Map();
       for (const m of members) {
-        if (progress.links.has(m.uid)) continue;
+        if (progress.links.has(m.uid)) {
+          await linkMember(m.uid, progress.links.get(m.uid));
+          continue;
+        }
         if (!m.npcId) {
           groups.set(m.name, [...(groups.get(m.name) || []), m]);
           continue;
         }
+        if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
         const row = npcs.get(m.npcId);
-        progress.links.set(m.uid, {
+        const link = {
           stage: 'enc:' + enc.id + ':' + m.uid,
           combatantId: await DmFriendlyUI.addToTracker(row.id),
           npcId: row.id,
           name: row.name,
           label: initials(row.name),
-        });
+        };
+        progress.links.set(m.uid, link);
+        await linkMember(m.uid, link);
       }
       for (const [name, ms] of groups) {
         const pending = ms.filter(m => !progress.names.has(m.uid));
@@ -371,6 +378,10 @@ const Encounters = (() => {
           : [];
         pending.forEach((m, i) => progress.names.set(m.uid, names[i]));
         for (const m of ms) {
+          if (progress.links.has(m.uid)) {
+            await linkMember(m.uid, progress.links.get(m.uid));
+            continue;
+          }
           if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
           const name = progress.names.get(m.uid);
           const template = templates.get(m.uid);
@@ -385,13 +396,15 @@ const Encounters = (() => {
               row = await HomebrewEnemyUI.createSheet(campaign, sheet);
               progress.sheets.set(m.uid, row);
             }
-            progress.links.set(m.uid, {
+            const link = {
               stage: 'enc:' + enc.id + ':' + m.uid,
               combatantId: await DmFriendlyUI.addToTracker(row.id, false, row),
               npcId: row.id,
               label: initials(row.name),
               appearance: BoardCore.blockTokenAppearance(row.data.block, { raceModel: true }),
-            });
+            };
+            progress.links.set(m.uid, link);
+            await linkMember(m.uid, link);
             continue;
           }
           const block = m.monsterId && MonsterUI.byId(m.monsterId);
@@ -402,18 +415,20 @@ const Encounters = (() => {
               ? MonsterUI.profile(block, m.hp)
               : { hp: m.hp, max_hp: m.hp, ac: m.ac, saves: m.saves || {}, monster_id: m.monsterId || null },
           );
-          progress.links.set(m.uid, {
+          const link = {
             stage: 'enc:' + enc.id + ':' + m.uid,
             combatantId: added.id,
             name,
             label: initials(name),
-          });
+          };
+          progress.links.set(m.uid, link);
+          await linkMember(m.uid, link);
         }
       }
     });
     if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
     if (!progress.placed) {
-      progress.raceWarned = await placeOnBoard(enc, [...progress.links.values()]);
+      await showStagedMap(enc, staged);
       progress.placed = true;
     }
     if (!progress.announced) {

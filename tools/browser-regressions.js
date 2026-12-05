@@ -2377,7 +2377,8 @@ async function main() {
         const [encounter] = Encounters.list();
         return encounter.monsters.map(row => ({ map_id: 'map', stage: 'enc:' + encounter.id + ':' + row.uid }));
       };
-      Cloud.linkStaged = async (id, links) => (window.stagedNpcLinks = links);
+      window.stagedNpcLinks = [];
+      Cloud.linkStaged = async (id, links) => window.stagedNpcLinks.push(...links);
       Cloud.board = async () => ({ maps: [{ id: 'map', name: 'Bosque' }], board: { map_id: 'map' } });
     });
     await dm.getByRole('tab', { name: 'Preparar' }).click();

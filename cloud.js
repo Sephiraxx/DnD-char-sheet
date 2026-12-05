@@ -1496,13 +1496,25 @@
           );
         continue;
       }
-      check(
-        await c
-          .from('map_tokens')
-          .update({ combatant_id: l.combatantId, name: l.name, label: l.label, hidden: !!l.hidden })
-          .eq('campaign_id', campaignId)
-          .eq('stage', l.stage),
-      );
+      const patch = { combatant_id: l.combatantId, name: l.name, label: l.label, hidden: !!l.hidden };
+      const dropOthers = async keep => {
+        if (!keep.length) return;
+        let q = c.from('map_tokens').delete().eq('campaign_id', campaignId).eq('combatant_id', l.combatantId);
+        for (const id of keep) q = q.neq('id', id);
+        check(await q);
+      };
+      const updateStaged = () =>
+        c.from('map_tokens').update(patch).eq('campaign_id', campaignId).eq('stage', l.stage).select('id');
+      let res = await updateStaged();
+      if (res.error && (res.error.code === '23505' || /duplicate|unique/i.test(res.error.message || ''))) {
+        const keep = check(
+          await c.from('map_tokens').select('id').eq('campaign_id', campaignId).eq('stage', l.stage),
+        ).map(r => r.id);
+        await dropOthers(keep);
+        res = await updateStaged();
+      }
+      const updated = check(res);
+      await dropOthers(updated.map(r => r.id));
     }
   }
   async function uploadMapImage(campaignId, blob, ext = 'webp') {
