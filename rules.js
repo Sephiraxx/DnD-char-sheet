@@ -755,6 +755,21 @@
       if (o.enemyNpc !== true || o.friendlyNpc || !o.block || !Array.isArray(o.customSpells) || !root.Homebrew) fail();
       root.Homebrew.validateBlock(o.block, allSpells(o));
     }
+    if (o.combatSheet !== undefined) {
+      if (
+        o.enemyNpc !== true ||
+        o.friendlyNpc ||
+        !o.combatSheet ||
+        typeof o.combatSheet !== 'object' ||
+        Array.isArray(o.combatSheet) ||
+        Object.keys(o.combatSheet).some(k => !['temp', 'monsterId'].includes(k)) ||
+        o.combatSheet.temp !== true ||
+        typeof o.combatSheet.monsterId !== 'string' ||
+        !o.combatSheet.monsterId ||
+        o.combatSheet.monsterId.length > 200
+      )
+        fail();
+    }
     if (o.miniature != null && root.Miniatures) {
       const miniature = root.Miniatures.clean(o.miniature);
       if (!miniature) fail();

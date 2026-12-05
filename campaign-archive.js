@@ -56,7 +56,8 @@
         !npc.id ||
         npcIds.has(npc.id) ||
         !object(npc.data) ||
-        (npc.data.friendlyNpc === true) === (npc.data.enemyNpc === true)
+        (npc.data.friendlyNpc === true) === (npc.data.enemyNpc === true) ||
+        npc.data.combatSheet?.temp === true
       )
         invalid();
       root.Rules.validate(structuredClone(npc.data));
@@ -159,7 +160,10 @@
     ]);
     const npcs = [...(p.characters || []), ...(p.enemyNpcs || [])]
       .filter(
-        row => row.owner_id === p.campaign.dm_id && (row.data?.friendlyNpc === true || row.data?.enemyNpc === true),
+        row =>
+          row.owner_id === p.campaign.dm_id &&
+          (row.data?.friendlyNpc === true || row.data?.enemyNpc === true) &&
+          row.data?.combatSheet?.temp !== true,
       )
       .map(row => ({ id: row.id, data: row.data }));
     const npcIds = new Set(npcs.map(npc => npc.id));

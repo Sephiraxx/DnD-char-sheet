@@ -1062,7 +1062,7 @@
     return form;
   }
 
-  function sheetFor(data, campaign, { name, hp } = {}) {
+  function sheetFor(data, campaign, { name, hp, combatSheet } = {}) {
     const block = Homebrew.blockFor(data);
     if (hp != null) block.hp = Math.min(2000, Math.max(1, hp));
     const known = (block.spellcasting?.spells || []).map(s => s.id);
@@ -1070,6 +1070,7 @@
       name,
       campaignSources: campaignSources(campaign),
       homebrew: Homebrew.snapshot({ known }),
+      ...(combatSheet ? { combatSheet } : {}),
     });
   }
 

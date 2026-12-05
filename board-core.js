@@ -1079,7 +1079,7 @@
     return {
       pcs: characters.filter(c => c.data?.friendlyNpc !== true),
       allies: characters.filter(c => c.data?.friendlyNpc === true),
-      enemies: [...(party?.enemyNpcs || [])].sort(byName),
+      enemies: [...(party?.enemyNpcs || [])].filter(c => c.data?.combatSheet?.temp !== true).sort(byName),
     };
   }
   function characterTokenSpec(row, spot, combatant = null) {

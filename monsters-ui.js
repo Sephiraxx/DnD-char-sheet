@@ -19,12 +19,19 @@ const MonsterUI = (() => {
 
   // Bestiario del SRD y, si hay, las criaturas importadas de la biblioteca del DM.
   function load({ sharedOnly = false } = {}) {
+    const normalize = () => window.BestiaryBlocks?.normalizeBestiary?.(window.MonsterData);
     const lib = () => {
       if (window.BookContentData) {
         const ids = new Set(window.MonsterData.map(m => m.id));
         window.MonsterData.push(...window.BookContentData.monsters.filter(m => !ids.has(m.id)));
       }
-      return Promise.all([!sharedOnly && typeof LibraryUI !== 'undefined' ? LibraryUI.attach() : null, homebrew()]);
+      normalize();
+      return Promise.all([
+        !sharedOnly && typeof LibraryUI !== 'undefined' ? LibraryUI.attach() : null,
+        homebrew(),
+      ]).then(() => {
+        normalize();
+      });
     };
     // Criaturas homebrew de la cuenta: se suman al bestiario con su colección.
     const homebrew = () => {
@@ -375,8 +382,11 @@ const MonsterUI = (() => {
       const campaign = party?.campaign;
       for (const [id, n] of items) {
         const m = byId(id);
-        const data = m.homebrew?.data;
-        const structured = Homebrew.hasCreatureBlock(data);
+        const hbData = m.homebrew?.data;
+        const isHomebrewBlock = Homebrew.hasCreatureBlock(hbData);
+        const isTempBestiary = !isHomebrewBlock && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m);
+        const structured = isHomebrewBlock || isTempBestiary;
+        const data = isHomebrewBlock ? hbData : isTempBestiary ? BestiaryBlocks.toCreature(m) : null;
         if (structured) await OfficialContent.ready();
         const spawned = pick.spawned.get(id) || [];
         if (structured) pick.spawned.set(id, spawned);
@@ -388,7 +398,11 @@ const MonsterUI = (() => {
             if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
             let item = spawned[i];
             if (!item) {
-              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, { name: names.shift().slice(0, 100), hp });
+              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, {
+                name: names.shift().slice(0, 100),
+                hp,
+                ...(isTempBestiary ? { combatSheet: { temp: true, monsterId: m.id } } : {}),
+              });
               item = { row: await HomebrewEnemyUI.createSheet(campaign, sheet) };
               spawned.push(item);
             }
@@ -770,7 +784,12 @@ const MonsterUI = (() => {
   async function askSave(entryId, kind, name) {
     const { e, a } = findAction(entryId, kind, name);
     const [ability, dc, success] = a.dc;
-    const parts = (a.dmg || []).map(([d, type]) => ({ type, ...rollDice(d) })),
+    // Un ataque con salvación (aguijón, mordisco…) alcanza a un objetivo: nadie viene marcado de antemano.
+    const single = a.atk !== undefined;
+    const saveDmg = Object.hasOwn(a, 'saveDmg')
+      ? a.saveDmg
+      : (window.BestiaryBlocks?.resolveActionSave?.(a).saveDmg ?? a.dmg ?? []);
+    const parts = (saveDmg || []).map(([d, type]) => ({ type, ...rollDice(d) })),
       rolled = parts.reduce((t, p) => t + p.total, 0),
       text = parts.map(p => `${p.rolls.join('+') || '—'}${p.mod ? ' ' + sign(p.mod) : ''} ${p.type}`).join(' · ');
     const ts = targets(),
@@ -779,8 +798,8 @@ const MonsterUI = (() => {
     modal(
       `${e.name}: ${a.n}`,
       `<p class="small">${esc(a.d)}</p><p>Salvación de <b>${ABIL_ES[ability] || ability}</b> · CD <b>${dc}</b>${success === 'half' ? ' · mitad si la superan' : ''}</p>
-      ${ts.length ? `<fieldset class="target-list"><legend>Quiénes quedan en el área</legend>${ts.map(t => `<label class="check"><input type="checkbox" name="who" value="${esc(t.id)}" checked>${esc(t.name)}</label>`).join('')}</fieldset>` : '<p class="muted">No hay fichas en la mesa.</p>'}
-      ${creatures.length && (a.dmg || []).length ? `<fieldset class="target-list"><legend>Otras criaturas en el área (fuego amigo)</legend>${creatures.map(c => `<label class="check"><input type="checkbox" name="foe" value="${esc(c.id)}">${esc(c.name)}</label>`).join('')}<p class="small">Sus salvaciones quedan en «Salvaciones pendientes» para tirarlas con su bono.</p></fieldset>` : ''}
+      ${ts.length ? `<fieldset class="target-list"><legend>${single ? '¿A quién impactó?' : 'Quiénes quedan en el área'}</legend>${ts.map(t => `<label class="check"><input type="checkbox" name="who" value="${esc(t.id)}" ${single ? '' : 'checked'}>${esc(t.name)}</label>`).join('')}</fieldset>` : '<p class="muted">No hay fichas en la mesa.</p>'}
+      ${creatures.length && parts.length ? `<fieldset class="target-list"><legend>Otras criaturas en el área (fuego amigo)</legend>${creatures.map(c => `<label class="check"><input type="checkbox" name="foe" value="${esc(c.id)}">${esc(c.name)}</label>`).join('')}<p class="small">Sus salvaciones quedan en «Salvaciones pendientes» para tirarlas con su bono.</p></fieldset>` : ''}
       ${parts.length ? `<p class="small">Daño tirado: ${esc(text)} = <b>${rolled}</b></p>${field('Daño (cambialo si tiraste dados físicos o querés bajarlo)', 'damage', rolled, 'number', 'min="0" max="9999" inputmode="numeric"')}<label class="check"><input type="checkbox" name="publicRoll">Mostrar tirada de daño a la mesa</label>` : ''}
       <p class="small">${parts.length ? 'Cada jugador tira su salvación y su ficha se aplica el daño completo o la mitad. Los resultados llegan a «En la mesa».' : 'Las respuestas llegan a «En la mesa» con éxito o fallo.'}</p>`,
       async fd => {

@@ -128,11 +128,12 @@ function tracker() {
   const enc = party?.encounter;
   const entries = Cloud.order(party?.combatants || [], enc?.active).map(c => {
     const x = sec.get(c.id) || {};
+    const enemyRow = c.character_id ? party?.enemyNpcs?.find(r => r.id === c.character_id) : null;
     return {
       id: c.id,
       kind: c.kind,
       characterId: c.character_id,
-      monsterId: x.monster_id || null,
+      monsterId: x.monster_id || enemyRow?.data?.combatSheet?.monsterId || null,
       name: c.name,
       init: c.init,
       dex: c.tiebreak,
@@ -207,6 +208,7 @@ async function open(id) {
     unsubscribe = stop;
     syncPrepared();
     refreshEnemyDamage();
+    cleanupOrphanTempSheets(id);
   } catch (e) {
     if (id !== current) return;
     error = e.message;
@@ -229,6 +231,113 @@ async function refresh() {
     error = e.message;
   }
   draw();
+}
+let orphanCleanupJob = Promise.resolve();
+function cleanupOrphanTempSheets(tableId) {
+  orphanCleanupJob = orphanCleanupJob
+    .catch(() => {})
+    .then(async () => {
+      if (tableId !== current || !party?.viewerIsDM) return;
+      const inUse = new Set((party.combatants || []).map(c => c.character_id).filter(Boolean));
+      const orphans = (party.enemyNpcs || []).filter(row => FriendlyNPC.isTempCombatSheet(row) && !inUse.has(row.id));
+      if (!orphans.length) return;
+      for (const row of orphans) {
+        if (tableId !== current) return;
+        await Cloud.removeCharacter(row.id);
+        party.enemyNpcs = (party.enemyNpcs || []).filter(c => c.id !== row.id);
+      }
+      if (tableId === current) draw();
+    })
+    .catch(() => {});
+  return orphanCleanupJob;
+}
+async function removeCombatantEntry(entryId) {
+  const entry = tracker().entries.find(x => x.id === entryId);
+  const row = entry?.characterId ? characterById(entry.characterId) : null;
+  const tempSheetId = row && FriendlyNPC.isTempCombatSheet(row) ? row.id : null;
+  if (tempSheetId) {
+    const panel = $('#dm-ally-control');
+    const frame = panel?.querySelector('iframe');
+    if (frame?.dataset.ally === tempSheetId) {
+      frame.dataset.ally = '';
+      frame.src = 'about:blank';
+      if (panel.open) panel.close();
+    }
+  }
+  await Cloud.removeCombatant(entryId);
+  if (tempSheetId) await Cloud.removeCharacter(tempSheetId);
+}
+const promoting = new Set();
+async function promoteMonsterToSheet(entryId) {
+  if (!current || !party || promoting.has(entryId)) return;
+  promoting.add(entryId);
+  try {
+    const tableId = current;
+    const oldCombatant = (party.combatants || []).find(c => c.id === entryId);
+    if (!oldCombatant || oldCombatant.kind !== 'monster' || oldCombatant.character_id)
+      throw Error('Esa criatura ya tiene ficha o no se puede convertir.');
+    const oldSecret = (party.secrets || []).find(s => s.combatant_id === entryId);
+    await MonsterUI.load();
+    await OfficialContent.ready();
+    if (tableId !== current) throw Error('Volvé a abrir la mesa de esta criatura.');
+    const m = (oldSecret?.monster_id && MonsterUI.byId(oldSecret.monster_id)) || MonsterUI.byName(oldCombatant.name);
+    if (!m || typeof BestiaryBlocks === 'undefined' || !BestiaryBlocks.qualifies(m))
+      throw Error('Esta criatura no tiene conjuros ni acciones de área.');
+    const creature = BestiaryBlocks.toCreature(m);
+    const maxHp = Math.min(2000, Math.max(1, oldSecret?.max_hp ?? m.hp));
+    const curHp = Math.min(maxHp, Math.max(0, oldSecret?.hp ?? maxHp));
+    const sheet = HomebrewEnemyUI.sheetFor(creature, party.campaign, {
+      name: oldCombatant.name.slice(0, 100),
+      hp: maxHp,
+      combatSheet: { temp: true, monsterId: m.id },
+    });
+    sheet.hp = curHp;
+    sheet.conditions = [...(oldCombatant.conditions || [])];
+    Rules.validate(sheet);
+    await encounterChange(async () => {
+      const row = await HomebrewEnemyUI.createSheet(party.campaign, sheet);
+      let movedTokens = false;
+      try {
+        await Cloud.addEnemyNpcToInitiative(row.id, oldCombatant.init ?? null, Boolean(oldCombatant.hidden));
+        await Cloud.updateCombatant(row.id, {
+          tiebreak: oldCombatant.tiebreak ?? 0,
+          conditions: oldCombatant.conditions || [],
+          ...(oldCombatant.turn_priority != null ? { turn_priority: oldCombatant.turn_priority } : {}),
+          ...(oldCombatant.round_priority != null ? { round_priority: oldCombatant.round_priority } : {}),
+          ...(oldCombatant.board_only ? { board_only: true } : {}),
+          ...(oldCombatant.created_at ? { created_at: oldCombatant.created_at } : {}),
+        });
+        let board = null;
+        try {
+          board = await Cloud.board(tableId);
+        } catch {}
+        const appearance = typeof BoardCore !== 'undefined' ? BoardCore.blockTokenAppearance(sheet.block) : {};
+        for (const t of board?.tokens || []) {
+          if (t.combatant_id !== oldCombatant.id) continue;
+          await Cloud.updateToken(t.id, {
+            combatant_id: row.id,
+            character_id: row.id,
+            ...(!t.creature_model && appearance.creature_model
+              ? { creature_model: appearance.creature_model, model_form: appearance.model_form }
+              : {}),
+          });
+          movedTokens = true;
+        }
+        if (party.encounter?.current_id === oldCombatant.id) {
+          await Cloud.updateEncounter(tableId, { current_id: row.id });
+        }
+        await Cloud.removeCombatant(oldCombatant.id);
+      } catch (err) {
+        if (!movedTokens) await Cloud.removeCharacter(row.id).catch(() => {});
+        throw err;
+      }
+    });
+    globalThis.Board?.onParty('characters');
+    globalThis.Board?.onParty('combatants');
+    toast('Ficha creada para ' + oldCombatant.name + '.');
+  } finally {
+    promoting.delete(entryId);
+  }
 }
 let enemyDamageJob = Promise.resolve();
 function refreshEnemyDamage() {
@@ -393,7 +502,9 @@ function draw() {
   dmSlot(
     'enemies',
     DmFriendlyUI.card(
-      (party.enemyNpcs || []).map(row => ({ row, x: PV.summarize(row.data) })),
+      (party.enemyNpcs || [])
+        .filter(row => !FriendlyNPC.isTempCombatSheet(row))
+        .map(row => ({ row, x: PV.summarize(row.data) })),
       t.entries,
       true,
     ),
@@ -898,10 +1009,18 @@ function initiativeCard(t) {
         : `${e.max != null ? `${e.hp ?? '—'}/${e.max} PG · ` : ''}CA ${e.ac ?? '—'}${e.status ? ' · ' + esc(STATUS_LABEL[e.status] || e.status) : ''}${e.hidden ? ' · oculta' : ''}${e.conditions.length ? ' · ' + esc(e.conditions.join(', ')) : ''}`;
       const data = `data-entry="${esc(e.id)}"`;
       const name = esc(e.name);
+      const monsterData =
+        e.kind === 'monster' && !e.characterId && e.monsterId && window.MonsterData
+          ? MonsterUI.byId(e.monsterId)
+          : null;
+      const canMakeSheet = Boolean(
+        monsterData && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(monsterData),
+      );
       const controls =
         (e.characterId && (e.kind !== 'pc' || FriendlyNPC.ownedByDM(pc || {}, party.campaign))
           ? dmButton('Controlar', 'npc-control', 'quiet', `data-id="${esc(e.characterId)}"`)
           : '') +
+        (canMakeSheet ? dmButton('Crear ficha', 'monster-make-sheet', 'quiet', data) : '') +
         dmButton('Cambiar iniciativa', 'init-set', 'quiet', data, 'edit') +
         (e.kind !== 'pc' && !e.characterId
           ? `<label class="ui-field">PG de ${name}<input class="ui-control" type="number" data-monster-hp="${esc(e.id)}" value="${e.hp ?? ''}" min="0" max="99999"></label>${dmButton('Estados', 'init-conditions', 'quiet', data)}`
@@ -1520,7 +1639,8 @@ const actions = {
       'Guardar',
     );
   },
-  'init-remove': e => encounterChange(() => Cloud.removeCombatant(e.dataset.entry)),
+  'monster-make-sheet': e => promoteMonsterToSheet(e.dataset.entry),
+  'init-remove': e => encounterChange(() => removeCombatantEntry(e.dataset.entry)),
   'init-conditions': e => {
     const entry = tracker().entries.find(x => x.id === e.dataset.entry);
     modal(
@@ -1543,7 +1663,7 @@ const actions = {
     if (!confirm('¿Vaciar la iniciativa? Se quitan todas las criaturas y personajes del encuentro.')) return;
     return encounterChange(async () => {
       if (party?.encounter?.active) await Cloud.endCombat(current);
-      for (const e of tracker().entries) if (!e.boardOnly) await Cloud.removeCombatant(e.id);
+      for (const e of tracker().entries) if (!e.boardOnly) await removeCombatantEntry(e.id);
       if (party?.encounter?.initiative_mode && party.encounter.initiative_mode !== 'individual')
         await Cloud.setInitiativeOrder(current, 'individual', []);
     });

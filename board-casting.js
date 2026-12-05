@@ -502,7 +502,8 @@
             s.aim = null;
             screen = 'aim';
           }
-          requestAnimationFrame(() => api.focus(s.sp));
+          // Después del lanzamiento la cámara queda donde estaba, salvo que tu ficha haya quedado fuera de la vista.
+          requestAnimationFrame(() => api.focus(s.sp, { onlyIfHidden: true }));
         }
         recents = [s.sp.id, ...recents.filter(id => id !== s.sp.id)].slice(0, 16);
         try {

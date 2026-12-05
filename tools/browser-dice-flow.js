@@ -348,8 +348,43 @@ async function run(browser, base, check, errors) {
     await wiz.mouse.click(foePt.x, foePt.y);
     await wiz.getByRole('button', { name: 'Uso mis propios dados' }).click();
     await wiz.locator('#board-casting [name="physicalD20"]').fill('18');
+    // La jugadora acercó la cámara a mano sobre Lyra: el lanzamiento no debe volver a encuadrar (antes saltaba
+    // al alcance del conjuro). En un mapa chico el tablero puede reajustarse al cambiar el alto del panel, por eso se
+    // mira el zoom elegido y que Lyra siga a la vista.
+    const caster = () =>
+      wiz.evaluate(() => {
+        const S = Board._state(),
+          t = S.tokens.find(k => k.character_id === 'c1'),
+          c = Miniatures.boardCell,
+          cv = document.querySelector('#board');
+        const px = (t.x + 0.5) * c * S.view.s + S.view.x,
+          py = (t.y + 0.5) * c * S.view.s + S.view.y;
+        return { s: S.view.s, visible: px >= 0 && px <= cv.clientWidth && py >= 0 && py <= cv.clientHeight };
+      });
+    await wiz.evaluate(() => {
+      const S = Board._state(),
+        t = S.tokens.find(k => k.character_id === 'c1'),
+        c = Miniatures.boardCell,
+        cv = document.querySelector('#board'),
+        s = 1.6;
+      Object.assign(S.view, {
+        s,
+        x: cv.clientWidth / 2 - (t.x + 0.5) * c * s,
+        y: cv.clientHeight / 3 - (t.y + 0.5) * c * s,
+      });
+      S.touched = true;
+      S.dirty = true;
+    });
+    const viewBefore = await caster();
     await wiz.locator('#board-casting [data-bc="confirm"]').click();
     await wiz.locator('#board-casting .bc-result').waitFor();
+    await wiz.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const viewAfter = await caster();
+    check(
+      'Lanzar: con tu ficha a la vista, la cámara no vuelve a encuadrar después del lanzamiento',
+      viewBefore.visible && viewAfter.visible && Math.abs(viewAfter.s - viewBefore.s) < 0.01,
+      JSON.stringify({ viewBefore, viewAfter }),
+    );
     const hitIdx = {
       atk: broker.timeline.findIndex(x => x.type === 'event' && x.ev.kind === 'attack'),
       dmg: broker.timeline.findIndex(

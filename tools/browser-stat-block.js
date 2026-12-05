@@ -118,6 +118,8 @@ module.exports = async function statBlock(browser, base, check, errors) {
       await target.evaluate(id => BoardPlayer.openCast(id), spell);
       await target.waitForFunction(map => window.Board?._state().mapId === map && Board._state().channel, map);
       await loc.locator('#board-casting .bc-aim').waitFor();
+      // El tablero encuadra el conjuro en el cuadro siguiente: se espera ese cuadro antes de tocar el mapa.
+      await target.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     };
     const confirm = async loc => {
       await loc.locator('#board-casting [data-bc=confirm]').click();
