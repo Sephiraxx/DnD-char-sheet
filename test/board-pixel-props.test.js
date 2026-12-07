@@ -306,3 +306,54 @@ test('batch 06 passes static inspection, renders deterministically without drop 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes(`'./board-pixel-props-06.js'`));
 });
+
+test('batch 07 passes static inspection, renders green-flames deterministically with shadow and ramp, and is wired everywhere', () => {
+  const batchPath = path.join(ROOT, 'board-pixel-props-07.js');
+  const staticCheck = inspect([batchPath]);
+  assert.deepEqual(staticCheck.errors, []);
+  assert.deepEqual(staticCheck.batches[0].ids, ['green-flames']);
+
+  const { A, P, g } = setup();
+  vm.runInContext(fs.readFileSync(batchPath, 'utf8'), g);
+  assert.equal(A.has('green-flames'), true);
+  assert.equal(P.get('green-flames').flat, false);
+  const expectedColors = [
+    [31, 92, 46],
+    [46, 204, 113],
+    [141, 255, 176],
+    [233, 255, 224],
+  ];
+  for (const rot of [0, 1, 2, 3]) {
+    const a = A.render('green-flames', rot),
+      b = A.render('green-flames', rot);
+    assert.deepEqual(a, b, `green-flames rot ${rot}`);
+    assert.deepEqual([a.width, a.height], [38, 38], `green-flames rot ${rot}`);
+    assert.ok(
+      a.data.some((v, i) => i % 4 === 3 && v),
+      `green-flames rot ${rot} non-empty`,
+    );
+    assert.ok(
+      a.data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255),
+      `green-flames rot ${rot} binary alpha`,
+    );
+    let hasShadow = false;
+    const seen = expectedColors.map(() => false);
+    for (let i = 0; i < a.data.length; i += 4) {
+      if (a.data[i + 3] !== 255) continue;
+      if (a.data[i] === 52 && a.data[i + 1] === 53 && a.data[i + 2] === 46) hasShadow = true;
+      expectedColors.forEach(([r, gr, bl], idx) => {
+        if (a.data[i] === r && a.data[i + 1] === gr && a.data[i + 2] === bl) seen[idx] = true;
+      });
+    }
+    assert.ok(hasShadow, `green-flames rot ${rot} must have raised drop shadow`);
+    assert.ok(seen.every(Boolean), `green-flames rot ${rot} must include all green fire ramp tones`);
+  }
+
+  for (const file of ['board.html', 'dm.html', 'board-player.js']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(src.indexOf('board-pixel-props.js') < src.indexOf('board-pixel-props-07.js'), file);
+    assert.ok(src.indexOf('board-pixel-props-07.js') < src.indexOf('board.js'), file);
+  }
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes(`'./board-pixel-props-07.js'`));
+});

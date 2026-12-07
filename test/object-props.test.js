@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, LOGIC } = require('./load');
+
+test('campaign-archive acepta prop:<id> del catálogo solo en objetos y rechaza desconocidos o en criaturas', () => {
+  const g = load([
+    'campaign-mini-models.js',
+    'monster-mini-models.js',
+    'monster-mini-aliases.js',
+    'creature-miniatures.js',
+    'miniature-ancestries.js',
+    'miniature-mesh.js',
+    'miniature-wardrobe.js',
+    'miniatures.js',
+    'board-props.js',
+    'campaign-archive.js',
+  ]);
+  const base = {
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa',
+    settings: {},
+    maps: [{ id: 'm1', name: 'Mapa', grid: {}, terrain: {}, fog: {}, sort: 0 }],
+    active: 'm1',
+    homebrew: [],
+    prepared: [],
+  };
+  const tok = (kind, creature_model) => ({
+    map_id: 'm1',
+    kind,
+    name: 'Edicto',
+    label: 'E',
+    color: '#9e9e9e',
+    x: 1,
+    y: 1,
+    size: 1,
+    hidden: false,
+    elev: 0,
+    ...(kind === 'monster' ? { stage: 'placed' } : {}),
+    creature_model,
+  });
+
+  assert.ok(g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'prop:infernal-writ')] }));
+  assert.ok(g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'prop:green-flames')] }));
+  assert.ok(g.CampaignArchive.validate({ ...base, tokens: [tok('object', null)] }));
+  assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'prop:inexistente')] }));
+  assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'prop:')] }));
+  assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('object', 'prop:toString')] }));
+  assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('monster', 'prop:infernal-writ')] }));
+  assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('npc', 'prop:infernal-writ')] }));
+});
+
+test('la migración 036 permite prop:% solo en objetos y conserva todos los modelos y razas', () => {
+  const g = load();
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const sql036 = fs.readFileSync(path.join(migrations, '036_object_props.sql'), 'utf8');
+  assert.ok(sql036.startsWith('-- Aplicar después de 035_fiend_miniatures.sql.'));
+  assert.ok(
+    sql036.includes('begin;') && sql036.includes("notify pgrst, 'reload schema';") && sql036.includes('commit;'),
+  );
+  const latestFile = fs
+    .readdirSync(migrations)
+    .filter(file => file.endsWith('.sql'))
+    .sort()
+    .reverse()
+    .find(file =>
+      fs.readFileSync(path.join(migrations, file), 'utf8').includes('add constraint map_tokens_creature_model_allowed'),
+    );
+  assert.equal(latestFile, '036_object_props.sql');
+
+  const list = sql036.split('and creature_model in (')[1].split(')')[0];
+  assert.deepEqual(
+    [...list.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(),
+    Object.keys(g.CreatureMiniatures.options).sort(),
+  );
+  assert.ok(sql036.includes("kind in ('npc','monster') and creature_model ~"));
+  assert.ok(sql036.includes("creature_model <> 'race-other'"));
+  assert.ok(sql036.includes("or (kind = 'object' and creature_model like 'prop:%')"));
+  assert.equal(/kind in \('npc','monster'\)[^\n]*prop:%/.test(sql036), false);
+});
+
+test('BoardCore reconoce modelos prop:* y errores de la migración 036', () => {
+  const g = load([...LOGIC, 'board-core.js']);
+  const BC = g.BoardCore;
+  assert.equal(BC.isPropModel('prop:infernal-writ'), true);
+  assert.equal(BC.isPropModel('race-orc'), false);
+  assert.equal(BC.isPropModel(null), false);
+  assert.equal(BC.propModelId('prop:infernal-writ'), 'infernal-writ');
+  assert.equal(BC.propModelId('prop:'), null);
+  assert.equal(BC.propModelId('wolf'), null);
+  assert.match(BC.PROP_MIGRATION_MSG, /036_object_props\.sql/);
+  assert.ok(
+    BC.isRaceModelCheckError(
+      Error('new row for relation "map_tokens" violates check constraint "map_tokens_creature_model_allowed"'),
+    ),
+  );
+});

@@ -1739,6 +1739,223 @@ async function pnjBoard(browser, base, errors, snapshot) {
   }
 }
 
+async function objectPropsBoard(browser, base, errors) {
+  const campaign = { id: 'obj-prop-camp', name: 'Mesa de objetos', dm_id: 'dm', settings: {} };
+  const party = { campaign, characters: [], enemyNpcs: [], combatants: [], members: [], secrets: [] };
+  const store = {
+    board: { campaign_id: campaign.id, map_id: 'map' },
+    maps: [
+      {
+        id: 'map',
+        name: 'Cámara',
+        grid: { cols: 12, rows: 10 },
+        terrain: { cells: 'f'.repeat(120) },
+        fog: { on: false },
+      },
+    ],
+    tokens: [
+      {
+        id: 'edict-1',
+        campaign_id: campaign.id,
+        map_id: 'map',
+        kind: 'object',
+        name: 'Edicto oculto',
+        label: 'E',
+        color: '#9e9e9e',
+        x: 4,
+        y: 4,
+        size: 1,
+        hidden: true,
+        elev: 0,
+        creature_model: null,
+      },
+    ],
+  };
+  const context = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: 'block' });
+  try {
+    await context.exposeFunction('objPropParty', () => party);
+    await context.exposeFunction('objPropBoard', viewer =>
+      viewer === 'dm' ? store : { ...store, tokens: store.tokens.filter(t => !t.hidden) },
+    );
+    await context.exposeFunction('objPropAdd', rows => {
+      const tokens = rows.map((row, i) => ({ ...row, id: row.id || 'obj-' + (store.tokens.length + i + 1) }));
+      store.tokens.push(...tokens);
+      return tokens;
+    });
+    await context.exposeFunction('objPropPatch', (id, patch) => [
+      Object.assign(
+        store.tokens.find(t => t.id === id),
+        patch,
+      ),
+    ]);
+    await context.exposeFunction('objPropRemove', id => {
+      store.tokens = store.tokens.filter(t => t.id !== id);
+    });
+    const open = async viewer => {
+      const page = await context.newPage();
+      page.on('pageerror', e => errors.push(`Objetos con mueble (${viewer}): ${e.message}`));
+      await page.route('**/config.js', route =>
+        route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+      );
+      await page.route(/\/minis(?:-pixel)?\/index\.json$/, route => route.fulfill({ json: [] }));
+      await page.route('**/cloud.js', route =>
+        route.fulfill({
+          contentType: 'application/javascript',
+          body:
+            fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+            `
+            Object.assign(Cloud, {
+              enabled: true,
+              user: async () => ({ id: '${viewer}' }),
+              party: () => objPropParty(),
+              board: () => objPropBoard('${viewer}'),
+              addTokens: objPropAdd,
+              updateToken: objPropPatch,
+              removeToken: objPropRemove,
+              subscribe: async () => () => {},
+              subscribeBoard: async () => ({ send() {}, close() {} }),
+              preparedEncounters: async () => [],
+              spellZones: async () => [],
+            });`,
+        }),
+      );
+      await page.goto(base + 'board.html#' + campaign.id);
+      await page.waitForFunction(() => Board._state().mapId === 'map');
+      return page;
+    };
+
+    const dm = await open('dm');
+    await dm.getByRole('button', { name: 'Editar mapa', exact: true }).click();
+    await dm.getByRole('button', { name: 'Fichas', exact: true }).click();
+    await dm.locator('[data-action=bd-select]').filter({ hasText: 'Edicto oculto' }).click();
+    await dm.locator('#board-card').getByRole('button', { name: 'Editar', exact: true }).click();
+    await dm.locator('#dialog-form [name=creature_model]').selectOption({ label: 'Edicto infernal' });
+    await dm.locator('#dialog-form').getByRole('button', { name: 'Guardar', exact: true }).click();
+    await dm.waitForFunction(() =>
+      Board._state().tokens.some(t => t.id === 'edict-1' && t.creature_model === 'prop:infernal-writ'),
+    );
+
+    await dm.locator('#board-card').getByRole('button', { name: 'Editar', exact: true }).click();
+    const chosen = await dm.locator('#dialog-form [name=creature_model]').evaluate(sel => ({
+      value: sel.value,
+      label: sel.selectedOptions[0]?.textContent || '',
+    }));
+    check(
+      'Objetos con mueble: el diálogo del DM conserva la apariencia elegida',
+      chosen.value === 'prop:infernal-writ' && chosen.label === 'Edicto infernal',
+    );
+    await dm.locator('#modal').getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    const player = await open('p1');
+    const hiddenOk = await player.evaluate(() => !Board._state().tokens.some(t => t.id === 'edict-1'));
+    check('Objetos con mueble: mientras está oculto, el jugador no ve el objeto', hiddenOk);
+
+    const floorSnap = await player.evaluate(
+      () =>
+        new Promise(resolve => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const canvas = document.getElementById('board');
+              const { view } = Board._state();
+              const dpr = window.devicePixelRatio || 1;
+              const cell = Miniatures.boardCell;
+              const x0 = Math.floor((view.x + 4 * cell * view.s) * dpr);
+              const y0 = Math.floor((view.y + 4 * cell * view.s) * dpr);
+              const w = Math.max(1, Math.ceil(cell * view.s * dpr));
+              const h = Math.max(1, Math.ceil(cell * view.s * dpr));
+              resolve(Array.from(canvas.getContext('2d').getImageData(x0, y0, w, h).data));
+            });
+          });
+        }),
+    );
+
+    await dm.locator('#board-card').getByRole('button', { name: 'Mostrar', exact: true }).click();
+    await dm.waitForFunction(() => Board._state().tokens.some(t => t.id === 'edict-1' && !t.hidden));
+
+    await player.reload();
+    await player.waitForFunction(() =>
+      Board._state().tokens.some(t => t.id === 'edict-1' && t.creature_model === 'prop:infernal-writ'),
+    );
+
+    const drawn = await player.evaluate(
+      before =>
+        new Promise(resolve => {
+          const origSprite = BoardPixelProps.sprite;
+          const origDrawImage = CanvasRenderingContext2D.prototype.drawImage;
+          const origFillText = CanvasRenderingContext2D.prototype.fillText;
+          const spriteCalls = [];
+          const drawnImages = [];
+          const texts = [];
+          BoardPixelProps.sprite = (id, rot) => {
+            const res = origSprite(id, rot);
+            spriteCalls.push({ id, rot: rot ?? 0, res });
+            return res;
+          };
+          CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+            drawnImages.push(img);
+            return origDrawImage.call(this, img, ...rest);
+          };
+          CanvasRenderingContext2D.prototype.fillText = function (txt, ...rest) {
+            texts.push(String(txt));
+            return origFillText.call(this, txt, ...rest);
+          };
+          Board._state().dirty = true;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              BoardPixelProps.sprite = origSprite;
+              CanvasRenderingContext2D.prototype.drawImage = origDrawImage;
+              CanvasRenderingContext2D.prototype.fillText = origFillText;
+              const art = Board._tokenArt('edict-1');
+              const expectedSprite = origSprite('infernal-writ', 0);
+              const canvas = document.getElementById('board');
+              const { view } = Board._state();
+              const dpr = window.devicePixelRatio || 1;
+              const cell = Miniatures.boardCell;
+              const x0 = Math.floor((view.x + 4 * cell * view.s) * dpr);
+              const y0 = Math.floor((view.y + 4 * cell * view.s) * dpr);
+              const w = Math.max(1, Math.ceil(cell * view.s * dpr));
+              const h = Math.max(1, Math.ceil(cell * view.s * dpr));
+              const after = canvas.getContext('2d').getImageData(x0, y0, w, h).data;
+              let changed = false;
+              let hasWritTone = false;
+              for (let i = 0; i < after.length; i += 4) {
+                if (after[i] !== before[i] || after[i + 1] !== before[i + 1] || after[i + 2] !== before[i + 2])
+                  changed = true;
+                if (
+                  (after[i] === 201 && after[i + 1] === 174 && after[i + 2] === 126) ||
+                  (after[i] === 164 && after[i + 1] === 36 && after[i + 2] === 40)
+                )
+                  hasWritTone = true;
+              }
+              resolve({
+                art,
+                calledSprite: spriteCalls.some(c => c.id === 'infernal-writ'),
+                drewSprite: drawnImages.includes(expectedSprite),
+                drewSymbol: texts.includes('E'),
+                changed,
+                hasWritTone,
+              });
+            });
+          });
+        }),
+      floorSnap,
+    );
+
+    check(
+      'Objetos con mueble: al mostrarlo, el tablero del jugador dibuja el sprite del mueble en lugar del símbolo',
+      drawn.art?.prop === 'infernal-writ' &&
+        drawn.art?.hasSprite === true &&
+        drawn.calledSprite &&
+        drawn.drewSprite &&
+        !drawn.drewSymbol &&
+        drawn.changed &&
+        drawn.hasWritTone,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   let chromium;
   try {
@@ -3368,6 +3585,7 @@ async function main() {
     await entryPages(browser, base, errors);
     await asiSwaps(browser, base, errors);
     await pixelTerrain(browser, base, errors);
+    await objectPropsBoard(browser, base, errors);
     await require('./browser-checks')(browser, base, check, errors);
     await require('./browser-doors')(browser, base, check, errors);
     await require('./browser-neighbours')(browser, base, check, errors);

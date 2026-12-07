@@ -705,6 +705,49 @@
       { light: 20 },
     ],
     [
+      'green-flames',
+      'Llamas verdes',
+      'temple',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        c.fillStyle = '#1a211d';
+        disc(c, u / 2, u / 2, u * 0.28);
+        c.fill();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          round(c, u, u / 2 + Math.cos(a) * u * 0.31, u / 2 + Math.sin(a) * u * 0.31, u * 0.085, STONE);
+        }
+        flat(c);
+        c.fillStyle = '#1f5c2e';
+        disc(c, u / 2, u / 2, u * 0.21);
+        c.fill();
+        const g = c.createRadialGradient(u / 2, u / 2, 0, u / 2, u / 2, u * 0.38);
+        g.addColorStop(0, 'rgba(46,204,113,0.45)');
+        g.addColorStop(1, 'rgba(31,92,46,0)');
+        c.fillStyle = g;
+        disc(c, u / 2, u / 2, u * 0.38);
+        c.fill();
+        for (const [k, col] of [
+          [1, '#2ecc71'],
+          [0.68, '#8dffb0'],
+          [0.36, '#e9ffe0'],
+        ]) {
+          c.fillStyle = col;
+          c.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * TAU,
+              rad = u * 0.19 * k * (i % 2 ? 0.62 : 1);
+            c.lineTo(u / 2 + Math.cos(a) * rad, u / 2 + Math.sin(a) * rad);
+          }
+          c.closePath();
+          c.fill();
+        }
+      },
+      { light: 20 },
+    ],
+    [
       'candles',
       'Candelabro',
       'temple',
@@ -1513,7 +1556,7 @@
   }));
   const BY_ID = Object.fromEntries(CATALOG.map(p => [p.id, p]));
   const MAX = 600;
-  const get = id => BY_ID[id] || null;
+  const get = id => (Object.hasOwn(BY_ID, id) ? BY_ID[id] : null);
   // Casillas que ocupa una pieza según el giro (0–3, de a 90° en sentido horario).
   const footprint = (id, rot = 0) => {
     const p = BY_ID[id];

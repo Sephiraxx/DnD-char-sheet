@@ -236,3 +236,20 @@ test('muebles: las trampas infernales y el edicto existen con huella, flat y luz
     [{ x: 2.5, y: 3.5, feet: 10 }],
   );
 });
+
+test('muebles: green-flames existe con huella 1x1, grupo temple, luz como el brasero y sin prototipos', () => {
+  const p = P.get('green-flames');
+  const brazier = P.get('brazier');
+  assert.ok(p);
+  assert.equal(p.name, 'Llamas verdes');
+  assert.equal(p.group, 'temple');
+  assert.equal(p.w, 1);
+  assert.equal(p.h, 1);
+  assert.equal(p.flat, false);
+  assert.equal(p.light, brazier.light);
+  assert.equal(p.light, 20);
+  assert.deepEqual(P.footprint('green-flames', 0), [1, 1]);
+  assert.deepEqual(P.footprint('green-flames', 1), [1, 1]);
+  assert.deepEqual(P.lights([[2, 3, 'green-flames', 0]]), [{ x: 2.5, y: 3.5, feet: 20 }]);
+  assert.equal(P.get('toString'), null);
+});
