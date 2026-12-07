@@ -823,8 +823,12 @@ async function boardDmFlow(browser, base, check, errors) {
 
     const dock = page.locator('#board-dock');
     const drawerTab = page.locator('#board-drawer-tab');
-    await drawerTab.click();
-    await dock.waitFor({ state: 'visible' });
+    // El panel puede abrirse solo (por ejemplo al lanzar): se toca la pestaña únicamente si está cerrado.
+    const openDock = async () => {
+      if ((await drawerTab.getAttribute('aria-expanded')) !== 'true') await drawerTab.click();
+      await dock.waitFor({ state: 'visible' });
+    };
+    await openDock();
 
     await dock.getByRole('button', { name: 'Modo de iniciativa', exact: true }).click();
     const modal = page.locator('#modal:modal');
@@ -886,8 +890,7 @@ async function boardDmFlow(browser, base, check, errors) {
         launchedTokens[1].y === 6,
     );
 
-    await drawerTab.click();
-    await dock.waitFor({ state: 'visible' });
+    await openDock();
     await dock.getByRole('button', { name: 'Empezar combate', exact: true }).click();
     await dock.getByRole('button', { name: 'Siguiente turno', exact: true }).waitFor();
     const turnOne = await page.locator('#board-turn').innerText();
@@ -935,7 +938,10 @@ async function boardDmFlow(browser, base, check, errors) {
       filled.loot.length === 1 &&
         filled.loot[0].name === 'Anillo de protección' &&
         filled.loot[0].hidden === false &&
-        writes.filter(e => e.kind === 'gold').length === 3,
+        // 30 po entre los cuatro personajes de la mesa de prueba: 7 po cada uno.
+        writes.filter(e => e.kind === 'gold').length === 4 &&
+        writes.filter(e => e.kind === 'gold').every(e => e.payload.gp === 7),
+      JSON.stringify({ loot: filled.loot, gold: writes.filter(e => e.kind === 'gold') }),
     );
 
     await page.getByRole('button', { name: 'Cerrar el tablero', exact: true }).click();
@@ -951,8 +957,7 @@ async function boardDmFlow(browser, base, check, errors) {
     await page.getByRole('button', { name: 'Tablero', exact: true }).click();
     await page.waitForFunction(() => globalThis.Board?._state().mapId === 'castle');
     await page.getByRole('button', { name: 'Ver como jugador', exact: true }).click();
-    await drawerTab.click();
-    await dock.waitFor({ state: 'visible' });
+    await openDock();
     const playerHiddenControls =
       (await dock.getByRole('button', { name: 'Pedir iniciativa', exact: true }).count()) === 0 &&
       (await dock.getByRole('button', { name: 'Empezar combate', exact: true }).count()) === 0 &&
@@ -971,8 +976,7 @@ async function boardDmFlow(browser, base, check, errors) {
       await page.locator('[data-action="bd-edit-toggle"]').click();
 
       const mapClear = !(await dock.isVisible());
-      await drawerTab.click();
-      await dock.waitFor({ state: 'visible' });
+      await openDock();
       const dockMetrics = await dock.evaluate(el => {
         const rect = el.getBoundingClientRect();
         const body = el.querySelector('.board-dock-body');
