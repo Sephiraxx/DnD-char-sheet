@@ -1823,6 +1823,27 @@
     );
     return levels.map(v => (v ? 1 : 0));
   }
+  // Casillas visibles que todavía están cubiertas por la niebla manual (paredes, puertas cerradas y luz).
+  function fogRevealCells(
+    g,
+    terrain,
+    walls,
+    viewers,
+    { dark = false, lights = [], clouds = [], ambient = null, context = null, fog = null } = {},
+  ) {
+    if (!viewers?.length) return [];
+    const seen = dark
+      ? sightLevels(g, terrain, walls, viewers, lights, clouds, ambient, context)
+      : visibleCells(g, terrain, walls, viewers, clouds, context);
+    const out = [];
+    for (let y = 0; y < g.rows; y++)
+      for (let x = 0; x < g.cols; x++) {
+        if (!seen[y * g.cols + x]) continue;
+        if (fog && isRevealed(g, fog, x, y)) continue;
+        out.push([x, y]);
+      }
+    return out;
+  }
   // Distancia en pies contando la altura (misma regla que las diagonales: vale el tramo más largo).
   const distance3d = (a, b, feetPerSquare = 5) =>
     Math.max(gap(a, b) * feetPerSquare, Math.abs((a.elev || 0) - (b.elev || 0)));
@@ -2071,6 +2092,7 @@
     sight,
     sightLevels,
     sightContext,
+    fogRevealCells,
     visibilityPolygon,
     inPolygon,
     SHAPES,

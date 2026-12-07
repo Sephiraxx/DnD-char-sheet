@@ -377,6 +377,7 @@
       $('#screen-map-empty').hidden = !!m;
     }
     loadMapFields(m);
+    revealFogFromSight();
     S.img = null;
     S.imgPath = '';
     if (m?.image_path) await loadImage(m.image_path);
@@ -674,6 +675,7 @@
   }
   function addLocal(rows) {
     S.tokens = [...S.tokens.filter(k => !rows.some(r => r.id === k.id)), ...rows.map(sizedToken)];
+    if (rows.some(r => r.map_id === S.mapId && isPartyToken(r) && !r.hidden && !r.away)) revealFogFromSight();
     S.dirty = true;
   }
   function tokenRow(x, map) {
@@ -747,6 +749,19 @@
         if (!TV || (!row.hidden && row.map_id === activeId())) S.tokens.push(sizedToken(row));
         S.remote.delete(row.id);
         if (row.map_id === S.mapId && (!previous || previous.x !== row.x || previous.y !== row.y)) queueEnemyFacing();
+        if (
+          row.map_id === S.mapId &&
+          isPartyToken(row) &&
+          !row.hidden &&
+          !row.away &&
+          (!previous ||
+            previous.map_id !== row.map_id ||
+            previous.x !== row.x ||
+            previous.y !== row.y ||
+            previous.hidden !== row.hidden ||
+            !!previous.away !== !!row.away)
+        )
+          revealFogFromSight();
       }
       if (p.eventType === 'DELETE') {
         S.selected.delete(p.old.id);
@@ -5186,6 +5201,7 @@
   const saveProps = next => {
     S.props = next;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     if (S.tool === 'props') panel();
   };
@@ -6495,6 +6511,8 @@
         S.tokens = S.tokens.map(t =>
           byId.has(t.id) && !(t.updated_at > byId.get(t.id).updated_at) ? sizedToken(byId.get(t.id)) : t,
         );
+        if (changes.some(c => ('x' in c.patch || 'y' in c.patch) && isPartyToken(tokenById(c.id))))
+          revealFogFromSight();
         if (record) {
           const saved = changes.map(c => ({
             ...c,
@@ -6858,7 +6876,11 @@
         return;
       }
       const group = t && S.group && t.stage?.startsWith('enc:' + S.group + ':') ? groupTokens(S.group) : null;
-      if (t && canMove(t))
+      const blocked = t && canMove(t) && limited(t) ? turnBlock(t) : '';
+      if (blocked) {
+        press.tap = t.id;
+        toast(blocked);
+      } else if (t && canMove(t))
         S.drag = {
           token: { ...t },
           from: { x: t.x, y: t.y },
@@ -6870,13 +6892,14 @@
         };
       else S.drag = { pan: { x: S.view.x, y: S.view.y, p }, tap: t?.id || null };
       // Mantener apretado en un lugar vacío: señal para todos.
-      press.timer = setTimeout(() => {
-        if (!press?.moved && !S.drag?.token) {
-          ping(w);
-          S.drag = null;
-          press = null;
-        }
-      }, 550);
+      if (!blocked)
+        press.timer = setTimeout(() => {
+          if (!press?.moved && !S.drag?.token) {
+            ping(w);
+            S.drag = null;
+            press = null;
+          }
+        }, 550);
     } else if (tool === 'scene') {
       S.drag = { cast: true, pan: { x: S.view.x, y: S.view.y, p } };
       if (e.pointerType !== 'touch') setSpellAim(w);
@@ -7045,7 +7068,8 @@
         !tapCell(toCell(toWorld(press.p.x, press.p.y)), toCellF(toWorld(press.p.x, press.p.y)))
       )
         tapToken(d.tap);
-    } else if (d?.prop) propUp(d.prop);
+    } else if (press?.tap && !press.moved && e.type !== 'pointercancel' && !TV) tapToken(press.tap);
+    else if (d?.prop) propUp(d.prop);
     else if (d?.lightTap) {
       if (!press?.moved && e.type !== 'pointercancel') lightTap(d.lightTap);
     } else if (d?.wall) {
@@ -7144,7 +7168,7 @@
       S.dirty = true;
     }
     if (!['move', 'tokens'].includes(S.tool) || TV) return;
-    canvas.style.cursor = t && canMove(t) ? 'grab' : 'default';
+    canvas.style.cursor = t && canMove(t) && !(limited(t) && turnBlock(t)) ? 'grab' : 'default';
   }
   let lastSend = 0;
   let rotationKey = false,
@@ -7791,6 +7815,33 @@
     saveSoon(fogPatch());
     hint(`Revelaste ${cells.length} casillas.`);
   }
+  function revealFogFromSight() {
+    if (!dmView() || !S.fogOn || !S.mapId) return false;
+    const v = S.grid.vision || {};
+    const dark = !!(v.dark || BC.ambientMatters(S.ambient, false));
+    const viewers = viewerTokens().map(t => ({
+      x: t.x + (t.size || 1) / 2,
+      y: t.y + (t.size || 1) / 2,
+      range: dark ? darkvision(t) / S.grid.feet : Infinity,
+    }));
+    if (!viewers.length) return false;
+    const lights = dark ? sceneLights() : [];
+    const ambient =
+      dark && BC.ambientMatters(S.ambient, !!v.dark) ? BC.ambientLevels(S.grid, S.ambient, !!v.dark) : null;
+    const cells = BC.fogRevealCells(S.grid, S.terrain, S.walls, viewers, {
+      dark,
+      lights,
+      clouds: spellClouds,
+      ambient,
+      context: sightCtx(),
+      fog: S.fog,
+    });
+    if (!cells.length) return false;
+    S.fog = BC.setFog(S.grid, S.fog, cells, true);
+    saveSoon(fogPatch());
+    S.dirty = true;
+    return true;
+  }
   // ---------- Puertas y escaleras ----------
   // Devuelve true si el toque cayó en una puerta o una escalera y ya se resolvió.
   function tapCell(cell, f = null) {
@@ -7838,6 +7889,7 @@
     S.terrain = next.cells;
     S.walls = next.walls;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     dock();
   }
@@ -8442,6 +8494,7 @@
     S.walls = next;
     S.wallHover = -1;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
   }
   function undoWalls() {
@@ -8451,6 +8504,7 @@
     S.wallUndo = S.wallUndo.filter((_, j) => j !== i);
     Object.assign(S, { wallChain: null, wallHover: -1 });
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     return true;
   }
@@ -10139,6 +10193,7 @@
       S.dirty = true;
     } else if (a === 'bd-fog-on') {
       S.fogOn = e.target.checked;
+      if (S.fogOn) revealFogFromSight();
       saveSoon(fogPatch());
       ui();
     } else if (a === 'bd-walls') {
@@ -10160,6 +10215,12 @@
     }
     if (!rows.length) throw Error('No se pudo actualizar esa ficha.');
     S.tokens = S.tokens.map(x => (x.id === t.id ? sizedToken(rows[0]) : x));
+    if (
+      rows[0].map_id === S.mapId &&
+      isPartyToken(rows[0]) &&
+      ('x' in patch || 'y' in patch || 'hidden' in patch || 'stage' in patch)
+    )
+      revealFogFromSight();
     if (dmView() && t.combatant_id && Object.hasOwn(patch, 'hidden')) {
       if (!(await Cloud.hiddenTurnsReady())) {
         toast('La ficha del mapa se actualizó. La iniciativa necesita la actualización de privacidad de tu mesa.');
@@ -11130,7 +11191,10 @@
             m.id,
           );
           S.maps = S.maps.map(x => (x.id === m.id ? row : x));
-          if (S.mapId === m.id) loadMapFields(row);
+          if (S.mapId === m.id) {
+            loadMapFields(row);
+            revealFogFromSight();
+          }
           ui();
         },
       },
