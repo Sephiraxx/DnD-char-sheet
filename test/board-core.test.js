@@ -835,6 +835,174 @@ test('ubicación del control flotante de lanzamiento junto al área', () => {
   );
 });
 
+test('identificador de encuentro preparado y controles de combate del DM', () => {
+  assert.equal(B.preparedEncounterId('enc:watch:w1'), 'watch');
+  assert.equal(B.preparedEncounterId('enc:emboscada:parte-1:m2'), 'emboscada:parte-1');
+  assert.equal(B.preparedEncounterId('placed'), null);
+  assert.equal(B.preparedEncounterId('placed:fig1:elf'), null);
+  assert.equal(B.preparedEncounterId('enc::w1'), null);
+  assert.equal(B.preparedEncounterId('enc:only'), null);
+  assert.equal(B.preparedEncounterId(null), null);
+
+  const empty = B.dmCombatControls({ entries: [], turn: -1, round: 0, mode: 'individual' }, false);
+  assert.equal(empty.active, false);
+  assert.equal(empty.hasParticipants, false);
+  assert.equal(empty.turnEntry, null);
+  assert.deepEqual(empty.actions, [
+    { action: 'init-request', label: 'Pedir iniciativa', primary: true },
+    { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+  ]);
+
+  const onlyBoardOnly = B.dmCombatControls({ entries: [{ id: 'b1', boardOnly: true }], turn: 0, round: 1 }, false);
+  assert.equal(onlyBoardOnly.hasParticipants, false);
+  assert.equal(onlyBoardOnly.turnEntry, null);
+  assert.equal(onlyBoardOnly.actions[0].action, 'init-request');
+
+  const ready = B.dmCombatControls(
+    {
+      entries: [
+        { id: 'pc-1', name: 'Lyra' },
+        { id: 'b1', boardOnly: true },
+      ],
+      turn: -1,
+      round: 0,
+      mode: 'boss',
+    },
+    false,
+  );
+  assert.equal(ready.hasParticipants, true);
+  assert.equal(ready.mode, 'boss');
+  assert.deepEqual(ready.actions, [
+    { action: 'init-next', label: 'Empezar combate', primary: true },
+    { action: 'init-request', label: 'Pedir iniciativa', primary: false },
+    { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+  ]);
+
+  const active = B.dmCombatControls(
+    {
+      entries: [
+        { id: 'pc-1', name: 'Lyra' },
+        { id: 'g1', name: 'Trasgo' },
+      ],
+      turn: 1,
+      round: 2,
+      mode: 'individual',
+    },
+    true,
+  );
+  assert.equal(active.active, true);
+  assert.equal(active.round, 2);
+  assert.equal(active.turnEntry.id, 'g1');
+  assert.deepEqual(active.actions, [
+    { action: 'init-next', label: 'Siguiente turno', primary: true },
+    { action: 'init-end', label: 'Terminar combate', primary: false },
+  ]);
+});
+
+test('dmBlockDockModel resume ataques, salvaciones y conjuros de una ficha con bloque', () => {
+  assert.equal(B.dmBlockDockModel(null), null);
+  assert.equal(B.dmBlockDockModel({ name: 'Lira' }), null);
+
+  const { load, LOGIC } = require('./load');
+  const gCtx = load([...LOGIC, 'monsters-data.js', 'bestiary-blocks.js', 'friendly-npcs.js']);
+  const cambionRaw = gCtx.OfficialContentData.monsters.find(m => /cambion/i.test(m.name));
+  const cambion = JSON.parse(
+    JSON.stringify(
+      gCtx.Rules.validate(
+        gCtx.FriendlyNPC.fromBlock(gCtx.Homebrew.blockFor(gCtx.BestiaryBlocks.toCreature(cambionRaw)), {
+          combatSheet: { temp: true, monsterId: cambionRaw.id },
+        }),
+      ),
+    ),
+  );
+  const spellById = id => gCtx.Rules.allSpells(cambion).find(sp => sp.id === id);
+
+  const model = B.dmBlockDockModel(cambion, { spellById, moveText: gCtx.Homebrew.moveText });
+  assert.equal(model.speed, '30 pies, volar 60 pies');
+  assert.equal(model.multiattack, 2);
+  assert.equal(model.spellDc, 14);
+  assert.deepEqual(
+    model.attacks.map(a => [a.id, a.name, a.mode]),
+    [
+      ['block-attack-0', 'Lanza', 'action'],
+      ['block-attack-1', 'Fire Ray', 'action'],
+    ],
+  );
+  assert.match(model.attacks[0].summary, /\+7 al ataque/);
+  assert.match(model.attacks[1].summary, /3d6 fuego/);
+  assert.deepEqual(
+    model.spells.map(sp => [sp.id, sp.useLabel, sp.disabled]),
+    [
+      ['detectmagic', '3/día · quedan 3', false],
+      ['command', '3/día · quedan 3', false],
+      ['alter-self', '3/día · quedan 3', false],
+      ['plane-shift', '1/día · quedan 1', false],
+    ],
+  );
+
+  // Gastar todos los usos diarios de command (índice 2 en spellcasting.spells → block-spell-2).
+  const cmdRes = cambion.extraResources.find(r => r.id === 'block-spell-2');
+  cmdRes.spent = cmdRes.max;
+  const spentModel = B.dmBlockDockModel(cambion, { spellById });
+  const cmd = spentModel.spells.find(sp => sp.id === 'command');
+  assert.equal(cmd.left, 0);
+  assert.equal(cmd.disabled, true);
+  assert.equal(cmd.useLabel, '3/día · quedan 0');
+
+  // Lanzador por espacios + truco + a voluntad + acción de salvación con recarga.
+  const caster = {
+    slotsSpent: [1, 2, 0, 0, 0, 0, 0, 0, 0],
+    extraResources: [{ id: 'block-save-0', max: 1, spent: 1 }],
+    block: {
+      speed: { walk: 30, fly: 0, swim: 0, climb: 0, burrow: 0, hover: false },
+      multiattack: 1,
+      attacks: [],
+      saveActions: [
+        {
+          name: 'Aliento de fuego',
+          ability: 'dex',
+          dc: 15,
+          onSave: 'half',
+          dmg: [['6d6', 'fuego']],
+          area: { kind: 'cone', feet: 30 },
+          recharge: '5-6',
+          slot: 'action',
+        },
+      ],
+      spellcasting: {
+        dc: 15,
+        attack: 7,
+        slots: [2, 2, 0, 0, 0, 0, 0, 0, 0],
+        spells: [
+          { id: 'fire-bolt', use: 'will' },
+          { id: 'magic-missile', use: 'slot' },
+          { id: 'command', use: 'slot' },
+        ],
+      },
+    },
+  };
+  const catalog = {
+    'fire-bolt': { id: 'fire-bolt', name: 'Descarga de fuego', level: 0, range: '120 pies' },
+    'magic-missile': { id: 'magic-missile', name: 'Proyectil mágico', level: 1, range: '120 pies' },
+    command: { id: 'command', name: 'Orden imperiosa', level: 1, range: '60 pies' },
+  };
+  const casterModel = B.dmBlockDockModel(caster, { spellById: id => catalog[id] });
+  assert.equal(casterModel.saveActions[0].id, 'block-save-0');
+  assert.equal(casterModel.saveActions[0].disabled, true);
+  assert.match(
+    casterModel.saveActions[0].summary,
+    /Salvación DES CD 15 · 6d6 fuego · cono 30 pies · mitad · Recarga 5-6 \(descargado\)/,
+  );
+  assert.equal(casterModel.spells.find(s => s.id === 'fire-bolt').useLabel, 'A voluntad');
+  assert.equal(casterModel.spells.find(s => s.id === 'magic-missile').useLabel, 'Nv. 1 · 1/2 esp.');
+  assert.equal(casterModel.spells.find(s => s.id === 'magic-missile').disabled, false);
+
+  caster.slotsSpent[0] = 2;
+  const noSlotsModel = B.dmBlockDockModel(caster, { spellById: id => catalog[id] });
+  assert.equal(noSlotsModel.spells.find(s => s.id === 'magic-missile').useLabel, 'Sin espacios');
+  assert.equal(noSlotsModel.spells.find(s => s.id === 'magic-missile').disabled, true);
+});
+
 test('niebla manual desde la vista de la party: bloquea puertas cerradas y trabadas, y abre al abrirlas', () => {
   const grid = B.normGrid({ cols: 9, rows: 5 });
   // Dos salas separadas por un muro en x=4 con puerta cerrada (D) en (4,2) y trabada (L) en (4,4).

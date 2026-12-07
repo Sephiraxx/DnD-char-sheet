@@ -1425,6 +1425,7 @@ const TableUI = (() => {
     sendTo,
     isMyTurn,
     link,
+    ready: () => Boolean(!link() || party),
     statusLabel: st => CREATURE_STATUS[st] || st,
     damageLabel: out => (out.pending ? 'Daño enviado' : CREATURE_STATUS[out.status] || out.status || 'Sin daño'),
     resolveTarget,
