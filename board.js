@@ -887,8 +887,41 @@
     if (m.t === 'view' && S.follow && m.map === S.mapId) fitRect(m.x, m.y, m.w, m.h);
     S.dirty = true;
   }
-  let partyTimer = 0,
-    partyVersion = 0;
+  let partyVersion = 0;
+  function applyPartyUpdated(table, payload) {
+    if (table === 'characters' || table === 'character_summaries') {
+      const charId = payload?.new?.id || payload?.old?.id;
+      if (charId) {
+        const prefix = charId + '@';
+        for (const k of summaries.keys()) if (k.startsWith(prefix)) summaries.delete(k);
+      }
+    }
+    if (
+      S.isDM &&
+      (!table || ['characters', 'character_summaries', 'combatants', 'combatant_secrets', 'resync'].includes(table))
+    )
+      ensureTokens();
+    if (PLAYER_SCREEN) renderPlayerScreen();
+    S.dirty = true;
+    turnChanged();
+    if (mounted) ui();
+  }
+  async function runPartyRefresh() {
+    const version = ++partyVersion,
+      id = S.id;
+    if (!id) return;
+    try {
+      const party = await Cloud.party(id);
+      if (id !== S.id || version !== partyVersion) return;
+      S.party = party;
+    } catch {
+      return;
+    }
+    applyPartyUpdated(null);
+  }
+  const partyRefresher = PartyView.coalesceRefresh
+    ? PartyView.coalesceRefresh(runPartyRefresh, 1500)
+    : { now: runPartyRefresh, schedule: runPartyRefresh, cancel() {} };
   const boardTabId = 'board-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
   const claimedBoardSaves = new Set();
   const boardSaveChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dnd-dm-autosave') : null;
@@ -938,37 +971,34 @@
     }
   }
   function onParty(table, payload) {
-    if (table === 'events' && payload?.eventType === 'INSERT') {
-      const ev = payload.new;
-      onRoll(ev, bubbleRequests.get(ev.payload?.requestId));
-      if (
-        STANDALONE &&
-        S.isDM &&
-        !TV &&
-        ev.kind === 'creature-save' &&
-        globalThis.RollDice?.readDiceMode?.() === 'auto'
-      )
-        setTimeout(() => void autoResolveBoardSave(ev).catch(() => {}), 150);
-      if (ev.kind === 'roll' && ev.payload?.boardOnly === true) return;
-    }
     if (table === 'presence') return;
-    const version = ++partyVersion,
-      id = S.id;
-    clearTimeout(partyTimer);
-    partyTimer = setTimeout(async () => {
-      try {
-        const party = await Cloud.party(id);
-        if (id !== S.id || version !== partyVersion) return;
-        S.party = party;
-      } catch {
-        return;
+    if (table === 'events') {
+      if (payload?.eventType === 'INSERT') {
+        const ev = payload.new;
+        onRoll(ev, bubbleRequests.get(ev.payload?.requestId));
+        if (
+          STANDALONE &&
+          S.isDM &&
+          !TV &&
+          ev.kind === 'creature-save' &&
+          globalThis.RollDice?.readDiceMode?.() === 'auto'
+        )
+          setTimeout(() => void autoResolveBoardSave(ev).catch(() => {}), 150);
+        if (STANDALONE && !S.isDM && ev.kind === 'encounter-sync') return partyRefresher.schedule();
       }
-      if (S.isDM) ensureTokens();
-      if (PLAYER_SCREEN) renderPlayerScreen();
-      S.dirty = true;
-      turnChanged();
-      ui();
-    }, 250);
+      return;
+    }
+    if (!STANDALONE) {
+      if (payload && S.party) PartyView.applyPartyChange?.(S.party, table, payload);
+      applyPartyUpdated(table, payload);
+      return;
+    }
+    if (table === 'resync') return partyRefresher.now();
+    if (PartyView.applyPartyChange?.(S.party, table, payload)) {
+      applyPartyUpdated(table, payload);
+      return;
+    }
+    return partyRefresher.schedule();
   }
   function projectAbility(campaign, spell, targets) {
     if (campaign !== S.id || !S.channel || !S.mapId || S.mapId !== activeId()) return false;
@@ -11891,6 +11921,7 @@
       for (const name of ['online', 'offline']) window.addEventListener(name, () => casting.connectionChanged());
     }
     if (S.id !== campaignId) {
+      partyRefresher.cancel();
       clearRollVisuals();
       bubbleEvents.clear();
       bubbleRequests.clear();

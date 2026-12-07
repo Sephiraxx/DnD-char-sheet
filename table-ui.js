@@ -375,7 +375,7 @@ const TableUI = (() => {
   }
 
   function redraw() {
-    globalThis.Board?.refresh();
+    globalThis.Board?.refresh(party);
     showStatus();
     if ((view === 'table' || view === 'journal') && !document.getElementById('modal').open) render();
     else if (view === 'combat') {
@@ -384,17 +384,30 @@ const TableUI = (() => {
     }
   }
 
-  async function refresh() {
+  const partyRefresher = PV.coalesceRefresh
+    ? PV.coalesceRefresh(runRefresh, 1500)
+    : { now: runRefresh, schedule: runRefresh, cancel() {} };
+  function applyEvent(list, payload, limit) {
+    if (PV.applyEventChange) return PV.applyEventChange(list, payload, limit);
+    if (payload?.eventType === 'INSERT' && payload.new?.id != null) {
+      const ev = payload.new;
+      return { ok: true, feed: [ev, ...list.filter(x => x.id !== ev.id)].slice(0, limit), inserted: true, ev };
+    }
+    return { ok: false, feed: list, inserted: false, ev: null };
+  }
+  async function runRefresh({ events = true } = {}) {
     const l = link();
     if (!l) return;
     loading = true;
     const sequence = ++refreshSequence;
     try {
-      const [p, ev] = await Promise.all([Cloud.party(l.campaignId), Cloud.events(l.campaignId)]);
+      const [p, ev] = events
+        ? await Promise.all([Cloud.party(l.campaignId), Cloud.events(l.campaignId)])
+        : [await Cloud.party(l.campaignId), null];
       if (sequence !== refreshSequence || link()?.campaignId !== l.campaignId) return;
       party = p;
-      feed = ev;
-      recoverTurn(p);
+      if (events) feed = ev;
+      recoverTurn(p, false);
       error = '';
       setTimeout(sessionSummary, 600);
     } catch (e) {
@@ -405,6 +418,12 @@ const TableUI = (() => {
         redraw();
       }
     }
+  }
+  function refresh(opts) {
+    return partyRefresher.now({ events: opts?.events !== false });
+  }
+  function scheduleRefresh(opts) {
+    return partyRefresher.schedule({ events: Boolean(opts?.events) });
   }
 
   const saveCommandError = 'La ficha no pudo guardarse. Liberá espacio para recibir la orden pendiente.';
@@ -654,7 +673,7 @@ const TableUI = (() => {
     s.dmCommandsApplied = [...new Set([...(s.dmCommandsApplied || []), id])].slice(-500);
   }
 
-  function recoverTurn(snapshot) {
+  function recoverTurn(snapshot, announce = false) {
     const enc = snapshot.encounter;
     if (!enc) return;
     const current = snapshot.combatants?.find(c => c.id === enc.current_id);
@@ -669,7 +688,7 @@ const TableUI = (() => {
           round: enc.round,
         },
       },
-      false,
+      announce,
     );
   }
   function onTurn(ev, announce = true) {
@@ -740,91 +759,91 @@ const TableUI = (() => {
   function onChange(table, payload) {
     const l = link();
     if (!l) return;
-    globalThis.Board?.onParty(table);
-    if (table === 'resync') return refresh().then(() => catchUpCommands(l));
+    if (table === 'resync') return refresh({ events: true }).then(() => catchUpCommands(l));
     if (table === 'presence') {
       online = payload;
       redraw();
       return;
     }
-    if (table === 'events' && payload.eventType === 'INSERT') {
-      const ev = payload.new;
-      if (ev.kind === 'roll' && ev.payload?.boardOnly === true) {
-        globalThis.Board?.onRoll(ev);
+    if (table === 'events') {
+      if (payload?.eventType === 'INSERT') {
+        const ev = payload.new;
+        if (ev?.kind === 'roll' && ev.payload?.boardOnly === true) {
+          globalThis.Board?.onRoll(ev);
+          return;
+        }
+        const applied = applyEvent(feed, payload, 100);
+        if (!applied.ok) return scheduleRefresh({ events: true });
+        feed = applied.feed;
+        globalThis.Board?.onRoll(
+          ev,
+          feed.find(r => r.id === ev.payload?.requestId),
+        );
+        if (ev.kind === 'attack' && ev.payload?.hit && ev.payload.targetId === l.characterId) {
+          requestShield({ total: ev.payload.total, natural: ev.payload.natural, attackId: ev.payload.attackId });
+        }
+        if (ev.kind === 'creature-save-result') {
+          const request = feed.find(e => e.id === ev.payload.requestId);
+          const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload.requestId);
+          if (castId) globalThis.Board?.showSpellSave(castId, ev.payload);
+          for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
+        }
+        if (ev.kind === 'roll-response') {
+          const request = feed.find(e => e.id === ev.payload?.requestId);
+          const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload?.requestId);
+          if (castId && (request?.kind === 'area-save' || typeof ev.payload?.saved === 'boolean')) {
+            globalThis.Board?.showSpellSave(castId, {
+              characterId: ev.payload.characterId,
+              success: ev.payload.saved,
+              damage: ev.payload.damage,
+              roll: ev.payload.natural ?? ev.payload.rolls?.[0],
+              total: ev.payload.total,
+            });
+          }
+          for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
+        }
+        if (ev.target_character === l.characterId && Cloud.COMMANDS.includes(ev.kind)) applyCommands([ev]);
+        else if (ev.kind === 'encounter-sync') scheduleRefresh({ events: false });
+        else if (ev.kind === 'session-start') toast('Empezó la sesión ' + ev.payload.n + '. ¡A jugar!');
+        else if (ev.kind === 'session-end') setTimeout(sessionSummary, 1500);
+        else if (ev.kind === 'encounter-start') EncounterFX.show(ev.payload);
+        else if (ev.kind === 'turn' || ev.kind === 'combat-end') onTurn(ev);
+        else if (ev.kind === 'roll-request' && Checks.targets(ev, l.characterId))
+          toast('El DM pide: ' + ev.payload.label);
+        else if (ev.kind === 'note' && ev.target_character === l.characterId)
+          toast('Mensaje del DM: ' + ev.payload.text);
+        else if (ev.kind === 'area-save' && ev.target_character === l.characterId) void handleIncomingAreaSave(ev);
+        // Una orden del DM para esta ficha que esta versión no conoce: queda pendiente en la mesa hasta
+        // actualizar la app, que la aplica sola al abrirse.
+        else if (
+          ev.target_character === l.characterId &&
+          !['attack', 'roll', 'roll-response', 'creature-save', 'creature-save-result'].includes(ev.kind)
+        ) {
+          globalThis.AppUpdates?.check();
+          toast('El DM te mandó algo que esta versión de la app no conoce. Actualizala para recibirlo.');
+        }
+        redraw();
         return;
       }
-      feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 100);
-      globalThis.Board?.onRoll(
-        ev,
-        feed.find(r => r.id === ev.payload?.requestId),
-      );
-      if (ev.kind === 'attack' && ev.payload?.hit && ev.payload.targetId === l.characterId) {
-        requestShield({ total: ev.payload.total, natural: ev.payload.natural, attackId: ev.payload.attackId });
+      const applied = applyEvent(feed, payload, 100);
+      if (applied.ok) {
+        feed = applied.feed;
+        redraw();
+        return;
       }
-      if (ev.kind === 'creature-save-result') {
-        const request = feed.find(e => e.id === ev.payload.requestId);
-        const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload.requestId);
-        if (castId) globalThis.Board?.showSpellSave(castId, ev.payload);
-        for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
+      return scheduleRefresh({ events: true });
+    }
+    if (PV.applyPartyChange?.(party, table, payload)) {
+      if (table === 'characters' && payload.eventType === 'DELETE' && payload.old?.id === l.characterId) {
+        Cloud.setLink(KEY, null);
+        toast('El DM quitó tu ficha de la mesa. Tu copia local se conserva.');
+        party = null;
       }
-      if (ev.kind === 'roll-response') {
-        const request = feed.find(e => e.id === ev.payload?.requestId);
-        const castId = request?.payload?.board?.castId || castRequestIds.get(ev.payload?.requestId);
-        if (castId && (request?.kind === 'area-save' || typeof ev.payload?.saved === 'boolean')) {
-          globalThis.Board?.showSpellSave(castId, {
-            characterId: ev.payload.characterId,
-            success: ev.payload.saved,
-            damage: ev.payload.damage,
-            roll: ev.payload.natural ?? ev.payload.rolls?.[0],
-            total: ev.payload.total,
-          });
-        }
-        for (const w of saveWatchers) if (w.requestIds.has(ev.payload?.requestId)) w.fn(ev);
-      }
-      if (ev.target_character === l.characterId && Cloud.COMMANDS.includes(ev.kind)) applyCommands([ev]);
-      else if (ev.kind === 'encounter-sync') refresh();
-      else if (ev.kind === 'session-start') toast('Empezó la sesión ' + ev.payload.n + '. ¡A jugar!');
-      else if (ev.kind === 'session-end') setTimeout(sessionSummary, 1500);
-      else if (ev.kind === 'encounter-start') {
-        EncounterFX.show(ev.payload);
-        refresh();
-      } else if (ev.kind === 'turn' || ev.kind === 'combat-end') {
-        onTurn(ev);
-        refresh();
-      } else if (ev.kind === 'roll-request' && Checks.targets(ev, l.characterId))
-        toast('El DM pide: ' + ev.payload.label);
-      else if (ev.kind === 'note' && ev.target_character === l.characterId) toast('Mensaje del DM: ' + ev.payload.text);
-      else if (ev.kind === 'area-save' && ev.target_character === l.characterId) void handleIncomingAreaSave(ev);
-      // Una orden del DM para esta ficha que esta versión no conoce: queda pendiente en la mesa hasta
-      // actualizar la app, que la aplica sola al abrirse.
-      else if (
-        ev.target_character === l.characterId &&
-        !['attack', 'roll', 'roll-response', 'creature-save', 'creature-save-result'].includes(ev.kind)
-      ) {
-        globalThis.AppUpdates?.check();
-        toast('El DM te mandó algo que esta versión de la app no conoce. Actualizala para recibirlo.');
-      }
+      if (table === 'encounters' && party?.encounter) recoverTurn(party, true);
       redraw();
       return;
     }
-    if (table === 'characters' && party) {
-      if (payload.eventType === 'DELETE') {
-        party.characters = party.characters.filter(c => c.id !== payload.old.id);
-        if (payload.old.id === l.characterId) {
-          Cloud.setLink(KEY, null);
-          toast('El DM quitó tu ficha de la mesa. Tu copia local se conserva.');
-          party = null;
-        }
-      } else {
-        const row = payload.new;
-        party.characters = [...party.characters.filter(c => c.id !== row.id), row].sort((a, b) =>
-          a.name.localeCompare(b.name, 'es'),
-        );
-      }
-      redraw();
-      return;
-    }
-    refresh();
+    return scheduleRefresh({ events: false });
   }
   let commandSync = null;
   function catchUpCommands(l = link()) {
@@ -846,6 +865,7 @@ const TableUI = (() => {
   async function connect() {
     const l = link();
     if (!l) return;
+    partyRefresher.cancel();
     unsubscribe?.();
     unsubscribe = null;
     try {
@@ -1306,12 +1326,10 @@ const TableUI = (() => {
       const mine = isMyTurn(),
         l = link();
       if (!mine || !l) return endTurn(e);
-      Cloud.advanceTurn(l.campaignId)
-        .then(() => refresh())
-        .catch(err => toast(err.message));
+      Cloud.advanceTurn(l.campaignId).catch(err => toast(err.message));
     };
     TableExtras.install({
-      refresh: () => refresh(),
+      refresh: () => refresh({ events: false }),
       campaignId: () => link()?.campaignId,
       characterId: () => link()?.characterId,
       receiveCommands: () => catchUpCommands(),
@@ -1326,7 +1344,7 @@ const TableUI = (() => {
           400,
         );
       },
-      'table-refresh': () => refresh(),
+      'table-refresh': () => refresh({ events: true }),
       'table-leave': () =>
         confirmAction(
           'Salir de la mesa',
@@ -1334,6 +1352,7 @@ const TableUI = (() => {
           () => {
             Cloud.leave(KEY)
               .then(() => {
+                partyRefresher.cancel();
                 unsubscribe?.();
                 party = null;
                 feed = [];
@@ -1444,5 +1463,6 @@ const TableUI = (() => {
     diary,
     answer,
     showStatus,
+    _state: () => ({ party, feed }),
   };
 })();

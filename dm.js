@@ -156,11 +156,12 @@ function tracker() {
   };
 }
 // Cambios del encuentro: se guardan en la base y se recarga la mesa.
-async function encounterChange(fn) {
+async function encounterChange(fn, { sync = true } = {}) {
   await fn();
   // Los jugadores no reciben cambios de filas que dejan de ver (criaturas ocultas): este aviso los hace recargar.
-  Cloud.post(current, 'encounter-sync', {}).catch(() => {});
-  await refresh();
+  if (sync) Cloud.post(current, 'encounter-sync', {}).catch(() => {});
+  await refresh({ events: false });
+  globalThis.Board?.onParty('combatants');
 }
 const notesKey = () => 'dnd-dm-notes-' + current;
 
@@ -181,6 +182,7 @@ async function send(kind, payload, target = null, visibility = 'all') {
 
 async function open(id) {
   if (current !== id && $('#modal').open) $('#modal').close();
+  partyRefresher.cancel();
   current = id;
   party = null;
   feed = [];
@@ -218,19 +220,34 @@ async function open(id) {
 function syncPrepared() {
   if (party && typeof Encounters !== 'undefined') return Encounters.sync(current);
 }
-async function refresh() {
+const partyRefresher = PV.coalesceRefresh
+  ? PV.coalesceRefresh(runRefresh, 1500)
+  : { now: runRefresh, schedule: runRefresh, cancel() {} };
+async function runRefresh({ events = true } = {}) {
   const id = current;
+  if (!id) return;
   try {
-    const data = await Promise.all([Cloud.party(id), Cloud.events(id, 100)]);
+    const [nextParty, nextFeed] = events
+      ? await Promise.all([Cloud.party(id), Cloud.events(id, 100)])
+      : [await Cloud.party(id), null];
     if (id !== current) return;
-    [party, feed] = data;
-    DmInitiative.onFeed(feed);
+    party = nextParty;
+    if (events) {
+      feed = nextFeed;
+      DmInitiative.onFeed(feed);
+    }
     error = '';
   } catch (e) {
     if (id !== current) return;
     error = e.message;
   }
   draw();
+}
+function refresh(opts) {
+  return partyRefresher.now({ events: opts?.events !== false });
+}
+function scheduleRefresh(opts) {
+  return partyRefresher.schedule({ events: Boolean(opts?.events) });
 }
 let orphanCleanupJob = Promise.resolve();
 function cleanupOrphanTempSheets(tableId) {
@@ -246,7 +263,10 @@ function cleanupOrphanTempSheets(tableId) {
         await Cloud.removeCharacter(row.id);
         party.enemyNpcs = (party.enemyNpcs || []).filter(c => c.id !== row.id);
       }
-      if (tableId === current) draw();
+      if (tableId === current) {
+        draw();
+        globalThis.Board?.onParty('characters');
+      }
     })
     .catch(() => {});
   return orphanCleanupJob;
@@ -332,8 +352,6 @@ async function promoteMonsterToSheet(entryId) {
         throw err;
       }
     });
-    globalThis.Board?.onParty('characters');
-    globalThis.Board?.onParty('combatants');
     toast('Ficha creada para ' + oldCombatant.name + '.');
   } finally {
     promoting.delete(entryId);
@@ -355,59 +373,82 @@ function refreshEnemyDamage() {
 }
 function onChange(table, payload) {
   if (table === 'resync') {
-    globalThis.Board?.onParty(table);
-    return current ? Promise.all([refresh().then(refreshEnemyDamage), syncPrepared()]) : Promise.resolve();
+    return current
+      ? Promise.all([
+          refresh({ events: true }).then(() => {
+            globalThis.Board?.onParty('resync');
+            return refreshEnemyDamage();
+          }),
+          syncPrepared(),
+        ])
+      : Promise.resolve();
   }
-  globalThis.Board?.onParty(table);
   if (table === 'presence') {
     online = payload;
     draw();
     return;
   }
-  if (table === 'characters' && party) {
-    const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
-    party.characters = party.characters.filter(c => c.id !== row.id);
-    party.enemyNpcs = (party.enemyNpcs || []).filter(c => c.id !== row.id);
-    if (payload.eventType !== 'DELETE') {
-      const roster = FriendlyNPC.enemyOfDM(row, party.campaign) ? party.enemyNpcs : party.characters;
-      roster.push(row);
-      roster.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    }
-    draw();
-  } else if (table === 'events' && payload.eventType === 'INSERT') {
-    const ev = payload.new;
-    if (ev.kind === 'roll' && ev.payload?.boardOnly === true) {
-      globalThis.Board?.onRoll(ev);
+  if (table === 'events') {
+    if (payload?.eventType === 'INSERT') {
+      const ev = payload.new;
+      if (ev?.kind === 'roll' && ev.payload?.boardOnly === true) {
+        globalThis.Board?.onRoll(ev);
+        return;
+      }
+      const applied = PV.applyEventChange(feed, payload, 200);
+      if (!applied.ok) return scheduleRefresh({ events: true });
+      feed = applied.feed;
+      globalThis.Board?.onRoll(
+        ev,
+        feed.find(r => r.id === ev.payload?.requestId),
+      );
+      if (ev.kind === 'damage' && party?.enemyNpcs?.some(row => row.id === ev.target_character)) refreshEnemyDamage();
+      // Las respuestas de iniciativa completan el orden automáticamente.
+      if (ev.kind === 'roll-response') {
+        const req = feed.find(x => x.id === ev.payload.requestId);
+        if (req?.payload.type === 'initiative' && !req.payload.groupInitiative) {
+          const e = tracker().entries.find(x => x.characterId === ev.payload.characterId);
+          if (e)
+            Cloud.updateCombatant(e.id, { init: ev.payload.total })
+              .then(() => {
+                const row = party?.combatants?.find(c => c.id === e.id);
+                if (row) {
+                  row.init = ev.payload.total;
+                  draw();
+                  globalThis.Board?.onParty('combatants');
+                }
+              })
+              .catch(err => toast(err.message));
+        }
+        DmInitiative.onFeed(feed);
+        toast(`${ev.payload.character}: ${ev.payload.label} ${ev.payload.total}`);
+      } else if (applied.inserted) {
+        if (ev.kind === 'creature-save' && pendingSaves().some(x => x.ev.id === ev.id))
+          void handleCreatureSave(ev).catch(err => toast(err.message));
+        if (ev.kind === 'spell-zone-trigger' && pendingZoneTriggers().includes(ev))
+          toast('Zona pendiente: ' + ev.payload.spell);
+        if (ev.kind === 'roll-request' && waitingForRoll(ev).length) toast('Tirada pendiente: ' + ev.payload.label);
+      }
+      draw();
       return;
     }
-    const inserted = !feed.some(x => x.id === ev.id);
-    feed = [ev, ...feed.filter(x => x.id !== ev.id)].slice(0, 200);
-    globalThis.Board?.onRoll(
-      ev,
-      feed.find(r => r.id === ev.payload?.requestId),
-    );
-    if (ev.kind === 'damage' && party?.enemyNpcs?.some(row => row.id === ev.target_character)) refreshEnemyDamage();
-    // Las respuestas de iniciativa completan el orden automáticamente.
-    if (ev.kind === 'roll-response') {
-      const req = feed.find(x => x.id === ev.payload.requestId);
-      if (req?.payload.type === 'initiative' && !req.payload.groupInitiative) {
-        const e = tracker().entries.find(x => x.characterId === ev.payload.characterId);
-        if (e)
-          Cloud.updateCombatant(e.id, { init: ev.payload.total })
-            .then(refresh)
-            .catch(err => toast(err.message));
-      }
-      DmInitiative.onFeed(feed);
-      toast(`${ev.payload.character}: ${ev.payload.label} ${ev.payload.total}`);
-    } else if (inserted) {
-      if (ev.kind === 'creature-save' && pendingSaves().some(x => x.ev.id === ev.id))
-        void handleCreatureSave(ev).catch(err => toast(err.message));
-      if (ev.kind === 'spell-zone-trigger' && pendingZoneTriggers().includes(ev))
-        toast('Zona pendiente: ' + ev.payload.spell);
-      if (ev.kind === 'roll-request' && waitingForRoll(ev).length) toast('Tirada pendiente: ' + ev.payload.label);
+    const applied = PV.applyEventChange(feed, payload, 200);
+    if (applied.ok) {
+      feed = applied.feed;
+      draw();
+      return;
     }
+    return scheduleRefresh({ events: true });
+  }
+  if (table === 'loot' && TableExtras.deferLootRefresh(current)) return;
+  if (PV.applyPartyChange?.(party, table, payload)) {
     draw();
-  } else if (table !== 'loot' || !TableExtras.deferLootRefresh(current)) refresh();
+    globalThis.Board?.onParty(table, payload);
+    return;
+  }
+  return scheduleRefresh({ events: false }).then(() => {
+    if (current) globalThis.Board?.onParty(table);
+  });
 }
 
 // ---------- Vistas ----------
@@ -907,7 +948,7 @@ async function resolveZoneTrigger(ev, ownDamage, ownSave) {
     }
     await send('spell-zone-resolved', { key: p.key }, null, 'dm');
     if (damageRoll) send('roll', damageRoll, null, 'dm').catch(err => toast(err.message));
-    await refresh();
+    scheduleRefresh({ events: false });
     RollFX.show({
       label: target.name + ' · ' + p.spell,
       total: result?.total ?? damage,
@@ -971,7 +1012,7 @@ async function autoResolveCreatureSave(ev) {
     }
   }
   if (current === tableId) {
-    await refresh();
+    scheduleRefresh({ events: false });
     if (lines.length) toast(lines.join(' · '));
   }
 }
@@ -1135,6 +1176,7 @@ const actions = {
     $('#dm-notes').focus();
   },
   home: () => {
+    partyRefresher.cancel();
     unsubscribe?.();
     current = null;
     party = null;
@@ -1237,7 +1279,7 @@ const actions = {
     Cloud.forgetDmTable(e.dataset.id);
     draw();
   },
-  refresh,
+  refresh: () => refresh({ events: true }),
   hp: e => {
     const id = e.dataset.id;
     modal(
@@ -1547,7 +1589,7 @@ const actions = {
       async fd => {
         const own = fd.get('own') ? int(fd, 'own', 1, 20) : null;
         const r = await resolveSave(req, t.id, own);
-        await refresh();
+        scheduleRefresh({ events: false });
         RollFX.show({
           label: r.name + ' · salvación',
           total: r.total,
@@ -1575,7 +1617,7 @@ const actions = {
         toast(err.message);
       }
     }
-    await refresh();
+    scheduleRefresh({ events: false });
     if (lines.length) toast(lines.join(' · '));
   },
   'init-party': () =>
@@ -1629,13 +1671,20 @@ const actions = {
       UIDialog.section(
         `<h3>${esc(entry.name)}</h3><div class="dialog-narrow">${field('Resultado de iniciativa', 'init', entry.init ?? '', 'number', 'min="-10" max="50" required autofocus')}</div>`,
       ),
-      fd =>
-        encounterChange(() =>
-          Cloud.updateCombatant(entry.id, {
-            init: int(fd, 'init', -10, 50),
-            ...(entry.boardOnly ? { board_only: false } : {}),
-          }),
-        ),
+      fd => {
+        const patch = {
+          init: int(fd, 'init', -10, 50),
+          ...(entry.boardOnly ? { board_only: false } : {}),
+        };
+        return Cloud.updateCombatant(entry.id, patch).then(() => {
+          const row = party?.combatants?.find(c => c.id === entry.id);
+          if (row) {
+            Object.assign(row, patch);
+            draw();
+            globalThis.Board?.onParty('combatants');
+          }
+        });
+      },
       'Guardar',
     );
   },
@@ -1646,7 +1695,17 @@ const actions = {
     modal(
       'Estados de ' + entry.name,
       `<div class="chips">${CONDITIONS.map(c => `<label class="check"><input type="checkbox" name="c" value="${c}" ${entry.conditions.includes(c) ? 'checked' : ''}>${c}</label>`).join('')}</div><p class="small">Los jugadores ven los estados de la criatura en la iniciativa.</p>`,
-      fd => encounterChange(() => Cloud.updateCombatant(entry.id, { conditions: fd.getAll('c') })),
+      fd => {
+        const conditions = fd.getAll('c');
+        return Cloud.updateCombatant(entry.id, { conditions }).then(() => {
+          const row = party?.combatants?.find(c => c.id === entry.id);
+          if (row) {
+            row.conditions = conditions;
+            draw();
+            globalThis.Board?.onParty('combatants');
+          }
+        });
+      },
       'Aplicar',
     );
   },
@@ -1656,7 +1715,17 @@ const actions = {
   },
   'init-next': async () => {
     await refreshEnemyDamage();
-    await encounterChange(() => Cloud.advanceTurn(current));
+    const turn = await Cloud.advanceTurn(current);
+    if (turn?.id && party) {
+      party.encounter = {
+        ...(party.encounter || { campaign_id: current }),
+        active: true,
+        round: turn.round,
+        current_id: turn.id,
+      };
+      draw();
+      globalThis.Board?.onParty('encounters');
+    }
   },
   'init-end': () => encounterChange(() => Cloud.endCombat(current)),
   'init-clear': () => {
@@ -1798,7 +1867,16 @@ document.addEventListener('change', e => {
   const entry = tracker().entries.find(x => x.id === id);
   if (!entry || e.target.value === '') return;
   const v = Math.max(0, Math.min(entry.max ?? 99999, Math.floor(Number(e.target.value))));
-  encounterChange(() => Cloud.updateSecret(id, { hp: v })).catch(err => toast(err.message));
+  Cloud.updateSecret(id, { hp: v })
+    .then(() => {
+      const s = party?.secrets?.find(x => x.combatant_id === id);
+      if (s) {
+        s.hp = v;
+        draw();
+        globalThis.Board?.onParty('combatant_secrets');
+      }
+    })
+    .catch(err => toast(err.message));
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'dm-notes') localStorage.setItem(notesKey(), e.target.value);
@@ -1846,14 +1924,18 @@ window.addEventListener('hashchange', () => {
   else if (id && id !== current) open(id);
 });
 Cloud.onStatus(() => {});
-TableExtras.install({ refresh: () => refresh(), campaignId: () => current, characterId: () => null });
+TableExtras.install({
+  refresh: () => refresh({ events: false }),
+  campaignId: () => current,
+  characterId: () => null,
+});
 addEventListener('homebrew-change', () => {
   if (party && $('[data-dm-slot="extras"]')) dmSlot('extras', TableExtras.dmHtml(party));
 });
 // Al volver a la pestaña (o desbloquear el celular), se pone al día con la mesa.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && current) {
-    refresh();
+    refresh({ events: true });
     syncPrepared();
   }
 });
