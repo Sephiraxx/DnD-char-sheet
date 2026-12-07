@@ -96,7 +96,7 @@ function setup({ moveMonsters = false } = {}) {
       effectTap, beginEffect, validateEffectMove, validateEffectTarget, moveCarriedEffect,
       effectQueue: () => effectWrites,
       prepareCompactCast, moveMistyStep, teleportDestination, finishSteelTeleport, onMessage, traversalRound, activeTraversal,
-      awayPlan, awayEnded, checkAwayEffects, checkAwayTurn, setTokenAway, requestAway, canMove, endAwaySpell, visibleTokens,
+      awayPlan, awayEnded, checkAwayEffects, checkAwayTurn, setTokenAway, requestAway, canMove, canSetAway, endAwaySpell, visibleTokens,
       awayEffects, viewerTokens, lightSources, turnChanged, moveEthereal,
       spellCastExpiry, trimSpellCasts, updateSpellClouds, tokenInSpellCloud, seen, canSeeGround,
       updateClassAuras, evaluateSpellCasts, spellPoses: () => lastSpellPoses,
@@ -2960,4 +2960,117 @@ test('dismissing visual-only terrain persists an end marker so reload cannot rev
   const restored = setup();
   restored.board.test.restoreSpellZones(history);
   assert.equal(restored.s.spellCasts.length, 0);
+});
+
+test('DM-controlled enemy NPC with fog and hidden token casts command and broadcasts spell-fx to DM and player boards', () => {
+  const ctx = setup();
+  const { g, board, s, messages } = ctx;
+  const cambionData = { ...plain(g.state), enemyNpc: true, name: 'Cambion' };
+  const enemyId = 'cambion-1';
+  Object.assign(s, {
+    isDM: false,
+    me: { id: 'dm' },
+    fogOn: true,
+    fog: BC.fogBits(s.grid, ''),
+    party: {
+      campaign: { id: 'campaign', dm_id: 'dm' },
+      characters: [{ id: 'pc-1', owner_id: 'p1', name: 'Lyra', data: plain(g.state) }],
+      enemyNpcs: [{ id: enemyId, owner_id: 'dm', name: 'Cambion', data: cambionData }],
+      combatants: [
+        {
+          id: enemyId,
+          character_id: enemyId,
+          kind: 'monster',
+          name: 'Cambion',
+          hidden: true,
+          status: 'ileso',
+          conditions: [],
+        },
+      ],
+      encounter: { active: true, round: 1, current_id: enemyId },
+    },
+    tokens: [
+      {
+        id: 'tok-cambion',
+        character_id: enemyId,
+        combatant_id: enemyId,
+        map_id: 'map',
+        kind: 'monster',
+        hidden: true,
+        x: 4,
+        y: 5,
+        size: 1,
+        name: 'Cambion',
+      },
+      { id: 'tok-pc', character_id: 'pc-1', map_id: 'map', kind: 'pc', x: 7, y: 5, size: 1, name: 'Lyra' },
+    ],
+  });
+  board.test.configure({
+    actorId: () => enemyId,
+    cast() {},
+    compactCast: true,
+    spells: () => [g.spellById('command')],
+  });
+
+  const visible = board.test.visibleTokens();
+  assert.ok(visible.some(t => t.id === 'tok-cambion'));
+  assert.ok(visible.some(t => t.id === 'tok-pc'));
+  assert.equal(board.test.canMove(s.tokens[0]), true);
+  assert.equal(board.test.canSetAway(s.tokens[0]), true);
+
+  const sel = ctx.selection('command');
+  sel.selected = ['tok-pc'];
+  const plan = board.test.compactPlan(sel, 1);
+  assert.equal(plan.ready, true);
+  assert.equal(plan.placement.caster, 'tok-cambion');
+  assert.deepEqual(plan.placement.tokens, ['tok-pc']);
+
+  board.projectSpell(plan.placement, ['magic'], g.spellById('command'), 1);
+  const fxMsg = messages.find(m => m.t === 'spell-fx');
+  assert.ok(fxMsg, 'expected spell-fx broadcast');
+  assert.equal(fxMsg.cast.id, 'command');
+  assert.equal(fxMsg.cast.caster, 'tok-cambion');
+
+  const dmCtx = setup();
+  dmCtx.g.CustomEvent = function (type, init) {
+    return { type, ...init };
+  };
+  dmCtx.g.document.dispatchEvent = () => {};
+  Object.assign(dmCtx.s, {
+    isDM: true,
+    me: { id: 'dm' },
+    tokens: plain(s.tokens),
+    party: plain(s.party),
+  });
+  dmCtx.board.test.onMessage(plain(fxMsg));
+  assert.equal(dmCtx.s.spellCasts.length, 1);
+  assert.equal(dmCtx.s.spellCasts[0].id, 'command');
+
+  const pcCtx = setup();
+  pcCtx.g.CustomEvent = function (type, init) {
+    return { type, ...init };
+  };
+  pcCtx.g.document.dispatchEvent = () => {};
+  Object.assign(pcCtx.s, {
+    isDM: false,
+    me: { id: 'p1' },
+    tokens: plain(s.tokens),
+    party: { ...plain(s.party), enemyNpcs: [] },
+  });
+  pcCtx.board.test.onMessage(plain(fxMsg));
+  assert.equal(pcCtx.s.spellCasts.length, 1);
+  assert.equal(pcCtx.s.spellCasts[0].id, 'command');
+
+  const cell = g.Miniatures.boardCell;
+  const pieceFor = t => ({
+    t,
+    foot: { x: (t.x + 0.5) * cell, y: (t.y + 0.8) * cell },
+    bounds: { x: t.x * cell, y: t.y * cell, w: cell, h: cell },
+    alpha: 1,
+    facing: 0,
+  });
+  dmCtx.board.test.evaluateSpellCasts(1200, dmCtx.s.tokens.map(pieceFor));
+  pcCtx.board.test.evaluateSpellCasts(1200, [pieceFor(pcCtx.s.tokens[1])]);
+  assert.equal(dmCtx.board.test.spellPoses()[0].event.id, 'command');
+  assert.equal(pcCtx.board.test.spellPoses()[0].event.id, 'command');
 });

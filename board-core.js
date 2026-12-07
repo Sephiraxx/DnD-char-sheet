@@ -1936,6 +1936,128 @@
     return { active: isActive, hasParticipants, turnEntry, round: isActive ? round : 0, mode, actions };
   }
 
+  const BLOCK_MOVE = { walk: '', fly: 'volar', swim: 'nadar', climb: 'trepar', burrow: 'excavar' };
+  const BLOCK_ABIL = { str: 'FUE', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
+  const BLOCK_AREA = {
+    cone: 'cono',
+    line: 'línea',
+    circle: 'esfera',
+    cube: 'cubo',
+    cylinder: 'cilindro',
+    wall: 'muro',
+  };
+  function formatBlockMove(speed) {
+    if (!speed) return '';
+    if (typeof speed === 'string') return speed;
+    return Object.entries(BLOCK_MOVE)
+      .filter(([k]) => k === 'walk' || speed[k])
+      .map(
+        ([k, label]) =>
+          `${label ? label + ' ' : ''}${speed[k] || 0} pies${k === 'fly' && speed.hover ? ' (estacionario)' : ''}`,
+      )
+      .join(', ');
+  }
+
+  /** Builds a compact DM dock model (attacks, save actions, spells, speed) from a stat-block sheet. */
+  function dmBlockDockModel(data, { spellById, moveText } = {}) {
+    const b = data?.block;
+    if (!b) return null;
+    const resources = Array.isArray(data.extraResources) ? data.extraResources : [];
+    const lookupSpell = id =>
+      (typeof spellById === 'function' ? spellById(id) : null) ||
+      globalThis.Rules?.allSpells?.(data)?.find(s => s.id === id) ||
+      null;
+    const attacks = (b.attacks || []).map((a, i) => {
+      const dmg = (a.dmg || []).map(([f, t]) => `${f} ${t}`).join(' + ');
+      const reach = a.reach ? `alcance ${a.reach} pies` : '';
+      const range =
+        Array.isArray(a.range) && a.range.length
+          ? `dist. ${a.range[0] === a.range[1] || a.range.length === 1 ? a.range[0] : `${a.range[0]}/${a.range[1]}`} pies`
+          : '';
+      return {
+        id: 'block-attack-' + i,
+        mode: a.slot || 'action',
+        slot: a.slot || 'action',
+        name: a.name,
+        summary: [`${a.atk >= 0 ? '+' : ''}${a.atk} al ataque`, dmg, reach, range].filter(Boolean).join(' · '),
+      };
+    });
+    const saveActions = (b.saveActions || []).map((a, i) => {
+      const id = 'block-save-' + i;
+      const res = a.recharge ? resources.find(r => r.id === id) : null;
+      const left = a.recharge ? Math.max(0, (res?.max ?? 1) - (res?.spent || 0)) : null;
+      const abil = BLOCK_ABIL[a.ability] || String(a.ability || '').toUpperCase();
+      const dmg = (a.dmg || []).map(([f, t]) => `${f} ${t}`).join(' + ');
+      const area = a.area ? `${BLOCK_AREA[a.area.kind] || a.area.kind} ${a.area.feet} pies` : '';
+      const recharge = a.recharge
+        ? (a.recharge === '1/day' ? '1/día' : 'Recarga ' + a.recharge) +
+          (left === 0 ? ` (${a.recharge === '1/day' ? 'gastado' : 'descargado'})` : '')
+        : '';
+      return {
+        id,
+        name: a.name,
+        slot: a.slot || 'action',
+        left,
+        disabled: left === 0,
+        summary: [`Salvación ${abil} CD ${a.dc}`, dmg, area, a.onSave === 'half' ? 'mitad' : '', recharge]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    });
+    const slots = b.spellcasting?.slots || [];
+    const spent = data.slotsSpent || [];
+    const spells = (b.spellcasting?.spells || [])
+      .map((entry, index) => {
+        const sp = lookupSpell(entry.id);
+        const level = sp?.level || 0;
+        let useLabel = '';
+        let left = null;
+        if (entry.use === 'will') {
+          useLabel = 'A voluntad';
+        } else if (entry.use?.endsWith('/day')) {
+          const res = resources.find(r => r.id === 'block-spell-' + index);
+          const max = res?.max ?? (Number(entry.use[0]) || 1);
+          left = Math.max(0, max - (res?.spent || 0));
+          useLabel = `${max}/día · quedan ${left}`;
+        } else if (entry.use === 'slot') {
+          if (level === 0) {
+            useLabel = 'Truco';
+          } else {
+            let compatibleLeft = 0;
+            for (let l = level; l <= 9; l++) {
+              compatibleLeft += Math.max(0, (slots[l - 1] || 0) - (spent[l - 1] || 0));
+            }
+            const ownMax = slots[level - 1] || 0;
+            const ownLeft = Math.max(0, ownMax - (spent[level - 1] || 0));
+            left = compatibleLeft;
+            useLabel =
+              left === 0 ? 'Sin espacios' : ownMax ? `Nv. ${level} · ${ownLeft}/${ownMax} esp.` : `Nv. ${level}`;
+          }
+        }
+        const name = sp?.name || entry.id;
+        return {
+          id: entry.id,
+          name,
+          level,
+          use: entry.use,
+          useLabel,
+          meta: [useLabel, sp?.range, sp?.concentration ? 'Conc.' : ''].filter(Boolean).join(' · '),
+          left,
+          disabled: left === 0,
+        };
+      })
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
+    return {
+      speed: moveText ? moveText(b.speed) : formatBlockMove(b.speed),
+      multiattack: b.multiattack || 1,
+      spellDc: b.spellcasting?.dc ?? null,
+      spellAttack: b.spellcasting?.attack ?? null,
+      attacks,
+      saveActions,
+      spells,
+    };
+  }
+
   Object.assign(api, {
     LIGHTS,
     lightFeet,
@@ -1978,6 +2100,7 @@
     castConfirmPosition,
     preparedEncounterId,
     dmCombatControls,
+    dmBlockDockModel,
   });
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardCore = api;

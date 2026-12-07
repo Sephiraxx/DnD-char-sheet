@@ -937,8 +937,13 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
     // Si el conjuro tiene ataque, salvación o dados, se abre su tirada.
     const zone =
       point?.area && RollUI.zoneRoll(now, castLevel, selectedType ? types.join(' y ') : '', fd.get('spellDice'));
-    if (!point && !ritual && ['shield', 'shillelagh'].includes(sp.id))
-      globalThis.BoardPlayer?.projectAbility(sp.id, sp.name);
+    if (
+      !point &&
+      !ritual &&
+      globalThis.BoardSpells?.implemented(BoardSpells.visualId(sp)) &&
+      (!RollUI.rollable(sp) || ['shield', 'shillelagh', 'alter-self'].includes(sp.id))
+    )
+      globalThis.BoardPlayer?.projectAbility(BoardSpells.visualId(sp), sp.name);
     if (boardCastOptions) {
       const delayFX = point && globalThis.RollDice?.shouldDelaySpellFX?.(now, RollUI.spellInfo(now, castLevel), point);
       const boardCast = delayFX
@@ -1276,6 +1281,13 @@ function sources() {
     `<p>Ficha para <b>D&D 5e 2014</b>. Las reglas de mesa del DM prevalecen sobre la referencia. Los cálculos automáticos cubren las 13 clases, la multiclase, los ataques con armas, las dotes más comunes, la magia de linaje y los objetos mágicos del catálogo; otras excepciones se registran y ajustan manualmente.</p><p><a href="https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf" target="_blank" rel="noopener">SRD 5.1</a></p><p class="small">Referencias resumidas para uso de mesa de los libros de la línea 2014. Los libros se habilitan en cada ficha o los elige el DM para su mesa. Los conjuros incluyen resúmenes de uso en español; las excepciones y tablas se consultan en su fuente. Aplicación no oficial, sin afiliación con Wizards of the Coast.</p><p class="small">This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.</p><p class="small"><b>Tus datos.</b> Tus fichas se guardan en este dispositivo. Si te unís a una mesa, el servidor (Supabase) guarda tu ficha y el DM puede verla. Los demás jugadores reciben un resumen, tus tiradas compartidas y tu nombre de jugador. El ingreso usa Cloudflare Turnstile contra bots y podés usar tu email para abrir tus fichas en otros dispositivos. Con una cuenta, cada ficha también se copia en ese servidor. Nada sale de este dispositivo si no te unís a una mesa ni creás una cuenta.</p>`,
   );
 }
+function parentBoardOpen() {
+  try {
+    return window.parent !== window && Boolean(window.parent?.Board?.isOpen?.());
+  } catch {
+    return false;
+  }
+}
 const actions = {
   'journal-tab': e => {
     journalTab = e.dataset.tab;
@@ -1293,7 +1305,7 @@ const actions = {
   'spell-new': () => customSpell(),
   'spell-edit': e => customSpell(e.dataset.id),
   cast: e =>
-    TableUI.link() && globalThis.BoardPlayer && (!state.block || globalThis.Board?.isOpen())
+    TableUI.link() && globalThis.BoardPlayer && (!state.block || globalThis.Board?.isOpen() || parentBoardOpen())
       ? BoardPlayer.openCast(e.dataset.id)
       : cast(e.dataset.id),
   ritual: e => cast(e.dataset.id, true),
@@ -1636,6 +1648,13 @@ const actions = {
           }),
         ),
     ),
+};
+// La pantalla del DM maneja la ficha controlada (iframe) desde afuera: las declaraciones del script
+// (state, TableUI, actions) no son propiedades de window, así que se exponen acá.
+globalThis.SheetControl = {
+  actions,
+  state: () => state,
+  tableUI: () => TableUI,
 };
 installCombatActions();
 PartyUI.install();
