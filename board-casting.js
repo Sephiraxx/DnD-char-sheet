@@ -118,7 +118,11 @@
       filter = new Set();
       if (id && byId(id)) {
         choose(id);
-        if (selection && reactionContext) {
+        if (!selection) {
+          // No se puede lanzar ahora (no es su turno, sin usos…): se muestra el motivo en vez de nada.
+          error = combatBlock(byId(id)) || 'No quedan usos disponibles.';
+          render();
+        } else if (reactionContext) {
           selection.reaction = reactionContext;
           selection.enemyLevel = reactionContext.level;
           render();
@@ -244,7 +248,7 @@
         .map(byId)
         .filter(sp => sp && !combatBlock(sp))
         .slice(0, 4);
-      return `<div class="bc-picker"><div class="bc-head"><h2>Conjuros</h2>${button(full ? '⌄' : '⌃', 'expand', 'aria-label="Cambiar altura"', 'bc-info')}${button('×', 'close', 'aria-label="Cerrar conjuros"', 'bc-info')}</div><div class="bc-search">${chip('★ Favoritos', 'tab', 'favorites', tab === 'favorites')}${chip('Recientes', 'tab', 'recent', tab === 'recent')}<input type="search" placeholder="Buscar" aria-label="Buscar conjuros" value="${esc(query)}"></div><div class="bc-filters">${filters.map(([id, label]) => chip(label, 'filter', id, filter.has(id))).join('')}</div>${st.pact ? `<p class="bc-note">Pacto · nivel ${st.pact.level} ${resourcePips(st.pact.max, state.pactSpent || 0)}</p>` : ''}<div class="bc-quick" ${tab || filter.size || query || !quick.length ? 'hidden' : ''} aria-label="Accesos rápidos">${quick.map(sp => chip(esc(sp.name), 'choose', sp.id, false)).join('')}</div><div class="bc-list">${pickerList()}</div></div>`;
+      return `<div class="bc-picker"><div class="bc-head"><h2>Conjuros</h2>${button(full ? '⌄' : '⌃', 'expand', 'aria-label="Cambiar altura"', 'bc-info')}${button('×', 'close', 'aria-label="Cerrar conjuros"', 'bc-info')}</div><div class="bc-search">${chip('★ Favoritos', 'tab', 'favorites', tab === 'favorites')}${chip('Recientes', 'tab', 'recent', tab === 'recent')}<input type="search" placeholder="Buscar" aria-label="Buscar conjuros" value="${esc(query)}"></div><div class="bc-filters">${filters.map(([id, label]) => chip(label, 'filter', id, filter.has(id))).join('')}</div>${st.pact ? `<p class="bc-note">Pacto · nivel ${st.pact.level} ${resourcePips(st.pact.max, state.pactSpent || 0)}</p>` : ''}<div class="bc-quick" ${tab || filter.size || query || !quick.length ? 'hidden' : ''} aria-label="Accesos rápidos">${quick.map(sp => chip(esc(sp.name), 'choose', sp.id, false)).join('')}</div>${error ? `<p class="bc-note bc-warning" role="alert">${esc(error)}</p>` : ''}<div class="bc-list">${pickerList()}</div></div>`;
     }
     function aim() {
       const s = selection,

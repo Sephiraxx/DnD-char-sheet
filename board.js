@@ -219,7 +219,18 @@
   const currentMap = () => S.maps.find(m => m.id === S.mapId) || null;
   const activeId = () => S.board?.map_id || null;
   const playerView = () => S.asPlayer || !S.isDM;
-  const myCharacters = () => (S.party?.characters || []).filter(c => c.owner_id === S.me?.id).map(c => c.id);
+  const dmEnemyActor = () =>
+    Boolean(
+      !TV &&
+      H.actorId &&
+      S.party?.campaign?.dm_id === S.me?.id &&
+      (S.party.enemyNpcs || []).some(c => c.id === H.actorId()),
+    );
+  const myCharacters = () => {
+    const mine = (S.party?.characters || []).filter(c => c.owner_id === S.me?.id).map(c => c.id);
+    if (dmEnemyActor()) mine.push(H.actorId());
+    return mine;
+  };
   const mapTokens = () => S.tokens.filter(t => t.map_id === S.mapId);
   const isPartyToken = t => t?.kind === 'pc' || (t?.kind === 'npc' && !!t.character_id);
   const cellPx = () => CELL;
@@ -830,7 +841,9 @@
           ),
       );
       if (m.spell && Spells.implemented(m.spell.id) && targets.length) {
-        const caster = visibleTokens().find(t => t.character_id === m.spell.caster);
+        const caster = visibleTokens().find(
+          t => m.spell.caster && (t.character_id === m.spell.caster || t.combatant_id === m.spell.caster),
+        );
         const [first] = targets;
         const point = tokenCenter(first);
         const area = globalThis.Homebrew?.isId(m.spell.spellId, 'spell') && m.spell.areaSpec;
@@ -1120,7 +1133,7 @@
     const enc = S.party?.encounter,
       current = enc?.active ? (S.party.combatants || []).find(c => c.id === enc.current_id) : null;
     if (t.character_id) {
-      const ownEnemy = S.isDM && t.character_id === H.actorId?.();
+      const ownEnemy = dmEnemyActor() && t.character_id === H.actorId?.();
       const rows =
         playerView() && !ownEnemy
           ? S.party?.characters || []
@@ -1207,7 +1220,7 @@
         const sheet = row && summary(row);
         if (sheet?.hp === 0 && sheet.effects?.includes('Cuerpo desintegrado')) return false;
       }
-      if (!playerView()) return true;
+      if (!playerView() || dmEnemyActor()) return true;
       if (t.hidden || (t.combatant_id && S.party?.combatants?.some(c => c.id === t.combatant_id && c.hidden)))
         return false;
       const c = Math.floor(t.x + BC.tokenSpan(t) / 2),
@@ -2557,7 +2570,7 @@
   const pingDuration = 2200;
   const castCellRevealed = (x, y) => !S.fogOn || BC.isRevealed(S.grid, S.fog, x, y);
   function canSeeCast(x, y, ignoreClouds = false) {
-    return !playerView() || (castCellRevealed(x, y) && isSeen(seen(ignoreClouds), x, y));
+    return !playerView() || dmEnemyActor() || (castCellRevealed(x, y) && isSeen(seen(ignoreClouds), x, y));
   }
   function addCast({ kind, x, y, area }) {
     if (
@@ -2583,7 +2596,10 @@
     if (!shown || !S.mapId || S.mapId !== activeId() || !H.cast || !BC.inside(S.grid, cell.x, cell.y)) return null;
     const aim = aimed || { x: cell.x + 0.5, y: cell.y + 0.5 };
     const tokens = visibleTokens();
-    const me = tokens.find(t => t.character_id === H.actorId?.());
+    const actorId = H.actorId?.();
+    const me = tokens.find(
+      t => actorId && (t.character_id === actorId || (dmEnemyActor() && t.combatant_id === actorId)),
+    );
     const legacy = Rules.spellImpact(sp, slot).area;
     const shape = Spells.areaFor(sp, slot, legacy);
     const travelRange = sp.id === 'freedom-of-the-winds' && !sp.teleportUse ? 0 : Spells.destinationRange(sp.id);
@@ -8624,7 +8640,13 @@
     }
     const id = H.actorId?.();
     return (
-      mapTokens().find(t => !t.away && (id ? t.character_id === id : myCharacters().includes(t.character_id))) || null
+      mapTokens().find(
+        t =>
+          !t.away &&
+          (id
+            ? t.character_id === id || (dmEnemyActor() && t.combatant_id === id)
+            : myCharacters().includes(t.character_id)),
+      ) || null
     );
   }
   // Tocar una ficha: con alguien que actúa, tocar a otro lo marca como objetivo (el DM elige objetivo
@@ -11814,6 +11836,7 @@
     mount();
     start().catch(failed);
   }
+  let boardReady = Promise.resolve();
   // Tablero encima de la ficha o de la pantalla del DM. Se monta una vez y queda escuchando la mesa
   // aunque se cierre: así los avisos de ataques de oportunidad llegan igual.
   function open(campaignId, hooks = {}) {
@@ -11884,11 +11907,11 @@
         channel: null,
       });
       message('');
-      start().catch(failed);
+      boardReady = start().catch(failed);
     } else {
       resize();
       ui();
-      reconnectBoard();
+      boardReady = reconnectBoard().catch(() => {});
     }
   }
   function close() {
@@ -11952,8 +11975,9 @@
     },
     async startCasting(id) {
       if (!casting) return;
+      await boardReady;
       for (let i = 0; !S.mapId && i < 100 && shown; i++) await new Promise(resolve => setTimeout(resolve, 40));
-      if (shown) casting.begin(id);
+      if (shown && S.mapId) casting.begin(id);
     },
     missileOptions,
     assignMissiles,

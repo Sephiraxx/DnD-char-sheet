@@ -111,6 +111,14 @@ const DmFriendlyUI = (() => {
     return row;
   }
 
+  let closeBound = false;
+
+  function bindControlClose(panel) {
+    if (closeBound || !panel) return;
+    closeBound = true;
+    panel.addEventListener('close', () => globalThis.Board?.refresh?.());
+  }
+
   // Mantener la ficha montada al cerrar permite que termine el guardado y reciba curaciones.
   async function control(id) {
     await enemyDamageJob;
@@ -118,6 +126,7 @@ const DmFriendlyUI = (() => {
     const camp = party.campaign;
     const localId = Cloud.restore({ ...row, campaign_id: camp.id, campaigns: camp });
     const panel = $('#dm-ally-control');
+    bindControlClose(panel);
     const frame = panel.querySelector('iframe');
     if (frame.dataset.ally !== id) {
       if (frame.contentWindow?.Cloud) await frame.contentWindow.Cloud.flush();
@@ -128,6 +137,54 @@ const DmFriendlyUI = (() => {
     panel.querySelector('h2').textContent = row.name;
     frame.title = 'Ficha de ' + row.name;
     UIDialog.open(panel);
+  }
+
+  async function waitForSheet(frame, id, timeoutMs = 10000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!frame || frame.dataset.ally !== id) return null;
+      try {
+        const win = frame.contentWindow,
+          sheet = win?.SheetControl,
+          table = sheet?.tableUI();
+        if (
+          sheet?.state() &&
+          win.BoardPlayer &&
+          table?.link?.()?.characterId === id &&
+          table.ready?.() === true &&
+          sheet.actions['attack-open']
+        )
+          return win;
+      } catch {
+        /* espera a que termine de cargar el marco */
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return null;
+  }
+
+  async function cast(id, spellId) {
+    await control(id);
+    const win = await waitForSheet($('#dm-ally-control iframe'), id);
+    if (!win) return;
+    await win.BoardPlayer.openCast(spellId);
+  }
+
+  async function attack(id, attackId, mode = 'action', targetContext = null) {
+    await control(id);
+    const win = await waitForSheet($('#dm-ally-control iframe'), id);
+    if (!win) return;
+    if (win.Board?.isOpen?.()) win.Board.close();
+    win.SheetControl.tableUI().setBoardContext(
+      targetContext?.characterId
+        ? { ...targetContext, target: { id: targetContext.characterId, name: targetContext.name || '' } }
+        : null,
+    );
+    try {
+      win.SheetControl.actions['attack-open']({ dataset: { id: attackId, mode } });
+    } catch (err) {
+      (win.toast || toast)(err.message);
+    }
   }
 
   async function addToTracker(id, hidden = false, row = rowFor(id)) {
@@ -162,5 +219,5 @@ const DmFriendlyUI = (() => {
     return encounterChange(() => addToTracker(id));
   }
 
-  return { card, create, control, initiative, addToTracker, rowFor };
+  return { card, create, control, cast, attack, initiative, addToTracker, rowFor };
 })();
