@@ -369,6 +369,7 @@
       $('#screen-map-empty').hidden = !!m;
     }
     loadMapFields(m);
+    revealFogFromSight();
     S.img = null;
     S.imgPath = '';
     if (m?.image_path) await loadImage(m.image_path);
@@ -666,6 +667,7 @@
   }
   function addLocal(rows) {
     S.tokens = [...S.tokens.filter(k => !rows.some(r => r.id === k.id)), ...rows.map(sizedToken)];
+    if (rows.some(r => r.map_id === S.mapId && isPartyToken(r) && !r.hidden && !r.away)) revealFogFromSight();
     S.dirty = true;
   }
   function tokenRow(x, map) {
@@ -739,6 +741,19 @@
         if (!TV || (!row.hidden && row.map_id === activeId())) S.tokens.push(sizedToken(row));
         S.remote.delete(row.id);
         if (row.map_id === S.mapId && (!previous || previous.x !== row.x || previous.y !== row.y)) queueEnemyFacing();
+        if (
+          row.map_id === S.mapId &&
+          isPartyToken(row) &&
+          !row.hidden &&
+          !row.away &&
+          (!previous ||
+            previous.map_id !== row.map_id ||
+            previous.x !== row.x ||
+            previous.y !== row.y ||
+            previous.hidden !== row.hidden ||
+            !!previous.away !== !!row.away)
+        )
+          revealFogFromSight();
       }
       if (p.eventType === 'DELETE') {
         S.selected.delete(p.old.id);
@@ -5200,6 +5215,7 @@
   const saveProps = next => {
     S.props = next;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     if (S.tool === 'props') panel();
   };
@@ -6509,6 +6525,8 @@
         S.tokens = S.tokens.map(t =>
           byId.has(t.id) && !(t.updated_at > byId.get(t.id).updated_at) ? sizedToken(byId.get(t.id)) : t,
         );
+        if (changes.some(c => ('x' in c.patch || 'y' in c.patch) && isPartyToken(tokenById(c.id))))
+          revealFogFromSight();
         if (record) {
           const saved = changes.map(c => ({
             ...c,
@@ -6872,7 +6890,11 @@
         return;
       }
       const group = t && S.group && t.stage?.startsWith('enc:' + S.group + ':') ? groupTokens(S.group) : null;
-      if (t && canMove(t))
+      const blocked = t && canMove(t) && limited(t) ? turnBlock(t) : '';
+      if (blocked) {
+        press.tap = t.id;
+        toast(blocked);
+      } else if (t && canMove(t))
         S.drag = {
           token: { ...t },
           from: { x: t.x, y: t.y },
@@ -6884,13 +6906,14 @@
         };
       else S.drag = { pan: { x: S.view.x, y: S.view.y, p }, tap: t?.id || null };
       // Mantener apretado en un lugar vacío: señal para todos.
-      press.timer = setTimeout(() => {
-        if (!press?.moved && !S.drag?.token) {
-          ping(w);
-          S.drag = null;
-          press = null;
-        }
-      }, 550);
+      if (!blocked)
+        press.timer = setTimeout(() => {
+          if (!press?.moved && !S.drag?.token) {
+            ping(w);
+            S.drag = null;
+            press = null;
+          }
+        }, 550);
     } else if (tool === 'scene') {
       S.drag = { cast: true, pan: { x: S.view.x, y: S.view.y, p } };
       if (e.pointerType !== 'touch') setSpellAim(w);
@@ -7059,7 +7082,8 @@
         !tapCell(toCell(toWorld(press.p.x, press.p.y)), toCellF(toWorld(press.p.x, press.p.y)))
       )
         tapToken(d.tap);
-    } else if (d?.prop) propUp(d.prop);
+    } else if (press?.tap && !press.moved && e.type !== 'pointercancel' && !TV) tapToken(press.tap);
+    else if (d?.prop) propUp(d.prop);
     else if (d?.lightTap) {
       if (!press?.moved && e.type !== 'pointercancel') lightTap(d.lightTap);
     } else if (d?.wall) {
@@ -7158,7 +7182,7 @@
       S.dirty = true;
     }
     if (!['move', 'tokens'].includes(S.tool) || TV) return;
-    canvas.style.cursor = t && canMove(t) ? 'grab' : 'default';
+    canvas.style.cursor = t && canMove(t) && !(limited(t) && turnBlock(t)) ? 'grab' : 'default';
   }
   let lastSend = 0;
   let rotationKey = false,
@@ -7805,6 +7829,33 @@
     saveSoon(fogPatch());
     hint(`Revelaste ${cells.length} casillas.`);
   }
+  function revealFogFromSight() {
+    if (!dmView() || !S.fogOn || !S.mapId) return false;
+    const v = S.grid.vision || {};
+    const dark = !!(v.dark || BC.ambientMatters(S.ambient, false));
+    const viewers = viewerTokens().map(t => ({
+      x: t.x + (t.size || 1) / 2,
+      y: t.y + (t.size || 1) / 2,
+      range: dark ? darkvision(t) / S.grid.feet : Infinity,
+    }));
+    if (!viewers.length) return false;
+    const lights = dark ? sceneLights() : [];
+    const ambient =
+      dark && BC.ambientMatters(S.ambient, !!v.dark) ? BC.ambientLevels(S.grid, S.ambient, !!v.dark) : null;
+    const cells = BC.fogRevealCells(S.grid, S.terrain, S.walls, viewers, {
+      dark,
+      lights,
+      clouds: spellClouds,
+      ambient,
+      context: sightCtx(),
+      fog: S.fog,
+    });
+    if (!cells.length) return false;
+    S.fog = BC.setFog(S.grid, S.fog, cells, true);
+    saveSoon(fogPatch());
+    S.dirty = true;
+    return true;
+  }
   // ---------- Puertas y escaleras ----------
   // Devuelve true si el toque cayó en una puerta o una escalera y ya se resolvió.
   function tapCell(cell, f = null) {
@@ -7852,6 +7903,7 @@
     S.terrain = next.cells;
     S.walls = next.walls;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     dock();
   }
@@ -8456,6 +8508,7 @@
     S.walls = next;
     S.wallHover = -1;
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
   }
   function undoWalls() {
@@ -8465,6 +8518,7 @@
     S.wallUndo = S.wallUndo.filter((_, j) => j !== i);
     Object.assign(S, { wallChain: null, wallHover: -1 });
     saveSoon(terrainPatch());
+    revealFogFromSight();
     S.dirty = true;
     return true;
   }
@@ -8785,7 +8839,7 @@
               .map(n => '<section class="banner board-door-notice"><p>' + esc(n.text) + '</p></section>')
               .join('') + (S.doorNotices.length ? button('Cerrar avisos', 'door-notices-clear', 'text-btn') : '')
           : '') +
-        (shown && H.dock ? H.dock(c) : '');
+        (shown && H.dock && (!S.isDM || dmView()) ? H.dock(c) : '');
     // Mostrar las salidas nuevas sin volver a abrir el panel cada vez que se actualiza el mapa.
     if (passage && passage !== el.dataset.passages) S.dockMin = false;
     el.dataset.passages = passage;
@@ -9610,8 +9664,19 @@
     const attrs = `data-id="${esc(t.id)}"`;
     const light = tokenLight(t);
     const selectionCount = rotationGroup().length;
+    const preparedId = dm && H.launchEncounter && !t.combatant_id ? BC.preparedEncounterId(t.stage) : null;
+    const preparedEnc = preparedId ? prepared().find(e => e.id === preparedId && e.monsters?.length) : null;
     const actions = [
       H.compactCast && mine(t) && button('Lanzar', 'cast-picker'),
+      preparedEnc &&
+        button(
+          preparedEnc.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          '',
+          `data-id="${esc(preparedEnc.id)}"`,
+        ),
+      preparedEnc &&
+        button('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `data-id="${esc(preparedEnc.id)}"`),
       dm && H.canMakeSheet?.(t) && button('Crear ficha', 'token-make-sheet', 'secondary', attrs),
       canMove(t) &&
         t.kind !== 'object' &&
@@ -9856,7 +9921,14 @@
         return $('#board-panel [data-action=bd-panel-min]').focus({ preventScroll: true });
       } else if (a === 'enc-pick') S.encounterPick = el.dataset.id;
       else if (a === 'enc-place') return await placeEncounterDialog(el.dataset.id);
-      else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
+      else if ((a === 'enc-launch' || a === 'enc-launch-mode') && dmView() && H.launchEncounter) {
+        el.disabled = true;
+        try {
+          await H.launchEncounter(el.dataset.id, a === 'enc-launch');
+        } finally {
+          el.disabled = false;
+        }
+      } else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
       else if (a === 'enc-group') S.group = S.group === el.dataset.id ? null : el.dataset.id;
       else if (a === 'enc-show') showGroup(el.dataset.id);
       else if (a === 'fullscreen') document.documentElement.requestFullscreen?.();
@@ -10129,6 +10201,7 @@
       S.dirty = true;
     } else if (a === 'bd-fog-on') {
       S.fogOn = e.target.checked;
+      if (S.fogOn) revealFogFromSight();
       saveSoon(fogPatch());
       ui();
     } else if (a === 'bd-walls') {
@@ -10150,6 +10223,12 @@
     }
     if (!rows.length) throw Error('No se pudo actualizar esa ficha.');
     S.tokens = S.tokens.map(x => (x.id === t.id ? sizedToken(rows[0]) : x));
+    if (
+      rows[0].map_id === S.mapId &&
+      isPartyToken(rows[0]) &&
+      ('x' in patch || 'y' in patch || 'hidden' in patch || 'stage' in patch)
+    )
+      revealFogFromSight();
     if (dmView() && t.combatant_id && Object.hasOwn(patch, 'hidden')) {
       if (!(await Cloud.hiddenTurnsReady())) {
         toast('La ficha del mapa se actualizó. La iniciativa necesita la actualización de privacidad de tu mesa.');
@@ -10296,11 +10375,22 @@
       m => m.uid && !here.some(t => t.stage === 'enc:' + selected.id + ':' + m.uid),
     );
     const needsPlacement = !here.length || partial;
+    const canLaunch = Boolean(H.launchEncounter);
+    const launchDisabled = selected.monsters?.length ? '' : 'disabled';
+    const launchActions = canLaunch
+      ? uiButton(
+          selected.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          'primary',
+          `${id} ${launchDisabled}`,
+        ) + uiButton('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `${id} ${launchDisabled}`)
+      : '';
     const actions = here.length
       ? uiButton(S.group === selected.id ? 'Mover de a una' : 'Mover juntas', 'enc-group', 'secondary', id) +
         (needsPlacement ? uiButton('Ver', 'enc-show', 'quiet', id, 'eye') : '') +
         uiButton('Quitar', 'enc-remove', 'danger', id)
       : '';
+    const panelActions = launchActions + actions;
     return {
       html:
         boardSection('', rows) +
@@ -10310,7 +10400,7 @@
             here.length
               ? `${here.length} de ${selected.monsters?.length || 0} colocadas`
               : 'Las fichas quedan ocultas hasta que lances el encuentro.',
-          ) + `<div class="board-panel-actions">${actions}</div>`,
+          ) + (panelActions ? `<div class="board-panel-actions">${panelActions}</div>` : ''),
         ),
       footer: needsPlacement
         ? uiButton(
@@ -11109,7 +11199,10 @@
             m.id,
           );
           S.maps = S.maps.map(x => (x.id === m.id ? row : x));
-          if (S.mapId === m.id) loadMapFields(row);
+          if (S.mapId === m.id) {
+            loadMapFields(row);
+            revealFogFromSight();
+          }
           ui();
         },
       },
@@ -11671,7 +11764,7 @@
     scheduleDraw();
   }
   document.addEventListener('keydown', e => {
-    if (!mounted || !shown || $('#modal').open) return;
+    if (!mounted || !shown || document.querySelector('dialog:modal')) return;
     if (e.key === 'Escape' && workspace) return closeWorkspace();
     if (e.key === 'Escape' && e.target.closest('#board-panel') && editTools.includes(S.tool)) {
       S.tool = 'move';
@@ -11885,7 +11978,22 @@
     // La página avisa los cambios de la mesa (personajes, iniciativa…) y cuándo cambió su propia ficha.
     onParty: (table, payload) => S.id && onParty(table, payload),
     onRoll,
-    refresh: () => mounted && S.id && (dock(), card(), casting?.top(), casting?.sync()),
+    refresh: nextParty => {
+      if (!mounted || !S.id) return;
+      if (nextParty && nextParty.campaign?.id === S.id) {
+        S.party = nextParty;
+        turnChanged();
+        turn();
+        S.dirty = true;
+      }
+      dock();
+      card();
+      if (S.tool === 'enc' && !workspace) panel();
+      H.refresh?.();
+      casting?.top();
+      casting?.sync();
+    },
+    reload: () => mounted && S.id && reload(),
     context: () => combatContext(),
     selectedPlacement,
     spellPlacement,

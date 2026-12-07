@@ -61,11 +61,13 @@
   }
   function dockBody(c) {
     const t = tracker(),
-      turn = t.turn >= 0 ? t.entries[t.turn] : null,
-      next = t.entries.some(e => !e.boardOnly)
-        ? `<div class="actions">${button(t.turn < 0 ? 'Empezar combate' : 'Siguiente turno', 'init-next', '')}</div>`
-        : '';
-    const head = turn ? `<p class="small muted">Ronda ${t.round} · turno de <b>${esc(turn.name)}</b></p>` : '';
+      combat = BoardCore.dmCombatControls(t, party?.encounter?.active),
+      combatMeta = combat.turnEntry
+        ? `Ronda ${t.round} · turno de <b>${esc(combat.turnEntry.name)}</b>`
+        : typeof DmInitiative !== 'undefined'
+          ? esc(DmInitiative.labels[t.mode] || 'Individual')
+          : '',
+      combatHtml = `<section class="dm-dock-group dm-dock-combat" aria-label="Combate"><div class="dm-dock-group-head"><h3 class="small eyebrow">Combate</h3>${combatMeta ? `<span class="small muted">${combatMeta}</span>` : ''}</div><div class="actions">${combat.actions.map(a => button(a.label, a.action, a.primary ? '' : 'secondary')).join('')}</div></section>`;
     const entry = c.actor?.combatantId ? t.entries.find(e => e.id === c.actor.combatantId) : null;
     const characterId = entry?.characterId || c.actor?.characterId;
     const request = button(
@@ -76,7 +78,8 @@
     );
     const checks =
       entry && !entry.characterId ? button('Tirar prueba', 'board-creature-check', '', `data-entry="${entry.id}"`) : '';
-    const controls = `<div class="actions section-space">${request}${checks}</div>`;
+    const loot = button('Botín', 'board-loot', 'secondary');
+    const controls = `<div class="actions section-space">${request}${checks}${loot}</div>`;
     if (!entry) {
       if (c.actor?.characterId) {
         const row =
@@ -89,23 +92,23 @@
             typeof FriendlyNPC !== 'undefined' &&
             (FriendlyNPC.ownedByDM(row, party.campaign) || FriendlyNPC.enemyOfDM(row, party.campaign));
         if (dmNpc)
-          return `${head}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${esc(c.actor.characterId)}"`)}${button('Sumar a iniciativa', 'npc-init', 'secondary', `data-id="${esc(c.actor.characterId)}"`)}</div>${next}`;
-        return `${head}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><p class="small muted">Los jugadores atacan desde su ficha. Tocá una criatura para sus acciones.</p><div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${c.actor.characterId}" title="Le permite repetir una tirada de ataque o de conjuro"`)}</div>${next}`;
+          return `${combatHtml}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${esc(c.actor.characterId)}"`)}${button('Sumar a iniciativa', 'npc-init', 'secondary', `data-id="${esc(c.actor.characterId)}"`)}</div>`;
+        return `${combatHtml}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><p class="small muted">Los jugadores atacan desde su ficha. Tocá una criatura para sus acciones.</p><div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${c.actor.characterId}" title="Le permite repetir una tirada de ataque o de conjuro"`)}</div>`;
       }
-      return `${head}${controls}<p class="small muted">Tocá una criatura del mapa para ver sus acciones. Después tocá a un personaje para elegirlo como objetivo: la ventana de ataque ya lo trae elegido, con ventaja si lo flanquean.</p><p class="small muted">Al mover una ficha en combate, quien sale del alcance de un enemigo provoca un ataque de oportunidad (Mayúsculas al soltar: movimiento libre).</p>${next}`;
+      return `${combatHtml}${controls}<p class="small muted">Tocá una criatura del mapa para ver sus acciones. Después tocá a un personaje para elegirlo como objetivo: la ventana de ataque ya lo trae elegido, con ventaja si lo flanquean.</p><p class="small muted">Al mover una ficha en combate, quien sale del alcance de un enemigo provoca un ataque de oportunidad (Mayúsculas al soltar: movimiento libre).</p>`;
     }
     const m = monsterOf(entry);
     const stats = `<div class="dm-dock-stats"><span><b>${esc(entry.name)}</b></span><span>PG ${entry.hp ?? '-'}/${entry.max ?? '-'}</span>${entry.ac ? `<span>CA ${entry.ac}</span>` : ''}${m ? `<span>${esc(m.speed)}</span>` : ''}${entry.conditions.length ? `<span>${esc(entry.conditions.join(', '))}</span>` : ''}</div>${entry.boardOnly ? button('Añadir a iniciativa', 'init-set', 'secondary', `data-entry="${entry.id}"`) : ''}`;
     if (entry.characterId)
-      return `${head}${stats}${controls}<div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${entry.characterId}"`)}</div>${next}`;
+      return `${combatHtml}${stats}${controls}<div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${entry.characterId}"`)}</div>`;
     if (!m)
-      return `${head}${stats}${controls}<p class="small muted">${entry.monsterId ? 'Cargando sus acciones…' : 'Criatura sin estadísticas del SRD: resolvé sus ataques a mano.'}</p>${next}`;
+      return `${combatHtml}${stats}${controls}<p class="small muted">${entry.monsterId ? 'Cargando sus acciones…' : 'Criatura sin estadísticas del SRD: resolvé sus ataques a mano.'}</p>`;
     const list = (arr, kind, title) =>
       arr.length
         ? `<h3 class="small eyebrow section-space">${title}</h3>${arr.map(a => `<div class="dm-dock-action"><p class="small"><b>${esc(a.n)}.</b> ${esc(short(a.d || ''))}</p>${actionButtons(entry, a, kind) ? `<div class="actions">${actionButtons(entry, a, kind)}</div>` : ''}</div>`).join('')}`
         : '';
     const canMakeSheet = typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m);
-    return `${head}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', '', `data-entry="${entry.id}"`) : ''}${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>${next}`;
+    return `${combatHtml}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', '', `data-entry="${entry.id}"`) : ''}${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>`;
   }
   function pick(c) {
     window.boardPick = c.actor?.combatantId
@@ -161,6 +164,58 @@
       onDone,
     });
   }
+  let lastLootMarkup = '';
+  function lootDialog() {
+    let dialog = document.getElementById('board-loot-dialog');
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.id = 'board-loot-dialog';
+    dialog.className = 'board-loot-dialog';
+    dialog.setAttribute('aria-labelledby', 'board-loot-title');
+    dialog.innerHTML = `<div class="ui-dialog-layout">
+      <header class="modal-head ui-dialog-head">
+        <h2 id="board-loot-title">Botín de la party</h2>
+        <div class="board-loot-head-actions">
+          ${UIDialog.help(
+            'Cómo se comparte el botín',
+            'Lo que agregues queda oculto hasta que lo muestres. Agrupalo por cofre o lugar para mostrar todo junto cuando la party lo encuentre.',
+          )}
+          <button type="button" class="ui-button ui-quiet ui-icon-button dialog-close" data-close aria-label="Cerrar">${UIIcons.html('close')}</button>
+        </div>
+      </header>
+      <div class="modal-body ui-dialog-body" id="board-loot-body"></div>
+      <footer class="modal-actions ui-dialog-actions">
+        <button type="button" class="ui-button ui-quiet" data-close>Listo</button>
+        <button type="button" class="ui-button ui-secondary" data-action="coins-split">Repartir monedas</button>
+        <button type="button" class="ui-button ui-primary" data-action="loot-add">+ Agregar botín</button>
+      </footer>
+    </div>`;
+    document.getElementById('modal').before(dialog);
+    return dialog;
+  }
+  function renderLootDialog() {
+    if (!party) return;
+    const body = document.getElementById('board-loot-body');
+    if (!body) return;
+    const list = TableExtras.dmLootHtml(party, 'board-loot-chest');
+    const markup = UIDialog.section(list || UIDialog.note('Sin botín para repartir.'));
+    if (markup === lastLootMarkup) return;
+    const scroll = body.scrollTop;
+    body.innerHTML = markup;
+    lastLootMarkup = markup;
+    body.scrollTop = scroll;
+  }
+  function refreshLootDialog() {
+    if (document.getElementById('board-loot-dialog')?.open) renderLootDialog();
+  }
+  async function launchEncounter(id, askInitiative = true) {
+    await Encounters.launch(id, askInitiative);
+    await Board.reload?.();
+  }
+  function closed() {
+    const dialog = document.getElementById('board-loot-dialog');
+    if (dialog?.open) dialog.close();
+  }
   const canMakeSheet = t => {
     const e = entryOf(t);
     if (!e || e.characterId || e.kind !== 'monster') return false;
@@ -168,8 +223,26 @@
     return Boolean(m && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m));
   };
   const makeSheet = id => actions['monster-make-sheet']({ dataset: { entry: id } });
-  const hooks = { pick, dock, reach, opportunity, doorRoll, canMakeSheet, makeSheet };
+  const hooks = {
+    pick,
+    dock,
+    reach,
+    opportunity,
+    doorRoll,
+    canMakeSheet,
+    makeSheet,
+    launchEncounter,
+    refresh: refreshLootDialog,
+    closed,
+  };
   Object.assign(actions, {
+    'board-loot': e => {
+      if (!current || !party) throw Error('Abrí una mesa primero.');
+      const dialog = lootDialog();
+      lastLootMarkup = '';
+      renderLootDialog();
+      if (!dialog.open) UIDialog.open(dialog, e);
+    },
     'board-check-dismiss': e => {
       const ids = dismissed();
       ids.add(Number(e.dataset.id));

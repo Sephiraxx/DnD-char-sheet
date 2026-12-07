@@ -1823,6 +1823,27 @@
     );
     return levels.map(v => (v ? 1 : 0));
   }
+  // Casillas visibles que todavía están cubiertas por la niebla manual (paredes, puertas cerradas y luz).
+  function fogRevealCells(
+    g,
+    terrain,
+    walls,
+    viewers,
+    { dark = false, lights = [], clouds = [], ambient = null, context = null, fog = null } = {},
+  ) {
+    if (!viewers?.length) return [];
+    const seen = dark
+      ? sightLevels(g, terrain, walls, viewers, lights, clouds, ambient, context)
+      : visibleCells(g, terrain, walls, viewers, clouds, context);
+    const out = [];
+    for (let y = 0; y < g.rows; y++)
+      for (let x = 0; x < g.cols; x++) {
+        if (!seen[y * g.cols + x]) continue;
+        if (fog && isRevealed(g, fog, x, y)) continue;
+        out.push([x, y]);
+      }
+    return out;
+  }
   // Distancia en pies contando la altura (misma regla que las diagonales: vale el tramo más largo).
   const distance3d = (a, b, feetPerSquare = 5) =>
     Math.max(gap(a, b) * feetPerSquare, Math.abs((a.elev || 0) - (b.elev || 0)));
@@ -1908,6 +1929,34 @@
     return { left, top: Math.round(y) };
   }
 
+  function preparedEncounterId(stage) {
+    if (typeof stage !== 'string' || !stage.startsWith('enc:')) return null;
+    const parts = stage.split(':');
+    return parts.length >= 3 && parts[1] ? parts.slice(1, -1).join(':') : null;
+  }
+
+  function dmCombatControls({ entries = [], turn = -1, round = 0, mode = 'individual' } = {}, active = false) {
+    const isActive = Boolean(active);
+    const hasParticipants = entries.some(e => !e.boardOnly);
+    const turnEntry = isActive && turn >= 0 ? entries[turn] || null : null;
+    const actions = isActive
+      ? [
+          { action: 'init-next', label: 'Siguiente turno', primary: true },
+          { action: 'init-end', label: 'Terminar combate', primary: false },
+        ]
+      : hasParticipants
+        ? [
+            { action: 'init-next', label: 'Empezar combate', primary: true },
+            { action: 'init-request', label: 'Pedir iniciativa', primary: false },
+            { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+          ]
+        : [
+            { action: 'init-request', label: 'Pedir iniciativa', primary: true },
+            { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+          ];
+    return { active: isActive, hasParticipants, turnEntry, round: isActive ? round : 0, mode, actions };
+  }
+
   Object.assign(api, {
     LIGHTS,
     lightFeet,
@@ -1921,6 +1970,7 @@
     sight,
     sightLevels,
     sightContext,
+    fogRevealCells,
     visibilityPolygon,
     inPolygon,
     SHAPES,
@@ -1948,6 +1998,8 @@
     castAimTargets,
     castAimCount,
     castConfirmPosition,
+    preparedEncounterId,
+    dmCombatControls,
   });
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardCore = api;

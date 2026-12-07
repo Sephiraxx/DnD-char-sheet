@@ -516,7 +516,7 @@ function draw() {
   dmSlot('library', typeof LibraryUI !== 'undefined' ? LibraryUI.card() : '');
   dmSlot('extras', TableExtras.dmHtml(party));
   if (typeof EncounterGeneratorUI !== 'undefined' && !$('#dm-panel-prepare').hidden) EncounterGeneratorUI.mount();
-  globalThis.Board?.refresh();
+  globalThis.Board?.refresh(party);
 }
 
 const dmTabs = [

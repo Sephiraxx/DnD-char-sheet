@@ -556,6 +556,293 @@ async function wallsAndDoors(browser, base, errors) {
   await context.close();
 }
 
+async function offTurnDrag(browser, base, errors) {
+  const store = {
+    board: { campaign_id: 'turno', map_id: 'map' },
+    maps: [
+      {
+        id: 'map',
+        name: 'Arena',
+        sort: 0,
+        grid: { cols: 12, rows: 8, vision: { los: false } },
+        terrain: { cells: 'f'.repeat(96), walls: [] },
+        fog: { on: false },
+      },
+    ],
+    tokens: [
+      {
+        id: 't1',
+        map_id: 'map',
+        kind: 'pc',
+        character_id: 'c1',
+        combatant_id: 'cb1',
+        name: 'Lyra',
+        x: 3,
+        y: 4,
+        size: 1,
+      },
+      { id: 't2', map_id: 'map', kind: 'monster', combatant_id: 'cb2', name: 'Trasgo', x: 7, y: 4, size: 1 },
+    ],
+  };
+  const party = {
+    campaign: { id: 'turno', name: 'Arena', dm_id: 'dm', settings: {} },
+    characters: [{ id: 'c1', owner_id: 'p1', name: 'Lyra', data: fixture }],
+    combatants: [
+      { id: 'cb1', kind: 'pc', character_id: 'c1', name: 'Lyra', init: 12 },
+      { id: 'cb2', kind: 'monster', name: 'Trasgo', init: 18 },
+    ],
+    members: [],
+    secrets: [],
+    encounter: { active: true, round: 1, current_id: 'cb2' },
+  };
+  const sent = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    await context.exposeFunction('turnBoard', () => structuredClone(store));
+    await context.exposeFunction('turnParty', () => structuredClone(party));
+    await context.exposeFunction('turnPose', changes =>
+      changes.map(c =>
+        structuredClone(
+          Object.assign(
+            store.tokens.find(t => t.id === c.id),
+            c.patch,
+          ),
+        ),
+      ),
+    );
+    await context.exposeFunction('turnSend', msg => sent.push(msg));
+    await context.route('**/config.js', route =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+    );
+    await context.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+          `
+        Object.assign(Cloud, {
+          enabled: true,
+          user: async () => ({ id: 'p1' }),
+          party: async () => turnParty(),
+          board: async () => turnBoard(),
+          subscribe: async () => () => {},
+          subscribeBoard: async () => ({ send: m => turnSend(m), close() {} }),
+          saveMap: async (_, row) => row,
+          poseTokens: async (_, map, changes) => turnPose(changes),
+          updateToken: async (id, patch) => turnPose([{ id, patch }]),
+          addTokens: async () => [],
+          preparedEncounters: async () => [],
+          spellZones: async () => [],
+          hiddenTurnsReady: async () => true,
+        });`,
+      }),
+    );
+    const player = await context.newPage();
+    player.on('pageerror', e => errors.push(`Turno (${e.message})`));
+    await player.goto(base + 'board.html#turno');
+    await player.waitForFunction(() => window.Board?._state().mapId === 'map');
+    const at = (x, y) =>
+      player.evaluate(
+        ([x, y]) => {
+          const S = Board._state(),
+            r = document.querySelector('#board').getBoundingClientRect(),
+            c = Miniatures.boardCell * S.view.s;
+          return { x: r.left + S.view.x + x * c, y: r.top + S.view.y + y * c };
+        },
+        [x, y],
+      );
+    const a = await at(3.5, 4.5),
+      b = await at(5.5, 4.5);
+    await player.mouse.move(a.x, a.y);
+    await player.mouse.down();
+    await player.mouse.move(b.x, b.y, { steps: 10 });
+    const midOffTurn = await player.evaluate(() => ({
+      drag: Board._state().drag,
+      token: Board._state().tokens.find(t => t.id === 't1'),
+    }));
+    await player.mouse.up();
+    await player.locator('#toast').filter({ hasText: 'Todavía no es tu turno' }).waitFor();
+    check(
+      'Combate: fuera de turno el jugador no inicia arrastre ni emite movimiento',
+      midOffTurn.drag === null &&
+        midOffTurn.token.x === 3 &&
+        midOffTurn.token.y === 4 &&
+        store.tokens[0].x === 3 &&
+        !sent.some(m => m.t === 'drag'),
+    );
+
+    await player.mouse.click(a.x, a.y);
+    await player.locator('#board-card').waitFor({ state: 'visible' });
+    check(
+      'Combate: fuera de turno tocar la ficha igual la selecciona y abre su tarjeta',
+      (await player.evaluate(() => Board._state().sel)) === 't1',
+    );
+
+    party.encounter.current_id = 'cb1';
+    await player.evaluate(() => {
+      Board._state().party.encounter.current_id = 'cb1';
+    });
+    await player.mouse.move(a.x, a.y);
+    await player.mouse.down();
+    await player.mouse.move(b.x, b.y, { steps: 10 });
+    const midOnTurn = await player.evaluate(() => Board._state().drag?.token?.id || null);
+    await player.mouse.up();
+    await player.waitForFunction(() => Board._state().tokens.find(t => t.id === 't1')?.x === 5);
+    check(
+      'Combate: en su turno el jugador arrastra y suelta su ficha con normalidad',
+      midOnTurn === 't1' && store.tokens[0].x === 5 && store.tokens[0].y === 4,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+async function manualFogSight(browser, base, errors) {
+  const B = require('../board-core');
+  const cols = 12,
+    rows = 6;
+  const grid = B.normGrid({ cols, rows, vision: { los: false } });
+  let cells = B.paint(grid, '', B.rect(0, 0, cols - 1, rows - 1), 'f');
+  for (let y = 0; y < rows; y++)
+    cells = B.paint(
+      grid,
+      cells,
+      [
+        [3, y],
+        [7, y],
+      ],
+      '#',
+    );
+  cells = B.paint(grid, cells, [[3, 2]], 'O');
+  cells = B.paint(grid, cells, [[7, 2]], 'D');
+  const store = {
+    board: { campaign_id: 'niebla', map_id: 'map' },
+    maps: [
+      {
+        id: 'map',
+        name: 'Salas con niebla',
+        sort: 0,
+        grid: { cols, rows, vision: { los: false } },
+        terrain: { cells, walls: [] },
+        fog: { on: true, revealed: '' },
+      },
+    ],
+    tokens: [{ id: 't1', map_id: 'map', kind: 'pc', character_id: 'c1', name: 'Lyra', x: 1, y: 4, size: 1 }],
+  };
+  const party = {
+    campaign: { id: 'niebla', name: 'Salas con niebla', dm_id: 'dm', settings: {} },
+    characters: [{ id: 'c1', owner_id: 'p1', name: 'Lyra', data: fixture }],
+    combatants: [],
+    members: [],
+    secrets: [],
+    encounter: null,
+  };
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    await context.exposeFunction('fogBoard', () => structuredClone(store));
+    await context.exposeFunction('fogParty', () => structuredClone(party));
+    await context.exposeFunction('fogSaveMap', (row, id) => {
+      const map = store.maps.find(m => m.id === id);
+      Object.assign(map, structuredClone(row));
+      return structuredClone(map);
+    });
+    await context.exposeFunction('fogPose', changes =>
+      changes.map(c =>
+        structuredClone(
+          Object.assign(
+            store.tokens.find(t => t.id === c.id),
+            c.patch,
+          ),
+        ),
+      ),
+    );
+    await context.route('**/config.js', route =>
+      route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
+    );
+    await context.route('**/cloud.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body:
+          fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8') +
+          `
+        Object.assign(Cloud, {
+          enabled: true,
+          user: async () => ({ id: 'dm' }),
+          party: async () => fogParty(),
+          board: async () => fogBoard(),
+          subscribe: async () => () => {},
+          subscribeBoard: async () => ({ send() {}, close() {} }),
+          saveMap: async (_, row, id) => fogSaveMap(row, id),
+          poseTokens: async (_, map, changes) => fogPose(changes),
+          updateToken: async (id, patch) => fogPose([{ id, patch }]),
+          addTokens: async () => [],
+          preparedEncounters: async () => [],
+          spellZones: async () => [],
+          hiddenTurnsReady: async () => true,
+        });`,
+      }),
+    );
+    const dm = await context.newPage();
+    dm.on('pageerror', e => errors.push(`Niebla (${e.message})`));
+    await dm.goto(base + 'board.html#niebla');
+    await dm.waitForFunction(
+      () =>
+        window.Board?._state().mapId === 'map' &&
+        !Object.keys(Board._state().pending).length &&
+        BoardCore.isRevealed(Board._state().grid, Board._state().fog, 1, 4),
+    );
+    const initialBits = B.fogBits(grid, store.maps[0].fog.revealed);
+    check(
+      'Niebla manual: al abrir el mapa despeja la vista inicial sin atravesar paredes ni puertas cerradas',
+      B.isRevealed(grid, initialBits, 1, 4) &&
+        !B.isRevealed(grid, initialBits, 5, 4) &&
+        !B.isRevealed(grid, initialBits, 9, 2),
+    );
+
+    const drag = async ([x0, y0], [x1, y1]) => {
+      const [a, b] = await dm.evaluate(
+        ([[x0, y0], [x1, y1]]) => {
+          const S = Board._state(),
+            r = document.querySelector('#board').getBoundingClientRect(),
+            c = Miniatures.boardCell * S.view.s;
+          return [
+            { x: r.left + S.view.x + x0 * c, y: r.top + S.view.y + y0 * c },
+            { x: r.left + S.view.x + x1 * c, y: r.top + S.view.y + y1 * c },
+          ];
+        },
+        [
+          [x0, y0],
+          [x1, y1],
+        ],
+      );
+      await dm.mouse.move(a.x, a.y);
+      await dm.mouse.down();
+      await dm.mouse.move(b.x, b.y, { steps: 10 });
+      await dm.mouse.up();
+    };
+    await drag([1.5, 4.5], [2.5, 2.5]);
+    await dm.waitForFunction(() => Board._state().tokens[0].x === 2 && Board._state().tokens[0].y === 2);
+    await drag([2.5, 2.5], [5.5, 2.5]);
+    await dm.waitForFunction(
+      () =>
+        Board._state().tokens[0].x === 5 &&
+        BoardCore.isRevealed(Board._state().grid, Board._state().fog, 5, 4) &&
+        !Object.keys(Board._state().pending).length,
+    );
+    const savedBits = B.fogBits(grid, store.maps[0].fog.revealed);
+    check(
+      'Niebla manual: al cruzar la puerta abierta despeja lo visible de la sala y deja cubierta la sala detrás de la puerta cerrada',
+      B.isRevealed(grid, savedBits, 5, 2) &&
+        B.isRevealed(grid, savedBits, 5, 4) &&
+        B.isRevealed(grid, savedBits, 6, 4) &&
+        !B.isRevealed(grid, savedBits, 9, 2) &&
+        !B.isRevealed(grid, savedBits, 10, 2),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function hiddenLoot(browser, base, errors) {
   const campaign = { id: 'botin-cripta', name: 'La cripta', code: 'CRIPTA', dm_id: 'dm', settings: {} };
   const character = { id: 'lyra', owner_id: 'player', name: fixture.name, data: fixture };
@@ -3078,6 +3365,8 @@ async function main() {
     await dm.close();
     await wallsAndDoors(browser, base, errors);
     await hiddenTabSync(browser, base, errors);
+    await offTurnDrag(browser, base, errors);
+    await manualFogSight(browser, base, errors);
     await entryPages(browser, base, errors);
     await asiSwaps(browser, base, errors);
     await pixelTerrain(browser, base, errors);
