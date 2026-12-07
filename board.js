@@ -14,7 +14,9 @@
   const params = new URLSearchParams(location.search);
   const PLAYER_SCREEN = STANDALONE && params.has('players');
   const TV = STANDALONE && (params.has('tv') || PLAYER_SCREEN);
+  const pageHidden = () => document.hidden || document.visibilityState === 'hidden';
   if (PLAYER_SCREEN) {
+    Cloud.setRealtimeWorker?.(true);
     document.body.classList.add('board-tv', 'player-screen');
     document.title = 'Pantalla para jugadores';
     window.addEventListener('storage', e => {
@@ -285,7 +287,7 @@
     S.isDM = !TV && S.party.campaign.dm_id === S.me.id && !H.actorId;
     if (PLAYER_SCREEN) {
       renderPlayerScreen();
-      await Cloud.subscribe(id, onParty);
+      await Cloud.subscribe(id, onParty, null, { whileHidden: true });
     }
     if (TV) S.asPlayer = true;
     document.body.classList.toggle('board-tv', TV);
@@ -4881,8 +4883,35 @@
     }
     ctx.restore();
   }
+  const HIDDEN_DRAW_MS = 250;
+  let drawRaf = 0,
+    drawTimer = 0;
+  function cancelScheduledDraw() {
+    if (drawRaf) {
+      cancelAnimationFrame(drawRaf);
+      drawRaf = 0;
+    }
+    if (drawTimer) {
+      clearTimeout(drawTimer);
+      drawTimer = 0;
+    }
+  }
+  function scheduleDraw() {
+    cancelScheduledDraw();
+    if (PLAYER_SCREEN && pageHidden()) {
+      drawTimer = setTimeout(() => {
+        drawTimer = 0;
+        draw();
+      }, HIDDEN_DRAW_MS);
+    } else {
+      drawRaf = requestAnimationFrame(() => {
+        drawRaf = 0;
+        draw();
+      });
+    }
+  }
   function draw() {
-    if (!shown) return requestAnimationFrame(draw);
+    if (!shown) return scheduleDraw();
     const now = performance.now();
     for (const [id, bubble] of rollBubbles)
       if (now - bubble.at >= 4000) {
@@ -4926,7 +4955,7 @@
       !(spellAnimating && now - lastSceneFrame >= (fastSpell ? 15 : 1000 / 15))
     ) {
       if (diceOverlay.active()) diceOverlay.draw(now, S.view, canvas, reduceEffects(), dmView());
-      return requestAnimationFrame(draw);
+      return scheduleDraw();
     }
     lastSceneFrame = now;
     S.dirty = false;
@@ -4940,7 +4969,7 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!S.mapId) {
       hideCastConfirm();
-      return requestAnimationFrame(draw);
+      return scheduleDraw();
     }
     const shake = { x: 0, y: 0 };
     if (fastSpell && fxPrefs.shake && !reduceEffects())
@@ -5154,7 +5183,7 @@
     positionRotationHandle(readable);
     positionCastConfirm();
     drawCastBanner(now, dpr);
-    requestAnimationFrame(draw);
+    scheduleDraw();
   }
   const hexA = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
@@ -11783,7 +11812,7 @@
     hudBounds.observe(top);
     hudBounds.observe(bottom);
     resize();
-    requestAnimationFrame(draw);
+    scheduleDraw();
   }
   document.addEventListener('keydown', e => {
     if (!mounted || !shown || document.querySelector('dialog:modal')) return;
@@ -11857,9 +11886,15 @@
   }
   window.addEventListener('online', reconnectBoard);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+    if (pageHidden()) {
       if (mounted) flushSave();
-    } else reconnectBoard();
+      // Pantalla para jugadores oculta (transmitida a la tele): sigue dibujando con temporizador.
+      // No hay recarga periódica: cada recarga baja la mesa entera y gasta el egreso de Supabase.
+      if (PLAYER_SCREEN && mounted) scheduleDraw();
+    } else {
+      if (PLAYER_SCREEN && mounted) scheduleDraw();
+      reconnectBoard();
+    }
   });
   if (STANDALONE) {
     window.addEventListener('hashchange', () => location.reload());

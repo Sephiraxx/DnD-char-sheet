@@ -269,3 +269,82 @@ test('la mesa conserva la ficha remota cuando existe una revisión concurrente',
   assert.equal(g.Cloud.link('k').dirty, true);
   assert.equal(db.characters[0].data.name, 'Remota');
 });
+
+test('subscribe con whileHidden sigue poniéndose al día con la pestaña oculta; sin la opción no consulta oculta', async () => {
+  const runCase = async options => {
+    const g = setup({}),
+      timers = new Map(),
+      calls = [];
+    let timerId = 0,
+      subscription;
+    const channel = {
+      on: () => channel,
+      subscribe: fn => {
+        subscription = fn;
+        return channel;
+      },
+      track: () => {},
+      presenceState: () => ({}),
+    };
+    g.setTimeout = (fn, delay) => {
+      timers.set(++timerId, { fn, delay });
+      return timerId;
+    };
+    g.clearTimeout = id => timers.delete(id);
+    g.document = { hidden: true, visibilityState: 'hidden' };
+    g.supabase = {
+      createClient: () => ({
+        auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+        channel: () => channel,
+        removeChannel: async () => {},
+      }),
+    };
+    const stop = await g.Cloud.subscribe('c1', async table => calls.push(table), null, options);
+    const settle = () => new Promise(ok => setImmediate(ok));
+    const tick = () => {
+      const [id, t] = [...timers].find(([, entry]) => entry.delay === 10000);
+      timers.delete(id);
+      t.fn();
+    };
+    subscription('SUBSCRIBED');
+    await settle();
+    tick();
+    await settle();
+    subscription('CHANNEL_ERROR');
+    await settle();
+    subscription('TIMED_OUT');
+    await settle();
+    await stop();
+    return calls;
+  };
+  assert.deepEqual(await runCase({ whileHidden: true }), ['resync', 'resync', 'resync', 'resync']);
+  assert.deepEqual(await runCase(undefined), []);
+});
+
+test('setRealtimeWorker activa realtime.worker solo para la pantalla que lo pide y si hay Worker', async () => {
+  const createWith = async ({ enableWorker, hasWorker }) => {
+    const g = setup({});
+    let seenOptions = null;
+    if (hasWorker) g.Worker = function () {};
+    g.supabase = {
+      createClient: (_url, _key, options) => {
+        seenOptions = options;
+        return {
+          auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+        };
+      },
+    };
+    if (enableWorker) g.Cloud.setRealtimeWorker(true);
+    await g.Cloud.user();
+    return seenOptions;
+  };
+
+  const withoutFlag = await createWith({ enableWorker: false, hasWorker: true });
+  assert.equal('realtime' in withoutFlag, false);
+
+  const withWorker = await createWith({ enableWorker: true, hasWorker: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(withWorker.realtime)), { worker: true });
+
+  const noWorkerApi = await createWith({ enableWorker: true, hasWorker: false });
+  assert.equal('realtime' in noWorkerApi, false);
+});

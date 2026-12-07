@@ -61,6 +61,268 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FALLA'} ${name}${detail && !ok ? ' — ' + detail : ''}`);
 };
 
+// Comprueba que la pantalla para jugadores sigue sincronizando con la pestaña oculta,
+// mientras el tablero de jugadores y la pantalla del DM siguen sin sondear ocultos.
+async function hiddenTabSync(browser, base, errors) {
+  const createContext = async userId => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await context.route('**/config.js', route =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: "window.CLOUD_CONFIG = { url: 'https://example.supabase.co', key: 'public' };",
+      }),
+    );
+    await context.addInitScript(
+      ({ userId, characterFixture }) => {
+        let isHidden = false;
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden });
+        Object.defineProperty(document, 'visibilityState', {
+          configurable: true,
+          get: () => (isHidden ? 'hidden' : 'visible'),
+        });
+        window.__setHidden = next => {
+          isHidden = Boolean(next);
+          document.dispatchEvent(new Event('visibilitychange'));
+        };
+
+        const origSetTimeout = window.setTimeout.bind(window);
+        const origClearTimeout = window.clearTimeout.bind(window);
+        const longTimers = new Map();
+        window.__longTimers = longTimers;
+        window.setTimeout = (fn, delay, ...args) => {
+          const id = origSetTimeout(fn, delay, ...args);
+          if (delay >= 5000 && typeof fn === 'function') longTimers.set(id, { fn: () => fn(...args), delay });
+          return id;
+        };
+        window.clearTimeout = id => {
+          longTimers.delete(id);
+          return origClearTimeout(id);
+        };
+        window.__fireLongTimers = async delay => {
+          const list = [...longTimers.entries()].filter(([, t]) => t.delay === delay);
+          for (const [id, t] of list) {
+            longTimers.delete(id);
+            origClearTimeout(id);
+            await t.fn();
+          }
+        };
+
+        window.__db = {
+          campaign: { id: 'mesa-oculta', name: 'Mesa oculta', code: 'OCULTA', dm_id: 'dm', settings: {} },
+          character: {
+            id: 'c1',
+            campaign_id: 'mesa-oculta',
+            owner_id: 'p1',
+            name: 'Lyra',
+            data: structuredClone(characterFixture),
+            updated_at: '2026-01-01T00:00:00.000Z',
+          },
+          board: { campaign_id: 'mesa-oculta', map_id: 'm1' },
+          map: {
+            id: 'm1',
+            campaign_id: 'mesa-oculta',
+            name: 'Mapa oculto',
+            sort: 0,
+            grid: { cols: 12, rows: 8 },
+            terrain: { cells: 'f'.repeat(96) },
+            fog: { on: false },
+          },
+          token: {
+            id: 't1',
+            campaign_id: 'mesa-oculta',
+            map_id: 'm1',
+            kind: 'pc',
+            character_id: 'c1',
+            name: 'Lyra',
+            x: 2,
+            y: 2,
+            size: 1,
+            hidden: false,
+            updated_at: '2026-01-01T00:00:00.000Z',
+          },
+        };
+        window.__reads = { characters: 0, boards: 0, events: 0 };
+        window.supabase = {
+          createClient: (_url, _key, options) => {
+            window.__clientOptions = options;
+            const query = table => {
+              const filters = [];
+              const run = () => {
+                const db = window.__db;
+                if (table === 'characters') window.__reads.characters++;
+                if (table === 'boards') window.__reads.boards++;
+                if (table === 'events') window.__reads.events++;
+                let rows = [];
+                if (table === 'campaigns') rows = [structuredClone(db.campaign)];
+                else if (table === 'characters') rows = [structuredClone(db.character)];
+                else if (table === 'boards') rows = [structuredClone(db.board)];
+                else if (table === 'maps') rows = [structuredClone(db.map)];
+                else if (table === 'map_tokens') rows = [structuredClone(db.token)];
+                rows = rows.filter(r =>
+                  filters.every(([k, v]) => (Object.prototype.hasOwnProperty.call(r, k) ? r[k] === v : true)),
+                );
+                return rows;
+              };
+              const api = {
+                select: () => api,
+                eq: (k, v) => (filters.push([k, v]), api),
+                in: () => api,
+                not: () => api,
+                is: () => api,
+                gte: () => api,
+                order: () => api,
+                limit: () => api,
+                range: () => api,
+                update: () => api,
+                insert: () => api,
+                upsert: () => api,
+                delete: () => api,
+                maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
+                single: async () => ({ data: run()[0] ?? null, error: null }),
+                then: (resolve, reject) => Promise.resolve({ data: run(), error: null }).then(resolve, reject),
+              };
+              return api;
+            };
+            const mkChannel = () => {
+              const ch = {
+                on: () => ch,
+                subscribe: cb => {
+                  queueMicrotask(() => cb?.('SUBSCRIBED'));
+                  return ch;
+                },
+                track: () => {},
+                presenceState: () => ({}),
+                send: async () => ({ status: 'ok' }),
+              };
+              return ch;
+            };
+            return {
+              auth: { getSession: async () => ({ data: { session: { user: { id: userId } } } }) },
+              from: query,
+              channel: () => mkChannel(),
+              removeChannel: async () => {},
+            };
+          },
+        };
+      },
+      { userId, characterFixture: fixture },
+    );
+    return context;
+  };
+
+  // 1. Pantalla para jugadores
+  {
+    const ctx = await createContext('dm');
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(`Oculta (pantalla): ${e.message}`));
+    await page.goto(base + 'board.html?players=1#mesa-oculta');
+    await page.locator('#player-screen-party .screen-roster li').waitFor();
+    await page.waitForFunction(
+      () =>
+        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 10000),
+    );
+    await page.waitForTimeout(350);
+    const visibleState = await page.evaluate(() => ({
+      worker: window.__clientOptions?.realtime?.worker === true,
+      hasResyncTimer: [...window.__longTimers.values()].some(t => t.delay === 20000),
+    }));
+    await page.evaluate(() => window.__setHidden(true));
+    const hasTimerWhenHidden = await page.evaluate(() =>
+      [...window.__longTimers.values()].some(t => t.delay === 20000),
+    );
+    const beforeReads = await page.evaluate(() => ({ ...window.__reads }));
+    await page.evaluate(() => {
+      window.__db.character.data.hp = 9;
+      window.__db.character.updated_at = '2026-01-02T00:00:00.000Z';
+      window.__db.token.x = 7;
+      window.__db.token.y = 5;
+      window.__db.token.updated_at = '2026-01-02T00:00:00.000Z';
+    });
+    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.waitForTimeout(350);
+    await page.locator('#player-screen-party meter[value="9"]').waitFor();
+    const afterSubscribeReads = await page.evaluate(() => ({ ...window.__reads }));
+    await page.evaluate(() => window.__setHidden(false));
+    const hasTimerAfterVisible = await page.evaluate(() =>
+      [...window.__longTimers.values()].some(t => t.delay === 20000),
+    );
+    // Sin recarga periódica: cada recarga baja la mesa entera y gasta el egreso de Supabase.
+    check(
+      'Pantalla para jugadores: habilita worker en tiempo real, se pone al día oculta y nunca recarga la mesa periódicamente',
+      visibleState.worker &&
+        !visibleState.hasResyncTimer &&
+        !hasTimerWhenHidden &&
+        afterSubscribeReads.characters > beforeReads.characters &&
+        !hasTimerAfterVisible,
+      JSON.stringify({ visibleState, hasTimerWhenHidden, beforeReads, afterSubscribeReads, hasTimerAfterVisible }),
+    );
+    await ctx.close();
+  }
+
+  // 2. Tablero de jugador (sin ?players=1)
+  {
+    const ctx = await createContext('p1');
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(`Oculta (tablero): ${e.message}`));
+    await page.goto(base + 'board.html#mesa-oculta');
+    await page.waitForFunction(
+      () =>
+        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 10000),
+    );
+    await page.waitForTimeout(350);
+    await page.evaluate(() => window.__setHidden(true));
+    const before = await page.evaluate(() => ({
+      reads: { ...window.__reads },
+      worker: !!window.__clientOptions?.realtime?.worker,
+      hasResyncTimer: [...window.__longTimers.values()].some(t => t.delay === 20000),
+    }));
+    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.waitForTimeout(350);
+    const after = await page.evaluate(() => ({ ...window.__reads }));
+    check(
+      'Tablero de jugador: no usa worker ni sondea mientras la pestaña está oculta',
+      !before.worker &&
+        !before.hasResyncTimer &&
+        after.characters === before.reads.characters &&
+        after.boards === before.reads.boards,
+    );
+    await ctx.close();
+  }
+
+  // 3. Pantalla del DM
+  {
+    const ctx = await createContext('dm');
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(`Oculta (DM): ${e.message}`));
+    await page.goto(base + 'dm.html#mesa-oculta');
+    await page.waitForFunction(
+      () =>
+        (
+          (document.querySelector('#main')?.textContent || '') +
+          (document.querySelector('#breadcrumb')?.textContent || '')
+        ).includes('Mesa oculta') && [...window.__longTimers.values()].some(t => t.delay === 10000),
+    );
+    await page.waitForTimeout(350);
+    await page.evaluate(() => window.__setHidden(true));
+    const before = await page.evaluate(() => ({
+      reads: { ...window.__reads },
+      worker: !!window.__clientOptions?.realtime?.worker,
+      hasResyncTimer: [...window.__longTimers.values()].some(t => t.delay === 20000),
+    }));
+    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.waitForTimeout(350);
+    const after = await page.evaluate(() => ({ ...window.__reads }));
+    check(
+      'Pantalla del DM: no usa worker ni sondea mientras la pestaña está oculta',
+      !before.worker &&
+        !before.hasResyncTimer &&
+        after.characters === before.reads.characters &&
+        after.events === before.reads.events,
+    );
+    await ctx.close();
+  }
+}
+
 // Paredes dibujadas: el DM traza una pared con una puerta en el tablero suelto y un jugador, en otra pestaña,
 // no la atraviesa ni ve detrás hasta abrir la puerta desde al lado. Las dos pestañas comparten un tablero en memoria.
 async function wallsAndDoors(browser, base, errors) {
@@ -2986,6 +3248,93 @@ async function main() {
         () => [...window.seenCreatures].sort().join(',') === 'dragon-silver,goblin,mimic,skeleton,wolf',
       ),
     );
+    await display.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    const beforeHiddenDataUrl = await display.evaluate(() => {
+      const nativeRaf = window.requestAnimationFrame.bind(window);
+      const nativeCancel = window.cancelAnimationFrame.bind(window);
+      let hidden = false,
+        fakeRafId = 1000000;
+      const state = {
+        rafWhileHidden: 0,
+        rafAfterVisible: 0,
+        setHidden(next) {
+          hidden = Boolean(next);
+          document.dispatchEvent(new Event('visibilitychange'));
+        },
+        restore() {
+          window.requestAnimationFrame = nativeRaf;
+          window.cancelAnimationFrame = nativeCancel;
+          delete document.hidden;
+          delete document.visibilityState;
+          document.dispatchEvent(new Event('visibilitychange'));
+          delete window._hiddenTest;
+        },
+      };
+      window._hiddenTest = state;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => (hidden ? 'hidden' : 'visible'),
+      });
+      window.requestAnimationFrame = cb => {
+        if (hidden) {
+          state.rafWhileHidden++;
+          return ++fakeRafId;
+        }
+        state.rafAfterVisible++;
+        return nativeRaf(cb);
+      };
+      window.cancelAnimationFrame = id => {
+        if (id > 1000000) return;
+        return nativeCancel(id);
+      };
+      state.setHidden(true);
+      return document.querySelector('#board').toDataURL();
+    });
+    hero.updated_at = 'updated-hidden';
+    hero.data.hp = 12;
+    await display.evaluate(
+      ({ character, map }) => {
+        window.boardChanged('map_tokens', {
+          eventType: 'UPDATE',
+          new: {
+            id: 'token-musico',
+            character_id: character,
+            map_id: map,
+            kind: 'pc',
+            name: 'Lyra',
+            x: 6,
+            y: 4,
+            size: 1,
+            updated_at: '2026-12-06T23:00:00.000Z',
+          },
+        });
+        window.partyChanged('characters');
+      },
+      { character: hero.id, map: liveMap.id },
+    );
+    await overlays.locator('li').filter({ hasText: 'Lyra' }).locator('meter[value="12"]').waitFor();
+    await display.waitForFunction(
+      prev =>
+        Board._state().tokens.find(t => t.id === 'token-musico')?.x === 6 &&
+        Board._state().dirty === false &&
+        document.querySelector('#board').toDataURL() !== prev,
+      beforeHiddenDataUrl,
+    );
+    const hiddenCheck = await display.evaluate(() => ({
+      hidden: document.hidden === true,
+      rafWhileHidden: window._hiddenTest.rafWhileHidden,
+    }));
+    await display.evaluate(() => {
+      window._hiddenTest.rafAfterVisible = 0;
+      window._hiddenTest.setHidden(false);
+    });
+    await display.waitForFunction(() => window._hiddenTest.rafAfterVisible > 0);
+    await display.evaluate(() => window._hiddenTest.restore());
+    check(
+      'Pantalla para jugadores: con la pestaña oculta actualiza estado, party y lienzo sin rAF y retoma rAF al volver',
+      hiddenCheck.hidden && hiddenCheck.rafWhileHidden === 0,
+    );
     displayParty.encounter.active = false;
     await display.evaluate(() => window.partyChanged('encounter'));
     await overlays.locator('.screen-initiative').waitFor({ state: 'hidden' });
@@ -3013,6 +3362,7 @@ async function main() {
     await device.close();
     await dm.close();
     await wallsAndDoors(browser, base, errors);
+    await hiddenTabSync(browser, base, errors);
     await offTurnDrag(browser, base, errors);
     await manualFogSight(browser, base, errors);
     await entryPages(browser, base, errors);

@@ -248,7 +248,7 @@ async function regressions(browser, base, check, errors) {
     return page;
   };
   for (const [styleName, style] of styles) {
-    const record = (name, ok) => check('Ficha parte 3 · ' + styleName + ' · ' + name, ok);
+    const record = (name, ok, detail) => check('Ficha parte 3 · ' + styleName + ' · ' + name, ok, detail);
     const page = await start(lyra, style);
     try {
       await visit(page, 'character');
@@ -647,20 +647,29 @@ async function regressions(browser, base, check, errors) {
       const photoBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="photo"]');
       const miniBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="mini"]');
       const cardPhoto = portraitBox.locator('.character-photo');
-      const touchFits = await portraitBox.locator('.portrait-mode-switch .ui-button').evaluateAll(buttons =>
-        buttons.every(btn => {
-          const rect = btn.getBoundingClientRect();
-          return rect.height >= 39.9 && rect.width >= 39.9;
-        }),
-      );
+      const sizes = await portraitBox
+        .locator('.portrait-mode-switch .ui-button')
+        .evaluateAll(buttons => buttons.map(btn => btn.getBoundingClientRect()).map(r => [r.width, r.height]));
+      const touchFits = sizes.length > 0 && sizes.every(([w, h]) => h >= 39.9 && w >= 39.9);
+      // Cada parte por separado: si falla en CI, el detalle dice cuál.
+      const parts = {
+        layout: await layout(portraitPage),
+        touchFits,
+        sizes,
+        photoPressed: await photoBtn.getAttribute('aria-pressed'),
+        miniPressed: await miniBtn.getAttribute('aria-pressed'),
+        changeVisible: await portraitBox.getByRole('button', { name: 'Cambiar foto' }).isVisible(),
+        photoSrc: await cardPhoto.evaluate((img, expected) => img.getAttribute('src') === expected, SAMPLE_PHOTO),
+      };
       record(
         'la tarjeta Retrato del personaje muestra Foto elegida, entra en celular y cumple 40 px',
-        (await layout(portraitPage)) &&
-          touchFits &&
-          (await photoBtn.getAttribute('aria-pressed')) === 'true' &&
-          (await miniBtn.getAttribute('aria-pressed')) === 'false' &&
-          (await portraitBox.getByRole('button', { name: 'Cambiar foto' }).isVisible()) &&
-          (await cardPhoto.evaluate((img, expected) => img.getAttribute('src') === expected, SAMPLE_PHOTO)),
+        parts.layout &&
+          parts.touchFits &&
+          parts.photoPressed === 'true' &&
+          parts.miniPressed === 'false' &&
+          parts.changeVisible &&
+          parts.photoSrc,
+        JSON.stringify(parts),
       );
 
       await miniBtn.click();

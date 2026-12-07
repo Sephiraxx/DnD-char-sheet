@@ -25,9 +25,14 @@
   let client = null,
     loading = null,
     timer = null,
-    status = 'idle';
+    status = 'idle',
+    realtimeWorker = false;
   const listeners = new Set(),
     pending = new Map();
+
+  function setRealtimeWorker(on) {
+    realtimeWorker = Boolean(on);
+  }
 
   function loadSdk() {
     if (root.supabase) return Promise.resolve();
@@ -58,15 +63,19 @@
   async function api() {
     if (!enabled) throw Error('La mesa compartida no está configurada en esta copia de la aplicación.');
     await loadSdk();
-    client ||= root.supabase.createClient(cfg.url, cfg.key, {
-      auth: {
-        storageKey: 'dnd-cloud-auth',
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        flowType: 'implicit',
-      },
-    });
+    if (!client) {
+      const options = {
+        auth: {
+          storageKey: 'dnd-cloud-auth',
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          flowType: 'implicit',
+        },
+      };
+      if (realtimeWorker && typeof root.Worker === 'function') options.realtime = { worker: true };
+      client = root.supabase.createClient(cfg.url, cfg.key, options);
+    }
     return client;
   }
   // Verificación anti-bots (Cloudflare Turnstile), solo la primera vez que el navegador se conecta.
@@ -1278,7 +1287,7 @@
 
   // Cambios en vivo de fichas, integrantes y eventos de la mesa.
   // `presence`: datos para mostrar quién tiene la aplicación abierta (por ejemplo { characterId } o { role: 'dm' }).
-  async function subscribe(campaignId, handler, presence = null) {
+  async function subscribe(campaignId, handler, presence = null, { whileHidden = false } = {}) {
     const c = await api();
     const me = await user();
     const filter = 'campaign_id=eq.' + campaignId;
@@ -1286,7 +1295,12 @@
     let closed = false,
       syncing = false;
     const catchUp = async () => {
-      if (closed || syncing || (typeof document !== 'undefined' && document.hidden)) return;
+      if (
+        closed ||
+        syncing ||
+        (!whileHidden && typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden'))
+      )
+        return;
       syncing = true;
       try {
         await handler('resync', { campaignId });
@@ -1800,5 +1814,6 @@
     removeCharacter,
     deleteCampaign,
     subscribe,
+    setRealtimeWorker,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
