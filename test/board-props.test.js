@@ -15,7 +15,7 @@ test('muebles: el catálogo es coherente', () => {
   for (const p of P.CATALOG) {
     assert.ok(!ids.has(p.id), 'repetido: ' + p.id);
     ids.add(p.id);
-    assert.match(p.id, /^[a-z0-9]+$/);
+    assert.match(p.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     assert.ok(p.name && groups.has(p.group), p.id);
     assert.ok(p.w >= 1 && p.w <= 3 && p.h >= 1 && p.h <= 3, p.id);
     assert.equal(typeof p.draw, 'function');
@@ -206,4 +206,33 @@ test('generador: las casas de la aldea tienen cama o un oficio, y el castillo su
     assert.ok(c.floors[2].terrain.includes('L'), `castillo ${seed}: el tesoro no está trabado`);
   }
   assert.equal(G.generate('castle', { seed: 1 }).floors.length, 1);
+});
+
+test('muebles: las trampas infernales y el edicto existen con huella, flat y luz esperadas', () => {
+  const expected = [
+    ['snare-rune', 'temple', 1, 1, true, 10],
+    ['snare-rune-spent', 'temple', 1, 1, true, 0],
+    ['tripwire', 'temple', 1, 1, true, 0],
+    ['infernal-writ', 'temple', 1, 1, true, 0],
+  ];
+  for (const [id, group, w, h, flat, light] of expected) {
+    const p = P.get(id);
+    assert.ok(p, id);
+    assert.equal(p.group, group, id);
+    assert.equal(p.w, w, id);
+    assert.equal(p.h, h, id);
+    assert.equal(p.flat, flat, id);
+    assert.equal(p.light, light, id);
+    assert.deepEqual(P.footprint(id, 0), [w, h], id);
+    assert.deepEqual(P.footprint(id, 1), [h, w], id);
+  }
+  assert.deepEqual(
+    P.lights([
+      [2, 3, 'snare-rune', 0],
+      [4, 3, 'snare-rune-spent', 0],
+      [5, 3, 'tripwire', 0],
+      [6, 3, 'infernal-writ', 0],
+    ]),
+    [{ x: 2.5, y: 3.5, feet: 10 }],
+  );
 });
