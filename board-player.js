@@ -117,6 +117,8 @@
     disengaged: t => mine(t) && disengaged(),
     speed: t => (mine(t) ? speed() : null),
     opportunity,
+    shareRoll: (payload, visibility) =>
+      TableUI.shareRoll({ ...payload, character: state?.name || payload.character }, visibility),
   };
   const scripts = [
     './board-core.js',

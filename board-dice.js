@@ -870,6 +870,37 @@
       if (reduced) land(shot, true);
     }
 
+    function throwCoin(ev, face, { reduced, anchor, cell, token, privateRoll, onLand }) {
+      const group = document.createElement('div');
+      group.className = 'board-dice-throw';
+      group.dataset.event = ev.id;
+      group.dataset.anchor = JSON.stringify(anchor);
+      group.dataset.settled = 'false';
+      group.dataset.dice = JSON.stringify([{ die: 2, face, color: 'gold' }]);
+      if (token) group.dataset.token = token;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'board-dice-canvas';
+      group.append(canvas);
+      const unit = cell * CELL_FRACTION;
+      const shot = {
+        group,
+        canvas,
+        ctx: canvas.getContext('2d'),
+        anchor,
+        unit,
+        token,
+        privateRoll,
+        onLand,
+        coin: face,
+        duration: 0.95,
+        range: { left: -1.6, right: 1.6, top: -1.6, bottom: 1.6, lift: 5.2 },
+        start: performance.now(),
+      };
+      layer.append(group);
+      throws.add(shot);
+      if (reduced) land(shot, true);
+    }
+
     function draw(now, camera, board, reduced, dm, pieces) {
       const pixel = document.documentElement.dataset.uiStyle === 'pixel';
       const dpr = window.devicePixelRatio || 1;
@@ -883,6 +914,16 @@
         if (group.hidden !== hidden) group.hidden = hidden;
         const elapsed = (now - shot.start) / 1000;
         let settled = group.dataset.settled === 'true';
+        if (shot.coin) {
+          const t = reduced ? 1 : clamp(elapsed / shot.duration, 0, 1);
+          const landing = !settled && (reduced || t >= 1);
+          if (landing) {
+            land(shot, reduced);
+            settled = true;
+          }
+          if (!group.hidden) paintCoin(shot, settled ? 1 : t, settled, pixel, camera, width, height, ratio);
+          continue;
+        }
         const landing = !settled && (reduced || elapsed >= (frames.length - 1) * STEP);
         if (landing) {
           land(shot, reduced);
@@ -893,7 +934,97 @@
       }
     }
 
-    return { throwDice, draw, clear: () => throws.forEach(remove), active: () => throws.size > 0 };
+    return { throwDice, throwCoin, draw, clear: () => throws.forEach(remove), active: () => throws.size > 0 };
+  }
+
+  function paintCoin(shot, t, settled, pixel, camera, width, height, ratio) {
+    const { group, canvas, ctx, anchor, unit, range, coin } = shot;
+    const ground = unit * camera.s;
+    const x = camera.x + anchor.x * camera.s;
+    const y = camera.y + anchor.y * camera.s;
+    const cached = shot.paint;
+    const viewChanged =
+      !cached ||
+      cached.x !== x ||
+      cached.y !== y ||
+      cached.ground !== ground ||
+      cached.width !== width ||
+      cached.height !== height ||
+      cached.ratio !== ratio;
+    const scale = Math.max(MIN_SCALE, ground);
+    if (viewChanged) {
+      const pad = scale * 2.1;
+      const left = Math.max(0, Math.floor(x + range.left * ground - pad));
+      const top = Math.max(0, Math.floor(y + range.top * ground - range.lift * scale - pad));
+      const w = Math.min(Math.ceil(width), Math.ceil(x + range.right * ground + pad)) - left;
+      const h = Math.min(Math.ceil(height), Math.ceil(y + range.bottom * ground + pad)) - top;
+      shot.paint = { x, y, ground, width, height, ratio, left, top, w, h };
+      group.style.visibility = w <= 0 || h <= 0 ? 'hidden' : '';
+      if (w <= 0 || h <= 0) return;
+      const pixelWidth = Math.ceil(w * ratio);
+      const pixelHeight = Math.ceil(h * ratio);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      canvas.style.left = left + 'px';
+      canvas.style.top = top + 'px';
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(pixelWidth / w, 0, 0, pixelHeight / h, 0, 0);
+    }
+    const state = shot.paint;
+    const { left, top, w, h } = state;
+    if (w <= 0 || h <= 0 || (settled && state.settled && state.pixel === pixel)) return;
+    if (state.pixel !== pixel) canvas.dataset.style = pixel ? 'pixel' : 'clean';
+    state.settled = settled;
+    state.pixel = pixel;
+    ctx.clearRect(0, 0, w, h);
+    const project = ([px, py, pz]) => [x - left + px * ground, y - top + py * sin * ground - pz * cos * scale];
+    const z = settled ? 0 : 4.2 * Math.sin(t * Math.PI) * (1 - 0.15 * t);
+    const [sx, sy] = project([z * 0.22, z * 0.32, 0]);
+    const [cx, cy] = project([0, 0, z]);
+    const r = scale * 0.92;
+    const ry = settled ? 0.72 : Math.max(0.18, Math.abs(Math.cos(t * Math.PI * 6))) * 0.85;
+    ctx.save();
+    ctx.globalAlpha = 0.55 / (1 + z * 0.35);
+    if (pixel) {
+      ctx.fillStyle = '#12122488';
+      ctx.fillRect(Math.round(sx - r * 0.7), Math.round(sy - r * 0.35), Math.round(r * 1.4), Math.round(r * 0.7));
+    } else {
+      ctx.fillStyle = '#10131d';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, r * 0.82, r * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.imageSmoothingEnabled = !pixel;
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#8a6324';
+    ctx.beginPath();
+    ctx.ellipse(0, Math.max(2, scale * 0.12), r, r * ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d8a14f';
+    ctx.strokeStyle = '#25170e';
+    ctx.lineWidth = pixel ? 2 : 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#b27d32';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.78, r * ry * 0.78, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (ry > 0.35) {
+      ctx.scale(1, ry);
+      ctx.fillStyle = '#25170e';
+      ctx.font = `800 ${Math.round(r * 0.95)}px ${pixel ? 'monospace' : 'Georgia, serif'}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(coin === 'Cruz' ? 'X' : 'C', 0, r * 0.05);
+    }
+    ctx.restore();
   }
 
   function paint(shot, poses, settled, pixel, camera, width, height, ratio) {

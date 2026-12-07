@@ -213,3 +213,134 @@ test('el tipo de daño colorea cada dado sin modificar las caras compartidas', (
     { die: 6, v: 6 },
   ]);
 });
+
+test('tirada libre: la moneda solo da Cara o Cruz e ignora cantidad, modificador y ventaja', () => {
+  const seq = [1, 2, 1, 2];
+  let idx = 0;
+  const rollDie = sides => {
+    assert.equal(sides, 2);
+    return seq[idx++];
+  };
+  const heads = Dice.rollFree({ die: 2, count: 5, modifier: 10, mode: 'adv', reason: 'Suerte' }, { rollDie });
+  assert.equal(heads.total, 'Cara');
+  assert.equal(heads.coin, 'Cara');
+  assert.equal(heads.count, 1);
+  assert.equal(heads.modifier, 0);
+  assert.equal(heads.mode, '');
+  assert.equal(heads.label, 'Suerte');
+  assert.equal(heads.payload.total, 'Cara');
+  assert.equal(heads.payload.bonus, 0);
+  assert.equal(heads.fx.faceIcon, 'coin');
+
+  const tails = Dice.rollFree({ die: 'moneda' }, { rollDie });
+  assert.equal(tails.total, 'Cruz');
+  assert.equal(tails.label, 'Tirada libre');
+
+  const phys = Dice.rollFree({ die: 2, physical: 'Cruz' });
+  assert.equal(phys.total, 'Cruz');
+  assert.equal(phys.physical, true);
+  assert.equal(phys.payload.physical, true);
+  assert.throws(() => Dice.rollFree({ die: 2, physical: 'canto' }), /Cara o Cruz/);
+});
+
+test('tirada libre: d100 se arma con dos d10 y cubre exactamente 1–100', () => {
+  const pair = (a, b) => {
+    const list = [a, b];
+    return () => list.shift();
+  };
+  assert.deepEqual(Dice.rollPercentile(pair(10, 10)), { tens: 0, units: 0, value: 100 });
+  assert.deepEqual(Dice.rollPercentile(pair(10, 7)), { tens: 0, units: 7, value: 7 });
+  assert.deepEqual(Dice.rollPercentile(pair(4, 10)), { tens: 40, units: 0, value: 40 });
+  assert.deepEqual(Dice.rollPercentile(pair(9, 9)), { tens: 90, units: 9, value: 99 });
+
+  const seen = new Set();
+  for (let t = 1; t <= 10; t++) {
+    for (let u = 1; u <= 10; u++) {
+      const r = Dice.rollPercentile(pair(t, u));
+      assert.ok(r.value >= 1 && r.value <= 100);
+      seen.add(r.value);
+    }
+  }
+  assert.equal(seen.size, 100);
+
+  const res = Dice.rollFree({ die: 100, count: 1, modifier: 0 }, { rollDie: pair(3, 5) });
+  assert.equal(res.total, 35);
+  assert.deepEqual(res.rolls, [35]);
+  assert.match(res.detail, /30 \+ 5 → 35/);
+  const plan = Dice.plan({ id: 'p-100', kind: 'roll', payload: res.payload });
+  assert.deepEqual(
+    plan.dice.map(d => [d.die, d.v, Boolean(d.percentile), Boolean(d.percentileUnits)]),
+    [
+      [10, 30, true, false],
+      [10, 5, false, true],
+    ],
+  );
+});
+
+test('tirada libre: cantidad, modificador y motivo calculan el total y el desglose', () => {
+  const vals = [4, 5, 3];
+  const r = Dice.rollFree({ die: 6, count: 3, modifier: 2, reason: '  Percepción  ' }, { rollDie: () => vals.shift() });
+  assert.equal(r.total, 14);
+  assert.deepEqual(r.rolls, [4, 5, 3]);
+  assert.equal(r.label, 'Percepción');
+  assert.equal(r.payload.bonus, 2);
+  assert.match(r.detail, /3d6 \+ 2 = 14/);
+
+  const neg = Dice.rollFree({ die: 8, count: 2, modifier: -5 }, { rollDie: () => 3 });
+  assert.equal(neg.total, 1);
+  assert.equal(neg.label, 'Tirada libre');
+  assert.match(neg.detail, /2d8 - 5 = 1/);
+
+  const longReason = Dice.rollFree({ die: 4, reason: 'a'.repeat(120) }, { rollDie: () => 2 });
+  assert.equal(longReason.label.length, Dice.FREE_LIMITS.maxReason);
+});
+
+test('tirada libre: d20 con ventaja o desventaja conserva el dado correcto y marca crítico o pifia', () => {
+  const seqA = [6, 17];
+  const adv = Dice.rollFree({ die: 20, count: 4, mode: 'adv' }, { rollDie: () => seqA.shift() });
+  assert.equal(adv.count, 1);
+  assert.equal(adv.kept, 17);
+  assert.equal(adv.total, 17);
+  assert.deepEqual(adv.dice, [
+    { die: 20, v: 6, dropped: true },
+    { die: 20, v: 17 },
+  ]);
+  assert.equal(adv.detail, 'd20 con ventaja: 6 / 17 → 17');
+
+  const seqD = [20, 1];
+  const dis = Dice.rollFree({ die: 20, modifier: 3, mode: 'dis' }, { rollDie: () => seqD.shift() });
+  assert.equal(dis.kept, 1);
+  assert.equal(dis.total, 4);
+  assert.equal(dis.fumble, true);
+  assert.equal(dis.crit, false);
+
+  const nonD20 = Dice.rollFree({ die: 6, count: 2, mode: 'adv' }, { rollDie: () => 4 });
+  assert.equal(nonD20.mode, '');
+  assert.equal(nonD20.count, 2);
+  assert.equal(nonD20.total, 8);
+});
+
+test('tirada libre: límites de entrada y validación de dados físicos', () => {
+  for (const badDie of [3, 7, 1000, 'd5', null]) {
+    assert.throws(() => Dice.rollFree({ die: badDie }), /dado válido/);
+  }
+  for (const badCount of [0, 11, 1.5, NaN]) {
+    assert.throws(() => Dice.rollFree({ die: 6, count: badCount }), /1 a 10/);
+  }
+  for (const badMod of [-21, 21, 0.5, NaN]) {
+    assert.throws(() => Dice.rollFree({ die: 6, modifier: badMod }), /-20 a \+20/);
+  }
+
+  const phys3d6 = Dice.rollFree({ die: 6, count: 3, modifier: 2, physical: '4, 5, 3' });
+  assert.equal(phys3d6.total, 14);
+  assert.equal(phys3d6.physical, true);
+  assert.deepEqual(phys3d6.rolls, [4, 5, 3]);
+  assert.throws(() => Dice.rollFree({ die: 6, count: 3, physical: '4, 5' }), /3 resultados/);
+  assert.throws(() => Dice.rollFree({ die: 6, count: 3, physical: '4, 7, 3' }), /1 y 6/);
+
+  const physAdv = Dice.rollFree({ die: 20, mode: 'adv', physical: '17, 6' });
+  assert.equal(physAdv.kept, 17);
+  const physAdvOne = Dice.rollFree({ die: 20, mode: 'adv', physical: '19' });
+  assert.equal(physAdvOne.kept, 19);
+  assert.throws(() => Dice.rollFree({ die: 20, mode: 'adv', physical: '21' }), /1 y 20/);
+});

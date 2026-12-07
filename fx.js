@@ -74,6 +74,7 @@ const RollFX = (() => {
   }
   // Cada dado con su forma, visto de frente y con las caras sombreadas: la luz viene de arriba a la izquierda.
   const SHAPES = {
+    2: '<svg viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="28" cy="28" r="23" fill-opacity="0.72"/><path d="M12 44A23 23 0 0 0 44 12A23 23 0 0 1 12 44Z" fill-opacity="0.24"/></g><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="28" cy="28" r="23"/><circle cx="28" cy="28" r="18" stroke-opacity=".55"/></g></svg>',
     4: '<svg viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor" stroke="none"><polygon points="26,4 40,52 53,36" fill-opacity="0.3"/><polygon points="26,4 4,47 40,52" fill-opacity="0.78"/></g><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="26,4 40,52 53,36" stroke-opacity=".55"/><polygon points="26,4 4,47 40,52"/><polygon points="26,4 4,47 40,52 53,36"/></g></svg>',
     6: '<svg viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor" stroke="none"><polygon points="7,17 18,5 52,5 43,17" fill-opacity="0.5"/><polygon points="43,17 52,5 52,40 43,52" fill-opacity="0.22"/><polygon points="7,17 43,17 43,52 7,52" fill-opacity="0.78"/></g><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="7,17 18,5 52,5 43,17" stroke-opacity=".55"/><polygon points="43,17 52,5 52,40 43,52" stroke-opacity=".55"/><polygon points="7,17 43,17 43,52 7,52"/><polygon points="7,17 18,5 52,5 52,40 43,52 7,52"/></g></svg>',
     8: '<svg viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor" stroke="none"><polygon points="28,3 4,19 7,37" fill-opacity="0.45"/><polygon points="28,3 52,19 49,37" fill-opacity="0.26"/><polygon points="7,37 49,37 28,53" fill-opacity="0.16"/><polygon points="4,19 7,37 28,53" fill-opacity="0.3"/><polygon points="52,19 49,37 28,53" fill-opacity="0.12"/><polygon points="28,3 7,37 49,37" fill-opacity="0.78"/></g><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="28,3 4,19 7,37" stroke-opacity=".55"/><polygon points="28,3 52,19 49,37" stroke-opacity=".55"/><polygon points="7,37 49,37 28,53" stroke-opacity=".55"/><polygon points="4,19 7,37 28,53" stroke-opacity=".55"/><polygon points="52,19 49,37 28,53" stroke-opacity=".55"/><polygon points="28,3 7,37 49,37"/><polygon points="28,3 52,19 49,37 28,53 7,37 4,19"/></g></svg>',
@@ -86,7 +87,7 @@ const RollFX = (() => {
     const n = Number(die);
     if (SHAPES[n]) return n;
     if (n === 100) return 10;
-    if (n === 2 || n === 3) return 6;
+    if (n === 3) return 6;
     return 20;
   };
   // «2d8+3», «Puntos de golpe · d10» → 8, 10. Sin dados reconocibles, nada.

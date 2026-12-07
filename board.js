@@ -92,6 +92,17 @@
     pings: [],
     templates: [], // áreas de efecto a la vista (no se guardan: viajan por el canal en vivo)
     area: { kind: 'circle', feet: 20, width: 5 },
+    dice: {
+      die: 20,
+      count: 1,
+      mod: 0,
+      mode: '',
+      reason: '',
+      secret: false,
+      physical: '',
+      physicalCoin: '',
+      physicalOpen: false,
+    },
     channel: null,
     follow: TV,
     pending: {},
@@ -6227,7 +6238,8 @@
       return;
     }
     const p = ev?.payload;
-    if (!Number.isFinite(p?.total) || (p.boardMap && p.boardMap !== S.mapId)) {
+    const coinFace = p?.coin || (p?.total === 'Cara' || p?.total === 'Cruz' ? p.total : null);
+    if ((!Number.isFinite(p?.total) && !coinFace) || (p.boardMap && p.boardMap !== S.mapId)) {
       markRollSettled(ev?.id);
       return;
     }
@@ -6276,7 +6288,7 @@
         at: performance.now(),
         map,
         total: p.total,
-        success: dc != null ? p.total >= dc : null,
+        success: dc != null && Number.isFinite(p.total) ? p.total >= dc : null,
         privateRoll,
       });
       S.dirty = true;
@@ -6305,6 +6317,22 @@
         onLand,
       });
       if (typeof Sound !== 'undefined') Sound.clatter?.(plan.dice.length);
+    } else if (coinFace && diceOverlay?.throwCoin) {
+      const center = token && tokenCenter(token),
+        o = origin(),
+        c = cellPx();
+      const anchor = center
+        ? { x: o.x + center.x * c, y: o.y + center.y * c }
+        : toWorld(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      diceOverlay.throwCoin(ev, coinFace, {
+        reduced,
+        token: token?.id,
+        anchor,
+        cell: c,
+        privateRoll,
+        onLand,
+      });
+      if (typeof Sound !== 'undefined') Sound.clatter?.(1);
     } else onLand();
   }
   function rollHeading(center) {
@@ -7044,7 +7072,7 @@
         S.drag = { brush: true };
         ambientBrush(cell);
       }
-    }
+    } else if (tool === 'dice') S.drag = { pan: { x: S.view.x, y: S.view.y, p } };
     S.dirty = true;
   });
   onCanvas('pointermove', e => {
@@ -9263,7 +9291,8 @@
       t('move', 'move', 'Mover') +
       t('ruler', 'measure', 'Medir') +
       t('ping', 'ping', 'Señalar') +
-      (S.mapId ? t('area', 'area', 'Área') + (H.compactCast ? t('cast', 'cast', 'Lanzar') : '') : '');
+      (S.mapId ? t('area', 'area', 'Área') + (H.compactCast ? t('cast', 'cast', 'Lanzar') : '') : '') +
+      t('dice', 'dice', 'Dados');
     const settings = hudButton('gear', 'cast-settings', 'Ajustes del tablero');
     const edit = S.mapId
       ? t('fog', 'fog', 'Niebla') +
@@ -9310,6 +9339,7 @@
         ruler: 'Arrastrá para medir en pies.',
         ping: 'Tocá el mapa para señalar un lugar a todos.',
         area: 'Tocá para una esfera o un cubo centrado. Arrastrá desde el origen para apuntar un cono, una línea o un cubo.',
+        dice: 'Elegí el dado, cantidad o modificador y tocá Tirar.',
         fog: 'Pintá para revelar u ocultar. «Sala» revela un cuarto entero hasta sus muros.',
         paint: 'Elegí un terreno y pintá. «Sala» traza muros alrededor y rellena el piso.',
         walls: wallHint(),
@@ -9461,6 +9491,194 @@
     }
     for (const field of workspacePanel().querySelectorAll('[data-action=bd-light-radius]'))
       field.value = S.lightFeet / 2;
+  }
+  function dicePanel() {
+    const d = S.dice;
+    const chip = (action, value, label, on, extra = '') =>
+      `<button type="button" class="ui-chip" data-action="bd-${action}" data-v="${esc(value)}" aria-pressed="${on}" ${extra}>${label}</button>`;
+    const diceChips = [
+      [2, 'Moneda'],
+      [4, 'd4'],
+      [6, 'd6'],
+      [8, 'd8'],
+      [10, 'd10'],
+      [12, 'd12'],
+      [20, 'd20'],
+      [100, 'd100'],
+    ]
+      .map(([v, label]) => chip('dice-die', v, label, d.die === v))
+      .join('');
+    const isCoin = d.die === 2;
+    const isD20 = d.die === 20;
+    const isAdvDis = isD20 && (d.mode === 'adv' || d.mode === 'dis');
+    const physicalMode = typeof RollDice !== 'undefined' && RollDice.readDiceMode?.() === 'physical';
+    const physicalNote = isCoin
+      ? 'Elegí qué salió en tu moneda (o dejá «Tirar en el tablero»).'
+      : isAdvDis
+        ? 'Anotá 1 o 2 resultados de d20 (ej. 17 o 17, 6).'
+        : d.count === 1
+          ? `Anotá tu d${d.die} (1–${d.die}).`
+          : `Anotá los ${d.count} resultados (1–${d.die}) separados por comas.`;
+    const physicalPlaceholder = isCoin ? '' : isAdvDis ? 'Ej. 17, 6' : d.count === 1 ? `1–${d.die}` : 'Ej. 4, 5, 3';
+    const html =
+      boardSection('Dado', boardGroup('Tipo de dado', diceChips, 'ui-filters')) +
+      (!isCoin
+        ? boardSection(
+            '',
+            boardFields(
+              boardInput(
+                'Cantidad',
+                'diceCount',
+                d.count,
+                'number',
+                `min="1" max="10" step="1" inputmode="numeric" data-action="bd-dice-count"${isAdvDis ? ' disabled' : ''}`,
+              ) +
+                boardInput(
+                  'Modificador',
+                  'diceMod',
+                  d.mod,
+                  'number',
+                  'min="-20" max="20" step="1" inputmode="numeric" data-action="bd-dice-mod"',
+                ),
+            ),
+          )
+        : '') +
+      (isD20
+        ? boardSection(
+            'Modo',
+            boardGroup(
+              'Modo de tirada',
+              [
+                ['', 'Normal'],
+                ['adv', 'Ventaja'],
+                ['dis', 'Desventaja'],
+              ]
+                .map(([v, l]) => chip('dice-mode', v, l, d.mode === v))
+                .join(''),
+              'ui-segment',
+            ),
+          )
+        : '') +
+      boardSection(
+        '',
+        boardInput(
+          'Motivo (opcional)',
+          'diceReason',
+          d.reason,
+          'text',
+          'maxlength="80" placeholder="Ej. Percepción" data-action="bd-dice-reason"',
+        ) + (dmView() ? boardCheck('Tirada oculta (solo el DM)', 'data-action="bd-dice-secret"', d.secret) : ''),
+      ) +
+      (physicalMode
+        ? boardSection(
+            '',
+            `<details class="board-more board-dice-physical" data-action="bd-dice-physical-toggle"${d.physicalOpen ? ' open' : ''}><summary>Uso mis propios dados</summary><div class="board-dice-physical-body">${UIDialog.note(physicalNote)}${
+              isCoin
+                ? boardSelect(
+                    'Resultado de la moneda',
+                    'data-action="bd-dice-physical-coin"',
+                    [
+                      ['', 'Tirar en el tablero'],
+                      ['Cara', 'Cara'],
+                      ['Cruz', 'Cruz'],
+                    ],
+                    d.physicalCoin,
+                  )
+                : boardInput(
+                    'Mis resultados',
+                    'dicePhysical',
+                    d.physical,
+                    'text',
+                    `inputmode="text" placeholder="${esc(physicalPlaceholder)}" data-action="bd-dice-physical"`,
+                  )
+            }</div></details>`,
+          )
+        : '') +
+      '<p class="board-panel-error" id="board-dice-error" role="alert"></p>';
+    const footer = uiButton('Tirar', 'dice-roll', 'primary', '', 'dice');
+    return { html, footer };
+  }
+  async function shareFreeRoll(payload, visibility) {
+    if (H.shareRoll) return await H.shareRoll(payload, visibility);
+    if (!S.id || !Cloud?.enabled) return null;
+    try {
+      const ev = await Cloud.post(S.id, 'roll', payload, { visibility: visibility || 'all' });
+      if (ev && typeof ev === 'object' && ev.id != null) onRoll(ev);
+      return ev || null;
+    } catch {
+      toast('La tirada no se compartió con la mesa (sin conexión).');
+      return null;
+    }
+  }
+  let diceRolling = false;
+  async function rollBoardDice(buttonEl) {
+    if (diceRolling) return;
+    const panelEl = $('#board-panel');
+    const errorEl = $('#board-dice-error');
+    const d = S.dice;
+    const countEl = panelEl?.querySelector('[data-action="bd-dice-count"]');
+    const modEl = panelEl?.querySelector('[data-action="bd-dice-mod"]');
+    const reasonEl = panelEl?.querySelector('[data-action="bd-dice-reason"]');
+    const secretEl = panelEl?.querySelector('[data-action="bd-dice-secret"]');
+    const physEl = panelEl?.querySelector('[data-action="bd-dice-physical"]');
+    const physCoinEl = panelEl?.querySelector('[data-action="bd-dice-physical-coin"]');
+    const count = countEl && !countEl.disabled ? countEl.value : d.count;
+    const modifier = modEl ? modEl.value : d.mod;
+    const reason = reasonEl ? reasonEl.value : d.reason;
+    const secret = dmView() && (secretEl ? secretEl.checked : d.secret);
+    const physicalMode = typeof RollDice !== 'undefined' && RollDice.readDiceMode?.() === 'physical';
+    const physical = physicalMode
+      ? d.die === 2
+        ? (physCoinEl?.value ?? d.physicalCoin)
+        : (physEl?.value ?? d.physical)
+      : '';
+    let result;
+    try {
+      result = RollDice.rollFree({ die: d.die, count, modifier, mode: d.mode, reason, physical });
+    } catch (err) {
+      if (errorEl) UIDialog.setError(errorEl, err.message);
+      else toast(err.message);
+      return;
+    }
+    if (errorEl) UIDialog.setError(errorEl, '');
+    d.count = result.count;
+    d.mod = result.modifier;
+    d.reason = result.reason;
+    d.secret = Boolean(secret);
+    d.physical = '';
+    d.physicalCoin = '';
+    if (physEl) physEl.value = '';
+    if (physCoinEl) physCoinEl.value = '';
+    const dm = dmView();
+    const me = (S.party?.characters || []).find(c => c.owner_id === S.me?.id);
+    const memberName = S.party?.members?.find(m => m.user_id === S.me?.id)?.display_name || '';
+    const actorCharacterId = !dm ? H.actorId?.() || me?.id || null : null;
+    const character = dm ? 'DM' : me?.name || me?.data?.name || memberName || 'Jugador';
+    const visibility = dm ? (d.secret ? 'dm' : 'all') : null;
+    const payload = {
+      character,
+      ...(actorCharacterId ? { characterId: actorCharacterId } : {}),
+      ...result.payload,
+      ...(S.mapId ? { boardMap: S.mapId } : {}),
+    };
+    diceRolling = true;
+    if (buttonEl) buttonEl.disabled = true;
+    let ev = null;
+    try {
+      ev = await shareFreeRoll(payload, visibility);
+    } finally {
+      diceRolling = false;
+      if (buttonEl) buttonEl.disabled = false;
+    }
+    if (!ev) {
+      onRoll({
+        id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        kind: 'roll',
+        visibility: visibility || 'all',
+        payload,
+      });
+    }
+    if (typeof RollFX !== 'undefined') RollFX.show(result.fx);
   }
   function panel() {
     const el = $('#board-panel');
@@ -9695,6 +9913,7 @@
       }`;
     }
     if (S.tool === 'enc' && dmView()) ({ html, footer } = encounterPanel());
+    if (S.tool === 'dice' && !TV) ({ html, footer } = dicePanel());
     if (S.tool === 'ruler' && S.mapId) html = `<p class="small muted">Cada casilla mide ${S.grid.feet} pies.</p>`;
     const away = mapTokens().filter(t => t.away && (dmView() || (canMove(t) && t.away.mobile)));
     if (away.length)
@@ -9717,11 +9936,12 @@
         enc: 'Encuentros',
         area: 'Área de efecto',
         ruler: 'Medir',
+        dice: 'Dados',
         scene: 'Efectos del mapa',
       }[S.tool] || 'Tablero';
     el.dataset.tool = S.tool;
     el.classList.toggle('min', S.panelMin);
-    el.classList.toggle('board-edit-panel', editTools.includes(S.tool));
+    el.classList.toggle('board-edit-panel', editTools.includes(S.tool) || S.tool === 'dice');
     const help = {
       paint: 'Elegí un material y tocá el mapa. «Sala con muros» agrega muros alrededor del área pintada.',
       props:
@@ -9733,6 +9953,7 @@
         'Traé a la party, elegí una criatura del bestiario o armá un PNJ u objeto. Las fichas ocultas quedan a la vista del DM.',
     }[S.tool];
     el.classList.toggle('board-panel-has-foot', Boolean(footer) && !S.panelMin);
+    el.classList.toggle('board-panel-dice', S.tool === 'dice' && !S.panelMin);
     el.innerHTML = html
       ? panelHeading(
           title,
@@ -10015,6 +10236,7 @@
         }
         if (S.tool === 'scene') cancelSceneAim();
         S.tool = el.dataset.tool;
+        if (S.tool === 'dice') S.panelMin = false;
         Object.assign(S, { wallChain: null, wallDraw: null, wallHover: -1, wallAim: null });
         if (canvas) canvas.style.cursor = 'default';
         if (S.tool !== 'tokens') S.sel = S.sel && S.tool === 'move' ? S.sel : null;
@@ -10263,6 +10485,23 @@
       } else if (a === 'copy-tv') {
         await navigator.clipboard?.writeText(el.dataset.url);
         toast('Enlace copiado.');
+      } else if (a === 'dice-die') {
+        const next = Number(el.dataset.v);
+        if (next) {
+          S.dice.die = next;
+          if (next === 2) {
+            S.dice.count = 1;
+            S.dice.mod = 0;
+            S.dice.mode = '';
+          } else if (next !== 20) S.dice.mode = '';
+          S.dice.physical = '';
+          S.dice.physicalCoin = '';
+        }
+      } else if (a === 'dice-mode') {
+        S.dice.mode = el.dataset.v || '';
+        if (S.dice.mode) S.dice.count = 1;
+      } else if (a === 'dice-roll') {
+        return await rollBoardDice(el);
       } else return;
     } catch (err) {
       toast(
@@ -10315,7 +10554,31 @@
       S.showWalls = e.target.checked;
       S.dirty = true;
     } else if (a === 'bd-wall-snap') S.wallSnap = e.target.checked;
+    else if (a === 'bd-dice-secret') S.dice.secret = e.target.checked;
+    else if (a === 'bd-dice-physical-coin') S.dice.physicalCoin = e.target.value;
+    else if (e.target.matches?.('[data-dice-mode-select]') && S.tool === 'dice' && !workspace) panel();
   });
+  document.addEventListener('input', e => {
+    const a = e.target.dataset?.action;
+    if (!a || !a.startsWith('bd-dice-')) return;
+    if (a === 'bd-dice-count') {
+      const n = Number(e.target.value);
+      if (Number.isInteger(n) && n >= 1 && n <= 10) S.dice.count = n;
+    } else if (a === 'bd-dice-mod') {
+      const n = Number(e.target.value);
+      if (Number.isInteger(n) && n >= -20 && n <= 20) S.dice.mod = n;
+    } else if (a === 'bd-dice-reason') S.dice.reason = e.target.value.slice(0, 80);
+    else if (a === 'bd-dice-physical') S.dice.physical = e.target.value;
+    const errorEl = $('#board-dice-error');
+    if (errorEl) UIDialog.setError(errorEl, '');
+  });
+  document.addEventListener(
+    'toggle',
+    e => {
+      if (e.target?.dataset?.action === 'bd-dice-physical-toggle') S.dice.physicalOpen = e.target.open;
+    },
+    true,
+  );
   async function patchToken(t, patch, onWarn) {
     let rows;
     try {
@@ -11917,10 +12180,15 @@
   document.addEventListener('keydown', e => {
     if (!mounted || !shown || document.querySelector('dialog:modal')) return;
     if (e.key === 'Escape' && workspace) return closeWorkspace();
-    if (e.key === 'Escape' && e.target.closest('#board-panel') && editTools.includes(S.tool)) {
+    if (e.key === 'Escape' && e.target.closest('#board-panel') && (editTools.includes(S.tool) || S.tool === 'dice')) {
       S.tool = 'move';
       ui();
       return $('[data-action=bd-tool][data-tool=move]')?.focus({ preventScroll: true });
+    }
+    if (e.key === 'Enter' && e.target.closest('#board-panel[data-tool="dice"] input')) {
+      e.preventDefault();
+      void rollBoardDice($('#board-panel [data-action="bd-dice-roll"]'));
+      return;
     }
     if (e.key === 'Escape' && S.tool === 'scene' && !casting?.active()) {
       cancelSceneAim();

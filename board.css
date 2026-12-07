@@ -1618,3 +1618,13 @@ html.board-open body {
 .board-check-results .actions {
   margin-top: 0.4rem;
 }
+.board-dice-physical-body {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+/* Dados: el panel crece con su contenido (hasta el alto disponible) para ver todas las opciones sin desplazarse. */
+.board-panel.board-panel-dice {
+  height: auto;
+}

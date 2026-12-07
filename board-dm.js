@@ -280,6 +280,7 @@
     launchEncounter,
     refresh: refreshLootDialog,
     closed,
+    shareRoll: (payload, visibility) => send('roll', payload, null, visibility || 'all'),
   };
   Object.assign(actions, {
     'sheet-cast': e => DmFriendlyUI.cast(e.dataset.id, e.dataset.spell),

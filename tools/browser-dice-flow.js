@@ -678,6 +678,150 @@ async function run(browser, base, check, errors) {
       await fresh.context.close();
     }
   }
+
+  // (f) Herramienta Dados del tablero: jugador 3d6+2 -> DM, DM oculto no llega al jugador, moneda, y ajuste en celular
+  const freeBroker = makeBroker();
+  const freeDm = await openClient(browser, base, freeBroker, 'dm', {
+    url: 'dm.html#dice-flow',
+    diceMode: 'auto',
+    errors,
+  });
+  const freePlayer = await openClient(browser, base, freeBroker, 'c1', {
+    url: 'app.html?dice-flow#combat',
+    data: wizardData,
+    characterId: 'c1',
+    diceMode: 'auto',
+    errors,
+  });
+  freeBroker.listeners.set('dm', freeDm.page);
+  freeBroker.listeners.set('c1', freePlayer.page);
+  try {
+    const dm = freeDm.page;
+    const p = freePlayer.page;
+    await p.getByRole('button', { name: 'Tablero', exact: true }).click();
+    await p.waitForFunction(() => window.Board?._state().mapId === 'map' && window.Board?._state().channel);
+    await dm.evaluate(() => actions['board-open']());
+    await dm.waitForFunction(() => window.Board?._state().mapId === 'map' && window.Board?._state().channel);
+
+    await p.evaluate(() => {
+      window.__seenRollIds = [];
+      const orig = Board.onRoll;
+      Board.onRoll = (ev, req) => {
+        if (ev?.id != null) window.__seenRollIds.push(ev.id);
+        return orig(ev, req);
+      };
+    });
+
+    // 1. Jugador abre Dados y tira 3d6+2 -> llega al DM con total correcto y boardMap.
+    await p.locator('#board-tools [data-tool="dice"]').click();
+    await p.locator('#board-panel[data-tool="dice"]').waitFor();
+    await p.locator('#board-panel [data-action="bd-dice-die"][data-v="6"]').click();
+    await p.locator('#board-panel [data-action="bd-dice-count"]').fill('3');
+    await p.locator('#board-panel [data-action="bd-dice-mod"]').fill('2');
+    await p.locator('#board-panel [data-action="bd-dice-reason"]').fill('Daño libre');
+    await p.locator('#board-panel [data-action="bd-dice-roll"]').click();
+
+    await p.locator('#roll-fx .roll-card').waitFor();
+    await dm.waitForFunction(() => feed.some(e => e.kind === 'roll' && e.payload?.label === 'Daño libre'));
+    const playerRollEv = freeBroker.timeline.find(x => x.type === 'event' && x.ev.payload?.label === 'Daño libre')?.ev;
+    const dmSeenRoll = await dm.evaluate(() => feed.find(e => e.kind === 'roll' && e.payload?.label === 'Daño libre'));
+    const playerCardText = await p.locator('#roll-fx .roll-detail').innerText();
+    const expectedTotal = dmSeenRoll?.payload?.rolls?.reduce((a, b) => a + b, 0) + 2;
+    check(
+      'Dados del tablero: el jugador tira 3d6+2 y llega al DM con total correcto y boardMap',
+      Boolean(playerRollEv) &&
+        Boolean(dmSeenRoll) &&
+        dmSeenRoll.payload.character === 'Lyra' &&
+        dmSeenRoll.payload.boardMap === 'map' &&
+        dmSeenRoll.payload.rolls.length === 3 &&
+        dmSeenRoll.payload.bonus === 2 &&
+        dmSeenRoll.payload.total === expectedTotal &&
+        dmSeenRoll.payload.dice.length === 3 &&
+        playerCardText.includes(`3d6 + 2 = ${expectedTotal}`),
+      JSON.stringify({ dmSeenRoll, playerCardText }),
+    );
+
+    // 2. El DM tira un d20 oculto -> el jugador no lo recibe.
+    await dm.locator('#board-tools [data-tool="dice"]').click();
+    await dm.locator('#board-panel[data-tool="dice"]').waitFor();
+    await dm.locator('#board-panel [data-action="bd-dice-die"][data-v="20"]').click();
+    await dm.locator('#board-panel [data-action="bd-dice-reason"]').fill('Trampa oculta');
+    await dm.locator('#board-panel [data-action="bd-dice-secret"]').check();
+    await dm.locator('#board-panel [data-action="bd-dice-roll"]').click();
+
+    await dm.waitForFunction(() => feed.some(e => e.kind === 'roll' && e.payload?.label === 'Trampa oculta'));
+    await p.waitForTimeout(250);
+    const hiddenEv = await dm.evaluate(() => feed.find(e => e.kind === 'roll' && e.payload?.label === 'Trampa oculta'));
+    const playerGotHidden = await p.evaluate(id => window.__seenRollIds.includes(id), hiddenEv.id);
+    check(
+      'Dados del tablero: la tirada oculta del DM queda solo para el DM y no llega al jugador',
+      hiddenEv.visibility === 'dm' &&
+        hiddenEv.payload.character === 'DM' &&
+        hiddenEv.payload.boardMap === 'map' &&
+        !playerGotHidden,
+      JSON.stringify({ hiddenEv, playerGotHidden }),
+    );
+
+    // 3. Moneda muestra Cara o Cruz sin cantidad ni modificador.
+    await p.locator('#board-panel [data-action="bd-dice-die"][data-v="2"]').click();
+    const coinNoInputs =
+      (await p.locator('#board-panel [data-action="bd-dice-count"]').count()) === 0 &&
+      (await p.locator('#board-panel [data-action="bd-dice-mod"]').count()) === 0;
+    await p.locator('#board-panel [data-action="bd-dice-roll"]').click();
+    await p.waitForFunction(() => {
+      const t = document.querySelector('#roll-fx .roll-total')?.textContent;
+      return t === 'Cara' || t === 'Cruz';
+    });
+    const coinEv = freeBroker.timeline
+      .slice()
+      .reverse()
+      .find(x => x.type === 'event' && x.ev.kind === 'roll' && x.ev.payload?.coin)?.ev;
+    const coinTotalText = await p.locator('#roll-fx .roll-total').innerText();
+    check(
+      'Dados del tablero: la moneda muestra Cara o Cruz sin cantidad ni modificador',
+      coinNoInputs &&
+        Boolean(coinEv) &&
+        (coinEv.payload.total === 'Cara' || coinEv.payload.total === 'Cruz') &&
+        coinEv.payload.bonus === 0 &&
+        (coinTotalText === 'Cara' || coinTotalText === 'Cruz'),
+      JSON.stringify({ coinNoInputs, coinEv, coinTotalText }),
+    );
+
+    // 4. El panel entra en un celular (390 px) con objetivos de al menos 40 px en Limpio y Pixelado.
+    await p.locator('#board-panel [data-action="bd-dice-die"][data-v="20"]').click();
+    for (const style of ['clean', 'pixel']) {
+      await p.evaluate(s => UIStyle.set(s), style);
+      await p.waitForFunction(s => document.documentElement.dataset.uiStyle === s, style);
+      const layout = await p.evaluate(() => {
+        const panel = document.querySelector('#board-panel');
+        const body = panel?.querySelector('.board-panel-body');
+        const rect = panel?.getBoundingClientRect();
+        const controls = [...panel.querySelectorAll('button, .ui-control, .board-check, summary')].filter(el =>
+          el.checkVisibility({ visibilityProperty: true }),
+        );
+        const minOk = controls.every(el => {
+          const r = el.getBoundingClientRect();
+          const needWidth = el.matches('button, .ui-chip');
+          return r.height >= 40 && (!needWidth || r.width >= 40);
+        });
+        return {
+          fits: Boolean(rect && rect.left >= 0 && rect.right <= 390 && rect.top >= 0 && rect.bottom <= 844),
+          noPageOverflow: document.documentElement.scrollWidth <= 390,
+          noBodyOverflow: Boolean(body && body.scrollWidth <= body.clientWidth + 1),
+          minOk,
+          count: controls.length,
+        };
+      });
+      check(
+        `Dados del tablero (${style}, 390px): el panel entra en el celular con objetivos de al menos 40 px`,
+        layout.fits && layout.noPageOverflow && layout.noBodyOverflow && layout.minOk && layout.count > 0,
+        JSON.stringify(layout),
+      );
+    }
+  } finally {
+    await freePlayer.context.close();
+    await freeDm.context.close();
+  }
 }
 
 module.exports = run;
