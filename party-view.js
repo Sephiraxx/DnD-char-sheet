@@ -437,6 +437,251 @@
       )
       .join('')}</div>`;
   }
+  const byName = (a, b) =>
+    String(a.name || '').localeCompare(String(b.name || ''), 'es') ||
+    String(a.id || '').localeCompare(String(b.id || ''));
+  const byCreated = (a, b) => {
+    const ta = Date.parse(a.created_at || ''),
+      tb = Date.parse(b.created_at || '');
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb;
+    return (
+      String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+      String(a.id || '').localeCompare(String(b.id || ''))
+    );
+  };
+  function upsertRow(list, item, key, compare) {
+    const rows = Array.isArray(list) ? list : [];
+    if (!compare) {
+      const idx = rows.findIndex(x => x[key] === item[key]);
+      if (idx >= 0) {
+        const next = rows.slice();
+        next[idx] = item;
+        return next;
+      }
+      return [...rows, item];
+    }
+    return [...rows.filter(x => x[key] !== item[key]), item].sort(compare);
+  }
+  /** Apply a single Supabase realtime row change onto an existing party snapshot. */
+  function applyPartyChange(party, table, payload) {
+    if (!party || !payload || !['INSERT', 'UPDATE', 'DELETE'].includes(payload.eventType)) return false;
+    const isDelete = payload.eventType === 'DELETE';
+    const row = isDelete ? payload.old : payload.new;
+    if (!row || typeof row !== 'object') return false;
+    if (row.campaign_id && party.campaign?.id && row.campaign_id !== party.campaign.id) return true;
+    switch (table) {
+      case 'characters':
+      case 'character_summaries': {
+        if (!row.id) return false;
+        if (party.viewerIsDM === true && !isDelete && !row.data) return false;
+        party.characters = (party.characters || []).filter(c => c.id !== row.id);
+        if (Array.isArray(party.enemyNpcs)) party.enemyNpcs = party.enemyNpcs.filter(c => c.id !== row.id);
+        if (!isDelete) {
+          if (!party.viewerIsDM && (row.enemy_npc === true || row.data?.enemyNpc === true)) return true;
+          const isEnemy = Boolean(
+            party.viewerIsDM &&
+            party.campaign &&
+            row.owner_id === party.campaign.dm_id &&
+            (row.data?.enemyNpc === true || row.enemy_npc === true),
+          );
+          const { campaign_id: _cid, public_summary: _ps, enemy_npc: _en, ...item } = row;
+          if (isEnemy) party.enemyNpcs = upsertRow(party.enemyNpcs, item, 'id', byName);
+          else party.characters = upsertRow(party.characters, item, 'id', byName);
+        }
+        return true;
+      }
+      case 'members': {
+        if (!row.user_id) return false;
+        if (isDelete) party.members = (party.members || []).filter(m => m.user_id !== row.user_id);
+        else {
+          const { campaign_id: _cid, ...item } = row;
+          party.members = upsertRow(party.members, item, 'user_id');
+        }
+        return true;
+      }
+      case 'loot': {
+        if (!row.id) return false;
+        if (isDelete || (!party.viewerIsDM && row.hidden === true))
+          party.loot = (party.loot || []).filter(x => x.id !== row.id);
+        else party.loot = upsertRow(party.loot, row, 'id', byCreated);
+        return true;
+      }
+      case 'homebrew': {
+        if (!row.id) return false;
+        if (isDelete) party.homebrew = (party.homebrew || []).filter(x => x.id !== row.id);
+        else party.homebrew = upsertRow(party.homebrew, row, 'id', byName);
+        return true;
+      }
+      case 'combatants': {
+        if (!row.id) return false;
+        if (isDelete) {
+          party.combatants = (party.combatants || []).filter(c => c.id !== row.id);
+          if (Array.isArray(party.secrets)) party.secrets = party.secrets.filter(s => s.combatant_id !== row.id);
+        } else if (!party.viewerIsDM && row.hidden === true) {
+          party.combatants = (party.combatants || []).filter(c => c.id !== row.id);
+        } else {
+          party.combatants = upsertRow(party.combatants, row, 'id', byCreated);
+        }
+        return true;
+      }
+      case 'combatant_secrets': {
+        if (!row.combatant_id) return false;
+        if (party.viewerIsDM === false) return true;
+        if (isDelete) party.secrets = (party.secrets || []).filter(s => s.combatant_id !== row.combatant_id);
+        else party.secrets = upsertRow(party.secrets, row, 'combatant_id');
+        return true;
+      }
+      case 'encounters': {
+        if (!row.campaign_id) return false;
+        if (isDelete) {
+          if (!party.encounter || party.encounter.campaign_id === row.campaign_id) party.encounter = null;
+        } else {
+          party.encounter = row;
+        }
+        return true;
+      }
+      case 'campaigns': {
+        if (!row.id || isDelete) return false;
+        if (party.viewerIsDM && party.campaign?.id === row.id) {
+          party.campaign = { ...party.campaign, ...row };
+          return true;
+        }
+        return false;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Apply a Supabase realtime event row change onto an in-memory events feed. */
+  function applyEventChange(feed, payload, limit = 100) {
+    const list = Array.isArray(feed) ? feed : [];
+    if (!payload || !['INSERT', 'UPDATE', 'DELETE'].includes(payload.eventType))
+      return { ok: false, feed: list, inserted: false, ev: null };
+    if (payload.eventType === 'DELETE') {
+      const old = payload.old;
+      if (!old || old.id == null) return { ok: false, feed: list, inserted: false, ev: null };
+      return { ok: true, feed: list.filter(x => x.id !== old.id), inserted: false, ev: old };
+    }
+    const ev = payload.new;
+    if (!ev || ev.id == null) return { ok: false, feed: list, inserted: false, ev: null };
+    if (payload.eventType === 'UPDATE')
+      return { ok: true, feed: list.map(x => (x.id === ev.id ? ev : x)), inserted: false, ev };
+    const inserted = !list.some(x => x.id === ev.id);
+    return { ok: true, feed: [ev, ...list.filter(x => x.id !== ev.id)].slice(0, limit), inserted, ev };
+  }
+
+  /** Coalesce full refreshes to at most one in-flight plus one trailing debounced call. */
+  function coalesceRefresh(fn, delay = 1500) {
+    let running = false,
+      timer = null,
+      pendingOpts = null,
+      pendingWait = null,
+      trailing = false,
+      trailingImmediate = false,
+      trailingOpts = null,
+      trailingWait = null;
+    const mergeOpts = (a, b) => ({ ...(a || {}), ...(b || {}), events: Boolean(a?.events || b?.events) });
+    const ensureWait = cur => {
+      if (cur) return cur;
+      let resolve, reject;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+    const dispatchTrailing = () => {
+      if (!trailing) return;
+      const nextOpts = trailingOpts,
+        nextWait = trailingWait,
+        immediate = trailingImmediate;
+      trailing = false;
+      trailingImmediate = false;
+      trailingOpts = null;
+      trailingWait = null;
+      if (immediate) run(nextOpts, nextWait);
+      else {
+        pendingOpts = nextOpts;
+        pendingWait = nextWait;
+        timer = setTimeout(flushScheduled, delay);
+      }
+    };
+    const run = (opts, wait) => {
+      const target = ensureWait(wait);
+      running = true;
+      (async () => {
+        try {
+          const result = await fn(opts);
+          running = false;
+          dispatchTrailing();
+          target.resolve(result);
+          return result;
+        } catch (err) {
+          running = false;
+          dispatchTrailing();
+          target.reject(err);
+        }
+      })();
+      return target.promise;
+    };
+    const flushScheduled = () => {
+      timer = null;
+      const opts = pendingOpts || { events: false },
+        wait = pendingWait;
+      pendingOpts = null;
+      pendingWait = null;
+      run(opts, wait);
+    };
+    return {
+      now(opts = { events: true }) {
+        if (running) {
+          trailing = true;
+          trailingImmediate = true;
+          trailingOpts = mergeOpts(trailingOpts, opts);
+          trailingWait = ensureWait(trailingWait);
+          return trailingWait.promise;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        const merged = mergeOpts(pendingOpts, opts),
+          wait = pendingWait;
+        pendingOpts = null;
+        pendingWait = null;
+        return run(merged, wait);
+      },
+      schedule(opts = { events: false }) {
+        if (running) {
+          trailing = true;
+          trailingOpts = mergeOpts(trailingOpts, opts);
+          trailingWait = ensureWait(trailingWait);
+          return trailingWait.promise;
+        }
+        pendingOpts = mergeOpts(pendingOpts, opts);
+        pendingWait = ensureWait(pendingWait);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(flushScheduled, delay);
+        return pendingWait.promise;
+      },
+      cancel() {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        pendingWait?.resolve(undefined);
+        trailingWait?.resolve(undefined);
+        pendingOpts = null;
+        pendingWait = null;
+        trailing = false;
+        trailingImmediate = false;
+        trailingOpts = null;
+        trailingWait = null;
+      },
+    };
+  }
+
   root.PartyView = {
     miniFace,
     pay,
@@ -451,5 +696,8 @@
     rollText,
     eventText,
     goldText,
+    applyPartyChange,
+    applyEventChange,
+    coalesceRefresh,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
