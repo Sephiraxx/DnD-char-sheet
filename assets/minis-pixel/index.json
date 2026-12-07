@@ -25563,5 +25563,496 @@
         }
       }
     }
+  },
+  {
+    "id": "succubus",
+    "name": "Súcubo",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "succubus_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 44
+    },
+    "rotations": {
+      "135": {
+        "image": "succubus_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "succubus_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "succubus_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "succubus_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      },
+      "315": {
+        "image": "succubus_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "000": {
+        "image": "succubus_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 44
+        }
+      },
+      "045": {
+        "image": "succubus_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 51
+        }
+      },
+      "090": {
+        "image": "succubus_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 47
+        }
+      }
+    }
+  },
+  {
+    "id": "succubus-incubus",
+    "name": "Íncubo",
+    "size": "medium",
+    "faction": "enemy",
+    "variant": "incubus",
+    "pixelsPerSquare": 32,
+    "image": "succubus-incubus_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 47
+    },
+    "rotations": {
+      "135": {
+        "image": "succubus-incubus_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "succubus-incubus_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "succubus-incubus_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "270": {
+        "image": "succubus-incubus_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 53
+        }
+      },
+      "315": {
+        "image": "succubus-incubus_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      },
+      "000": {
+        "image": "succubus-incubus_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 47
+        }
+      },
+      "045": {
+        "image": "succubus-incubus_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 53
+        }
+      },
+      "090": {
+        "image": "succubus-incubus_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "nightmare",
+    "name": "Pesadilla",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "nightmare_px_r000.png",
+    "anchor": {
+      "x": 63,
+      "y": 71
+    },
+    "rotations": {
+      "135": {
+        "image": "nightmare_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 101
+        }
+      },
+      "180": {
+        "image": "nightmare_px_r180.png",
+        "anchor": {
+          "x": 52,
+          "y": 86
+        }
+      },
+      "225": {
+        "image": "nightmare_px_r225.png",
+        "anchor": {
+          "x": 66,
+          "y": 70
+        }
+      },
+      "270": {
+        "image": "nightmare_px_r270.png",
+        "anchor": {
+          "x": 48,
+          "y": 85
+        }
+      },
+      "315": {
+        "image": "nightmare_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 94
+        }
+      },
+      "000": {
+        "image": "nightmare_px_r000.png",
+        "anchor": {
+          "x": 63,
+          "y": 71
+        }
+      },
+      "045": {
+        "image": "nightmare_px_r045.png",
+        "anchor": {
+          "x": 74,
+          "y": 73
+        }
+      },
+      "090": {
+        "image": "nightmare_px_r090.png",
+        "anchor": {
+          "x": 45,
+          "y": 90
+        }
+      }
+    }
+  },
+  {
+    "id": "hell-hound",
+    "name": "Perro infernal",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "hell-hound_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 26
+    },
+    "rotations": {
+      "135": {
+        "image": "hell-hound_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "hell-hound_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "225": {
+        "image": "hell-hound_px_r225.png",
+        "anchor": {
+          "x": 29,
+          "y": 28
+        }
+      },
+      "270": {
+        "image": "hell-hound_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "hell-hound_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "hell-hound_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 26
+        }
+      },
+      "045": {
+        "image": "hell-hound_px_r045.png",
+        "anchor": {
+          "x": 29,
+          "y": 25
+        }
+      },
+      "090": {
+        "image": "hell-hound_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "orthon",
+    "name": "Orthon",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "orthon_px_r000.png",
+    "anchor": {
+      "x": 41,
+      "y": 70
+    },
+    "rotations": {
+      "135": {
+        "image": "orthon_px_r135.png",
+        "anchor": {
+          "x": 40,
+          "y": 81
+        }
+      },
+      "180": {
+        "image": "orthon_px_r180.png",
+        "anchor": {
+          "x": 42,
+          "y": 89
+        }
+      },
+      "225": {
+        "image": "orthon_px_r225.png",
+        "anchor": {
+          "x": 52,
+          "y": 82
+        }
+      },
+      "270": {
+        "image": "orthon_px_r270.png",
+        "anchor": {
+          "x": 59,
+          "y": 83
+        }
+      },
+      "315": {
+        "image": "orthon_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 72
+        }
+      },
+      "000": {
+        "image": "orthon_px_r000.png",
+        "anchor": {
+          "x": 41,
+          "y": 70
+        }
+      },
+      "045": {
+        "image": "orthon_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 82
+        }
+      },
+      "090": {
+        "image": "orthon_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 82
+        }
+      }
+    }
+  },
+  {
+    "id": "barbed-devil",
+    "name": "Diablo espinoso",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "barbed-devil_px_r000.png",
+    "anchor": {
+      "x": 28,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "barbed-devil_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "barbed-devil_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "barbed-devil_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "barbed-devil_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "barbed-devil_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "barbed-devil_px_r000.png",
+        "anchor": {
+          "x": 28,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "barbed-devil_px_r045.png",
+        "anchor": {
+          "x": 27,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "barbed-devil_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
+  },
+  {
+    "id": "soul-beacon",
+    "name": "Baliza atrapalmas",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "soul-beacon_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 37
+    },
+    "rotations": {
+      "135": {
+        "image": "soul-beacon_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "soul-beacon_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "soul-beacon_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "soul-beacon_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "soul-beacon_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "000": {
+        "image": "soul-beacon_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "045": {
+        "image": "soul-beacon_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "soul-beacon_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
   }
 ]

@@ -102,6 +102,7 @@
       form2: ['Auril (segunda forma)', 'large', 'Auril (Second Form)'],
       form3: ['Auril (tercera forma)', 'small', 'Auril (Third Form)'],
     },
+    succubus: { incubus: ['Íncubo', 'medium', 'incubus'] },
   };
   for (const name of ['esqueleto', 'skeleton', 'humanoid skeleton']) known.set(name, 'skeleton');
   for (const name of ['esqueleto de minotauro', 'minotaur skeleton']) known.set(name, 'bull-skeleton');

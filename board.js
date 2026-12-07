@@ -322,7 +322,6 @@
     if (S.isDM && !TV) ensureTokens();
     turnChanged();
     ui();
-    if (PLAYER_SCREEN) scheduleHiddenResync();
   }
   // Una tele u otro dispositivo que todavía no está en la mesa se suma con el código.
   function joinForm(reason) {
@@ -11849,33 +11848,6 @@
     $('#stage')?.classList.remove('board-selection-modifier');
   });
   const failed = e => message(`<h1>No se pudo abrir el tablero</h1><p>${esc(e.message)}</p>`);
-  const HIDDEN_RESYNC_MS = 20000;
-  let hiddenResyncTimer = 0,
-    hiddenResyncing = false;
-  function stopHiddenResync() {
-    if (hiddenResyncTimer) {
-      clearTimeout(hiddenResyncTimer);
-      hiddenResyncTimer = 0;
-    }
-  }
-  function scheduleHiddenResync() {
-    stopHiddenResync();
-    if (!PLAYER_SCREEN || !mounted || !S.id || !S.party || !pageHidden()) return;
-    hiddenResyncTimer = setTimeout(async () => {
-      hiddenResyncTimer = 0;
-      if (!PLAYER_SCREEN || !mounted || !S.id || !S.party || !pageHidden()) return;
-      if (!hiddenResyncing) {
-        hiddenResyncing = true;
-        try {
-          onParty('resync');
-          await reload();
-        } finally {
-          hiddenResyncing = false;
-        }
-      }
-      scheduleHiddenResync();
-    }, HIDDEN_RESYNC_MS);
-  }
   async function reconnectBoard() {
     if (!mounted || !S.id || !shown) return;
     await flushSave();
@@ -11886,15 +11858,11 @@
   document.addEventListener('visibilitychange', () => {
     if (pageHidden()) {
       if (mounted) flushSave();
-      if (PLAYER_SCREEN) {
-        if (mounted) scheduleDraw();
-        scheduleHiddenResync();
-      }
+      // Pantalla para jugadores oculta (transmitida a la tele): sigue dibujando con temporizador.
+      // No hay recarga periódica: cada recarga baja la mesa entera y gasta el egreso de Supabase.
+      if (PLAYER_SCREEN && mounted) scheduleDraw();
     } else {
-      if (PLAYER_SCREEN) {
-        stopHiddenResync();
-        if (mounted) scheduleDraw();
-      }
+      if (PLAYER_SCREEN && mounted) scheduleDraw();
       reconnectBoard();
     }
   });

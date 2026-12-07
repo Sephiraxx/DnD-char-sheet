@@ -242,21 +242,19 @@ async function hiddenTabSync(browser, base, errors) {
     await page.waitForTimeout(350);
     await page.locator('#player-screen-party meter[value="9"]').waitFor();
     const afterSubscribeReads = await page.evaluate(() => ({ ...window.__reads }));
-    await page.evaluate(() => window.__fireLongTimers(20000));
-    await page.waitForFunction(() => window.Board._state().tokens.find(t => t.id === 't1')?.x === 7);
-    const afterSafetyReads = await page.evaluate(() => ({ ...window.__reads }));
     await page.evaluate(() => window.__setHidden(false));
     const hasTimerAfterVisible = await page.evaluate(() =>
       [...window.__longTimers.values()].some(t => t.delay === 20000),
     );
+    // Sin recarga periódica: cada recarga baja la mesa entera y gasta el egreso de Supabase.
     check(
-      'Pantalla para jugadores: habilita worker en tiempo real, resincroniza oculta y deja de sondear al volver a estar visible',
+      'Pantalla para jugadores: habilita worker en tiempo real, se pone al día oculta y nunca recarga la mesa periódicamente',
       visibleState.worker &&
         !visibleState.hasResyncTimer &&
-        hasTimerWhenHidden &&
+        !hasTimerWhenHidden &&
         afterSubscribeReads.characters > beforeReads.characters &&
-        afterSafetyReads.boards > afterSubscribeReads.boards &&
         !hasTimerAfterVisible,
+      JSON.stringify({ visibleState, hasTimerWhenHidden, beforeReads, afterSubscribeReads, hasTimerAfterVisible }),
     );
     await ctx.close();
   }
