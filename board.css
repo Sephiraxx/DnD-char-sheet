@@ -521,7 +521,7 @@
   border-radius: var(--hud-button-radius);
 }
 .board-panel .button,
-.board-dock :is(.button, .chip, .banner, .cc-pill, .dm-dock-action) {
+.board-dock :is(.button, .chip, .banner, .cc-pill, .dm-dock-action, .dm-dock-group) {
   border-radius: var(--hud-control-radius);
 }
 .board-panel-head [aria-expanded='false'] .board-hud-icon {
@@ -977,18 +977,67 @@ html.board-open body {
   margin-bottom: 12px;
   border-color: var(--gold);
 }
+.board-dock .dm-dock-group {
+  border: 1px solid var(--hud-line);
+  background: var(--hud-inset);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.board-dock .dm-dock-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+.board-dock .dm-dock-group-head h3 {
+  margin: 0;
+}
+.board-dock .dm-dock-group .actions {
+  gap: 6px;
+}
+.board-loot-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.board-loot-dialog .list-row {
+  padding-block: 8px;
+  border-block-end: 1px solid var(--ui-line);
+  flex-wrap: wrap;
+}
+.board-loot-dialog .list-row > :first-child {
+  flex: 1 1 11rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.board-loot-dialog .dm-actions {
+  margin-inline-start: auto;
+}
+.board-loot-dialog .text-btn {
+  padding: 4px 10px;
+  color: var(--ui-muted);
+}
 
 @media (max-width: 720px), (pointer: coarse) {
   .board-shell {
     --hud-target: 40px;
   }
   .board-panel :is(button, select, .check),
-  .board-dock :is(button, select, .check) {
+  .board-dock :is(button, select, .check),
+  .board-card :is(.button, .icon-btn) {
     min-height: var(--hud-target);
   }
   .board-panel button,
-  .board-dock button {
+  .board-dock button,
+  .board-card :is(.button, .icon-btn) {
     min-width: var(--hud-target);
+  }
+  .board-loot-dialog :is(button, .ui-button, .text-btn) {
+    min-height: 40px;
+    min-width: 40px;
   }
 }
 @media (max-width: 720px) {

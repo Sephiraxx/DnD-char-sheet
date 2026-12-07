@@ -578,5 +578,5 @@ const Encounters = (() => {
     });
   }
   install();
-  return { card, get, list, sync, addMonsters, addGenerated, STYLES };
+  return { card, get, list, sync, launch, addMonsters, addGenerated, STYLES };
 })();

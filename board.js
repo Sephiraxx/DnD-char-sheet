@@ -219,7 +219,18 @@
   const currentMap = () => S.maps.find(m => m.id === S.mapId) || null;
   const activeId = () => S.board?.map_id || null;
   const playerView = () => S.asPlayer || !S.isDM;
-  const myCharacters = () => (S.party?.characters || []).filter(c => c.owner_id === S.me?.id).map(c => c.id);
+  const dmEnemyActor = () =>
+    Boolean(
+      !TV &&
+      H.actorId &&
+      S.party?.campaign?.dm_id === S.me?.id &&
+      (S.party.enemyNpcs || []).some(c => c.id === H.actorId()),
+    );
+  const myCharacters = () => {
+    const mine = (S.party?.characters || []).filter(c => c.owner_id === S.me?.id).map(c => c.id);
+    if (dmEnemyActor()) mine.push(H.actorId());
+    return mine;
+  };
   const mapTokens = () => S.tokens.filter(t => t.map_id === S.mapId);
   const isPartyToken = t => t?.kind === 'pc' || (t?.kind === 'npc' && !!t.character_id);
   const cellPx = () => CELL;
@@ -830,7 +841,9 @@
           ),
       );
       if (m.spell && Spells.implemented(m.spell.id) && targets.length) {
-        const caster = visibleTokens().find(t => t.character_id === m.spell.caster);
+        const caster = visibleTokens().find(
+          t => m.spell.caster && (t.character_id === m.spell.caster || t.combatant_id === m.spell.caster),
+        );
         const [first] = targets;
         const point = tokenCenter(first);
         const area = globalThis.Homebrew?.isId(m.spell.spellId, 'spell') && m.spell.areaSpec;
@@ -1120,7 +1133,7 @@
     const enc = S.party?.encounter,
       current = enc?.active ? (S.party.combatants || []).find(c => c.id === enc.current_id) : null;
     if (t.character_id) {
-      const ownEnemy = S.isDM && t.character_id === H.actorId?.();
+      const ownEnemy = dmEnemyActor() && t.character_id === H.actorId?.();
       const rows =
         playerView() && !ownEnemy
           ? S.party?.characters || []
@@ -1207,7 +1220,7 @@
         const sheet = row && summary(row);
         if (sheet?.hp === 0 && sheet.effects?.includes('Cuerpo desintegrado')) return false;
       }
-      if (!playerView()) return true;
+      if (!playerView() || dmEnemyActor()) return true;
       if (t.hidden || (t.combatant_id && S.party?.combatants?.some(c => c.id === t.combatant_id && c.hidden)))
         return false;
       const c = Math.floor(t.x + BC.tokenSpan(t) / 2),
@@ -2557,7 +2570,7 @@
   const pingDuration = 2200;
   const castCellRevealed = (x, y) => !S.fogOn || BC.isRevealed(S.grid, S.fog, x, y);
   function canSeeCast(x, y, ignoreClouds = false) {
-    return !playerView() || (castCellRevealed(x, y) && isSeen(seen(ignoreClouds), x, y));
+    return !playerView() || dmEnemyActor() || (castCellRevealed(x, y) && isSeen(seen(ignoreClouds), x, y));
   }
   function addCast({ kind, x, y, area }) {
     if (
@@ -2583,7 +2596,10 @@
     if (!shown || !S.mapId || S.mapId !== activeId() || !H.cast || !BC.inside(S.grid, cell.x, cell.y)) return null;
     const aim = aimed || { x: cell.x + 0.5, y: cell.y + 0.5 };
     const tokens = visibleTokens();
-    const me = tokens.find(t => t.character_id === H.actorId?.());
+    const actorId = H.actorId?.();
+    const me = tokens.find(
+      t => actorId && (t.character_id === actorId || (dmEnemyActor() && t.combatant_id === actorId)),
+    );
     const legacy = Rules.spellImpact(sp, slot).area;
     const shape = Spells.areaFor(sp, slot, legacy);
     const travelRange = sp.id === 'freedom-of-the-winds' && !sp.teleportUse ? 0 : Spells.destinationRange(sp.id);
@@ -8624,7 +8640,13 @@
     }
     const id = H.actorId?.();
     return (
-      mapTokens().find(t => !t.away && (id ? t.character_id === id : myCharacters().includes(t.character_id))) || null
+      mapTokens().find(
+        t =>
+          !t.away &&
+          (id
+            ? t.character_id === id || (dmEnemyActor() && t.combatant_id === id)
+            : myCharacters().includes(t.character_id)),
+      ) || null
     );
   }
   // Tocar una ficha: con alguien que actúa, tocar a otro lo marca como objetivo (el DM elige objetivo
@@ -8809,7 +8831,7 @@
               .map(n => '<section class="banner board-door-notice"><p>' + esc(n.text) + '</p></section>')
               .join('') + (S.doorNotices.length ? button('Cerrar avisos', 'door-notices-clear', 'text-btn') : '')
           : '') +
-        (shown && H.dock ? H.dock(c) : '');
+        (shown && H.dock && (!S.isDM || dmView()) ? H.dock(c) : '');
     // Mostrar las salidas nuevas sin volver a abrir el panel cada vez que se actualiza el mapa.
     if (passage && passage !== el.dataset.passages) S.dockMin = false;
     el.dataset.passages = passage;
@@ -9634,8 +9656,19 @@
     const attrs = `data-id="${esc(t.id)}"`;
     const light = tokenLight(t);
     const selectionCount = rotationGroup().length;
+    const preparedId = dm && H.launchEncounter && !t.combatant_id ? BC.preparedEncounterId(t.stage) : null;
+    const preparedEnc = preparedId ? prepared().find(e => e.id === preparedId && e.monsters?.length) : null;
     const actions = [
       H.compactCast && mine(t) && button('Lanzar', 'cast-picker'),
+      preparedEnc &&
+        button(
+          preparedEnc.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          '',
+          `data-id="${esc(preparedEnc.id)}"`,
+        ),
+      preparedEnc &&
+        button('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `data-id="${esc(preparedEnc.id)}"`),
       dm && H.canMakeSheet?.(t) && button('Crear ficha', 'token-make-sheet', 'secondary', attrs),
       canMove(t) &&
         t.kind !== 'object' &&
@@ -9880,7 +9913,14 @@
         return $('#board-panel [data-action=bd-panel-min]').focus({ preventScroll: true });
       } else if (a === 'enc-pick') S.encounterPick = el.dataset.id;
       else if (a === 'enc-place') return await placeEncounterDialog(el.dataset.id);
-      else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
+      else if ((a === 'enc-launch' || a === 'enc-launch-mode') && dmView() && H.launchEncounter) {
+        el.disabled = true;
+        try {
+          await H.launchEncounter(el.dataset.id, a === 'enc-launch');
+        } finally {
+          el.disabled = false;
+        }
+      } else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
       else if (a === 'enc-group') S.group = S.group === el.dataset.id ? null : el.dataset.id;
       else if (a === 'enc-show') showGroup(el.dataset.id);
       else if (a === 'fullscreen') document.documentElement.requestFullscreen?.();
@@ -10327,11 +10367,22 @@
       m => m.uid && !here.some(t => t.stage === 'enc:' + selected.id + ':' + m.uid),
     );
     const needsPlacement = !here.length || partial;
+    const canLaunch = Boolean(H.launchEncounter);
+    const launchDisabled = selected.monsters?.length ? '' : 'disabled';
+    const launchActions = canLaunch
+      ? uiButton(
+          selected.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          'primary',
+          `${id} ${launchDisabled}`,
+        ) + uiButton('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `${id} ${launchDisabled}`)
+      : '';
     const actions = here.length
       ? uiButton(S.group === selected.id ? 'Mover de a una' : 'Mover juntas', 'enc-group', 'secondary', id) +
         (needsPlacement ? uiButton('Ver', 'enc-show', 'quiet', id, 'eye') : '') +
         uiButton('Quitar', 'enc-remove', 'danger', id)
       : '';
+    const panelActions = launchActions + actions;
     return {
       html:
         boardSection('', rows) +
@@ -10341,7 +10392,7 @@
             here.length
               ? `${here.length} de ${selected.monsters?.length || 0} colocadas`
               : 'Las fichas quedan ocultas hasta que lances el encuentro.',
-          ) + `<div class="board-panel-actions">${actions}</div>`,
+          ) + (panelActions ? `<div class="board-panel-actions">${panelActions}</div>` : ''),
         ),
       footer: needsPlacement
         ? uiButton(
@@ -11705,7 +11756,7 @@
     requestAnimationFrame(draw);
   }
   document.addEventListener('keydown', e => {
-    if (!mounted || !shown || $('#modal').open) return;
+    if (!mounted || !shown || document.querySelector('dialog:modal')) return;
     if (e.key === 'Escape' && workspace) return closeWorkspace();
     if (e.key === 'Escape' && e.target.closest('#board-panel') && editTools.includes(S.tool)) {
       S.tool = 'move';
@@ -11785,6 +11836,7 @@
     mount();
     start().catch(failed);
   }
+  let boardReady = Promise.resolve();
   // Tablero encima de la ficha o de la pantalla del DM. Se monta una vez y queda escuchando la mesa
   // aunque se cierre: así los avisos de ataques de oportunidad llegan igual.
   function open(campaignId, hooks = {}) {
@@ -11855,11 +11907,11 @@
         channel: null,
       });
       message('');
-      start().catch(failed);
+      boardReady = start().catch(failed);
     } else {
       resize();
       ui();
-      reconnectBoard();
+      boardReady = reconnectBoard().catch(() => {});
     }
   }
   function close() {
@@ -11882,7 +11934,22 @@
     // La página avisa los cambios de la mesa (personajes, iniciativa…) y cuándo cambió su propia ficha.
     onParty: (table, payload) => S.id && onParty(table, payload),
     onRoll,
-    refresh: () => mounted && S.id && (dock(), card(), casting?.top(), casting?.sync()),
+    refresh: nextParty => {
+      if (!mounted || !S.id) return;
+      if (nextParty && nextParty.campaign?.id === S.id) {
+        S.party = nextParty;
+        turnChanged();
+        turn();
+        S.dirty = true;
+      }
+      dock();
+      card();
+      if (S.tool === 'enc' && !workspace) panel();
+      H.refresh?.();
+      casting?.top();
+      casting?.sync();
+    },
+    reload: () => mounted && S.id && reload(),
     context: () => combatContext(),
     selectedPlacement,
     spellPlacement,
@@ -11908,8 +11975,9 @@
     },
     async startCasting(id) {
       if (!casting) return;
+      await boardReady;
       for (let i = 0; !S.mapId && i < 100 && shown; i++) await new Promise(resolve => setTimeout(resolve, 40));
-      if (shown) casting.begin(id);
+      if (shown && S.mapId) casting.begin(id);
     },
     missileOptions,
     assignMissiles,
