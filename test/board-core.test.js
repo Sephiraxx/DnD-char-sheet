@@ -835,6 +835,70 @@ test('ubicación del control flotante de lanzamiento junto al área', () => {
   );
 });
 
+test('identificador de encuentro preparado y controles de combate del DM', () => {
+  assert.equal(B.preparedEncounterId('enc:watch:w1'), 'watch');
+  assert.equal(B.preparedEncounterId('enc:emboscada:parte-1:m2'), 'emboscada:parte-1');
+  assert.equal(B.preparedEncounterId('placed'), null);
+  assert.equal(B.preparedEncounterId('placed:fig1:elf'), null);
+  assert.equal(B.preparedEncounterId('enc::w1'), null);
+  assert.equal(B.preparedEncounterId('enc:only'), null);
+  assert.equal(B.preparedEncounterId(null), null);
+
+  const empty = B.dmCombatControls({ entries: [], turn: -1, round: 0, mode: 'individual' }, false);
+  assert.equal(empty.active, false);
+  assert.equal(empty.hasParticipants, false);
+  assert.equal(empty.turnEntry, null);
+  assert.deepEqual(empty.actions, [
+    { action: 'init-request', label: 'Pedir iniciativa', primary: true },
+    { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+  ]);
+
+  const onlyBoardOnly = B.dmCombatControls({ entries: [{ id: 'b1', boardOnly: true }], turn: 0, round: 1 }, false);
+  assert.equal(onlyBoardOnly.hasParticipants, false);
+  assert.equal(onlyBoardOnly.turnEntry, null);
+  assert.equal(onlyBoardOnly.actions[0].action, 'init-request');
+
+  const ready = B.dmCombatControls(
+    {
+      entries: [
+        { id: 'pc-1', name: 'Lyra' },
+        { id: 'b1', boardOnly: true },
+      ],
+      turn: -1,
+      round: 0,
+      mode: 'boss',
+    },
+    false,
+  );
+  assert.equal(ready.hasParticipants, true);
+  assert.equal(ready.mode, 'boss');
+  assert.deepEqual(ready.actions, [
+    { action: 'init-next', label: 'Empezar combate', primary: true },
+    { action: 'init-request', label: 'Pedir iniciativa', primary: false },
+    { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+  ]);
+
+  const active = B.dmCombatControls(
+    {
+      entries: [
+        { id: 'pc-1', name: 'Lyra' },
+        { id: 'g1', name: 'Trasgo' },
+      ],
+      turn: 1,
+      round: 2,
+      mode: 'individual',
+    },
+    true,
+  );
+  assert.equal(active.active, true);
+  assert.equal(active.round, 2);
+  assert.equal(active.turnEntry.id, 'g1');
+  assert.deepEqual(active.actions, [
+    { action: 'init-next', label: 'Siguiente turno', primary: true },
+    { action: 'init-end', label: 'Terminar combate', primary: false },
+  ]);
+});
+
 test('niebla manual desde la vista de la party: bloquea puertas cerradas y trabadas, y abre al abrirlas', () => {
   const grid = B.normGrid({ cols: 9, rows: 5 });
   // Dos salas separadas por un muro en x=4 con puerta cerrada (D) en (4,2) y trabada (L) en (4,4).

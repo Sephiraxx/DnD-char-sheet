@@ -468,3 +468,37 @@ test('Cloud.linkStaged plain-monster path removes duplicate auto-created tokens 
     assert.equal(staged.hidden, false);
   }
 });
+
+test('Encounters.launch is exported and supports both immediate initiative and setup mode', async () => {
+  const enc = {
+    id: 'enc-export',
+    name: 'Patrulla',
+    style: 'battle',
+    cry: '',
+    theme: '',
+    launched: false,
+    monsters: [{ uid: 'u1', monsterId: 'cultist', name: 'Sectario', hp: 9, ac: 12, initMod: 1 }],
+  };
+  const { g, events } = encounterHarness({
+    staged: [{ id: 'tok-1', map_id: 'active-map', stage: 'enc:enc-export:u1' }],
+  });
+  await g.Cloud.savePreparedEncounter('camp-1', enc.id, enc, null);
+  await g.Encounters.sync();
+
+  assert.equal(typeof g.Encounters.launch, 'function');
+  await g.Encounters.launch(enc.id, true);
+  assert.equal(
+    events.some(([op, kind, payload]) => op === 'send' && kind === 'roll-request' && payload.type === 'initiative'),
+    true,
+  );
+  assert.equal(
+    events.some(([op]) => op === 'init-setup'),
+    false,
+  );
+
+  await g.Encounters.launch(enc.id, false);
+  assert.equal(
+    events.some(([op]) => op === 'init-setup'),
+    true,
+  );
+});

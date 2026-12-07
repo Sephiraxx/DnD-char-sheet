@@ -203,7 +203,7 @@ const TableExtras = (() => {
       : dmButton(x.hidden ? 'Mostrar' : 'Ocultar', 'loot-toggle', 'quiet', `${data} data-hidden="${!x.hidden}"`);
     return `<div class="list-row"><div><b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b>${x.hidden ? ' <span class="tag">Oculto</span>' : ''}${about(x) ? `<p class="small">${esc(about(x))}</p>` : ''}<p class="small muted">${x.claimed_character ? 'Lo tomó ' + esc(x.claimed_name || 'alguien') : x.data?.for ? 'Reservado para ' + esc(charName(x.data.for)) : 'Sin reclamar'}</p></div><div class="dm-actions">${toggle}${button('×', 'loot-remove', 'text-btn', `${data} aria-label="Quitar ${esc(x.name)}"`)}</div></div>`;
   }
-  function dmLootList(loot, campaignId) {
+  function dmLootList(loot, campaignId, idPrefix = 'dm-loot-chest') {
     if (!loot.length) return '';
     const groups = new Map([['', []]]);
     for (const x of loot) {
@@ -218,7 +218,7 @@ const TableExtras = (() => {
       const hidden = items.filter(x => x.hidden).length;
       const reveal = items.some(x => x.hidden && !x.claimed_character);
       const meta = `${items.length} ${items.length === 1 ? 'objeto' : 'objetos'} · ${hidden} ${hidden === 1 ? 'oculto' : 'ocultos'}`;
-      const rowsId = `dm-loot-chest-${index}`;
+      const rowsId = `${idPrefix}-${index}`;
       const expanded = open.has(chest);
       const chestAttr = `data-chest="${esc(chest)}"`;
       const toggle = dmButton(
@@ -240,6 +240,10 @@ const TableExtras = (() => {
       return `<div><div class="dm-line dm-loot-chest-head"><div><h3>${toggle}</h3>${dmMeta(meta)}</div><div class="dm-actions">${add}${action}</div></div><div id="${rowsId}"${expanded ? '' : ' hidden'}>${rows}</div></div>`;
     });
     return `<div class="party-list">${sections.join('')}</div>`;
+  }
+  function dmLootHtml(party, idPrefix = 'dm-loot-chest') {
+    ctx = { ...ctx, party };
+    return dmLootList(party?.loot || [], party?.campaign?.id, idPrefix);
   }
   function dmHtml(party) {
     ctx = { ...ctx, party };
@@ -539,5 +543,15 @@ const TableExtras = (() => {
       },
     });
   }
-  return { playerHtml, chronicleHtml, dmHtml, install, chestField, cleanChest, setChestOpen, deferLootRefresh };
+  return {
+    playerHtml,
+    chronicleHtml,
+    dmHtml,
+    dmLootHtml,
+    install,
+    chestField,
+    cleanChest,
+    setChestOpen,
+    deferLootRefresh,
+  };
 })();

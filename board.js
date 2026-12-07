@@ -8809,7 +8809,7 @@
               .map(n => '<section class="banner board-door-notice"><p>' + esc(n.text) + '</p></section>')
               .join('') + (S.doorNotices.length ? button('Cerrar avisos', 'door-notices-clear', 'text-btn') : '')
           : '') +
-        (shown && H.dock ? H.dock(c) : '');
+        (shown && H.dock && (!S.isDM || dmView()) ? H.dock(c) : '');
     // Mostrar las salidas nuevas sin volver a abrir el panel cada vez que se actualiza el mapa.
     if (passage && passage !== el.dataset.passages) S.dockMin = false;
     el.dataset.passages = passage;
@@ -9634,8 +9634,19 @@
     const attrs = `data-id="${esc(t.id)}"`;
     const light = tokenLight(t);
     const selectionCount = rotationGroup().length;
+    const preparedId = dm && H.launchEncounter && !t.combatant_id ? BC.preparedEncounterId(t.stage) : null;
+    const preparedEnc = preparedId ? prepared().find(e => e.id === preparedId && e.monsters?.length) : null;
     const actions = [
       H.compactCast && mine(t) && button('Lanzar', 'cast-picker'),
+      preparedEnc &&
+        button(
+          preparedEnc.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          '',
+          `data-id="${esc(preparedEnc.id)}"`,
+        ),
+      preparedEnc &&
+        button('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `data-id="${esc(preparedEnc.id)}"`),
       dm && H.canMakeSheet?.(t) && button('Crear ficha', 'token-make-sheet', 'secondary', attrs),
       canMove(t) &&
         t.kind !== 'object' &&
@@ -9880,7 +9891,14 @@
         return $('#board-panel [data-action=bd-panel-min]').focus({ preventScroll: true });
       } else if (a === 'enc-pick') S.encounterPick = el.dataset.id;
       else if (a === 'enc-place') return await placeEncounterDialog(el.dataset.id);
-      else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
+      else if ((a === 'enc-launch' || a === 'enc-launch-mode') && dmView() && H.launchEncounter) {
+        el.disabled = true;
+        try {
+          await H.launchEncounter(el.dataset.id, a === 'enc-launch');
+        } finally {
+          el.disabled = false;
+        }
+      } else if (a === 'enc-remove') await removeEncounter(el.dataset.id);
       else if (a === 'enc-group') S.group = S.group === el.dataset.id ? null : el.dataset.id;
       else if (a === 'enc-show') showGroup(el.dataset.id);
       else if (a === 'fullscreen') document.documentElement.requestFullscreen?.();
@@ -10327,11 +10345,22 @@
       m => m.uid && !here.some(t => t.stage === 'enc:' + selected.id + ':' + m.uid),
     );
     const needsPlacement = !here.length || partial;
+    const canLaunch = Boolean(H.launchEncounter);
+    const launchDisabled = selected.monsters?.length ? '' : 'disabled';
+    const launchActions = canLaunch
+      ? uiButton(
+          selected.launched ? 'Lanzar otra vez' : '¡Lanzar!',
+          'enc-launch',
+          'primary',
+          `${id} ${launchDisabled}`,
+        ) + uiButton('Lanzar y elegir iniciativa', 'enc-launch-mode', 'secondary', `${id} ${launchDisabled}`)
+      : '';
     const actions = here.length
       ? uiButton(S.group === selected.id ? 'Mover de a una' : 'Mover juntas', 'enc-group', 'secondary', id) +
         (needsPlacement ? uiButton('Ver', 'enc-show', 'quiet', id, 'eye') : '') +
         uiButton('Quitar', 'enc-remove', 'danger', id)
       : '';
+    const panelActions = launchActions + actions;
     return {
       html:
         boardSection('', rows) +
@@ -10341,7 +10370,7 @@
             here.length
               ? `${here.length} de ${selected.monsters?.length || 0} colocadas`
               : 'Las fichas quedan ocultas hasta que lances el encuentro.',
-          ) + `<div class="board-panel-actions">${actions}</div>`,
+          ) + (panelActions ? `<div class="board-panel-actions">${panelActions}</div>` : ''),
         ),
       footer: needsPlacement
         ? uiButton(
@@ -11705,7 +11734,7 @@
     requestAnimationFrame(draw);
   }
   document.addEventListener('keydown', e => {
-    if (!mounted || !shown || $('#modal').open) return;
+    if (!mounted || !shown || document.querySelector('dialog:modal')) return;
     if (e.key === 'Escape' && workspace) return closeWorkspace();
     if (e.key === 'Escape' && e.target.closest('#board-panel') && editTools.includes(S.tool)) {
       S.tool = 'move';
@@ -11882,7 +11911,22 @@
     // La página avisa los cambios de la mesa (personajes, iniciativa…) y cuándo cambió su propia ficha.
     onParty: (table, payload) => S.id && onParty(table, payload),
     onRoll,
-    refresh: () => mounted && S.id && (dock(), card(), casting?.top(), casting?.sync()),
+    refresh: nextParty => {
+      if (!mounted || !S.id) return;
+      if (nextParty && nextParty.campaign?.id === S.id) {
+        S.party = nextParty;
+        turnChanged();
+        turn();
+        S.dirty = true;
+      }
+      dock();
+      card();
+      if (S.tool === 'enc' && !workspace) panel();
+      H.refresh?.();
+      casting?.top();
+      casting?.sync();
+    },
+    reload: () => mounted && S.id && reload(),
     context: () => combatContext(),
     selectedPlacement,
     spellPlacement,
