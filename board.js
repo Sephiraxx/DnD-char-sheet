@@ -14,7 +14,9 @@
   const params = new URLSearchParams(location.search);
   const PLAYER_SCREEN = STANDALONE && params.has('players');
   const TV = STANDALONE && (params.has('tv') || PLAYER_SCREEN);
+  const pageHidden = () => document.hidden || document.visibilityState === 'hidden';
   if (PLAYER_SCREEN) {
+    Cloud.setRealtimeWorker?.(true);
     document.body.classList.add('board-tv', 'player-screen');
     document.title = 'Pantalla para jugadores';
     window.addEventListener('storage', e => {
@@ -274,7 +276,7 @@
     S.isDM = !TV && S.party.campaign.dm_id === S.me.id && !H.actorId;
     if (PLAYER_SCREEN) {
       renderPlayerScreen();
-      await Cloud.subscribe(id, onParty);
+      await Cloud.subscribe(id, onParty, null, { whileHidden: true });
     }
     if (TV) S.asPlayer = true;
     document.body.classList.toggle('board-tv', TV);
@@ -309,6 +311,7 @@
     if (S.isDM && !TV) ensureTokens();
     turnChanged();
     ui();
+    if (PLAYER_SCREEN) scheduleHiddenResync();
   }
   // Una tele u otro dispositivo que todavía no está en la mesa se suma con el código.
   function joinForm(reason) {
@@ -4820,8 +4823,35 @@
     }
     ctx.restore();
   }
+  const HIDDEN_DRAW_MS = 250;
+  let drawRaf = 0,
+    drawTimer = 0;
+  function cancelScheduledDraw() {
+    if (drawRaf) {
+      cancelAnimationFrame(drawRaf);
+      drawRaf = 0;
+    }
+    if (drawTimer) {
+      clearTimeout(drawTimer);
+      drawTimer = 0;
+    }
+  }
+  function scheduleDraw() {
+    cancelScheduledDraw();
+    if (PLAYER_SCREEN && pageHidden()) {
+      drawTimer = setTimeout(() => {
+        drawTimer = 0;
+        draw();
+      }, HIDDEN_DRAW_MS);
+    } else {
+      drawRaf = requestAnimationFrame(() => {
+        drawRaf = 0;
+        draw();
+      });
+    }
+  }
   function draw() {
-    if (!shown) return requestAnimationFrame(draw);
+    if (!shown) return scheduleDraw();
     const now = performance.now();
     for (const [id, bubble] of rollBubbles)
       if (now - bubble.at >= 4000) {
@@ -4865,7 +4895,7 @@
       !(spellAnimating && now - lastSceneFrame >= (fastSpell ? 15 : 1000 / 15))
     ) {
       if (diceOverlay.active()) diceOverlay.draw(now, S.view, canvas, reduceEffects(), dmView());
-      return requestAnimationFrame(draw);
+      return scheduleDraw();
     }
     lastSceneFrame = now;
     S.dirty = false;
@@ -4879,7 +4909,7 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!S.mapId) {
       hideCastConfirm();
-      return requestAnimationFrame(draw);
+      return scheduleDraw();
     }
     const shake = { x: 0, y: 0 };
     if (fastSpell && fxPrefs.shake && !reduceEffects())
@@ -5093,7 +5123,7 @@
     positionRotationHandle(readable);
     positionCastConfirm();
     drawCastBanner(now, dpr);
-    requestAnimationFrame(draw);
+    scheduleDraw();
   }
   const hexA = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
@@ -11638,7 +11668,7 @@
     hudBounds.observe(top);
     hudBounds.observe(bottom);
     resize();
-    requestAnimationFrame(draw);
+    scheduleDraw();
   }
   document.addEventListener('keydown', e => {
     if (!mounted || !shown || $('#modal').open) return;
@@ -11704,6 +11734,33 @@
     $('#stage')?.classList.remove('board-selection-modifier');
   });
   const failed = e => message(`<h1>No se pudo abrir el tablero</h1><p>${esc(e.message)}</p>`);
+  const HIDDEN_RESYNC_MS = 20000;
+  let hiddenResyncTimer = 0,
+    hiddenResyncing = false;
+  function stopHiddenResync() {
+    if (hiddenResyncTimer) {
+      clearTimeout(hiddenResyncTimer);
+      hiddenResyncTimer = 0;
+    }
+  }
+  function scheduleHiddenResync() {
+    stopHiddenResync();
+    if (!PLAYER_SCREEN || !mounted || !S.id || !S.party || !pageHidden()) return;
+    hiddenResyncTimer = setTimeout(async () => {
+      hiddenResyncTimer = 0;
+      if (!PLAYER_SCREEN || !mounted || !S.id || !S.party || !pageHidden()) return;
+      if (!hiddenResyncing) {
+        hiddenResyncing = true;
+        try {
+          onParty('resync');
+          await reload();
+        } finally {
+          hiddenResyncing = false;
+        }
+      }
+      scheduleHiddenResync();
+    }, HIDDEN_RESYNC_MS);
+  }
   async function reconnectBoard() {
     if (!mounted || !S.id || !shown) return;
     await flushSave();
@@ -11712,9 +11769,19 @@
   }
   window.addEventListener('online', reconnectBoard);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+    if (pageHidden()) {
       if (mounted) flushSave();
-    } else reconnectBoard();
+      if (PLAYER_SCREEN) {
+        if (mounted) scheduleDraw();
+        scheduleHiddenResync();
+      }
+    } else {
+      if (PLAYER_SCREEN) {
+        stopHiddenResync();
+        if (mounted) scheduleDraw();
+      }
+      reconnectBoard();
+    }
   });
   if (STANDALONE) {
     window.addEventListener('hashchange', () => location.reload());
