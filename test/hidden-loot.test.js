@@ -155,3 +155,30 @@ test('setLootHidden updates unclaimed ids in one request and reports a missing h
   await assert.rejects(missing.cloud.setLootHidden(ids, true), migrationError);
   assert.deepEqual(missing.calls, [{ ...request, patch: { hidden: true } }]);
 });
+
+test('dmLootHtml uses custom chest id prefix and shares state with DM screen loot', async () => {
+  const { g, extras } = tableExtras();
+  const loot = [
+    { id: 'anillo', name: 'Anillo de protección', hidden: true, data: { chest: 'Cofre del portón' } },
+    { id: 'cuerda', name: 'Cuerda' },
+  ];
+  g.localStorage.setItem('dnd-loot-open-v1', JSON.stringify({ cripta: ['Cofre del portón'] }));
+  const boardMarkup = extras.dmLootHtml({ campaign: { id: 'cripta' }, loot }, 'board-loot-chest');
+  const dmMarkup = extras.dmHtml({ campaign: { id: 'cripta' }, loot });
+  assert.match(boardMarkup, /aria-controls="board-loot-chest-1"/);
+  assert.match(boardMarkup, /id="board-loot-chest-1">/);
+  assert.doesNotMatch(boardMarkup, /dm-loot-chest-1/);
+  assert.match(dmMarkup, /aria-controls="dm-loot-chest-1"/);
+  assert.match(boardMarkup, /Anillo de protección/);
+  assert.match(boardMarkup, /Cuerda/);
+
+  const calls = [];
+  g.Cloud = {
+    setLootHidden: async (ids, hidden) => calls.push(['hide', Array.from(ids), hidden]),
+    removeLoot: async id => calls.push(['remove', id]),
+  };
+  extras.install({ refresh: () => calls.push('refresh') });
+  await g.actions['loot-toggle']({ dataset: { id: 'anillo', hidden: 'false' } });
+  await g.actions['loot-remove']({ dataset: { id: 'cuerda' } });
+  assert.deepEqual(calls, [['hide', ['anillo'], false], 'refresh', ['remove', 'cuerda'], 'refresh']);
+});

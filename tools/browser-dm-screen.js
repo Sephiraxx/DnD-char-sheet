@@ -615,6 +615,417 @@ async function regression(browser, base, check, errors) {
   } finally {
     await player.context.close();
   }
+
+  await boardDmFlow(browser, base, check, errors);
+}
+
+async function boardDmFlow(browser, base, check, errors) {
+  const boardFixture = {
+    board: { campaign_id: ID, map_id: 'castle' },
+    maps: [
+      {
+        id: 'castle',
+        name: 'Fortaleza del río',
+        sort: 0,
+        grid: { cols: 24, rows: 16, show: true },
+        terrain: { cells: 'f'.repeat(24 * 16), props: [], walls: [] },
+        fog: { on: false },
+      },
+    ],
+    tokens: [
+      { id: 't-pc-1', map_id: 'castle', kind: 'pc', character_id: 'pc-1', name: 'Lyra', x: 2, y: 7, size: 1 },
+      { id: 't-pc-2', map_id: 'castle', kind: 'pc', character_id: 'pc-2', name: 'Brann', x: 2, y: 8, size: 1 },
+      { id: 't-pc-3', map_id: 'castle', kind: 'pc', character_id: 'pc-3', name: 'Mira', x: 2, y: 9, size: 1 },
+      {
+        id: 'g1',
+        map_id: 'castle',
+        kind: 'monster',
+        name: 'Trasgo 1',
+        stage: 'enc:watch:w1',
+        hidden: true,
+        combatant_id: null,
+        x: 10,
+        y: 6,
+        size: 1,
+      },
+      {
+        id: 'g2',
+        map_id: 'castle',
+        kind: 'monster',
+        name: 'Trasgo 2',
+        stage: 'enc:watch:w2',
+        hidden: true,
+        combatant_id: null,
+        x: 12,
+        y: 6,
+        size: 1,
+      },
+    ],
+  };
+  const session = await screenContext(browser, { viewport: { width: 1440, height: 900 }, errors, boardFixture });
+  const { context, page, filled, writes } = session;
+  filled.combatants = [];
+  filled.secrets = [];
+  filled.encounter = null;
+  filled.loot = [];
+
+  const prepared = [
+    {
+      id: 'watch',
+      revision: 1,
+      data: {
+        id: 'watch',
+        name: 'Emboscada del portón',
+        style: 'battle',
+        cry: '',
+        theme: '',
+        launched: false,
+        monsters: [
+          { uid: 'w1', name: 'Trasgo', hp: 7, ac: 15, initMod: 2 },
+          { uid: 'w2', name: 'Trasgo', hp: 7, ac: 15, initMod: 2 },
+        ],
+      },
+    },
+  ];
+  const boardStore = structuredClone(boardFixture);
+  let combSerial = 0;
+  let tokSerial = 0;
+  let lootSerial = 0;
+  const orderCombatants = (list, active = false) =>
+    [...list].sort(
+      (a, b) =>
+        (active ? (a.round_priority ?? Infinity) - (b.round_priority ?? Infinity) : 0) ||
+        (a.turn_priority ?? Infinity) - (b.turn_priority ?? Infinity) ||
+        (b.init ?? -999) - (a.init ?? -999) ||
+        (b.tiebreak ?? 0) - (a.tiebreak ?? 0) ||
+        String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+        String(a.id).localeCompare(String(b.id)),
+    );
+
+  await context.exposeFunction('dmFlowBoard', () => structuredClone(boardStore));
+  await context.exposeFunction('dmFlowPrepared', () => structuredClone(prepared));
+  await context.exposeFunction('dmFlowSavePrepared', (id, data, revision) => {
+    const entry = { id, data: structuredClone(data), revision: (revision || 0) + 1 };
+    const idx = prepared.findIndex(p => p.id === id);
+    if (idx >= 0) prepared[idx] = entry;
+    else prepared.push(entry);
+    return structuredClone(entry);
+  });
+  await context.exposeFunction('dmFlowStaged', encId =>
+    structuredClone(boardStore.tokens.filter(t => t.stage?.startsWith('enc:' + encId + ':'))),
+  );
+  await context.exposeFunction('dmFlowLinkStaged', links => {
+    for (const l of links) {
+      const tok = boardStore.tokens.find(t => t.stage === l.stage);
+      if (tok) Object.assign(tok, { combatant_id: l.combatantId, hidden: false, name: l.name || tok.name });
+    }
+  });
+  await context.exposeFunction('dmFlowAddTokens', rows =>
+    rows.map(r => {
+      const tok = { ...r, id: 'tok-' + ++tokSerial };
+      boardStore.tokens.push(tok);
+      return structuredClone(tok);
+    }),
+  );
+  await context.exposeFunction('dmFlowUpdateToken', (id, patch) => {
+    const tok = boardStore.tokens.find(t => t.id === id);
+    if (tok) Object.assign(tok, structuredClone(patch));
+    return tok ? [structuredClone(tok)] : [];
+  });
+  await context.exposeFunction('dmFlowAddCombatant', (row, secret) => {
+    const actor = {
+      id: 'comb-' + ++combSerial,
+      kind: row.kind,
+      character_id: row.character_id || null,
+      name: row.name,
+      init: row.init ?? null,
+      tiebreak: row.tiebreak ?? 0,
+      hidden: !!row.hidden,
+      status: row.status || 'ileso',
+      conditions: [],
+      board_only: false,
+      created_at: new Date().toISOString(),
+    };
+    filled.combatants.push(actor);
+    if (secret) filled.secrets.push({ combatant_id: actor.id, ...structuredClone(secret) });
+    return structuredClone(actor);
+  });
+  await context.exposeFunction('dmFlowAdvanceTurn', () => {
+    const list = orderCombatants(
+      filled.combatants.filter(c => !c.board_only),
+      Boolean(filled.encounter?.active),
+    );
+    if (!list.length) return null;
+    if (!filled.encounter?.active) {
+      filled.encounter = { active: true, round: 1, current_id: list[0].id, initiative_mode: 'individual' };
+      return structuredClone(filled.encounter);
+    }
+    const idx = list.findIndex(c => c.id === filled.encounter.current_id);
+    const nextIdx = idx + 1;
+    const round = nextIdx >= list.length ? filled.encounter.round + 1 : filled.encounter.round;
+    filled.encounter = {
+      ...filled.encounter,
+      active: true,
+      round,
+      current_id: list[nextIdx % list.length].id,
+    };
+    return structuredClone(filled.encounter);
+  });
+  await context.exposeFunction('dmFlowEndCombat', () => {
+    filled.encounter = { ...(filled.encounter || {}), active: false, current_id: null };
+  });
+  await context.exposeFunction('dmFlowAddLoot', item => {
+    const row = {
+      id: 'loot-' + ++lootSerial,
+      name: item.name,
+      qty: item.qty ?? 1,
+      notes: item.notes || '',
+      hidden: Boolean(item.hidden),
+      data: structuredClone(item.data || {}),
+      claimed_character: null,
+    };
+    filled.loot.push(row);
+    return structuredClone(row);
+  });
+  await context.exposeFunction('dmFlowSetLootHidden', (ids, hidden) => {
+    for (const row of filled.loot) {
+      if (ids.includes(row.id) && !row.claimed_character) row.hidden = Boolean(hidden);
+    }
+  });
+  await context.exposeFunction('dmFlowRemoveLoot', id => {
+    filled.loot = filled.loot.filter(row => row.id !== id);
+  });
+
+  try {
+    await page.goto(base + dmUrl());
+    await page.getByRole('tab', { name: /^En sesión/ }).waitFor();
+    await page.evaluate(async () => {
+      Object.assign(Cloud, {
+        board: () => dmFlowBoard(),
+        preparedEncounters: () => dmFlowPrepared(),
+        savePreparedEncounter: (_, id, data, revision) => dmFlowSavePrepared(id, data, revision),
+        stagedTokens: (_, encId) => dmFlowStaged(encId),
+        linkStaged: (_, links) => dmFlowLinkStaged(links),
+        addTokens: rows => dmFlowAddTokens(rows),
+        updateToken: (id, patch) => dmFlowUpdateToken(id, patch),
+        addCombatant: (_, row, secret) => dmFlowAddCombatant(row, secret),
+        advanceTurn: () => dmFlowAdvanceTurn(),
+        endCombat: () => dmFlowEndCombat(),
+        addLoot: (_, item) => dmFlowAddLoot(item),
+        setLootHidden: (ids, hidden) => dmFlowSetLootHidden(ids, hidden),
+        removeLoot: id => dmFlowRemoveLoot(id),
+      });
+      await Encounters.sync();
+    });
+
+    await page.getByRole('button', { name: 'Tablero', exact: true }).click();
+    await page.waitForFunction(() => globalThis.Board?._state().mapId === 'castle');
+
+    const dock = page.locator('#board-dock');
+    const drawerTab = page.locator('#board-drawer-tab');
+    await drawerTab.click();
+    await dock.waitFor({ state: 'visible' });
+
+    await dock.getByRole('button', { name: 'Modo de iniciativa', exact: true }).click();
+    const modal = page.locator('#modal:modal');
+    await modal.getByRole('heading', { name: 'Modo de iniciativa' }).waitFor();
+    await modal.locator('[data-close]').first().click();
+    await modal.waitFor({ state: 'hidden' });
+
+    await dock.getByRole('button', { name: 'Pedir iniciativa', exact: true }).click();
+    await dock.getByRole('button', { name: 'Empezar combate', exact: true }).waitFor();
+    check(
+      'Tablero DM: Pedir iniciativa envía roll-request de iniciativa y suma la party desde el tablero',
+      writes.some(e => e.kind === 'roll-request' && e.payload?.type === 'initiative') &&
+        filled.combatants.filter(c => c.kind === 'pc').length === 3,
+    );
+
+    await page.getByRole('button', { name: 'Editar mapa', exact: true }).click();
+    await page.locator('#board-tools [data-tool="enc"]').click();
+    const encPanel = page.locator('#board-panel');
+    await encPanel.waitFor({ state: 'visible' });
+    const panelHasLaunch =
+      (await encPanel.getByRole('button', { name: '¡Lanzar!', exact: true }).isVisible()) &&
+      (await encPanel.getByRole('button', { name: 'Lanzar y elegir iniciativa', exact: true }).isVisible());
+    check('Tablero DM: el panel de Encuentros muestra los botones de lanzamiento', panelHasLaunch);
+    await encPanel.locator('[data-action="bd-panel-close"]').click();
+    await page.locator('[data-action="bd-edit-toggle"]').click();
+    await dock.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+    await dock.waitFor({ state: 'hidden' });
+
+    const g1Pos = await page.evaluate(() => {
+      const S = Board._state();
+      const t = S.tokens.find(x => x.id === 'g1');
+      const r = document.querySelector('#board').getBoundingClientRect();
+      const c = Miniatures.boardCell * S.view.s;
+      return { x: r.left + S.view.x + (t.x + 0.5) * c, y: r.top + S.view.y + (t.y + 0.5) * c };
+    });
+    await page.mouse.click(g1Pos.x, g1Pos.y);
+    const card = page.locator('#board-card');
+    await card.waitFor({ state: 'visible' });
+    const cardText = await card.innerText();
+    const hasPreparedCard =
+      cardText.includes('Preparada · Emboscada del portón') &&
+      (await card.getByRole('button', { name: '¡Lanzar!', exact: true }).isVisible()) &&
+      (await card.getByRole('button', { name: 'Lanzar y elegir iniciativa', exact: true }).isVisible());
+    await card.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
+    await page.waitForFunction(() => {
+      const staged = Board._state().tokens.filter(t => t.stage?.startsWith('enc:watch:'));
+      return staged.length === 2 && staged.every(t => !t.hidden && t.combatant_id);
+    });
+    if (await page.locator('#encounter-fx').isVisible()) await page.locator('#encounter-fx').click();
+    const launchedTokens = boardStore.tokens.filter(t => t.stage?.startsWith('enc:watch:'));
+    check(
+      'Tablero DM: la ficha preparada muestra botones de lanzamiento y ¡Lanzar! vincula sus fichas',
+      hasPreparedCard &&
+        launchedTokens.length === 2 &&
+        launchedTokens.every(t => !t.hidden && t.combatant_id) &&
+        launchedTokens[0].x === 10 &&
+        launchedTokens[0].y === 6 &&
+        launchedTokens[1].x === 12 &&
+        launchedTokens[1].y === 6,
+    );
+
+    await drawerTab.click();
+    await dock.waitFor({ state: 'visible' });
+    await dock.getByRole('button', { name: 'Empezar combate', exact: true }).click();
+    await dock.getByRole('button', { name: 'Siguiente turno', exact: true }).waitFor();
+    const turnOne = await page.locator('#board-turn').innerText();
+    const firstId = filled.encounter?.current_id;
+    await dock.getByRole('button', { name: 'Siguiente turno', exact: true }).click();
+    await page.waitForFunction(prev => Board._state().party?.encounter?.current_id !== prev, firstId);
+    const secondId = filled.encounter?.current_id;
+    await dock.getByRole('button', { name: 'Terminar combate', exact: true }).click();
+    await dock.getByRole('button', { name: 'Empezar combate', exact: true }).waitFor();
+    check(
+      'Tablero DM: inicia, avanza y termina el combate desde el tablero',
+      turnOne.includes('Ronda 1') &&
+        Boolean(firstId) &&
+        Boolean(secondId) &&
+        firstId !== secondId &&
+        filled.encounter?.active === false &&
+        !(await page.locator('#board-turn').isVisible()),
+    );
+
+    await dock.getByRole('button', { name: 'Botín', exact: true }).click();
+    const lootDialog = page.locator('#board-loot-dialog:modal');
+    await lootDialog.waitFor({ state: 'visible' });
+    await lootDialog.getByRole('button', { name: '+ Agregar botín' }).click();
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByLabel('Objeto', { exact: true }).fill('Anillo de protección');
+    await modal.getByLabel('Cofre o lugar').fill('Cofre del portón');
+    await modal.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await modal.waitFor({ state: 'hidden' });
+    await lootDialog.getByText('Anillo de protección').waitFor();
+    await lootDialog
+      .locator('.list-row')
+      .filter({ hasText: 'Anillo de protección' })
+      .getByRole('button', { name: 'Mostrar', exact: true })
+      .click();
+    await page.waitForFunction(() => !document.querySelector('#board-loot-dialog .tag'));
+    await lootDialog.getByRole('button', { name: 'Repartir monedas', exact: true }).click();
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByLabel('Oro').fill('30');
+    await modal.getByRole('button', { name: 'Repartir', exact: true }).click();
+    await modal.waitFor({ state: 'hidden' });
+    await lootDialog.getByRole('button', { name: 'Listo', exact: true }).click();
+    await lootDialog.waitFor({ state: 'hidden' });
+    check(
+      'Tablero DM: Botín agrega, muestra y reparte monedas sin salir del tablero',
+      filled.loot.length === 1 &&
+        filled.loot[0].name === 'Anillo de protección' &&
+        filled.loot[0].hidden === false &&
+        writes.filter(e => e.kind === 'gold').length === 3,
+    );
+
+    await page.getByRole('button', { name: 'Cerrar el tablero', exact: true }).click();
+    await page.getByRole('tab', { name: /^Campaña/ }).click();
+    const lootPanelText = await page.locator('[data-dm-slot="extras"]').innerText();
+    check(
+      'Tablero DM: el botín editado en el tablero se refleja en la pantalla del DM',
+      lootPanelText.includes('Cofre del portón') &&
+        lootPanelText.includes('Anillo de protección') &&
+        !lootPanelText.includes('Oculto'),
+    );
+
+    await page.getByRole('button', { name: 'Tablero', exact: true }).click();
+    await page.waitForFunction(() => globalThis.Board?._state().mapId === 'castle');
+    await page.getByRole('button', { name: 'Ver como jugador', exact: true }).click();
+    await drawerTab.click();
+    await dock.waitFor({ state: 'visible' });
+    const playerHiddenControls =
+      (await dock.getByRole('button', { name: 'Pedir iniciativa', exact: true }).count()) === 0 &&
+      (await dock.getByRole('button', { name: 'Empezar combate', exact: true }).count()) === 0 &&
+      (await dock.getByRole('button', { name: 'Botín', exact: true }).count()) === 0;
+    check('Tablero DM: Ver como jugador oculta controles de combate y botín del DM', playerHiddenControls);
+    await dock.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+    await page.getByRole('button', { name: 'Vista DM', exact: true }).click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const style of ['clean', 'pixel']) {
+      await page.getByRole('button', { name: 'Editar mapa', exact: true }).click();
+      await page.getByRole('button', { name: 'Ajustes del tablero', exact: true }).click();
+      await modal.getByLabel('Estilo de la interfaz').selectOption(style);
+      await modal.locator('[data-close]').first().click();
+      await modal.waitFor({ state: 'hidden' });
+      await page.locator('[data-action="bd-edit-toggle"]').click();
+
+      const mapClear = !(await dock.isVisible());
+      await drawerTab.click();
+      await dock.waitFor({ state: 'visible' });
+      const dockMetrics = await dock.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const body = el.querySelector('.board-dock-body');
+        const buttons = [...el.querySelectorAll('button')].filter(b => b.checkVisibility({ visibilityProperty: true }));
+        return {
+          fits: rect.left >= 0 && rect.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth,
+          bodyScroll: body.scrollWidth <= body.clientWidth + 1,
+          targets: buttons.every(b => {
+            const r = b.getBoundingClientRect();
+            return r.width >= 40 && r.height >= 40;
+          }),
+        };
+      });
+      await dock.getByRole('button', { name: 'Botín', exact: true }).click();
+      await lootDialog.waitFor({ state: 'visible' });
+      const lootMetrics = await lootDialog.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const body = el.querySelector('.ui-dialog-body');
+        const buttons = [...el.querySelectorAll('button')].filter(b => b.checkVisibility({ visibilityProperty: true }));
+        return {
+          fits:
+            rect.left >= 0 &&
+            rect.right <= innerWidth &&
+            rect.top >= 0 &&
+            rect.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth,
+          bodyScroll: body.scrollWidth <= body.clientWidth + 1,
+          targets: buttons.every(b => {
+            const r = b.getBoundingClientRect();
+            return r.width >= 40 && r.height >= 40;
+          }),
+        };
+      });
+      await lootDialog.getByRole('button', { name: 'Listo', exact: true }).click();
+      await lootDialog.waitFor({ state: 'hidden' });
+      await dock.getByRole('button', { name: 'Cerrar panel', exact: true }).click();
+      await dock.waitFor({ state: 'hidden' });
+
+      check(
+        `Tablero DM: en teléfono (390px, ${style}) el combate y el botín entran sin desborde y con botones de 40px`,
+        mapClear &&
+          dockMetrics.fits &&
+          dockMetrics.bodyScroll &&
+          dockMetrics.targets &&
+          lootMetrics.fits &&
+          lootMetrics.bodyScroll &&
+          lootMetrics.targets,
+        JSON.stringify({ mapClear, dockMetrics, lootMetrics }),
+      );
+    }
+  } finally {
+    await context.close();
+  }
 }
 
 module.exports = regression;
