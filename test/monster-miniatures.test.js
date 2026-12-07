@@ -249,8 +249,153 @@ for (const [variant, size, label, english] of [
   });
 }
 
-test('«Diablo espinoso» es el diablo barbado del SRD, no el diablo de espinas', () => {
-  assert.equal(CreatureMiniatures.resolve('Diablo espinoso').id, 'devil');
-  assert.equal(CreatureMiniatures.resolve('Barbed Devil').id, 'devil');
-  assert.equal(CreatureMiniatures.resolve('Spined Devil').id, 'spined-devil');
+test('«Diablo espinoso» resuelve a barbed-devil sin pisar spined-devil ni «Diablo barbado»', () => {
+  for (const [name, expectedId, expectedSize] of [
+    ['Diablo espinoso', 'barbed-devil', 'medium'],
+    ['Barbed Devil', 'barbed-devil', 'medium'],
+    ['Spined Devil', 'spined-devil', 'small'],
+    ['Diablo de espinas', 'spined-devil', 'small'],
+    ['Diablo barbado', 'devil', 'medium'],
+    ['Bearded Devil', 'devil', 'medium'],
+  ]) {
+    const resolved = CreatureMiniatures.resolve(name);
+    const selected = CreatureMiniatures.selection(name);
+    assert.equal(resolved.id, expectedId, name);
+    assert.equal(selected.id, expectedId, name);
+    assert.equal(selected.size, expectedSize, name);
+  }
+  const barbed = g.MonsterData.find(m => m.id === 'barbed-devil');
+  const bearded = g.MonsterData.find(m => m.id === 'bearded-devil');
+  assert.ok(barbed && bearded);
+  for (const label of [barbed.name, barbed.english]) {
+    const sel = CreatureMiniatures.selection(label);
+    assert.equal(sel.id, 'barbed-devil', label);
+    assert.equal(sel.size, 'medium', label);
+  }
+  for (const label of [bearded.name, bearded.english]) {
+    const sel = CreatureMiniatures.selection(label);
+    assert.equal(sel.id, 'devil', label);
+    assert.equal(sel.size, 'medium', label);
+  }
+});
+
+test('orthon y baliza atrapalmas resuelven en ambos idiomas, por id de bestiario y con su tamaño', () => {
+  for (const [name, expectedId, expectedSize] of [
+    ['Orthon', 'orthon', 'large'],
+    ['orthon', 'orthon', 'large'],
+    ['urthon', 'orthon', 'large'],
+    ['ortón', 'orthon', 'large'],
+    ['Baliza atrapalmas', 'soul-beacon', 'medium'],
+    ['soul-snare beacon', 'soul-beacon', 'medium'],
+    ['soul beacon', 'soul-beacon', 'medium'],
+  ]) {
+    const resolved = CreatureMiniatures.resolve(name);
+    const selected = CreatureMiniatures.selection(name);
+    assert.equal(resolved.id, expectedId, name);
+    assert.equal(selected.id, expectedId, name);
+    assert.equal(selected.size, expectedSize, name);
+  }
+  const orthon = g.OfficialMonsterData.monsters.find(m => m.id === 'book-5abc59bf448b79b2-urthon');
+  assert.ok(orthon);
+  for (const label of [orthon.name, orthon.english]) {
+    const sel = CreatureMiniatures.selection(label);
+    assert.equal(sel.id, 'orthon', label);
+    assert.equal(sel.size, 'large', label);
+  }
+});
+
+test('súcubo, íncubo, pesadilla y perro infernal resuelven en ambos idiomas y sus fichas del bestiario usan los nuevos modelos', () => {
+  for (const name of [
+    'succubus',
+    'súcubo',
+    'succubus/incubus',
+    'succubus / incubus',
+    'súcubo/íncubo',
+    'Súcubo/Íncubo',
+    'Súcubo / íncubo',
+  ]) {
+    assert.deepEqual({ ...CreatureMiniatures.resolve(name) }, { id: 'succubus' }, name);
+    assert.deepEqual(
+      { ...CreatureMiniatures.selection(name) },
+      { id: 'succubus', name: 'Súcubo', size: 'medium', faction: 'enemy' },
+      name,
+    );
+  }
+  for (const name of ['incubus', 'íncubo', 'Incubus #2', 'Íncubo #2']) {
+    assert.deepEqual({ ...CreatureMiniatures.resolve(name) }, { id: 'succubus', variant: 'incubus' }, name);
+    assert.deepEqual(
+      { ...CreatureMiniatures.selection(name) },
+      { id: 'succubus', name: 'Íncubo', size: 'medium', faction: 'enemy', variant: 'incubus' },
+      name,
+    );
+  }
+  assert.deepEqual(
+    [...CreatureMiniatures.forms('succubus')].map(f => ({ ...f })),
+    [{ variant: 'incubus', label: 'Íncubo', size: 'medium' }],
+  );
+
+  const incubusRecord = pack.find(row => row.id === 'succubus-incubus');
+  assert.ok(incubusRecord);
+  assert.equal(incubusRecord.variant, 'incubus');
+  assert.equal(incubusRecord.size, 'medium');
+  assert.equal(incubusRecord.pixelsPerSquare, 32);
+  assert.equal(Object.keys(incubusRecord.rotations).length, angles.length);
+  for (const angle of angles) {
+    const frame = incubusRecord.rotations[String(angle).padStart(3, '0')];
+    assert.ok(fs.existsSync(path.join(__dirname, '../assets/minis-pixel', frame.image)), frame.image);
+    const { anchor, pixels } = render('succubus', 'medium', angle, undefined, { variant: 'incubus' });
+    assert.deepEqual({ ...anchor }, frame.anchor, frame.image);
+    const figIncubus = render('succubus', 'medium', angle, 'figure', { variant: 'incubus' });
+    const figSuccubus = render('succubus', 'medium', angle, 'figure');
+    assert.ok(
+      figIncubus.pixels.some((alpha, i) => i % 4 === 3 && alpha === 255),
+      frame.image,
+    );
+    assert.notDeepEqual(figIncubus.pixels, figSuccubus.pixels, `incubus distinto de succubus en ${angle}°`);
+    assert.ok(
+      pixels.some((alpha, i) => i % 4 === 3 && alpha === 255),
+      frame.image,
+    );
+  }
+
+  for (const [name, expectedId, expectedSize] of [
+    ['Nightmare', 'nightmare', 'large'],
+    ['Pesadilla', 'nightmare', 'large'],
+    ['Nightmare Beast', 'nightmare-beast', 'gargantuan'],
+    ['Hell Hound', 'hell-hound', 'medium'],
+    ['Perro infernal', 'hell-hound', 'medium'],
+  ]) {
+    const resolved = CreatureMiniatures.resolve(name);
+    const selected = CreatureMiniatures.selection(name);
+    assert.equal(resolved.id, expectedId, name);
+    assert.equal(selected.id, expectedId, name);
+    assert.equal(selected.size, expectedSize, name);
+  }
+
+  for (const [monsterId, expectedModel, expectedSize] of [
+    ['succubus-incubus', 'succubus', 'medium'],
+    ['nightmare', 'nightmare', 'large'],
+    ['hell-hound', 'hell-hound', 'medium'],
+  ]) {
+    const monster = g.MonsterData.find(m => m.id === monsterId);
+    assert.ok(monster, monsterId);
+    for (const label of [monster.name, monster.english]) {
+      const sel = CreatureMiniatures.selection(label);
+      assert.equal(sel.id, expectedModel, `${monsterId} (${label})`);
+      assert.equal(sel.size, expectedSize, `${monsterId} (${label})`);
+    }
+  }
+});
+
+test('la migración 035 incluye todos los modelos del catálogo y la variante incubus', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/035_fiend_miniatures.sql'), 'utf8');
+  assert.ok(sql.startsWith('-- Aplicar después de 034_race_miniatures.sql.'));
+  assert.ok(sql.includes('begin;') && sql.includes("notify pgrst, 'reload schema';") && sql.includes('commit;'));
+  const modelList = sql.split('and creature_model in (')[1].split(')')[0];
+  assert.deepEqual(
+    [...modelList.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(),
+    Object.keys(CreatureMiniatures.options).sort(),
+  );
+  const formList = sql.split('and model_form in (')[1].split(')')[0];
+  assert.ok([...formList.matchAll(/'([^']*)'/g)].some(m => m[1] === 'incubus'));
 });
