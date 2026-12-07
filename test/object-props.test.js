@@ -97,3 +97,15 @@ test('BoardCore reconoce modelos prop:* y errores de la migración 036', () => {
     ),
   );
 });
+
+test('037: el disparador de las fichas conserva la apariencia prop:<id> de los objetos', () => {
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const sql = fs.readFileSync(path.join(migrations, '037_object_prop_trigger.sql'), 'utf8');
+  const old = fs.readFileSync(path.join(migrations, '027_board_miniatures.sql'), 'utf8');
+  assert.match(sql, /create or replace function public\.set_board_hp_fraction\(\)/);
+  // Igual que 027 salvo la excepción de los objetos con mueble.
+  assert.match(sql, /new\.kind <> 'object' or new\.creature_model is null or new\.creature_model not like 'prop:%'/);
+  for (const line of ["if new.kind <> 'monster' then new.show_hp := false; end if;", 'new.hp_fraction := null;'])
+    assert.ok(sql.includes(line) && old.includes(line), line);
+  assert.match(sql, /new\.model_form := null;/);
+});
