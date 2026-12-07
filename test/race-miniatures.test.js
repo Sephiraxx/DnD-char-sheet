@@ -97,24 +97,37 @@ test('blockTokenAppearance devuelve race-* solo para fichas de encuentro, con Mi
 
 test('la migración 034 admite todas las claves de raza excepto other junto al catálogo', () => {
   const g = load();
-  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/034_race_miniatures.sql'), 'utf8');
-  assert.ok(sql.startsWith('-- Aplicar después de 033_player_attacks.sql.'));
-  assert.ok(sql.includes('begin;') && sql.includes("notify pgrst, 'reload schema';") && sql.includes('commit;'));
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const sql034 = fs.readFileSync(path.join(migrations, '034_race_miniatures.sql'), 'utf8');
+  assert.ok(sql034.startsWith('-- Aplicar después de 033_player_attacks.sql.'));
+  assert.ok(
+    sql034.includes('begin;') && sql034.includes("notify pgrst, 'reload schema';") && sql034.includes('commit;'),
+  );
+  const sql = fs
+    .readdirSync(migrations)
+    .filter(file => file.endsWith('.sql'))
+    .sort()
+    .reverse()
+    .map(file => fs.readFileSync(path.join(migrations, file), 'utf8'))
+    .find(text => text.includes('add constraint map_tokens_creature_model_allowed'));
+  assert.ok(sql, 'última migración con map_tokens_creature_model_allowed');
   const list = sql.split('and creature_model in (')[1].split(')')[0];
   assert.deepEqual(
     [...list.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(),
     Object.keys(g.CreatureMiniatures.options).sort(),
   );
-  const match = /creature_model ~ '([^']+)'/.exec(sql);
-  assert.ok(match, 'regex para race-*');
-  const regex = new RegExp(match[1]);
-  assert.ok(sql.includes("creature_model <> 'race-other'"));
-  assert.ok(sql.includes("kind in ('npc','monster') and creature_model ~"));
-  for (const key of Object.keys(g.Miniatures.parts.race)) {
-    if (key === 'other') continue;
-    assert.ok(regex.test('race-' + key), key);
+  for (const text of [sql034, sql]) {
+    const match = /creature_model ~ '([^']+)'/.exec(text);
+    assert.ok(match, 'regex para race-*');
+    const regex = new RegExp(match[1]);
+    assert.ok(text.includes("creature_model <> 'race-other'"));
+    assert.ok(text.includes("kind in ('npc','monster') and creature_model ~"));
+    for (const key of Object.keys(g.Miniatures.parts.race)) {
+      if (key === 'other') continue;
+      assert.ok(regex.test('race-' + key), key);
+    }
+    for (const invalid of ['race-', 'race-123', 'race-orc!', 'orc']) assert.equal(regex.test(invalid), false, invalid);
   }
-  for (const invalid of ['race-', 'race-123', 'race-orc!', 'orc']) assert.equal(regex.test(invalid), false, invalid);
 });
 
 test('campaign-archive valida tokens race-* válidos en npc y monster y rechaza race-other u object', () => {
