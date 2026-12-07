@@ -3096,4 +3096,795 @@
       spike(m, [side * 0.122, 2.095, 0.091], [side * 0.216, 2.252, -0.014], 0.071, edge);
     }
   };
+
+  sculptures.succubus = (m, { trail, spike, eyes, glow }, variant) => {
+    const incubus = variant === 'incubus';
+    const skin = '#c48688';
+    const attire = '#5e1f33';
+    const crimson = '#842942';
+    const deepPlum = '#351629';
+    const wingRib = '#6e2740';
+    const wingSkin = '#4f1d32';
+    const hair = '#261c2e';
+    const charm = glow('#ffb85c', 0.85);
+
+    if (incubus) {
+      // Silueta ancha en V: abrigo entallado ciruela/carmesí de cuello alto y pantalones oscuros.
+      m.form(
+        0,
+        0.96,
+        -0.02,
+        [
+          [0, 0.22, 0.15],
+          [0.24, 0.2, 0.14],
+          [0.52, 0.285, 0.18],
+          [0.68, 0.315, 0.185],
+          [0.78, 0.22, 0.13],
+        ],
+        attire,
+        10,
+      );
+      m.oval(0, 1.04, 0.0, 0.225, 0.065, 0.155, crimson);
+      m.oval(0, 1.74, -0.04, 0.175, 0.085, 0.12, crimson);
+      for (const s of [-1, 1]) {
+        m.rod([s * 0.17, 1.7, 0.11], [0, 1.24, 0.18], 0.055, 0.036, crimson, 6);
+        m.membrane([s * 0.21, 1.04, -0.06], [s * 0.28, 0.56, -0.22], [0, 0.62, -0.22], attire);
+        m.membrane([s * 0.18, 1.02, -0.09], [s * 0.22, 0.58, -0.24], [0, 0.62, -0.22], crimson);
+      }
+    } else {
+      // Silueta reloj de arena: corsé ciruela cubierto y falda larga abierta al frente.
+      m.form(
+        0,
+        0.96,
+        -0.02,
+        [
+          [0, 0.21, 0.145],
+          [0.22, 0.125, 0.105],
+          [0.44, 0.195, 0.135],
+          [0.58, 0.165, 0.115],
+          [0.66, 0.105, 0.085],
+        ],
+        attire,
+        10,
+      );
+      m.oval(0, 1.56, 0.04, 0.122, 0.045, 0.1, crimson);
+      m.oval(0, 1.18, 0.01, 0.142, 0.048, 0.118, crimson);
+      for (const s of [-1, 1]) {
+        m.membrane([s * 0.17, 1.15, -0.02], [s * 0.36, 0.42, -0.08], [s * 0.12, 0.44, -0.25], attire);
+        m.membrane([s * 0.16, 1.14, -0.04], [s * 0.34, 0.44, -0.11], [s * 0.12, 0.44, -0.25], crimson);
+        m.membrane([0, 1.12, -0.14], [s * 0.12, 0.44, -0.25], [0, 0.4, -0.29], attire);
+      }
+    }
+
+    // Cabeza, cuello, pelo (abundante en súcubo, corto al ras en íncubo) y cuernos curvos pequeños.
+    const headY = incubus ? 1.92 : 1.82;
+    m.rod([0, incubus ? 1.7 : 1.58, 0.01], [0, headY - 0.04, 0.06], 0.068, 0.064, skin);
+    m.oval(0, headY, 0.08, 0.145, 0.172, 0.14, skin);
+    if (incubus) {
+      m.oval(0, headY + 0.07, 0.02, 0.142, 0.092, 0.125, hair);
+    } else {
+      m.oval(0, headY + 0.075, -0.01, 0.155, 0.105, 0.125, hair);
+      m.oval(0, headY - 0.08, -0.075, 0.195, 0.23, 0.1, hair);
+      m.oval(0, headY - 0.26, -0.11, 0.15, 0.17, 0.08, hair);
+    }
+    eyes(m, 0, headY + 0.03, 0.215, 0.056, 0.032, charm);
+
+    for (const s of [-1, 1]) {
+      trail(
+        m,
+        incubus
+          ? [
+              [s * 0.1, headY + 0.09, 0.1],
+              [s * 0.2, headY + 0.2, -0.02],
+              [s * 0.24, headY + 0.26, -0.15],
+            ]
+          : [
+              [s * 0.085, headY + 0.1, 0.08],
+              [s * 0.14, headY + 0.21, 0.01],
+              [s * 0.15, headY + 0.28, -0.07],
+            ],
+        incubus ? [0.052, 0.038, 0.005] : [0.04, 0.028, 0.005],
+        horns,
+      );
+
+      // Piernas: pantalón oscuro en íncubo, piernas desnudas con botas altas en súcubo.
+      const z = s < 0 ? (incubus ? 0.16 : 0.14) : incubus ? -0.16 : -0.14;
+      const knee = [s * (incubus ? 0.2 : 0.14), 0.62, z + 0.05];
+      const foot = [s * (incubus ? 0.21 : 0.15), 0.24, z];
+      trail(
+        m,
+        [[s * (incubus ? 0.13 : 0.095), 1.0, -0.01], knee, foot],
+        incubus ? [0.112, 0.086, 0.07] : [0.086, 0.064, 0.054],
+        incubus ? deepPlum : skin,
+      );
+      if (incubus) {
+        m.rod(knee, foot, 0.088, 0.075, deepPlum);
+        m.oval(foot[0], 0.23, z + 0.06, 0.092, 0.066, 0.135, attire);
+      } else {
+        const bootTop = [foot[0] * 0.96, 0.5, z + 0.02];
+        m.rod(bootTop, foot, 0.064, 0.056, deepPlum);
+        m.oval(foot[0], 0.23, z + 0.055, 0.074, 0.062, 0.125, deepPlum);
+      }
+
+      // Brazos y postura característica (sin armas ni armadura).
+      const shoulder = [s * (incubus ? 0.31 : 0.195), incubus ? 1.66 : 1.54, -0.02];
+      const elbow = incubus
+        ? [s * 0.44, s > 0 ? 1.42 : 1.38, 0.04]
+        : [s * 0.29, s > 0 ? 1.32 : 1.28, s > 0 ? 0.12 : 0.04];
+      const hand = incubus
+        ? s > 0
+          ? [0.46, 1.32, 0.32]
+          : [-0.46, 1.28, 0.24]
+        : s > 0
+          ? [0.24, 1.5, 0.24]
+          : [-0.28, 1.16, 0.12];
+      trail(m, [shoulder, elbow, hand], incubus ? [0.095, 0.075, 0.064] : [0.062, 0.052, 0.048], skin);
+      m.oval(...shoulder, incubus ? 0.11 : 0.064, incubus ? 0.096 : 0.06, incubus ? 0.105 : 0.064, skin);
+      m.oval(...hand, incubus ? 0.068 : 0.056, incubus ? 0.07 : 0.06, incubus ? 0.066 : 0.056, skin);
+      m.rod(
+        [
+          elbow[0] + (hand[0] - elbow[0]) * 0.58,
+          elbow[1] + (hand[1] - elbow[1]) * 0.58,
+          elbow[2] + (hand[2] - elbow[2]) * 0.58,
+        ],
+        hand,
+        incubus ? 0.072 : 0.054,
+        incubus ? 0.066 : 0.05,
+        deepPlum,
+      );
+
+      // Alas compactas de cuero (más altas y cerradas en íncubo).
+      if (incubus) {
+        batWing(
+          m,
+          s,
+          [0.15, 1.62, -0.14],
+          [0.42, 2.02, -0.24],
+          [
+            [0.7, 2.24, -0.32],
+            [0.72, 1.82, -0.44],
+            [0.54, 1.48, -0.4],
+            [0.28, 1.38, -0.28],
+          ],
+          wingRib,
+          wingSkin,
+        );
+      } else {
+        batWing(
+          m,
+          s,
+          [0.12, 1.54, -0.13],
+          [0.46, 1.84, -0.25],
+          [
+            [0.78, 1.98, -0.34],
+            [0.76, 1.58, -0.44],
+            [0.56, 1.28, -0.4],
+            [0.3, 1.22, -0.28],
+          ],
+          wingRib,
+          wingSkin,
+        );
+      }
+    }
+
+    // Cola sinuosa con punta de pica (lado opuesto en cada forma).
+    const tailSide = incubus ? 1 : -1;
+    trail(
+      m,
+      [
+        [0, 1.0, -0.15],
+        [tailSide * 0.22, 0.84, -0.36],
+        [tailSide * 0.48, 0.72, -0.42],
+        [tailSide * 0.62, 0.82, -0.24],
+        [tailSide * 0.6, 1.0, -0.1],
+      ],
+      [0.048, 0.042, 0.036, 0.026, 0.015],
+      skin,
+    );
+    spike(m, [tailSide * 0.6, 0.99, -0.11], [tailSide * 0.54, 1.15, -0.03], 0.055, crimson);
+    m.membrane([tailSide * 0.6, 1.0, -0.1], [tailSide * 0.67, 1.06, -0.12], [tailSide * 0.54, 1.15, -0.03], crimson);
+    m.membrane([tailSide * 0.6, 1.0, -0.1], [tailSide * 0.52, 1.04, -0.16], [tailSide * 0.54, 1.15, -0.03], crimson);
+  };
+
+  sculptures.nightmare = (m, { trail, spike, eyes, glow }) => {
+    m.figureScale(1.16);
+    const coat = '#1c191e';
+    const muscle = '#332d36';
+    const ember = glow('#c92a1d', 0.48);
+    const flame = glow('#f57c20', 0.68);
+    const core = glow('#ffe066', 0.9);
+    const smoke = { color: '#2a2630', alpha: 0.36, layered: true };
+
+    // Cuerpo equino dominante negro carbón, sin montura ni bridas.
+    m.oval(0, 0.92, -0.26, 0.25, 0.25, 0.34, coat);
+    m.oval(0, 0.94, 0.06, 0.25, 0.26, 0.36, coat);
+    m.oval(0, 0.98, 0.34, 0.23, 0.25, 0.24, muscle);
+    trail(
+      m,
+      [
+        [0, 1.02, 0.34],
+        [0, 1.32, 0.48],
+        [0, 1.56, 0.56],
+      ],
+      [0.19, 0.145, 0.115],
+      coat,
+    );
+
+    // Cabeza equina alzada con ojos y ollares encendidos.
+    m.oval(0, 1.58, 0.62, 0.145, 0.15, 0.18, coat);
+    m.oval(0, 1.45, 0.83, 0.105, 0.095, 0.19, muscle);
+    eyes(m, 0, 1.6, 0.69, 0.095, 0.036, core);
+    eyes(m, 0, 1.43, 0.98, 0.056, 0.024, ember);
+    for (const s of [-1, 1]) {
+      spike(m, [s * 0.09, 1.68, 0.56], [s * 0.13, 1.85, 0.48], 0.042, coat);
+    }
+
+    // Patas en galope con cascos oscuros, cernejas de fuego y humo oscuro.
+    const legs = [
+      [[-0.2, 0.88, -0.38], [-0.22, 0.54, -0.52], [-0.21, 0.23, -0.44], true],
+      [[0.2, 0.88, -0.34], [0.22, 0.54, -0.4], [0.21, 0.23, -0.28], true],
+      [[0.2, 0.9, 0.32], [0.22, 0.56, 0.38], [0.21, 0.23, 0.44], true],
+      [[-0.2, 0.92, 0.34], [-0.23, 0.76, 0.54], [-0.23, 0.48, 0.44], false],
+    ];
+    for (const [hip, knee, ankle, grounded] of legs) {
+      trail(m, [hip, knee, ankle], [0.115, 0.075, 0.06], coat);
+      // Casco negro carbón dominante y cerneja flameante compacta hacia atrás.
+      m.oval(ankle[0], ankle[1] - 0.015, ankle[2] + 0.035, 0.076, 0.055, 0.09, coat);
+      m.oval(ankle[0], ankle[1] + 0.035, ankle[2] - 0.02, 0.064, 0.042, 0.068, ember);
+      m.oval(ankle[0], ankle[1] + 0.02, ankle[2] - 0.01, 0.048, 0.032, 0.052, core);
+      trail(
+        m,
+        [
+          [ankle[0], ankle[1] + 0.02, ankle[2] - 0.03],
+          [ankle[0], ankle[1] + 0.08, ankle[2] - 0.1],
+          [ankle[0], ankle[1] + 0.13, ankle[2] - 0.16],
+        ],
+        [0.048, 0.032, 0.004],
+        flame,
+      );
+      if (grounded) {
+        m.oval(ankle[0] - 0.03, 0.23, ankle[2] - 0.07, 0.082, 0.045, 0.09, smoke);
+        m.oval(ankle[0] + 0.04, 0.22, ankle[2] - 0.01, 0.072, 0.04, 0.08, smoke);
+      }
+    }
+
+    // Crin continua de llamas en capas ceñida al arco del cuello hasta la cruz.
+    trail(
+      m,
+      [
+        [0, 1.68, 0.52],
+        [0, 1.56, 0.46],
+        [0, 1.42, 0.39],
+        [0, 1.28, 0.3],
+        [0, 1.15, 0.18],
+      ],
+      [0.064, 0.07, 0.068, 0.06, 0.042],
+      core,
+    );
+    trail(
+      m,
+      [
+        [0, 1.74, 0.46],
+        [0, 1.63, 0.38],
+        [0, 1.49, 0.29],
+        [0, 1.34, 0.19],
+        [0, 1.2, 0.06],
+        [0, 1.13, -0.05],
+      ],
+      [0.05, 0.064, 0.068, 0.062, 0.046, 0.012],
+      flame,
+    );
+    trail(
+      m,
+      [
+        [0, 1.79, 0.41],
+        [0, 1.69, 0.31],
+        [0, 1.56, 0.21],
+        [0, 1.41, 0.1],
+        [0, 1.26, -0.03],
+        [0, 1.15, -0.14],
+      ],
+      [0.036, 0.054, 0.06, 0.056, 0.042, 0.008],
+      ember,
+    );
+
+    // Cola esbelta en llamas ondeando hacia atrás.
+    trail(
+      m,
+      [
+        [0, 1.0, -0.52],
+        [-0.04, 1.02, -0.7],
+        [-0.08, 0.99, -0.88],
+        [-0.12, 1.02, -1.04],
+        [-0.15, 1.06, -1.16],
+      ],
+      [0.078, 0.062, 0.042, 0.022, 0.004],
+      ember,
+    );
+    trail(
+      m,
+      [
+        [0, 1.0, -0.52],
+        [-0.02, 1.0, -0.68],
+        [-0.05, 0.97, -0.84],
+        [-0.08, 0.99, -0.98],
+      ],
+      [0.062, 0.048, 0.028, 0.004],
+      flame,
+    );
+    trail(
+      m,
+      [
+        [0, 1.0, -0.52],
+        [0, 0.98, -0.66],
+        [-0.02, 0.96, -0.78],
+      ],
+      [0.048, 0.034, 0.004],
+      core,
+    );
+  };
+
+  sculptures['hell-hound'] = (m, { trail, spike, eyes, glow, bone }) => {
+    const hide = '#262226';
+    const coat = '#3d353a';
+    const horn = '#1c191e';
+    const molten = glow('#c92a1d', 0.52);
+    const fire = glow('#ff9926', 0.72);
+    const eyeGlow = glow('#ffe066', 0.92);
+
+    // Cuerpo robusto color obsidiana / negro ceniza para destacar sobre piedra.
+    m.oval(0, 0.66, -0.24, 0.25, 0.22, 0.3, hide);
+    m.oval(0, 0.78, 0.18, 0.3, 0.27, 0.34, coat);
+    trail(
+      m,
+      [
+        [0, 0.8, 0.32],
+        [0, 0.94, 0.5],
+      ],
+      [0.22, 0.17],
+      hide,
+    );
+
+    // Cabeza ancha, fauces ardientes y ojos amarillo-naranja brillantes.
+    m.oval(0, 0.98, 0.54, 0.195, 0.175, 0.2, hide);
+    m.oval(0, 0.95, 0.73, 0.135, 0.088, 0.16, coat);
+    m.oval(0, 0.8, 0.7, 0.115, 0.055, 0.14, hide);
+    m.oval(0, 0.88, 0.72, 0.095, 0.052, 0.11, molten);
+    eyes(m, 0, 1.03, 0.68, 0.115, 0.044, eyeGlow);
+
+    // Colmillos, lengua de brasa corta, cuernos curvos y orejas.
+    trail(
+      m,
+      [
+        [0, 0.87, 0.76],
+        [0, 0.86, 0.88],
+        [0, 0.88, 0.97],
+      ],
+      [0.05, 0.036, 0.005],
+      fire,
+    );
+    for (const s of [-1, 1]) {
+      spike(m, [s * 0.085, 0.91, 0.83], [s * 0.085, 0.83, 0.84], 0.02, bone);
+      spike(m, [s * 0.075, 0.83, 0.8], [s * 0.075, 0.89, 0.81], 0.018, bone);
+      trail(
+        m,
+        [
+          [s * 0.11, 1.1, 0.52],
+          [s * 0.18, 1.2, 0.4],
+          [s * 0.22, 1.24, 0.3],
+        ],
+        [0.05, 0.036, 0.005],
+        horn,
+      );
+      spike(m, [s * 0.15, 1.04, 0.48], [s * 0.24, 1.13, 0.36], 0.052, coat);
+
+      // Costillas de brasa incandescente ceñidas al costado del torso.
+      for (const [z, yTop, yBot] of [
+        [0.18, 0.84, 0.65],
+        [0.04, 0.82, 0.63],
+        [-0.1, 0.78, 0.61],
+      ]) {
+        trail(
+          m,
+          [
+            [s * 0.22, yTop, z],
+            [s * 0.275, (yTop + yBot) * 0.5, z + 0.015],
+            [s * 0.23, yBot, z + 0.025],
+          ],
+          [0.018, 0.02, 0.014],
+          molten,
+        );
+      }
+    }
+
+    // Melena y cresta dorsal fundida en rojo-naranja recorriendo cuello y lomo.
+    for (const s of [-1, 1]) {
+      trail(
+        m,
+        [
+          [0, 1.08, 0.44],
+          [s * 0.2, 1.02, 0.36],
+          [s * 0.26, 0.87, 0.28],
+        ],
+        [0.06, 0.062, 0.04],
+        molten,
+      );
+    }
+    trail(
+      m,
+      [
+        [0, 1.11, 0.46],
+        [0, 1.08, 0.28],
+        [0, 1.02, 0.1],
+        [0, 0.94, -0.08],
+        [0, 0.88, -0.26],
+        [0, 0.82, -0.44],
+      ],
+      [0.068, 0.078, 0.07, 0.06, 0.05, 0.034],
+      molten,
+    );
+    trail(
+      m,
+      [
+        [0, 1.15, 0.42],
+        [0, 1.13, 0.24],
+        [0, 1.06, 0.06],
+        [0, 0.98, -0.12],
+        [0, 0.9, -0.3],
+        [0, 0.84, -0.46],
+      ],
+      [0.044, 0.054, 0.048, 0.04, 0.03, 0.01],
+      fire,
+    );
+
+    // Cuatro patas musculosas con garras y pequeños penachos de llama atrás.
+    for (const s of [-1, 1]) {
+      const frontLead = s < 0 ? 0.12 : -0.04;
+      const hindLead = s > 0 ? 0.08 : -0.06;
+      const fHip = [s * 0.24, 0.74, 0.26];
+      const fKnee = [s * 0.27, 0.46, 0.34 + frontLead * 0.5];
+      const fPaw = [s * 0.26, 0.22, 0.32 + frontLead];
+      trail(m, [fHip, fKnee, fPaw], [0.12, 0.082, 0.068], coat);
+      m.oval(fPaw[0], 0.21, fPaw[2] + 0.04, 0.086, 0.055, 0.115, hide);
+
+      const bHip = [s * 0.22, 0.68, -0.32];
+      const bHock = [s * 0.25, 0.42, -0.44 + hindLead * 0.4];
+      const bPaw = [s * 0.24, 0.22, -0.34 + hindLead];
+      trail(m, [bHip, bHock, bPaw], [0.115, 0.078, 0.064], hide);
+      m.oval(bPaw[0], 0.21, bPaw[2] + 0.04, 0.082, 0.052, 0.11, hide);
+
+      for (const paw of [fPaw, bPaw]) {
+        for (const dx of [-0.04, 0, 0.04]) {
+          spike(m, [paw[0] + dx, 0.21, paw[2] + 0.12], [paw[0] + dx, 0.19, paw[2] + 0.18], 0.018, horn);
+        }
+        spike(m, [paw[0], 0.25, paw[2] - 0.02], [paw[0], 0.36, paw[2] - 0.12], 0.036, molten);
+        spike(m, [paw[0], 0.24, paw[2] - 0.01], [paw[0], 0.32, paw[2] - 0.09], 0.024, fire);
+      }
+    }
+
+    // Cola de obsidiana con penacho de fuego en la punta.
+    trail(
+      m,
+      [
+        [0, 0.7, -0.48],
+        [-0.14, 0.64, -0.66],
+        [-0.3, 0.64, -0.76],
+        [-0.36, 0.72, -0.78],
+      ],
+      [0.068, 0.048, 0.032, 0.02],
+      hide,
+    );
+    spike(m, [-0.35, 0.71, -0.78], [-0.46, 0.89, -0.86], 0.046, molten);
+    spike(m, [-0.36, 0.72, -0.78], [-0.43, 0.84, -0.84], 0.032, fire);
+  };
+
+  sculptures.orthon = (m, { trail, spike, eyes, glow, metal }) => {
+    const iron = metal('#43464d', 0.75, 0.28);
+    const darkIron = metal('#2d3036', 0.68, 0.34);
+    const brass = metal('#b88a3b', 0.82, 0.24);
+    const skin = '#8a393c';
+    const face = '#a24a4c';
+    const horn = '#2c252b';
+    const eyeGlow = glow('#ffbd4a', 0.92);
+
+    // Torso ancho y pesado en media armadura de hierro oscuro con ribetes de latón.
+    m.oval(0, 1.0, -0.04, 0.35, 0.22, 0.22, darkIron);
+    m.form(
+      0,
+      1.02,
+      -0.02,
+      [
+        [0, 0.34, 0.22],
+        [0.22, 0.36, 0.24],
+        [0.48, 0.46, 0.28],
+        [0.68, 0.48, 0.27],
+        [0.8, 0.32, 0.2],
+      ],
+      iron,
+      10,
+    );
+    // Cinturón grueso y peto con arnés en V de latón.
+    m.oval(0, 1.06, 0.0, 0.37, 0.08, 0.24, darkIron);
+    m.oval(0, 1.07, 0.24, 0.11, 0.085, 0.05, brass);
+    m.oval(0, 1.48, 0.24, 0.12, 0.1, 0.05, brass);
+    for (const s of [-1, 1]) {
+      m.rod([s * 0.36, 1.68, 0.18], [0, 1.42, 0.28], 0.055, 0.04, brass, 6);
+      m.membrane([s * 0.34, 1.05, 0.16], [s * 0.42, 0.66, 0.2], [s * 0.14, 0.68, 0.22], darkIron);
+      m.rod([s * 0.42, 0.66, 0.2], [s * 0.14, 0.68, 0.22], 0.032, 0.032, brass, 6);
+    }
+
+    // Gola alta de hierro, cabeza de piel ceniza-carmesí y cuernos frontales cortos y curvos.
+    m.oval(0, 1.81, 0.02, 0.28, 0.11, 0.23, darkIron);
+    m.oval(0, 1.98, 0.07, 0.21, 0.21, 0.19, skin);
+    m.oval(0, 1.93, 0.2, 0.17, 0.14, 0.12, face);
+    m.oval(0, 1.88, 0.26, 0.13, 0.07, 0.08, darkIron);
+    eyes(m, 0, 2.02, 0.25, 0.088, 0.042, eyeGlow);
+
+    for (const s of [-1, 1]) {
+      trail(
+        m,
+        [
+          [s * 0.12, 2.08, 0.18],
+          [s * 0.23, 2.18, 0.21],
+          [s * 0.27, 2.27, 0.1],
+        ],
+        [0.068, 0.048, 0.006],
+        horn,
+      );
+
+      // Postura ancha con grebas de hierro y rodilleras de latón.
+      const z = s < 0 ? 0.16 : -0.14;
+      const knee = [s * 0.34, 0.66, z + 0.08];
+      const foot = [s * 0.38, 0.26, z];
+      trail(m, [[s * 0.22, 1.02, -0.02], knee, foot], [0.165, 0.135, 0.11], skin);
+      m.oval(...knee, 0.145, 0.125, 0.125, brass);
+      m.rod(knee, foot, 0.135, 0.125, iron);
+      m.oval(foot[0], 0.25, z + 0.09, 0.155, 0.095, 0.195, darkIron);
+
+      // Hombreras masivas con ribete de latón y brazos musculosos.
+      const shoulder = [s * 0.49, 1.66, -0.02];
+      const elbow = [s * 0.56, 1.32, 0.14];
+      const hand = s > 0 ? [0.22, 1.28, 0.34] : [-0.08, 1.34, 0.64];
+      trail(m, [shoulder, elbow, hand], [0.15, 0.12, 0.095], skin);
+      m.oval(...shoulder, 0.24, 0.2, 0.22, iron);
+      m.oval(shoulder[0], 1.74, 0.0, 0.21, 0.07, 0.19, brass);
+      m.rod(elbow, hand, 0.118, 0.105, iron);
+      m.oval(...hand, 0.098, 0.096, 0.1, darkIron);
+    }
+
+    // Ballesta pesada mecánica de latón sostenida al frente (sin lanza ni alas).
+    const butt = [0.24, 1.27, 0.28];
+    const railEnd = [-0.14, 1.38, 0.86];
+    const prodMount = [-0.08, 1.37, 0.78];
+    const leftCam = [-0.54, 1.41, 0.5];
+    const rightCam = [0.42, 1.33, 0.72];
+    const lock = [0.06, 1.34, 0.46];
+    m.rod(butt, railEnd, 0.082, 0.068, darkIron, 6);
+    m.rod([0.08, 1.32, 0.46], railEnd, 0.072, 0.062, brass, 6);
+    m.oval(0.18, 1.32, 0.44, 0.085, 0.09, 0.085, brass);
+    trail(
+      m,
+      [leftCam, [-0.34, 1.4, 0.7], prodMount, [0.18, 1.36, 0.8], rightCam],
+      [0.048, 0.064, 0.074, 0.064, 0.048],
+      brass,
+    );
+    m.oval(...leftCam, 0.075, 0.062, 0.075, darkIron);
+    m.oval(...rightCam, 0.075, 0.062, 0.075, darkIron);
+    m.rod(leftCam, lock, 0.02, 0.02, iron, 5);
+    m.rod(rightCam, lock, 0.02, 0.02, iron, 5);
+    spike(m, [0.0, 1.36, 0.58], [-0.18, 1.41, 1.05], 0.042, metal('#ced4dc'));
+  };
+
+  sculptures['barbed-devil'] = (m, { trail, spike, eyes, glow, metal }) => {
+    const hide = '#9e2a2b';
+    const ochre = '#c94a38';
+    const shade = '#6d1e23';
+    const barb = '#dfd5be';
+    const ironBarb = metal('#969ca3', 0.68, 0.3);
+    const eyeGlow = glow('#ffd257', 0.92);
+
+    // Cuerpo encorvado hacia adelante, sin alas ni lanza.
+    m.oval(0, 0.88, -0.14, 0.24, 0.22, 0.22, shade);
+    m.form(
+      0,
+      0.88,
+      -0.1,
+      [
+        [0, 0.22, 0.17],
+        [0.2, 0.24, 0.19],
+        [0.42, 0.29, 0.24],
+        [0.58, 0.24, 0.2],
+      ],
+      hide,
+      10,
+    );
+    m.oval(0, 1.36, 0.04, 0.27, 0.21, 0.23, hide);
+    m.oval(0, 1.24, 0.19, 0.22, 0.17, 0.13, ochre);
+
+    // Cabeza baja proyectada al frente, hocico ocre y ojos amarillos.
+    m.oval(0, 1.54, 0.26, 0.175, 0.165, 0.18, hide);
+    m.oval(0, 1.48, 0.39, 0.125, 0.085, 0.12, ochre);
+    m.oval(0, 1.41, 0.42, 0.1, 0.036, 0.07, '#2d161b');
+    eyes(m, 0, 1.58, 0.42, 0.082, 0.038, eyeGlow);
+
+    for (const s of [-1, 1]) {
+      // Púas en la cabeza y cuello.
+      spike(m, [s * 0.09, 1.65, 0.26], [s * 0.17, 1.84, 0.1], 0.052, barb);
+      spike(m, [s * 0.13, 1.55, 0.2], [s * 0.28, 1.66, 0.04], 0.046, ironBarb);
+
+      // Brazos largos con púas en antebrazos y garras desnudas al frente.
+      const shoulder = [s * 0.28, 1.38, 0.06];
+      const elbow = [s * 0.46, 1.18, 0.14];
+      const hand = [s * 0.4, 1.04 + s * 0.06, 0.42];
+      trail(m, [shoulder, elbow, hand], [0.105, 0.082, 0.068], hide);
+      m.oval(...shoulder, 0.135, 0.125, 0.125, ochre);
+      m.oval(...hand, 0.08, 0.082, 0.082, ochre);
+      for (const dx of [-0.048, 0, 0.048]) {
+        spike(
+          m,
+          [hand[0] + dx, hand[1] - 0.02, hand[2] + 0.05],
+          [hand[0] + dx * 1.4, hand[1] - 0.08, hand[2] + 0.19],
+          0.028,
+          barb,
+        );
+      }
+
+      // Púas erizadas en hombros, espalda y antebrazos.
+      for (const [x, y, z, dx, dy, dz, r, mat] of [
+        [0.24, 1.46, 0.05, 0.2, 0.24, -0.06, 0.058, barb],
+        [0.34, 1.36, 0.08, 0.24, 0.14, -0.08, 0.052, ironBarb],
+        [0.44, 1.19, 0.16, 0.2, 0.08, -0.1, 0.048, barb],
+        [0.43, 1.1, 0.28, 0.18, 0.06, -0.06, 0.042, ironBarb],
+        [0.14, 1.44, -0.08, 0.14, 0.26, -0.18, 0.06, barb],
+        [0.12, 1.24, -0.16, 0.16, 0.2, -0.22, 0.054, ironBarb],
+        [0.1, 1.02, -0.22, 0.14, 0.14, -0.22, 0.048, barb],
+      ]) {
+        spike(m, [s * x, y, z], [s * (x + dx), y + dy, z + dz], r, mat);
+      }
+
+      // Piernas ágiles acechantes con garras.
+      const z = s < 0 ? 0.14 : -0.14;
+      const knee = [s * 0.24, 0.62, z + 0.14];
+      const hock = [s * 0.25, 0.42, z - 0.08];
+      const foot = [s * 0.26, 0.22, z + 0.04];
+      trail(m, [[s * 0.15, 0.88, -0.12], knee, hock, foot], [0.12, 0.088, 0.066, 0.056], shade);
+      m.oval(foot[0], 0.22, z + 0.1, 0.086, 0.054, 0.115, hide);
+      for (const dx of [-0.04, 0.04]) {
+        spike(m, [foot[0] + dx, 0.21, z + 0.18], [foot[0] + dx, 0.19, z + 0.28], 0.024, barb);
+      }
+    }
+
+    // Cresta central de púas en el lomo encorvado.
+    for (const [y, z, dy, dz, r] of [
+      [1.5, 0.06, 0.26, -0.12, 0.062],
+      [1.36, -0.08, 0.24, -0.16, 0.058],
+      [1.16, -0.18, 0.2, -0.18, 0.052],
+    ]) {
+      spike(m, [0, y, z], [0, y + dy, z + dz], r, barb);
+    }
+
+    // Cola larga erizada de púas curvándose hacia atrás.
+    const tail = [
+      [0, 0.88, -0.24],
+      [-0.2, 0.72, -0.48],
+      [-0.48, 0.62, -0.6],
+      [-0.68, 0.72, -0.52],
+      [-0.74, 0.9, -0.36],
+    ];
+    trail(m, tail, [0.082, 0.066, 0.052, 0.038, 0.014], hide);
+    for (const [x, y, z] of tail.slice(1, -1)) {
+      spike(m, [x, y, z], [x - 0.08, y + 0.2, z - 0.08], 0.044, barb);
+      spike(m, [x, y, z], [x + 0.08, y + 0.06, z - 0.16], 0.036, ironBarb);
+    }
+    spike(m, tail.at(-1), [-0.76, 1.08, -0.26], 0.048, barb);
+  };
+
+  sculptures['soul-beacon'] = (m, { glow, metal }) => {
+    const darkIron = metal('#282a30', 0.62, 0.38);
+    const iron = metal('#3d4048', 0.72, 0.3);
+    const brass = metal('#b88a3b', 0.82, 0.24);
+    const crystal = glow('#c0392b', 0.68);
+    const core = glow('#ff6b6b', 0.92);
+
+    // Zócalo escalonado de hierro oscuro con bandas de latón.
+    m.form(
+      0,
+      0.19,
+      0,
+      [
+        [0, 0.44, 0.44],
+        [0.14, 0.42, 0.42],
+        [0.15, 0.34, 0.34],
+        [0.28, 0.32, 0.32],
+      ],
+      darkIron,
+      4,
+    );
+    m.form(
+      0,
+      0.45,
+      0,
+      [
+        [0, 0.33, 0.33],
+        [0.06, 0.33, 0.33],
+      ],
+      brass,
+      4,
+    );
+
+    // Fuste inferior del obelisco y banda rúnica de latón.
+    m.form(
+      0,
+      0.5,
+      0,
+      [
+        [0, 0.28, 0.28],
+        [0.44, 0.23, 0.23],
+      ],
+      iron,
+      4,
+    );
+    m.form(
+      0,
+      0.7,
+      0,
+      [
+        [0, 0.275, 0.275],
+        [0.07, 0.27, 0.27],
+      ],
+      brass,
+      4,
+    );
+
+    // Cuatro puntales arquitectónicos finos alrededor de la cámara abierta del cristal.
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        m.rod([sx * 0.28, 0.46, sz * 0.28], [sx * 0.24, 0.96, sz * 0.24], 0.042, 0.036, darkIron, 6);
+        m.rod([sx * 0.24, 0.94, sz * 0.24], [sx * 0.23, 1.68, sz * 0.23], 0.032, 0.028, darkIron, 6);
+        m.oval(sx * 0.24, 0.96, sz * 0.24, 0.044, 0.036, 0.044, brass);
+        m.oval(sx * 0.23, 1.66, sz * 0.23, 0.042, 0.036, 0.042, brass);
+      }
+    }
+
+    // Núcleo de cristal carmesí facetado prominente en el centro del obelisco.
+    m.form(
+      0,
+      0.96,
+      0,
+      [
+        [0, 0.05, 0.05],
+        [0.22, 0.21, 0.21],
+        [0.48, 0.21, 0.21],
+        [0.72, 0.05, 0.05],
+      ],
+      crystal,
+      6,
+    );
+    m.oval(0, 1.32, 0, 0.145, 0.21, 0.145, core);
+
+    // Corona superior de latón y aguja piramidal limpia de obelisco (sin detalles tipo ojos).
+    m.form(
+      0,
+      1.66,
+      0,
+      [
+        [0, 0.25, 0.25],
+        [0.07, 0.25, 0.25],
+      ],
+      brass,
+      4,
+    );
+    m.form(
+      0,
+      1.72,
+      0,
+      [
+        [0, 0.22, 0.22],
+        [0.18, 0.17, 0.17],
+        [0.54, 0.015, 0.015],
+      ],
+      iron,
+      4,
+    );
+  };
 })(globalThis);

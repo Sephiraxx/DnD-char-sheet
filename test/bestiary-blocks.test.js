@@ -587,7 +587,7 @@ test('sesión del domingo: Sectario, Diablillo, Cambion y Diablo espinoso convie
   assert.deepEqual(plain(BestiaryBlocks.resolveMini(cultist)), { model: 'cultist' });
   assert.deepEqual(plain(BestiaryBlocks.resolveMini(imp)), { model: 'imp' });
   assert.deepEqual(plain(BestiaryBlocks.resolveMini(cambion)), { model: 'cambion' });
-  assert.deepEqual(plain(BestiaryBlocks.resolveMini(barbedDevil)), { model: 'devil' });
+  assert.deepEqual(plain(BestiaryBlocks.resolveMini(barbedDevil)), { model: 'barbed-devil' });
 
   for (const m of [cultist, imp, cambion, barbedDevil]) {
     const sheet = makeSheet(m);
