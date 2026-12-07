@@ -1,13 +1,77 @@
 /* Tarjeta con el resultado de una tirada: el número «rueda» un instante y se asienta. Tocala para cerrarla. */
 const RollFX = (() => {
   'use strict';
-  let timer, ticker, settle;
+  let timer, ticker, settle, activeBox, hostObserver;
   const esc = v =>
     String(v ?? '').replace(
       /[&<>"']/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hostFor = (exclude = null) =>
+    [...document.querySelectorAll('dialog[open]')].filter(d => d !== exclude).at(-1) || document.body;
+  function moveBox(box, nextHost) {
+    if (!box || !nextHost || box.parentElement === nextHost) return;
+    if (typeof nextHost.moveBefore === 'function' && box.isConnected && nextHost.isConnected) {
+      try {
+        nextHost.moveBefore(box, null);
+        return;
+      } catch {
+        /* fallback si el navegador rechaza moveBefore */
+      }
+    }
+    const times = new WeakMap();
+    const card = box.firstElementChild;
+    if (card?.getAnimations) {
+      for (const a of card.getAnimations({ subtree: true })) {
+        const target = a.effect?.target;
+        if (!target || a.currentTime == null) continue;
+        let map = times.get(target);
+        if (!map) times.set(target, (map = new Map()));
+        map.set(`${a.effect.pseudoElement || ''}:${a.animationName || a.id}`, a.currentTime);
+      }
+    }
+    nextHost.append(box);
+    if (card?.getAnimations) {
+      for (const a of card.getAnimations({ subtree: true })) {
+        const target = a.effect?.target;
+        const t = target && times.get(target)?.get(`${a.effect.pseudoElement || ''}:${a.animationName || a.id}`);
+        if (t != null) a.currentTime = t;
+      }
+    }
+  }
+  function watchHost(host) {
+    hostObserver?.disconnect();
+    if (host?.tagName === 'DIALOG' && typeof MutationObserver === 'function') {
+      // El observador se crea una vez: el diálogo que cerró sale de cada registro, no del primer host.
+      hostObserver ||= new MutationObserver(records => {
+        for (const { target } of records) if (!target.open) rescue(target);
+      });
+      hostObserver.observe(host, { attributes: true, attributeFilter: ['open'] });
+    }
+  }
+  function rescue(closed = null) {
+    const box = activeBox || document.getElementById('roll-fx');
+    if (!box) return;
+    const closedDialog =
+      (closed?.tagName === 'DIALOG' && closed.contains(box) ? closed : null) ||
+      box.parentElement?.closest?.('dialog:not([open])') ||
+      (!box.isConnected ? box.parentElement?.closest?.('dialog') : null);
+    if (!closedDialog && box.isConnected) return;
+    const nextHost = hostFor(closedDialog);
+    if (box.firstElementChild) moveBox(box, nextHost);
+    else nextHost.append(box);
+    watchHost(nextHost);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener(
+      'close',
+      e => {
+        if (e.target?.tagName === 'DIALOG') rescue(e.target);
+      },
+      true,
+    );
+  }
   // Cada dado con su forma, visto de frente y con las caras sombreadas: la luz viene de arriba a la izquierda.
   const SHAPES = {
     4: '<svg viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor" stroke="none"><polygon points="26,4 40,52 53,36" fill-opacity="0.3"/><polygon points="26,4 4,47 40,52" fill-opacity="0.78"/></g><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="26,4 40,52 53,36" stroke-opacity=".55"/><polygon points="26,4 4,47 40,52"/><polygon points="26,4 4,47 40,52 53,36"/></g></svg>',
@@ -55,17 +119,18 @@ const RollFX = (() => {
         : '';
     const sides = Number(die) > 1 ? Number(die) : 20,
       shape = shapeOf(sides);
-    const host = document.querySelector('dialog[open]') || document.body;
-    let box = document.getElementById('roll-fx');
-    if (!box || box.parentElement !== host) {
-      box?.remove();
+    const host = hostFor();
+    let box = activeBox || document.getElementById('roll-fx');
+    if (!box) {
       box = document.createElement('div');
       box.id = 'roll-fx';
       box.setAttribute('role', 'status');
       box.setAttribute('aria-live', 'polite');
       box.addEventListener('click', () => hide(box));
       host.append(box);
-    }
+    } else if (box.parentElement !== host) host.append(box);
+    activeBox = box;
+    watchHost(host);
     clearTimeout(timer);
     clearTimeout(ticker);
     settle?.();

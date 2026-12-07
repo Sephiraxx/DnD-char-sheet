@@ -834,3 +834,67 @@ test('ubicación del control flotante de lanzamiento junto al área', () => {
     null,
   );
 });
+
+test('niebla manual desde la vista de la party: bloquea puertas cerradas y trabadas, y abre al abrirlas', () => {
+  const grid = B.normGrid({ cols: 9, rows: 5 });
+  // Dos salas separadas por un muro en x=4 con puerta cerrada (D) en (4,2) y trabada (L) en (4,4).
+  const terrain = ['....#....', '....#....', '....D....', '....#....', '....L....'].join('');
+  const viewer = [{ x: 1.5, y: 2.5, range: Infinity }];
+  const closedKeys = new Set(B.fogRevealCells(grid, terrain, [], viewer).map(([x, y]) => `${x},${y}`));
+  assert.ok(closedKeys.has('1,2'), 've la sala propia');
+  assert.ok(closedKeys.has('4,2'), 've la puerta cerrada');
+  assert.ok(!closedKeys.has('6,2'), 'no revela detrás de la puerta cerrada');
+  assert.ok(!closedKeys.has('6,4'), 'no revela detrás de la puerta trabada');
+
+  const openedTerrain = B.toggleDoor(grid, terrain, 4, 2);
+  const openKeys = new Set(B.fogRevealCells(grid, openedTerrain, [], viewer).map(([x, y]) => `${x},${y}`));
+  assert.ok(openKeys.has('6,2'), 'al abrir la puerta revela la otra sala');
+
+  // Lo mismo con puertas como segmentos de pared.
+  const segWalls = [
+    [4, 0, 4, 2, B.WALL.wall],
+    [4, 2, 4, 3, B.WALL.door],
+    [4, 3, 4, 5, B.WALL.wall],
+  ];
+  const segClosed = new Set(B.fogRevealCells(grid, '', segWalls, viewer).map(([x, y]) => `${x},${y}`));
+  assert.ok(segClosed.has('2,2'));
+  assert.ok(!segClosed.has('6,2'), 'la puerta de pared cerrada bloquea la vista');
+  const segOpen = new Set(
+    B.fogRevealCells(grid, '', B.toggleWallDoor(segWalls, 1), viewer).map(([x, y]) => `${x},${y}`),
+  );
+  assert.ok(segOpen.has('6,2'), 'al abrir la puerta de pared deja ver la otra sala');
+});
+
+test('niebla manual desde la vista: omite lo ya revelado y nunca vuelve a cubrir al alejarse', () => {
+  const grid = B.normGrid({ cols: 9, rows: 3 });
+  const terrain = ['....#....', '....O....', '....#....'].join('');
+  let fog = B.fogBits(grid, '');
+  const first = B.fogRevealCells(grid, terrain, [], [{ x: 1.5, y: 1.5, range: Infinity }], { fog });
+  assert.ok(first.length > 0);
+  fog = B.setFog(grid, fog, first, true);
+  assert.deepEqual(
+    B.fogRevealCells(grid, terrain, [], [{ x: 1.5, y: 1.5, range: Infinity }], { fog }),
+    [],
+    'no repite casillas ya reveladas',
+  );
+  // El personaje vuelve detrás de una pared: lo ya revelado sigue despejado.
+  const walled = B.paint(grid, terrain, [[4, 1]], '#');
+  const second = B.fogRevealCells(grid, walled, [], [{ x: 1.5, y: 1.5, range: Infinity }], { fog });
+  fog = B.setFog(grid, fog, second, true);
+  assert.ok(B.isRevealed(grid, fog, 7, 1), 'nunca vuelve a cubrir casillas ya descubiertas');
+});
+
+test('niebla manual a oscuras: usa luces y visión en la oscuridad sin revelar la sala entera', () => {
+  const grid = B.normGrid({ cols: 14, rows: 3 });
+  const terrain = ['..............', '..............', '..............'].join('');
+  assert.deepEqual(B.fogRevealCells(grid, terrain, [], [], { dark: true }), []);
+
+  const cells = B.fogRevealCells(grid, terrain, [], [{ x: 1.5, y: 1.5, range: 2 }], {
+    dark: true,
+    lights: [{ x: 10.5, y: 1.5, dim: 2, bright: 1 }],
+  });
+  const keys = new Set(cells.map(([x, y]) => `${x},${y}`));
+  assert.ok(keys.has('2,1'), 've hasta el alcance de su visión en la oscuridad');
+  assert.ok(!keys.has('5,1'), 'el tramo oscuro fuera de alcance queda cubierto');
+  assert.ok(keys.has('10,1'), 've la zona alumbrada por una luz lejana');
+});

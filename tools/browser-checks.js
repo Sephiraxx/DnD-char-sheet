@@ -289,6 +289,31 @@ module.exports = async function boardChecks(browser, base, check, errors, eviden
       (await dm.locator('#board-dock .board-check-results').count()) === 0 &&
         feed.filter(e => e.kind === 'roll-request').length === 1,
     );
+    await dm.locator('#board-dock [data-action=request]').click();
+    await dm.locator('[name=target][value=c2]').uncheck();
+    await dm.locator('[name=target][value=c3]').uncheck();
+    await dm.locator('[name=what]').selectOption('skill:perception');
+    await dm.locator('#dialog-form button[type=submit]').click();
+    await dm.waitForFunction(() => !document.getElementById('modal').open);
+    await player.locator('#board-dock .request').filter({ hasText: 'El DM pide: Percepción' }).waitFor();
+    await player.locator('#board-dock .request [data-action=table-answer]').click();
+    await player.locator('#dialog-form button[type=submit]').click();
+    await player.waitForFunction(() => !document.getElementById('modal').open);
+    await player.locator('#roll-fx .roll-card').waitFor();
+    const fxHostState = () =>
+      player.evaluate(() => {
+        const box = document.getElementById('roll-fx');
+        const card = box?.querySelector('.roll-card');
+        return Boolean(box?.isConnected && card && !box.closest('dialog:not([open])'));
+      });
+    const visibleAtClose = await fxHostState();
+    await player.waitForTimeout(1500);
+    const visibleAfterWait = await fxHostState();
+    check(
+      'Pruebas: al responder un pedido con dados automáticos, la tarjeta de tirada sigue visible al cerrarse el diálogo',
+      visibleAtClose && visibleAfterWait,
+    );
+    await dm.locator('#board-dock [data-action=board-check-dismiss]').click();
     await dm.evaluate(() => {
       const S = Board._state();
       S.tokens.find(t => t.id === 'tg').x = 8;
