@@ -1044,7 +1044,11 @@
             : 1);
   const RACE_MIGRATION_MSG =
     'Aplicá la migración 034_race_miniatures.sql en Supabase para que los jugadores vean la figura de la raza.';
+  const PROP_MIGRATION_MSG =
+    'Aplicá la migración 036_object_props.sql en Supabase para guardar la apariencia de los objetos.';
   const isRaceModel = model => typeof model === 'string' && model.startsWith('race-');
+  const isPropModel = model => typeof model === 'string' && model.startsWith('prop:');
+  const propModelId = model => (isPropModel(model) ? model.slice(5) || null : null);
   const isRaceModelCheckError = err => {
     const msg = String(err?.message || '');
     return (
@@ -1237,7 +1241,10 @@
     characterTokenSpec,
     blockTokenAppearance,
     RACE_MIGRATION_MSG,
+    PROP_MIGRATION_MSG,
     isRaceModel,
+    isPropModel,
+    propModelId,
     isRaceModelCheckError,
     warnRaceMigration,
     parseUVTT,

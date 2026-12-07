@@ -663,6 +663,8 @@
     try {
       return await Cloud.addTokens(rows);
     } catch (err) {
+      if (rows.some(r => BC.isPropModel(r.creature_model)) && BC.isRaceModelCheckError(err))
+        throw Error(BC.PROP_MIGRATION_MSG);
       if (rows.some(r => BC.isRaceModel(r.creature_model)) && BC.isRaceModelCheckError(err)) {
         const made = await Cloud.addTokens(
           rows.map(r => (BC.isRaceModel(r.creature_model) ? { ...r, creature_model: null } : r)),
@@ -5535,6 +5537,11 @@
   function modelFootprint(name) {
     return propSizes[CreatureMiniatures.selection(name)?.size] || 1;
   }
+  function propFor(t) {
+    if (t?.kind !== 'object' || !BP) return null;
+    const id = BC.propModelId(t.creature_model);
+    return id ? BP.get(id) : null;
+  }
   function creatureFor(t, appearance = info(t)) {
     if (!['monster', 'npc'].includes(t.kind)) return null;
     if (BC.isRaceModel(t.creature_model)) return null;
@@ -5586,7 +5593,9 @@
     };
   }
   function tokenOrder(a, b) {
-    return BC.depthOrder({ ...a, ...tokenPos(a) }, { ...b, ...tokenPos(b) });
+    const fa = propFor(a)?.flat ? 0 : 1,
+      fb = propFor(b)?.flat ? 0 : 1;
+    return fa - fb || BC.depthOrder({ ...a, ...tokenPos(a) }, { ...b, ...tokenPos(b) });
   }
   function landingAmount(t, now) {
     if (reducedMotion.matches) return 0;
@@ -5677,10 +5686,46 @@
         foot.x += r.x * cellPx();
         foot.y += r.y * cellPx();
       }
+    const prop = propFor(t);
+    const facing = BC.heading(S.rotationPreview.get(t.id) ?? tokenPos(t).facing ?? t.facing);
+    const lift = landingAmount(t, now),
+      zoom = 1 + 0.06 * lift;
+    const rise = (t.elev > 0 ? CELL * 0.16 : 0) + (lift * 6) / S.view.s;
+    if (prop) {
+      const propRot = Math.round(facing / 2) & 3;
+      const [fw, fh] = BP.footprint(prop.id, propRot);
+      const unit = foot.diameter / Math.max(fw, fh);
+      const propSprite = fxPrefs.pixelTerrain
+        ? globalThis.BoardPixelProps?.sprite(prop.id, propRot) || BP.interimSprite(prop.id, propRot)
+        : null;
+      const pw = (propSprite ? (propSprite.width * unit) / 32 : fw * unit) * zoom;
+      const ph = (propSprite ? (propSprite.height * unit) / 32 : fh * unit) * zoom;
+      return {
+        t,
+        motion: null,
+        alpha: (t.away && (!tele || travel >= 535) ? 0.14 : teleportAlpha) * (1 - crumble),
+        crumble,
+        foot,
+        d,
+        sprite: null,
+        frame: null,
+        fixture: null,
+        prop: { id: prop.id, def: prop, rot: propRot, unit, sprite: propSprite, rise, zoom },
+        bounds: { x: foot.x - pw / 2, y: foot.y - ph / 2 - rise, w: pw, h: ph },
+        previous: null,
+        prevBounds: null,
+        blend: 1,
+        direction: 0,
+        facing,
+        lift,
+        faction: 'neutral',
+        ghost: false,
+        name: d.name || t.name || '',
+      };
+    }
     const creature = model?.id,
       figure = drawnFigure(t, d);
     const pack = figure ? characterPack.get(Miniatures.appearanceKey(figure)) : creaturePack(model);
-    const facing = BC.heading(S.rotationPreview.get(t.id) ?? tokenPos(t).facing ?? t.facing);
     const rotation =
       BC.heading((figure && pack ? Math.round((figure.facing - (pack.facing ?? 20)) / 45) : 0) - facing) * 45;
     const key = String(rotation).padStart(3, '0');
@@ -5714,9 +5759,6 @@
       const base = Miniatures.creatureSprite(creature, t.size || 1, { ...model, layer: 'fixture' });
       fixture = { image: base, anchor: base.anchor };
     }
-    const lift = landingAmount(t, now),
-      zoom = 1 + 0.06 * lift;
-    const rise = (t.elev > 0 ? CELL * 0.16 : 0) + (lift * 6) / S.view.s;
     const boundsFor = art =>
       art
         ? {
@@ -5787,7 +5829,9 @@
     };
     return Motion.pose(S.spellCasts, { id: t.id, ...tokenPos(t) }, where, now, reduceEffects(), death);
   }
-  function drawMiniGround({ t, foot, d, lift, faction, ghost, facing }) {
+  function drawMiniGround(piece) {
+    if (piece.prop) return;
+    const { t, foot, d, lift, faction, ghost, facing } = piece;
     const { x, y, diameter } = foot;
     const color = factionColors[faction] || factionColors.neutral;
     ctx.save();
@@ -5838,7 +5882,7 @@
     ctx.restore();
   }
   function drawToken(
-    { t, foot, d, sprite, frame, bounds, fixture, previous, prevBounds, blend, direction, motion },
+    { t, foot, d, sprite, frame, bounds, fixture, prop, previous, prevBounds, blend, direction, motion },
     opacity = 1,
     silhouette = false,
   ) {
@@ -5852,7 +5896,18 @@
     }
     if (silhouette) ctx.filter = 'grayscale(1) brightness(.52) blur(1.3px)';
     if (fixture) ctx.drawImage(fixture.image, x - fixture.anchor.x, y - fixture.anchor.y);
-    if (sprite) {
+    if (prop) {
+      if (prop.sprite) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(prop.sprite, bounds.x, bounds.y, bounds.w, bounds.h);
+      } else {
+        ctx.translate(x, y - prop.rise);
+        ctx.rotate((prop.rot * Math.PI) / 2);
+        ctx.scale(prop.zoom, prop.zoom);
+        ctx.translate((-prop.def.w * prop.unit) / 2, (-prop.def.h * prop.unit) / 2);
+        prop.def.draw(ctx, prop.unit, prop.def.w * prop.unit, prop.def.h * prop.unit);
+      }
+    } else if (sprite) {
       const alpha = ctx.globalAlpha;
       const drawFrame = (art, b, weight, angle) => {
         if (weight <= 0) return;
@@ -5954,7 +6009,7 @@
   }
   function covers(a, b) {
     if (a.t.away || b.t.away) return false;
-    if (!a.sprite || !b.sprite || b.t.hidden) return false;
+    if (!a.sprite || !b.sprite || b.t.hidden || a.prop || b.prop) return false;
     const back = a.bounds,
       front = b.bounds;
     const left = Math.max(back.x, front.x),
@@ -6437,7 +6492,7 @@
   const canRotate = t =>
     !!t &&
     !TV &&
-    t.kind !== 'object' &&
+    (t.kind !== 'object' || !!propFor(t)) &&
     (dmView() ||
       (isPartyToken(t) && myCharacters().includes(t.character_id)) ||
       (t.kind === 'monster' && S.grid.rotation.playerMonsters && !t.hidden));
@@ -6451,7 +6506,7 @@
       if (map !== S.mapId || TV || !shown) return;
       const list = visibleTokens();
       const changes = list
-        .filter(t => canRotate(t) && canMove(t) && autoMode(t) === 'enemy' && !t.facing_manual)
+        .filter(t => t.kind !== 'object' && canRotate(t) && canMove(t) && autoMode(t) === 'enemy' && !t.facing_manual)
         .flatMap(t => {
           const facing = enemyHeading(t, list);
           return facing == null || facing === BC.heading(t.facing) ? [] : [{ id: t.id, patch: { facing } }];
@@ -6470,6 +6525,7 @@
     return target ? BC.facingTo(t, target) : null;
   }
   function movePose(t, x, y) {
+    if (t.kind === 'object') return { x, y };
     const mode = autoMode(t);
     const facing =
       mode === 'travel' ? BC.headingTo(x - t.x, y - t.y) : mode === 'enemy' ? enemyHeading({ ...t, x, y }) : null;
@@ -10239,6 +10295,8 @@
       if (BC.isRaceModel(patch?.creature_model) && BC.isRaceModelCheckError(err)) {
         rows = await Cloud.updateToken(t.id, { ...patch, creature_model: null });
         if (BC.warnRaceMigration(toast)) onWarn?.();
+      } else if (BC.isPropModel(patch?.creature_model) && BC.isRaceModelCheckError(err)) {
+        throw Error(BC.PROP_MIGRATION_MSG);
       } else {
         throw err;
       }
@@ -11529,6 +11587,23 @@
     const modelField = ['npc', 'monster'].includes(kind)
       ? `<label class="field">Miniatura<select name="creature_model"><option value="">Automática</option>${raceOption}${UIDialog.creatureOptions(t?.creature_model)}</select></label><label class="field" id="token-form-field" hidden>Edad o variante<select name="model_form"></select></label>`
       : '';
+    const selectedProp = BC.propModelId(t?.creature_model);
+    const propOptions =
+      kind === 'object' && BP
+        ? BP.GROUPS.map(
+            ([groupId, groupName]) =>
+              `<optgroup label="${esc(groupName)}">${BP.CATALOG.filter(p => p.group === groupId)
+                .map(
+                  p =>
+                    `<option value="${esc('prop:' + p.id)}" ${selectedProp === p.id ? 'selected' : ''}>${esc(p.name)}</option>`,
+                )
+                .join('')}</optgroup>`,
+          ).join('')
+        : '';
+    const propField =
+      kind === 'object' && BP
+        ? `<label class="ui-field">Apariencia<select class="ui-control" name="creature_model"><option value="">Símbolo</option>${propOptions}</select></label><div class="board-prop-preview" id="token-prop-preview" ${selectedProp && BP.get(selectedProp) ? '' : 'hidden'}><canvas width="44" height="44" aria-hidden="true"></canvas><span class="small muted"></span></div>`
+        : '';
     const canSize = !t?.character_id && kind !== 'pc';
     const categories = [
       ['0.5', 'Diminuto'],
@@ -11572,7 +11647,8 @@
                 ),
             ) +
             `<label class="ui-field">Tamaño<select name="size" ${canSize ? '' : 'disabled'}>${sizeOptions}</select></label>` +
-            modelField,
+            modelField +
+            propField,
         ) +
         boardSection('Visibilidad', boardCheck('Oculta para los jugadores', 'name="hidden"', t?.hidden) + hp),
       async fd => {
@@ -11599,7 +11675,7 @@
               : propSizes[selected?.size] || (canSize ? Number(fd.get('size')) || 1 : 1),
           hidden: fd.has('hidden'),
         };
-        if (modelField && model !== (t?.creature_model || null)) patch.creature_model = model;
+        if ((modelField || propField) && model !== (t?.creature_model || null)) patch.creature_model = model;
         if (modelField && form !== (t?.model_form ?? null)) patch.model_form = form;
         if (kind === 'monster' && fd.has('show_hp') !== !!t?.show_hp) patch.show_hp = fd.has('show_hp');
         try {
@@ -11636,6 +11712,7 @@
             throw Error(
               'Aplicá la migración 027_board_miniatures.sql en Supabase para guardar variantes y barras de PG.',
             );
+          if (BC.isPropModel(patch.creature_model) && BC.isRaceModelCheckError(err)) throw Error(BC.PROP_MIGRATION_MSG);
           if (
             patch.creature_model &&
             /creature_model/i.test(err.message) &&
@@ -11667,6 +11744,29 @@
           name.value = MonsterUI.byId(block.value)?.name || '';
           name.dispatchEvent(new Event('input', { bubbles: true }));
         }
+      });
+    }
+    if (propField) {
+      const { creature_model: appearanceSelect, name: nameInput } = formElement.elements;
+      const preview = formElement.querySelector('#token-prop-preview');
+      const syncPropPreview = () => {
+        const id = BC.propModelId(appearanceSelect.value);
+        const prop = id && BP.get(id);
+        preview.hidden = !prop;
+        if (!prop) return;
+        BP.thumb(preview.querySelector('canvas'), prop.id, 44, fxPrefs.pixelTerrain);
+        preview.querySelector('span').textContent =
+          `${prop.name} · ${prop.w}×${prop.h}${prop.light ? ` · luz ${prop.light} pies` : ''}`;
+      };
+      syncPropPreview();
+      appearanceSelect.addEventListener('change', () => {
+        const id = BC.propModelId(appearanceSelect.value);
+        const prop = id && BP.get(id);
+        if (isNew && !nameInput.value.trim() && prop) {
+          nameInput.value = prop.name;
+          nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        syncPropPreview();
       });
     }
     if (!modelField) return;
@@ -12068,7 +12168,9 @@
       return {
         creature: creatureFor(t, d)?.id || null,
         figure: figure && Miniatures.appearanceKey(figure),
-        hasSprite: !!item.sprite,
+        prop: item.prop?.id || null,
+        propRot: item.prop ? item.prop.rot : null,
+        hasSprite: !!item.sprite || !!item.prop?.sprite,
         size: t.size,
       };
     },

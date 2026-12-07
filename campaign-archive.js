@@ -107,6 +107,12 @@
             (root.Miniatures?.raceFigure
               ? !!root.Miniatures.raceFigure(t.creature_model.slice(5))
               : /^race-[A-Za-z][A-Za-z-]{0,39}$/.test(t.creature_model) && t.creature_model !== 'race-other')
+          ) &&
+          !(
+            t.kind === 'object' &&
+            typeof t.creature_model === 'string' &&
+            t.creature_model.startsWith('prop:') &&
+            Boolean(root.BoardProps?.get(t.creature_model.slice(5)))
           )) ||
         (t.model_form != null && (!['npc', 'monster'].includes(t.kind) || !text(t.model_form, 24))) ||
         (t.show_hp != null && (t.kind !== 'monster' || typeof t.show_hp !== 'boolean')) ||
