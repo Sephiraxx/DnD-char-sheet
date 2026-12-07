@@ -389,6 +389,316 @@
     return { name: t.name, natural, total, success, damage, status, visibility, event };
   }
 
+  const FREE_DICE = Object.freeze([2, 4, 6, 8, 10, 12, 20, 100]);
+  const FREE_LIMITS = Object.freeze({ minCount: 1, maxCount: 10, minMod: -20, maxMod: 20, maxReason: 80 });
+
+  function randInt(sides) {
+    if (!Number.isInteger(sides) || sides < 2) throw new RangeError('Dado inválido.');
+    if (globalThis.crypto?.getRandomValues) {
+      const a = new Uint32Array(1);
+      const limit = Math.floor(4294967296 / sides) * sides;
+      let x;
+      do x = globalThis.crypto.getRandomValues(a)[0];
+      while (x >= limit);
+      return (x % sides) + 1;
+    }
+    return Math.floor(Math.random() * sides) + 1;
+  }
+
+  function rollPercentile(rollDie = randInt) {
+    const tens = (rollDie(10) % 10) * 10;
+    const units = rollDie(10) % 10;
+    const value = tens + units === 0 ? 100 : tens + units;
+    return { tens, units, value };
+  }
+
+  function rollFree(input = {}, { rollDie = randInt } = {}) {
+    const rawDie = typeof input.die === 'string' ? input.die.trim().toLowerCase() : input.die;
+    const die = rawDie === 'coin' || rawDie === 'moneda' ? 2 : Number(input.die);
+    if (!FREE_DICE.includes(die)) throw Error('Elegí un dado válido.');
+
+    const reason = String(input.reason ?? '')
+      .trim()
+      .slice(0, FREE_LIMITS.maxReason);
+    const label = reason || 'Tirada libre';
+    const rawPhysical =
+      input.physical == null
+        ? ''
+        : Array.isArray(input.physical)
+          ? input.physical.join(', ').trim()
+          : String(input.physical).trim();
+    const isPhysical = rawPhysical !== '';
+    const modSuffix = m => (m > 0 ? ' + ' + m : m < 0 ? ' - ' + Math.abs(m) : '');
+
+    if (die === 2) {
+      let v;
+      if (isPhysical) {
+        const pick = rawPhysical.toLowerCase();
+        if (pick === 'cara' || pick === '1') v = 1;
+        else if (pick === 'cruz' || pick === '2') v = 2;
+        else throw Error('Elegí Cara o Cruz para tu moneda.');
+      } else {
+        v = rollDie(2);
+      }
+      const coin = v === 1 ? 'Cara' : 'Cruz';
+      const detail = isPhysical ? 'Moneda (física)' : 'Moneda';
+      return {
+        die: 2,
+        count: 1,
+        modifier: 0,
+        mode: '',
+        label,
+        reason,
+        physical: isPhysical,
+        rolls: [],
+        kept: null,
+        coin,
+        percentile: null,
+        dice: [{ die: 2, v }],
+        total: coin,
+        crit: false,
+        fumble: false,
+        detail,
+        payload: {
+          label,
+          rolls: [],
+          dice: [{ die: 2, v }],
+          coin,
+          total: coin,
+          bonus: 0,
+          ...(isPhysical ? { physical: true } : {}),
+        },
+        fx: {
+          label,
+          total: coin,
+          face: '',
+          faceIcon: 'coin',
+          detail,
+          crit: false,
+          fumble: false,
+          die: 2,
+          dice: [],
+        },
+      };
+    }
+
+    const mode = die === 20 && (input.mode === 'adv' || input.mode === 'dis') ? input.mode : '';
+    const modifier =
+      input.modifier === undefined || input.modifier === '' || input.modifier === null ? 0 : Number(input.modifier);
+    if (!Number.isInteger(modifier) || modifier < FREE_LIMITS.minMod || modifier > FREE_LIMITS.maxMod)
+      throw Error('El modificador va de -20 a +20.');
+
+    const count = mode
+      ? 1
+      : input.count === undefined || input.count === '' || input.count === null
+        ? 1
+        : Number(input.count);
+    if (!Number.isInteger(count) || count < FREE_LIMITS.minCount || count > FREE_LIMITS.maxCount)
+      throw Error('La cantidad va de 1 a 10.');
+
+    const parseNums = str =>
+      str
+        .split(/[\s,+/]+/)
+        .filter(Boolean)
+        .map(Number);
+
+    if (die === 20 && mode) {
+      let keptInfo;
+      if (isPhysical) {
+        const nums = parseNums(rawPhysical);
+        if (nums.length < 1 || nums.length > 2 || nums.some(n => !Number.isInteger(n) || n < 1 || n > 20))
+          throw Error('Anotá uno o dos d20 entre 1 y 20.');
+        keptInfo =
+          nums.length === 1 ? { rolls: [nums[0]], kept: nums[0], dice: faces(20, [nums[0]]) } : keepD20(nums, mode);
+      } else {
+        keptInfo = keepD20([rollDie(20), rollDie(20)], mode);
+      }
+      const total = keptInfo.kept + modifier;
+      const modeText = mode === 'adv' ? 'ventaja' : 'desventaja';
+      const pairText =
+        keptInfo.rolls.length > 1
+          ? `${keptInfo.rolls[0]} / ${keptInfo.rolls[1]} → ${keptInfo.kept}`
+          : String(keptInfo.kept);
+      const detail = `d20 con ${modeText}: ${pairText}${modifier ? `${modSuffix(modifier)} = ${total}` : ''}${isPhysical ? ' (dado físico)' : ''}`;
+      return {
+        die: 20,
+        count: 1,
+        modifier,
+        mode,
+        label,
+        reason,
+        physical: isPhysical,
+        rolls: keptInfo.rolls,
+        kept: keptInfo.kept,
+        coin: null,
+        percentile: null,
+        dice: keptInfo.dice,
+        total,
+        crit: keptInfo.kept === 20,
+        fumble: keptInfo.kept === 1,
+        detail,
+        payload: {
+          label,
+          rolls: keptInfo.rolls,
+          dice: keptInfo.dice,
+          natural: keptInfo.kept,
+          bonus: modifier,
+          total,
+          mode,
+          ...(isPhysical ? { physical: true } : {}),
+        },
+        fx: {
+          label,
+          total,
+          face: keptInfo.kept,
+          detail,
+          crit: keptInfo.kept === 20,
+          fumble: keptInfo.kept === 1,
+          die: 20,
+          dice: keptInfo.dice,
+        },
+      };
+    }
+
+    if (die === 100) {
+      let percentile;
+      if (isPhysical) {
+        const nums = parseNums(rawPhysical);
+        if (nums.length !== count || nums.some(n => !Number.isInteger(n) || n < 1 || n > 100))
+          throw Error(
+            count === 1
+              ? 'Tu d100 tiene que ser un entero entre 1 y 100.'
+              : `Anotá ${count} resultados entre 1 y 100, separados por comas.`,
+          );
+        percentile = nums.map(v => ({ tens: Math.floor((v % 100) / 10) * 10, units: v % 10, value: v }));
+      } else {
+        percentile = Array.from({ length: count }, () => rollPercentile(rollDie));
+      }
+      const rolls = percentile.map(p => p.value);
+      const sum = rolls.reduce((a, b) => a + b, 0);
+      const total = sum + modifier;
+      const dice = faces(100, rolls);
+      const fmtP = p => `${String(p.tens).padStart(2, '0')} + ${p.units} → ${p.value}`;
+      const physTag = isPhysical ? (count > 1 ? ' (dados físicos)' : ' (dado físico)') : '';
+      const detail =
+        count === 1
+          ? modifier
+            ? `d100${modSuffix(modifier)} = ${total} (${fmtP(percentile[0])})${physTag}`
+            : `d100: ${fmtP(percentile[0])}${physTag}`
+          : `${count}d100${modSuffix(modifier)} = ${total} (${rolls.join(', ')})${physTag}`;
+      const fxDice =
+        count === 1
+          ? [
+              { die: 10, v: percentile[0].tens },
+              { die: 10, v: percentile[0].units },
+            ]
+          : dice;
+      return {
+        die: 100,
+        count,
+        modifier,
+        mode: '',
+        label,
+        reason,
+        physical: isPhysical,
+        rolls,
+        kept: null,
+        coin: null,
+        percentile,
+        dice,
+        total,
+        crit: false,
+        fumble: false,
+        detail,
+        payload: {
+          label,
+          rolls,
+          dice,
+          bonus: modifier,
+          total,
+          ...(isPhysical ? { physical: true } : {}),
+        },
+        fx: {
+          label,
+          total,
+          face: count === 1 ? rolls[0] : '',
+          ...(count > 1 ? { faceIcon: 'dice' } : {}),
+          detail,
+          crit: false,
+          fumble: false,
+          die: 100,
+          dice: fxDice,
+        },
+      };
+    }
+
+    let rolls;
+    if (isPhysical) {
+      const nums = parseNums(rawPhysical);
+      if (nums.length !== count || nums.some(n => !Number.isInteger(n) || n < 1 || n > die))
+        throw Error(
+          count === 1
+            ? `Tu d${die} tiene que ser un entero entre 1 y ${die}.`
+            : `Anotá ${count} resultados entre 1 y ${die}, separados por comas.`,
+        );
+      rolls = nums;
+    } else {
+      rolls = Array.from({ length: count }, () => rollDie(die));
+    }
+    const sum = rolls.reduce((a, b) => a + b, 0);
+    const total = sum + modifier;
+    const dice = faces(die, rolls);
+    const singleD20 = die === 20 && count === 1;
+    const kept = singleD20 ? rolls[0] : null;
+    const crit = singleD20 && rolls[0] === 20;
+    const fumble = singleD20 && rolls[0] === 1;
+    const physTag = isPhysical ? (count > 1 ? ' (dados físicos)' : ' (dado físico)') : '';
+    const detail =
+      count > 1
+        ? `${count}d${die}${modSuffix(modifier)} = ${total} (${rolls.join(', ')})${physTag}`
+        : modifier
+          ? `1d${die}${modSuffix(modifier)} = ${total} (${rolls[0]})${physTag}`
+          : `1d${die} = ${total}${physTag}`;
+    return {
+      die,
+      count,
+      modifier,
+      mode: '',
+      label,
+      reason,
+      physical: isPhysical,
+      rolls,
+      kept,
+      coin: null,
+      percentile: null,
+      dice,
+      total,
+      crit,
+      fumble,
+      detail,
+      payload: {
+        label,
+        rolls,
+        dice,
+        ...(singleD20 ? { natural: rolls[0] } : {}),
+        bonus: modifier,
+        total,
+        ...(isPhysical ? { physical: true } : {}),
+      },
+      fx: {
+        label,
+        total,
+        face: count === 1 ? rolls[0] : '',
+        ...(count > 1 ? { faceIcon: 'dice' } : {}),
+        detail,
+        crit,
+        fumble,
+        die,
+        dice,
+      },
+    };
+  }
+
   const api = {
     faces,
     d20,
@@ -398,6 +708,11 @@
     physical,
     fromEvent,
     plan,
+    FREE_DICE,
+    FREE_LIMITS,
+    randInt,
+    rollPercentile,
+    rollFree,
     DICE_MODE_KEY,
     readDiceMode,
     writeDiceMode,
