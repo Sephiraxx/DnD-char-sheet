@@ -162,6 +162,9 @@ async function wireDM(dm) {
       // La ficha de un encuentro está en la iniciativa: guardar su diálogo también sincroniza «oculta».
       hiddenTurnsReady: async () => true,
       updateCombatant: async () => {},
+      // El tablero del DM enlaza fichas de monstruo colocadas con su bloque (Supabase real).
+      linkBoardMonster: async () => null,
+      removeToken: async () => {},
       spellZones: async () => [],
       preparedEncounters: service('encounters'),
       savePreparedEncounter: service('saveEncounter'),

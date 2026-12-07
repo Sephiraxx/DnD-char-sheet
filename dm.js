@@ -1725,6 +1725,10 @@ const actions = {
       };
       draw();
       globalThis.Board?.onParty('encounters');
+    } else {
+      // Sin el turno en la respuesta (otra versión de la función), se recarga como antes.
+      await refresh({ events: false });
+      globalThis.Board?.onParty('encounters');
     }
   },
   'init-end': () => encounterChange(() => Cloud.endCombat(current)),
