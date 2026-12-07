@@ -262,3 +262,47 @@ test('every board entry point and the offline cache load the registry after the 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   for (const file of ['board-pixel-props.js', 'board-pixel-props-00.js']) assert.ok(sw.includes(`'./${file}'`));
 });
+
+test('batch 06 passes static inspection, renders deterministically without drop shadow, and is wired everywhere', () => {
+  const batchPath = path.join(ROOT, 'board-pixel-props-06.js');
+  const staticCheck = inspect([batchPath]);
+  assert.deepEqual(staticCheck.errors, []);
+  assert.deepEqual(staticCheck.batches[0].ids, ['snare-rune', 'snare-rune-spent', 'tripwire', 'infernal-writ']);
+
+  const { A, P, g } = setup();
+  vm.runInContext(fs.readFileSync(batchPath, 'utf8'), g);
+  for (const id of ['snare-rune', 'snare-rune-spent', 'tripwire', 'infernal-writ']) {
+    assert.equal(A.has(id), true, id);
+    assert.equal(P.get(id).flat, true, id);
+    for (const rot of [0, 1, 2, 3]) {
+      const a = A.render(id, rot),
+        b = A.render(id, rot);
+      assert.deepEqual(a, b, `${id} rot ${rot}`);
+      assert.deepEqual([a.width, a.height], [38, 38], `${id} rot ${rot}`);
+      assert.ok(
+        a.data.some((v, i) => i % 4 === 3 && v),
+        `${id} rot ${rot} non-empty`,
+      );
+      assert.ok(
+        a.data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255),
+        `${id} rot ${rot} binary alpha`,
+      );
+      for (let i = 0; i < a.data.length; i += 4) {
+        if (a.data[i + 3] === 255) {
+          assert.ok(
+            !(a.data[i] === 52 && a.data[i + 1] === 53 && a.data[i + 2] === 46),
+            `${id} rot ${rot} must not have raised drop shadow`,
+          );
+        }
+      }
+    }
+  }
+
+  for (const file of ['board.html', 'dm.html', 'board-player.js']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(src.indexOf('board-pixel-props.js') < src.indexOf('board-pixel-props-06.js'), file);
+    assert.ok(src.indexOf('board-pixel-props-06.js') < src.indexOf('board.js'), file);
+  }
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes(`'./board-pixel-props-06.js'`));
+});

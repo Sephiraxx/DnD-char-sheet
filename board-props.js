@@ -807,6 +807,207 @@
       },
       { flat: true },
     ],
+    [
+      'snare-rune',
+      'Runa trampa de latón',
+      'temple',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        const cx = u / 2,
+          cy = u / 2;
+        c.fillStyle = '#303b40';
+        for (const [dx, dy, w, h] of [
+          [-0.04, -0.4, 0.08, 0.1],
+          [-0.04, 0.3, 0.08, 0.1],
+          [-0.4, -0.04, 0.1, 0.08],
+          [0.3, -0.04, 0.1, 0.08],
+        ])
+          c.fillRect(cx + u * dx, cy + u * dy, u * w, u * h);
+        c.strokeStyle = '#7a532e';
+        c.lineWidth = Math.max(2, u * 0.11);
+        c.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = ((i + 0.5) / 8) * TAU;
+          const px = cx + Math.cos(a) * u * 0.32,
+            py = cy + Math.sin(a) * u * 0.32;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.stroke();
+        c.strokeStyle = '#c49a45';
+        c.lineWidth = Math.max(1, u * 0.06);
+        c.stroke();
+        c.fillStyle = '#ebd078';
+        for (let i = 0; i < 8; i++) {
+          const a = ((i + 0.5) / 8) * TAU;
+          disc(c, cx + Math.cos(a) * u * 0.32, cy + Math.sin(a) * u * 0.32, u * 0.028);
+          c.fill();
+        }
+        c.strokeStyle = '#d94e1f';
+        c.lineWidth = Math.max(1, u * 0.05);
+        c.beginPath();
+        for (const [a, b, d, e] of [
+          [0.3, 0.5, 0.7, 0.5],
+          [0.5, 0.3, 0.5, 0.7],
+          [0.36, 0.36, 0.64, 0.64],
+          [0.64, 0.36, 0.36, 0.64],
+        ]) {
+          c.moveTo(u * a, u * b);
+          c.lineTo(u * d, u * e);
+        }
+        c.stroke();
+        c.fillStyle = '#ff8c24';
+        disc(c, cx, cy, u * 0.11);
+        c.fill();
+        c.fillStyle = '#fff3b0';
+        disc(c, cx, cy, u * 0.055);
+        c.fill();
+      },
+      { flat: true, light: 10 },
+    ],
+    [
+      'snare-rune-spent',
+      'Runa trampa detonada',
+      'temple',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        const cx = u / 2,
+          cy = u / 2;
+        c.strokeStyle = '#322c2e';
+        c.lineWidth = Math.max(2, u * 0.16);
+        disc(c, cx, cy, u * 0.2);
+        c.stroke();
+        c.strokeStyle = '#1e1a1c';
+        c.lineWidth = Math.max(2, u * 0.11);
+        disc(c, cx, cy, u * 0.2);
+        c.stroke();
+        c.strokeStyle = '#4b595e';
+        c.lineWidth = Math.max(1, u * 0.05);
+        c.beginPath();
+        for (const [a, b, d, e] of [
+          [0.12, 0.49, 0.22, 0.51],
+          [0.78, 0.44, 0.88, 0.4],
+          [0.48, 0.11, 0.52, 0.2],
+        ]) {
+          c.moveTo(u * a, u * b);
+          c.lineTo(u * d, u * e);
+        }
+        c.stroke();
+        for (const [a0, a1] of [
+          [3.3, 4.3],
+          [4.9, 5.7],
+          [0.2, 1.0],
+          [1.6, 2.5],
+          [2.7, 3.0],
+        ]) {
+          c.strokeStyle = '#7a532e';
+          c.lineWidth = Math.max(2, u * 0.09);
+          c.beginPath();
+          c.arc(cx, cy, u * 0.34, a0, a1);
+          c.stroke();
+          c.strokeStyle = '#c49a45';
+          c.lineWidth = Math.max(1, u * 0.05);
+          c.beginPath();
+          c.arc(cx, cy, u * 0.34, a0, a1);
+          c.stroke();
+        }
+        c.fillStyle = '#ebd078';
+        for (const a of [3.5, 5.1, 2.0]) {
+          disc(c, cx + Math.cos(a) * u * 0.34, cy + Math.sin(a) * u * 0.34, u * 0.025);
+          c.fill();
+        }
+      },
+      { flat: true },
+    ],
+    [
+      'tripwire',
+      'Alambre trampa',
+      'temple',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        c.strokeStyle = '#25282a';
+        c.lineWidth = Math.max(2, u * 0.06);
+        c.beginPath();
+        c.moveTo(u * 0.18, u * 0.18);
+        c.lineTo(u * 0.82, u * 0.82);
+        c.stroke();
+        c.strokeStyle = '#e0be70';
+        c.lineWidth = Math.max(1, u * 0.025);
+        c.stroke();
+        c.fillStyle = '#303b40';
+        rr(c, u * 0.65, u * 0.48, u * 0.2, u * 0.2, u * 0.04);
+        c.fill();
+        c.fillStyle = '#4b595e';
+        c.fillRect(u * 0.68, u * 0.51, u * 0.12, u * 0.12);
+        c.fillStyle = '#c49a45';
+        c.fillRect(u * 0.72, u * 0.67, u * 0.06, u * 0.08);
+        for (const [sx, sy] of [
+          [0.18, 0.18],
+          [0.82, 0.82],
+        ]) {
+          c.fillStyle = '#7a532e';
+          disc(c, u * sx, u * sy, u * 0.065);
+          c.fill();
+          c.fillStyle = '#c49a45';
+          disc(c, u * sx, u * sy, u * 0.045);
+          c.fill();
+          c.fillStyle = '#ebd078';
+          disc(c, u * (sx - 0.01), u * (sy - 0.01), u * 0.02);
+          c.fill();
+        }
+      },
+      { flat: true },
+    ],
+    [
+      'infernal-writ',
+      'Edicto infernal',
+      'temple',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        c.fillStyle = '#2f211c';
+        rr(c, u * 0.19, u * 0.22, u * 0.62, u * 0.64, u * 0.05);
+        c.fill();
+        c.fillStyle = '#c9ae7e';
+        rr(c, u * 0.23, u * 0.26, u * 0.54, u * 0.56, u * 0.03);
+        c.fill();
+        c.fillStyle = '#4a3228';
+        for (const y of [0.42, 0.51, 0.6, 0.69]) c.fillRect(u * 0.3, u * y, u * 0.34, Math.max(1, u * 0.03));
+        c.fillStyle = '#68171c';
+        disc(c, u * 0.64, u * 0.69, u * 0.09);
+        c.fill();
+        c.fillStyle = '#a42428';
+        disc(c, u * 0.64, u * 0.69, u * 0.065);
+        c.fill();
+        c.fillStyle = '#d63c3a';
+        disc(c, u * 0.62, u * 0.67, u * 0.025);
+        c.fill();
+        c.strokeStyle = '#2a2f35';
+        c.lineWidth = Math.max(2, u * 0.08);
+        c.beginPath();
+        c.moveTo(u * 0.28, u * 0.36);
+        c.lineTo(u * 0.44, u * 0.27);
+        c.lineTo(u * 0.64, u * 0.22);
+        c.moveTo(u * 0.44, u * 0.27);
+        c.lineTo(u * 0.58, u * 0.12);
+        c.stroke();
+        c.strokeStyle = '#798789';
+        c.lineWidth = Math.max(1, u * 0.03);
+        c.stroke();
+        c.fillStyle = '#d63c3a';
+        disc(c, u * 0.59, u * 0.11, u * 0.03);
+        c.fill();
+      },
+      { flat: true },
+    ],
 
     [
       'well',
