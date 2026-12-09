@@ -4,3 +4,4 @@ node_modules/
 __pycache__/
 dnd-personal-library*.json
 book-library-cache/
+tools/monster-wiring-report.json

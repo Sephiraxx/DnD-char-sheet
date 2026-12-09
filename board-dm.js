@@ -154,6 +154,10 @@
         ? `<h3 class="small eyebrow section-space">${title}</h3>${arr.map(a => `<div class="dm-dock-action"><p class="small"><b>${esc(a.n)}.</b> ${esc(short(a.d || ''))}</p>${actionButtons(entry, a, kind) ? `<div class="actions">${actionButtons(entry, a, kind)}</div>` : ''}</div>`).join('')}`
         : '';
     const canMakeSheet = typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m);
+    // Monstruo sin ficha: todo su bloque (ataques, áreas, conjuros, recargas, legendarias) desde acá.
+    const rt = typeof MonsterRuntimeUI !== 'undefined' ? MonsterRuntimeUI.runtimeOf(entry) : null;
+    if (rt)
+      return `${combatHtml}${stats}${controls}${MonsterRuntimeUI.dockHtml(rt, { actionButtons, short })}<div class="actions section-space">${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', 'text-btn', `data-entry="${entry.id}"`) : ''}</div>`;
     return `${combatHtml}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', '', `data-entry="${entry.id}"`) : ''}${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>`;
   }
   function pick(c) {
@@ -271,6 +275,10 @@
   const makeSheet = id => actions['monster-make-sheet']({ dataset: { entry: id } });
   const hooks = {
     pick,
+    combatantAppearance: c =>
+      typeof MonsterRuntimeUI !== 'undefined'
+        ? MonsterRuntimeUI.appearanceOf(tracker().entries.find(e => e.id === c.id))
+        : null,
     dock,
     reach,
     opportunity,
@@ -282,7 +290,45 @@
     closed,
     shareRoll: (payload, visibility) => send('roll', payload, null, visibility || 'all'),
   };
+  if (typeof MonsterRuntimeUI !== 'undefined') MonsterRuntimeUI.bindHooks(hooks);
+  // Empezar combate / Pedir iniciativa: si hay encuentros preparados sin lanzar, primero se elige uno.
+  function combatPicker(kind) {
+    const t = tracker();
+    const placed = Board.preparedTokens?.() || { tokens: [], mapId: null };
+    const model = BoardCore.combatPickerModel({
+      encounters: typeof Encounters !== 'undefined' ? Encounters.list() : [],
+      tokens: placed.tokens,
+      mapId: placed.mapId,
+      mode: t.mode,
+      hasParticipants: t.entries.some(e => !e.boardOnly),
+      kind,
+    });
+    if (!model.show) return actions[model.fallback]();
+    modal(
+      kind === 'request' ? 'Pedir iniciativa' : 'Empezar combate',
+      `<p class="small">Hay encuentros preparados sin lanzar. Lanzalos para que sus criaturas tiren iniciativa con la party.</p>${model.choices
+        .map(
+          c =>
+            `<div class="dm-dock-action"><p><b>${esc(c.name)}</b> <span class="small muted">· ${c.count} ${c.count === 1 ? 'criatura' : 'criaturas'}${c.here ? ' · en este mapa' : ''}</span></p><div class="actions">${button('¡Lanzar!', 'board-combat-launch', '', `data-id="${esc(c.id)}"`)}${button('Lanzar y elegir iniciativa', 'board-combat-launch', 'secondary', `data-id="${esc(c.id)}" data-mode="1"`)}</div></div>`,
+        )
+        .join(
+          '',
+        )}<div class="actions section-space">${model.extras.map(x => button(x.label, 'board-combat-plain', 'secondary', `data-next="${x.action}"`)).join('')}</div>`,
+      null,
+    );
+  }
+  const closeModal = () => document.getElementById('modal')?.close();
   Object.assign(actions, {
+    'board-combat-start': () => combatPicker('start'),
+    'board-combat-request': () => combatPicker('request'),
+    'board-combat-launch': e => {
+      closeModal();
+      return launchEncounter(e.dataset.id, !e.dataset.mode);
+    },
+    'board-combat-plain': e => {
+      closeModal();
+      return actions[e.dataset.next === 'init-request' ? 'init-request' : 'init-next']();
+    },
     'sheet-cast': e => DmFriendlyUI.cast(e.dataset.id, e.dataset.spell),
     'sheet-attack': e =>
       DmFriendlyUI.attack(

@@ -103,6 +103,11 @@ function encounterHarness({
         return row ? id : 'comb-' + id;
       },
     },
+    MonsterRuntime: {
+      blockFor: m => (m?.homebrew ? { ...m.homebrew.data, ab: [10, 10, 10, 10, 10, 10] } : null),
+      profile: (m, _block, { hp }) => ({ hp, max_hp: hp, ac: 12, saves: {}, monster_id: m.id || null, state: {} }),
+      fresh: id => ({ ref: id }),
+    },
     HomebrewEnemyUI: {
       sheetFor: (data, _campaign, opts) => ({
         name: opts.name,
@@ -140,9 +145,9 @@ function encounterHarness({
           );
         }
       },
-      addCombatant: async (_campaign, row) => {
+      addCombatant: async (_campaign, row, secret) => {
         const id = 'plain-' + ++serial;
-        events.push(['addCombatant', row.name, id]);
+        events.push(['addCombatant', row.name, id, secret]);
         return { id, ...row };
       },
       board: async () => {
@@ -199,14 +204,17 @@ test('launchPrepared links each staged member right after its own combatant is c
     ['linkStaged', ['enc:enc-1:u-cult']],
     ['addCombatant', 'Diablillo'],
     ['linkStaged', ['enc:enc-1:u-imp']],
-    ['createSheet', 'Mago'],
-    ['addToTracker', 'Mago'],
+    ['addCombatant', 'Mago'],
     ['linkStaged', ['enc:enc-1:u-mage']],
     ['confirm', '«Altar oscuro» está colocado en «Cripta». ¿Mostrar ese mapa en la mesa?'],
     ['setBoardMap', 'crypt'],
   ]);
   assert.equal(confirms.length, 1);
   assert.equal(g.Encounters.get(enc.id).launched, true);
+  // Sin fichas: el Mago (con conjuros) entra como combatiente con su bloque en el secreto y su estado.
+  const mage = events.find(([op, name]) => op === 'addCombatant' && name === 'Mago')[3];
+  assert.equal(mage.monster_id, 'mage');
+  assert.deepEqual(mage.state, { ref: 'mage' });
 });
 
 test('retrying a failed launch does not recreate or relink already-linked members', async () => {
@@ -225,29 +233,31 @@ test('retrying a failed launch does not recreate or relink already-linked member
   };
   const staged = enc.monsters.map(m => ({ id: 'tok-' + m.uid, map_id: 'active-map', stage: 'enc:enc-retry:' + m.uid }));
 
-  // Caso 1: falla al crear el combatiente del Mago después de crear su ficha; Sectario ya estaba enlazado.
+  // Caso 1: falla al crear el combatiente del Mago; Sectario ya estaba enlazado y no se repite.
   {
     const { g, events } = encounterHarness({ staged });
-    const origAddToTracker = g.DmFriendlyUI.addToTracker;
-    let failTrackerOnce = true;
-    g.DmFriendlyUI.addToTracker = async (...args) => {
-      if (failTrackerOnce) {
-        failTrackerOnce = false;
-        throw Error('Corte al sumar ficha');
+    const origAdd = g.Cloud.addCombatant;
+    let failOnce = true;
+    g.Cloud.addCombatant = async (campaign, row, secret) => {
+      if (failOnce && row.name === 'Mago') {
+        failOnce = false;
+        throw Error('Corte al sumar criatura');
       }
-      return origAddToTracker(...args);
+      return origAdd(campaign, row, secret);
     };
     await g.Cloud.savePreparedEncounter('camp-1', enc.id, enc, null);
     await g.Encounters.sync();
 
-    await assert.rejects(() => g.actions['prep-launch']({ dataset: { id: enc.id } }), /Corte al sumar ficha/);
+    await assert.rejects(() => g.actions['prep-launch']({ dataset: { id: enc.id } }), /Corte al sumar criatura/);
     await g.actions['prep-launch']({ dataset: { id: enc.id } });
 
     const createdCombatants = events.filter(([op]) => op === 'addCombatant').map(([, name]) => name);
-    const createdSheets = events.filter(([op]) => op === 'createSheet').map(([, name]) => name);
     const linkedStages = events.filter(([op]) => op === 'linkStaged').flatMap(([, , links]) => links.map(l => l.stage));
-    assert.deepEqual(createdCombatants, ['Sectario', 'Diablillo']);
-    assert.deepEqual(createdSheets, ['Mago']);
+    assert.deepEqual(createdCombatants, ['Sectario', 'Mago', 'Diablillo']);
+    assert.equal(
+      events.some(([op]) => op === 'createSheet' || op === 'addToTracker'),
+      false,
+    );
     assert.deepEqual(linkedStages, ['enc:enc-retry:u-cult', 'enc:enc-retry:u-mage', 'enc:enc-retry:u-imp']);
   }
 
@@ -271,14 +281,14 @@ test('retrying a failed launch does not recreate or relink already-linked member
     await g.actions['prep-launch']({ dataset: { id: enc.id } });
 
     const createdCombatants = events.filter(([op]) => op === 'addCombatant').map(([, name]) => name);
-    const createdSheets = events.filter(([op]) => op === 'createSheet').map(([, name]) => name);
-    const trackerCalls = events.filter(([op]) => op === 'addToTracker').map(([, name]) => name);
     const linkedStages = events
       .filter(([op]) => op === 'linkStaged' || op === 'linkStaged:fail')
       .flatMap(([, , links]) => links.map(l => l.stage));
-    assert.deepEqual(createdCombatants, ['Sectario', 'Diablillo']);
-    assert.deepEqual(createdSheets, ['Mago']);
-    assert.deepEqual(trackerCalls, ['Mago']);
+    assert.deepEqual(createdCombatants, ['Sectario', 'Mago', 'Diablillo']);
+    assert.equal(
+      events.some(([op]) => op === 'createSheet' || op === 'addToTracker'),
+      false,
+    );
     assert.deepEqual(linkedStages, [
       'enc:enc-retry:u-cult',
       'enc:enc-retry:u-mage',

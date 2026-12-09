@@ -380,48 +380,24 @@ const MonsterUI = (() => {
     if (target) await Encounters.addMonsters(target, preparedRows(items, pick.hp));
     else {
       const campaign = party?.campaign;
+      // Cada criatura entra como combatiente con su bloque y su estado (038): sin crear fichas.
       for (const [id, n] of items) {
         const m = byId(id);
-        const hbData = m.homebrew?.data;
-        const isHomebrewBlock = Homebrew.hasCreatureBlock(hbData);
-        const isTempBestiary = !isHomebrewBlock && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m);
-        const structured = isHomebrewBlock || isTempBestiary;
-        const data = isHomebrewBlock ? hbData : isTempBestiary ? BestiaryBlocks.toCreature(m) : null;
-        if (structured) await OfficialContent.ready();
-        const spawned = pick.spawned.get(id) || [];
-        if (structured) pick.spawned.set(id, spawned);
-        const count = structured ? n - spawned.length : n;
-        const names = count > 0 ? await claimNames(m.name, count, structured) : [];
+        const block = typeof MonsterRuntime !== 'undefined' ? MonsterRuntime.blockFor(m) : null;
+        const names = await claimNames(m.name, n);
         for (let i = 0; i < n; i++) {
+          if (current !== campaign.id) throw Error('Volvé a abrir la mesa de esta criatura.');
           const hp = hpOf(m);
-          if (structured) {
-            if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
-            let item = spawned[i];
-            if (!item) {
-              const sheet = HomebrewEnemyUI.sheetFor(data, campaign, {
-                name: names.shift().slice(0, 100),
-                hp,
-                ...(isTempBestiary ? { combatSheet: { temp: true, monsterId: m.id } } : {}),
-              });
-              item = { row: await HomebrewEnemyUI.createSheet(campaign, sheet) };
-              spawned.push(item);
-            }
-            if (!item.added) {
-              await DmFriendlyUI.addToTracker(item.row.id, hidden, item.row);
-              item.added = true;
-            }
-            continue;
-          }
+          const dex = mod(block?.ab?.[1] ?? m.ab[1]);
           await Cloud.addCombatant(
             current,
-            {
-              kind: 'monster',
-              name: names[i],
-              init: d20() + mod(m.ab[1]),
-              tiebreak: mod(m.ab[1]),
-              hidden,
-            },
-            profile(m, hp),
+            { kind: 'monster', name: names[i], init: d20() + dex, tiebreak: dex, hidden },
+            block
+              ? MonsterRuntime.profile(m, block, { hp })
+              : {
+                  ...profile(m, hp),
+                  ...(typeof MonsterRuntime !== 'undefined' ? { state: MonsterRuntime.fresh(m.id) } : {}),
+                },
           );
         }
       }
@@ -540,7 +516,12 @@ const MonsterUI = (() => {
   function findAction(entryId, kind, name) {
     const e = tracker().entries.find(x => x.id === entryId),
       m = byId(e?.monsterId);
-    const a = m?.[kind]?.find(x => x.n === name);
+    let a = m?.[kind]?.find(x => x.n === name);
+    // Ataque del bloque armado (homebrew «Basado en», ajustes del catálogo) que no está en el texto.
+    if (!a && m && typeof MonsterRuntime !== 'undefined') {
+      const hit = MonsterRuntime.blockFor(m)?.attacks.find(x => x.name === name);
+      if (hit) a = { ...Homebrew.creatureActionText(hit), atk: hit.atk, dmg: hit.dmg };
+    }
     if (!a) throw Error('Acción no encontrada.');
     return { e, m, a };
   }

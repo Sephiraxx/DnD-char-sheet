@@ -1942,10 +1942,15 @@
     return parts.length >= 3 && parts[1] ? parts.slice(1, -1).join(':') : null;
   }
 
+  // «Empezar combate» y «Pedir iniciativa» del tablero pasan primero por board-combat-*: si hay encuentros
+  // preparados sin lanzar, el DM elige uno antes (ver combatPickerModel). «Pedir iniciativa» solo existe en
+  // el modo individual, como en la pantalla del DM.
   function dmCombatControls({ entries = [], turn = -1, round = 0, mode = 'individual' } = {}, active = false) {
     const isActive = Boolean(active);
+    const individual = !mode || mode === 'individual';
     const hasParticipants = entries.some(e => !e.boardOnly);
     const turnEntry = isActive && turn >= 0 ? entries[turn] || null : null;
+    const request = primary => ({ action: 'board-combat-request', label: 'Pedir iniciativa', primary });
     const actions = isActive
       ? [
           { action: 'init-next', label: 'Siguiente turno', primary: true },
@@ -1953,15 +1958,45 @@
         ]
       : hasParticipants
         ? [
-            { action: 'init-next', label: 'Empezar combate', primary: true },
-            { action: 'init-request', label: 'Pedir iniciativa', primary: false },
+            { action: 'board-combat-start', label: 'Empezar combate', primary: true },
+            ...(individual ? [request(false)] : []),
             { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
           ]
-        : [
-            { action: 'init-request', label: 'Pedir iniciativa', primary: true },
-            { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
-          ];
+        : individual
+          ? [request(true), { action: 'init-mode', label: 'Modo de iniciativa', primary: false }]
+          : [
+              { action: 'board-combat-start', label: 'Empezar combate', primary: true },
+              { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+            ];
     return { active: isActive, hasParticipants, turnEntry, round: isActive ? round : 0, mode, actions };
+  }
+  // Encuentros preparados que se pueden lanzar al empezar el combate: primero los que tienen fichas en el mapa.
+  function combatPickerModel({
+    encounters = [],
+    tokens = [],
+    mapId = null,
+    mode = 'individual',
+    hasParticipants = false,
+    kind = 'start',
+  } = {}) {
+    const choices = encounters
+      .filter(e => e && !e.launched && e.monsters?.length)
+      .map((e, i) => ({
+        id: e.id,
+        name: e.name,
+        count: e.monsters.length,
+        here: tokens.filter(t => t.map_id === mapId && String(t.stage || '').startsWith('enc:' + e.id + ':')).length,
+        i,
+      }))
+      .sort((a, b) => Number(b.here > 0) - Number(a.here > 0) || a.i - b.i)
+      .map(({ i: _i, ...x }) => x);
+    const individual = !mode || mode === 'individual';
+    const extras = [
+      ...(individual ? [{ action: 'init-request', label: 'Solo pedir iniciativa' }] : []),
+      ...(hasParticipants ? [{ action: 'init-next', label: 'Empezar sin encuentro' }] : []),
+    ];
+    const fallback = kind === 'request' ? 'init-request' : 'init-next';
+    return { show: choices.length > 0, choices, extras, fallback };
   }
 
   const BLOCK_MOVE = { walk: '', fly: 'volar', swim: 'nadar', climb: 'trepar', burrow: 'excavar' };
@@ -2129,6 +2164,7 @@
     castConfirmPosition,
     preparedEncounterId,
     dmCombatControls,
+    combatPickerModel,
     dmBlockDockModel,
   });
   if (typeof module !== 'undefined') module.exports = api;

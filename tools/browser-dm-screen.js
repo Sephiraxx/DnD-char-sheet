@@ -837,6 +837,16 @@ async function boardDmFlow(browser, base, check, errors) {
     await modal.waitFor({ state: 'hidden' });
 
     await dock.getByRole('button', { name: 'Pedir iniciativa', exact: true }).click();
+    // Con encuentros preparados sin lanzar, primero aparece la lista para lanzarlos.
+    const plainRequest = modal.getByRole('button', { name: 'Solo pedir iniciativa', exact: true });
+    const picker = await plainRequest
+      .waitFor({ timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    if (picker) {
+      await plainRequest.click();
+      await modal.waitFor({ state: 'hidden' });
+    }
     await dock.getByRole('button', { name: 'Empezar combate', exact: true }).waitFor();
     check(
       'Tablero DM: Pedir iniciativa envía roll-request de iniciativa y suma la party desde el tablero',

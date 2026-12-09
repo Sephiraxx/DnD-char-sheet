@@ -296,7 +296,7 @@ const Encounters = (() => {
     let progress = launches.get(key);
     if (progress?.pending) return;
     if (progress?.revision !== revision) {
-      progress = { revision, links: new Map(), linked: new Set(), sheets: new Map(), names: new Map() };
+      progress = { revision, links: new Map(), linked: new Set(), names: new Map() };
       launches.set(key, progress);
     }
     progress.pending = true;
@@ -307,27 +307,35 @@ const Encounters = (() => {
       progress.pending = false;
     }
   }
+  // Cada criatura entra como combatiente con su bloque en el secreto (monster_id) y su estado (038): sin fichas.
+  function memberMonster(member) {
+    if (member.homebrewId) {
+      const found = MonsterUI.byId(member.homebrewId);
+      if (found) return found;
+      const entry = Homebrew.entry(member.homebrewId);
+      if (!entry) throw Error(`No encontré «${member.name}» en tus criaturas homebrew.`);
+      return { ...entry.data, homebrew: { data: entry.data } };
+    }
+    return member.monsterId ? MonsterUI.byId(member.monsterId) || null : null;
+  }
+  function memberProfile(member, monster, block) {
+    if (block && typeof MonsterRuntime !== 'undefined')
+      return MonsterRuntime.profile(monster, block, { hp: member.hp, ac: member.ac });
+    const state = typeof MonsterRuntime !== 'undefined' ? { state: MonsterRuntime.fresh(monster?.id || '') } : {};
+    return monster
+      ? { ...MonsterUI.profile(monster, member.hp), ...state }
+      : { hp: member.hp, max_hp: member.hp, ac: member.ac, saves: member.saves || {}, monster_id: null };
+  }
   async function launchPrepared(campaign, enc, askInitiative, progress) {
     const members = enc.monsters.map((m, i) => (m.uid ? m : { ...m, uid: 'member-' + i }));
-    if (members.some(m => m.monsterId)) await MonsterUI.load();
-    const templates = new Map();
+    if (members.some(m => m.monsterId || m.homebrewId)) await MonsterUI.load();
+    const monsters = new Map();
     for (const member of members) {
-      const hbData = member.homebrewId
-        ? Homebrew.entry(member.homebrewId)?.data
-        : MonsterUI.byId(member.monsterId)?.homebrew?.data;
-      if (Homebrew.hasCreatureBlock(hbData)) templates.set(member.uid, { data: hbData, combatSheet: null });
-      else if (member.homebrewId) throw Error(`No encontré «${member.name}» en tus criaturas homebrew.`);
-      else if (member.monsterId) {
-        const m = MonsterUI.byId(member.monsterId);
-        if (m && typeof BestiaryBlocks !== 'undefined' && BestiaryBlocks.qualifies(m)) {
-          templates.set(member.uid, {
-            data: BestiaryBlocks.toCreature(m),
-            combatSheet: { temp: true, monsterId: m.id },
-          });
-        }
-      }
+      if (member.npcId) continue;
+      const monster = memberMonster(member);
+      const block = monster && typeof MonsterRuntime !== 'undefined' ? MonsterRuntime.blockFor(monster) : null;
+      monsters.set(member.uid, { monster, block });
     }
-    if (templates.size) await OfficialContent.ready();
     if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
     const npcs = new Map(members.filter(m => m.npcId).map(m => [m.npcId, DmFriendlyUI.rowFor(m.npcId)]));
     const active = party.encounter?.active;
@@ -369,13 +377,7 @@ const Encounters = (() => {
       }
       for (const [name, ms] of groups) {
         const pending = ms.filter(m => !progress.names.has(m.uid));
-        const names = pending.length
-          ? await MonsterUI.claimNames(
-              name,
-              pending.length,
-              ms.some(m => templates.has(m.uid)),
-            )
-          : [];
+        const names = pending.length ? await MonsterUI.claimNames(name, pending.length) : [];
         pending.forEach((m, i) => progress.names.set(m.uid, names[i]));
         for (const m of ms) {
           if (progress.links.has(m.uid)) {
@@ -384,42 +386,21 @@ const Encounters = (() => {
           }
           if (campaign.id !== current) throw Error('Volvé a abrir la mesa de este encuentro.');
           const name = progress.names.get(m.uid);
-          const template = templates.get(m.uid);
-          if (template) {
-            let row = progress.sheets.get(m.uid);
-            if (!row) {
-              const sheet = HomebrewEnemyUI.sheetFor(template.data, campaign, {
-                name: name.slice(0, 100),
-                hp: m.hp,
-                ...(template.combatSheet ? { combatSheet: template.combatSheet } : {}),
-              });
-              row = await HomebrewEnemyUI.createSheet(campaign, sheet);
-              progress.sheets.set(m.uid, row);
-            }
-            const link = {
-              stage: 'enc:' + enc.id + ':' + m.uid,
-              combatantId: await DmFriendlyUI.addToTracker(row.id, false, row),
-              npcId: row.id,
-              label: initials(row.name),
-              appearance: BoardCore.blockTokenAppearance(row.data.block, { raceModel: true }),
-            };
-            progress.links.set(m.uid, link);
-            await linkMember(m.uid, link);
-            continue;
-          }
-          const block = m.monsterId && MonsterUI.byId(m.monsterId);
+          const { monster, block } = monsters.get(m.uid) || {};
           const added = await Cloud.addCombatant(
             current,
             { kind: 'monster', name, init: d20() + (m.initMod || 0), tiebreak: m.initMod || 0 },
-            block
-              ? MonsterUI.profile(block, m.hp)
-              : { hp: m.hp, max_hp: m.hp, ac: m.ac, saves: m.saves || {}, monster_id: m.monsterId || null },
+            memberProfile(m, monster, block),
           );
+          // Las criaturas homebrew llevan su miniatura (modelo o figura de su raza) a la ficha del mapa.
+          const appearance =
+            block && monster?.homebrew ? BoardCore.blockTokenAppearance(block, { raceModel: true }) : null;
           const link = {
             stage: 'enc:' + enc.id + ':' + m.uid,
             combatantId: added.id,
             name,
             label: initials(name),
+            ...(appearance ? { appearance } : {}),
           };
           progress.links.set(m.uid, link);
           await linkMember(m.uid, link);

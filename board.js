@@ -618,6 +618,8 @@
                 name: c.name,
                 size: modelFootprint(c.name),
                 hidden: c.hidden,
+                // Criatura homebrew sin ficha: su miniatura y su tamaño salen del bloque.
+                ...(H.combatantAppearance?.(c) || {}),
               };
           const occupied = [...on, ...rows];
           const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, spec.size);
@@ -2642,8 +2644,12 @@
     const aim = aimed || { x: cell.x + 0.5, y: cell.y + 0.5 };
     const tokens = visibleTokens();
     const actorId = H.actorId?.();
+    // El DM apunta por un monstruo sin ficha: el lanzador es la ficha del mapa de ese combatiente.
+    const casterCombatant = H.castCaster?.();
     const me = tokens.find(
-      t => actorId && (t.character_id === actorId || (dmEnemyActor() && t.combatant_id === actorId)),
+      t =>
+        (actorId && (t.character_id === actorId || (dmEnemyActor() && t.combatant_id === actorId))) ||
+        (casterCombatant && t.combatant_id === casterCombatant),
     );
     const legacy = Rules.spellImpact(sp, slot).area;
     const shape = Spells.areaFor(sp, slot, legacy);
@@ -9697,7 +9703,7 @@
       if (H.cast) {
         const spells = H.spells();
         html = spells.length
-          ? `<label class="field">Conjuro de tu ficha<select data-action="bd-sheet-spell">${spells.map(sp => `<option value="${esc(sp.id)}" ${sp.id === S.sheetSpell ? 'selected' : ''}>${esc(sp.name)}</option>`).join('')}</select></label>`
+          ? `<label class="field">${esc(H.castLabel?.() || 'Conjuro de tu ficha')}<select data-action="bd-sheet-spell">${spells.map(sp => `<option value="${esc(sp.id)}" ${sp.id === S.sheetSpell ? 'selected' : ''}>${esc(sp.name)}</option>`).join('')}</select></label>`
           : '<p>Tu ficha no tiene conjuros disponibles.</p>';
         if (activeSpiritualWeapon())
           html += button(weaponAim ? 'Cancelar ataque del arma' : 'Atacar con arma espiritual', 'weapon-swing');
@@ -12427,6 +12433,26 @@
     smiteStrike,
     spellHit,
     undoPose,
+    // Termina el apuntado de un conjuro o acción y vuelve a mover fichas.
+    stopAim: () => {
+      if (!mounted) return;
+      cancelSceneAim();
+      if (S.tool === 'scene') S.tool = 'move';
+      hint('');
+      tools();
+      panel();
+      S.dirty = true;
+    },
+    // Fichas de encuentros preparados («enc:…») para elegir cuál lanzar al empezar el combate.
+    preparedTokens: () => ({
+      mapId: S.mapId,
+      tokens: S.tokens
+        .filter(t => String(t.stage || '').startsWith('enc:'))
+        .map(t => ({ map_id: t.map_id, stage: t.stage })),
+    }),
+    // ¿La ficha de este combatiente está en el mapa activo que se ve?
+    hasCombatantToken: id =>
+      Boolean(shown && S.mapId && S.mapId === activeId() && mapTokens().some(t => t.combatant_id === id && !t.away)),
     aimSpell: id => {
       S.sheetSpell = id;
       const visual = Spells.visualId(activeSpell() || { id });

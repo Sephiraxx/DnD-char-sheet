@@ -1125,16 +1125,33 @@
         .single(),
     );
     if (secret) {
-      const { damage_traits, ...stats } = secret;
-      const row = { combatant_id: added.id, campaign_id: campaignId, ...stats };
-      const result = await c.from('combatant_secrets').insert(damage_traits ? { ...row, damage_traits } : row);
-      check(
-        damage_traits && /damage_traits/i.test(result.error?.message || '')
-          ? await c.from('combatant_secrets').insert(row)
-          : result,
-      );
+      // damage_traits (029) y state (038) son opcionales: una base sin esas migraciones guarda el resto.
+      const { damage_traits, state, ...stats } = secret;
+      let row = {
+        combatant_id: added.id,
+        campaign_id: campaignId,
+        ...stats,
+        ...(damage_traits ? { damage_traits } : {}),
+        ...(state ? { state } : {}),
+      };
+      let result = await c.from('combatant_secrets').insert(row);
+      for (const column of ['state', 'damage_traits']) {
+        if (!(column in row) || !new RegExp(column, 'i').test(result.error?.message || '')) continue;
+        const { [column]: _omit, ...rest } = row;
+        row = rest;
+        result = await c.from('combatant_secrets').insert(row);
+      }
+      check(result);
     }
     return added;
+  }
+  // Estado del monstruo sin ficha (migración 038).
+  async function updateMonsterState(id, state) {
+    const result = await (await api()).from('combatant_secrets').update({ state }).eq('combatant_id', id);
+    const message = result.error?.message || '';
+    if (/\bstate\b/i.test(message) && /column|schema/i.test(message))
+      throw Error('Aplicá la migración 038_monster_state.sql para guardar los usos de los monstruos.');
+    check(result);
   }
   async function linkBoardMonster(id, profile) {
     const result = await (await api()).rpc('link_board_monster', { p_token: id, p_profile: profile });
@@ -1510,7 +1527,13 @@
           );
         continue;
       }
-      const patch = { combatant_id: l.combatantId, name: l.name, label: l.label, hidden: !!l.hidden };
+      const patch = {
+        combatant_id: l.combatantId,
+        name: l.name,
+        label: l.label,
+        hidden: !!l.hidden,
+        ...(l.appearance || {}),
+      };
       const dropOthers = async keep => {
         if (!keep.length) return;
         let q = c.from('map_tokens').delete().eq('campaign_id', campaignId).eq('combatant_id', l.combatantId);
@@ -1740,6 +1763,7 @@
     updateCombatant,
     updateEncounter,
     updateSecret,
+    updateMonsterState,
     removeCombatant,
     advanceTurn,
     setInitiativeOrder,
