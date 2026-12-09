@@ -965,7 +965,8 @@
             !['auto', 'str', 'dex', 'con', 'int', 'wis', 'cha'].includes(x.attack.ability) ||
             !['auto', true, false].includes(x.attack.proficient) ||
             !int(x.attack.magic, -5, 10) ||
-            !txt(x.attack.extra, 60)))
+            !txt(x.attack.extra, 60) ||
+            (root.MagicItems && !root.MagicItems.validFx(x.attack))))
       )
         fail();
     if (new Set(o.inventory.map(x => x.id)).size !== o.inventory.length) fail();

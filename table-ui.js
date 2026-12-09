@@ -459,6 +459,8 @@ const TableUI = (() => {
           (p.magicMissile || (p.attack && p.attack.natural !== 20 && p.attack.total < R.stats(state).ac))
         )
           return 'Escudo evitó el daño.';
+        const brooch = p.magicMissile && MagicItems.spellImmune(state, 'magic-missile');
+        if (brooch) return `${brooch.name}: sos inmune a Proyectil mágico.`;
         if (state.hp === null) return 'Daño del DM pendiente: confirmá tus PG actuales.';
         const parts = Defenses.partsOf(p),
           raw = parts.reduce((t, x) => t + n(x.amount), 0),
@@ -1333,6 +1335,7 @@ const TableUI = (() => {
       campaignId: () => link()?.campaignId,
       characterId: () => link()?.characterId,
       receiveCommands: () => catchUpCommands(),
+      party: () => party,
     });
     Object.assign(actions, {
       // Desde el resumen de fin de sesión: lleva a «Tu acceso» en Mesa.
