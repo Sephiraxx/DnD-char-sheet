@@ -219,7 +219,7 @@ async function hiddenTabSync(browser, base, errors) {
     await page.locator('#player-screen-party .screen-roster li').waitFor();
     await page.waitForFunction(
       () =>
-        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 10000),
+        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 30000),
     );
     await page.waitForTimeout(350);
     const visibleState = await page.evaluate(() => ({
@@ -238,7 +238,7 @@ async function hiddenTabSync(browser, base, errors) {
       window.__db.token.y = 5;
       window.__db.token.updated_at = '2026-01-02T00:00:00.000Z';
     });
-    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.evaluate(() => window.__fireLongTimers(30000));
     await page.waitForTimeout(350);
     await page.locator('#player-screen-party meter[value="9"]').waitFor();
     const afterSubscribeReads = await page.evaluate(() => ({ ...window.__reads }));
@@ -267,7 +267,7 @@ async function hiddenTabSync(browser, base, errors) {
     await page.goto(base + 'board.html#mesa-oculta');
     await page.waitForFunction(
       () =>
-        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 10000),
+        window.Board?._state().tokens.length === 1 && [...window.__longTimers.values()].some(t => t.delay === 30000),
     );
     await page.waitForTimeout(350);
     await page.evaluate(() => window.__setHidden(true));
@@ -276,7 +276,7 @@ async function hiddenTabSync(browser, base, errors) {
       worker: !!window.__clientOptions?.realtime?.worker,
       hasResyncTimer: [...window.__longTimers.values()].some(t => t.delay === 20000),
     }));
-    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.evaluate(() => window.__fireLongTimers(30000));
     await page.waitForTimeout(350);
     const after = await page.evaluate(() => ({ ...window.__reads }));
     check(
@@ -300,7 +300,7 @@ async function hiddenTabSync(browser, base, errors) {
         (
           (document.querySelector('#main')?.textContent || '') +
           (document.querySelector('#breadcrumb')?.textContent || '')
-        ).includes('Mesa oculta') && [...window.__longTimers.values()].some(t => t.delay === 10000),
+        ).includes('Mesa oculta') && [...window.__longTimers.values()].some(t => t.delay === 30000),
     );
     await page.waitForTimeout(350);
     await page.evaluate(() => window.__setHidden(true));
@@ -309,7 +309,7 @@ async function hiddenTabSync(browser, base, errors) {
       worker: !!window.__clientOptions?.realtime?.worker,
       hasResyncTimer: [...window.__longTimers.values()].some(t => t.delay === 20000),
     }));
-    await page.evaluate(() => window.__fireLongTimers(10000));
+    await page.evaluate(() => window.__fireLongTimers(30000));
     await page.waitForTimeout(350);
     const after = await page.evaluate(() => ({ ...window.__reads }));
     check(

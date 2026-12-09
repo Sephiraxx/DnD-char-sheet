@@ -206,6 +206,7 @@ async function open(id) {
         if (id === current) return onChange(table, payload);
       },
       { role: 'dm' },
+      { stamp: () => ({ party, feed }) },
     );
     if (id !== current) return stop();
     unsubscribe = stop;
