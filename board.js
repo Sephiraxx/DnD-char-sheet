@@ -298,7 +298,7 @@
     S.isDM = !TV && S.party.campaign.dm_id === S.me.id && !H.actorId;
     if (PLAYER_SCREEN) {
       renderPlayerScreen();
-      await Cloud.subscribe(id, onParty, null, { whileHidden: true });
+      await Cloud.subscribe(id, onParty, null, { whileHidden: true, stamp: () => ({ party: S.party }) });
     }
     if (TV) S.asPlayer = true;
     document.body.classList.toggle('board-tv', TV);
@@ -328,7 +328,7 @@
     S.channel = channel;
     casting?.connectionChanged();
     // Dentro de la ficha o la pantalla del DM, la página ya escucha la mesa y avisa con Board.onParty.
-    if (STANDALONE && !PLAYER_SCREEN) await Cloud.subscribe(S.id, onParty);
+    if (STANDALONE && !PLAYER_SCREEN) await Cloud.subscribe(S.id, onParty, null, { stamp: () => ({ party: S.party }) });
     await refreshPrepared();
     if (S.isDM && !TV) ensureTokens();
     turnChanged();
