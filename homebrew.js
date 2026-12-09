@@ -447,7 +447,7 @@
     };
   }
   function cleanDefenses(v) {
-    object(v, ['resist', 'immune', 'vulnerable', 'conditions', 'magicBypass'], 'las defensas');
+    object(v, ['resist', 'immune', 'vulnerable', 'conditions', 'magicBypass', 'silverBypass'], 'las defensas');
     const types = key => [
       ...new Set(
         array(v[key] ?? [], 0, 13, key).map(t => {
@@ -468,6 +468,7 @@
         ),
       ],
       magicBypass: boolean(v.magicBypass ?? false, 'la resistencia al daño mágico'),
+      ...(boolean(v.silverBypass ?? false, 'la resistencia al daño plateado') ? { silverBypass: true } : {}),
     };
   }
   const RESIST_ES = Object.fromEntries(
@@ -891,6 +892,7 @@
           vulnerable: old.vulnerable,
           conditions: conditionList(d.cimm),
           magicBypass: (old.weapon || []).some(a => a.kind === 'resist' && a.nonmagical),
+          silverBypass: (old.weapon || []).some(a => a.kind === 'resist' && a.silver),
         }),
     };
   }

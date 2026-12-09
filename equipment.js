@@ -318,7 +318,7 @@ const Equipment = (() => {
       warnings.push(
         'Falta competencia con la armadura o el escudo: desventaja en pruebas, salvaciones y ataques con FUE/DES; no podés lanzar conjuros. Si un rasgo te la concede, registrá esa excepción.',
       );
-    const mithral = armorRow?.magic?.id === 'mithral-armor';
+    const mithral = armorRow?.magic?.id === 'mithral-armor' || armorRow?.magic?.noArmorPenalty === true;
     if (worn?.stealth && !mithral) warnings.push('Esta armadura impone desventaja en Sigilo.');
     const speedPenalty =
       worn?.strength > Number(Rules.scores(s).str) &&

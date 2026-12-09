@@ -437,7 +437,7 @@
   function stats(s) {
     if (root.Classes) {
       const value = root.Classes.stats(s);
-      if (root.Effects?.active(s, 'shield')) value.ac += 5;
+      value.ac += root.Effects?.acBonus?.(s) || 0;
       return value;
     }
     let p = prof(s.level),
@@ -445,8 +445,8 @@
     return {
       prof: p,
       mods: m,
-      maxHP: Math.max(1, s.hpBase + s.level * m.con),
-      ac: s.acBase + m.dex + s.acBonus,
+      maxHP: Math.max(1, s.hpBase + s.level * m.con) + (root.Effects?.maxHpBonus?.(s) || 0),
+      ac: s.acBase + m.dex + s.acBonus + (root.Effects?.acBonus?.(s) || 0),
       dc: 8 + p + m.cha,
       attack: p + m.cha,
       inspirationMax: Math.max(1, m.cha),
@@ -619,7 +619,8 @@
       (root.SubclassFX?.saveProfs(s) || []).includes(a)
         ? prof(totalLevel(s))
         : 0) +
-      (root.SubclassFX?.saves(s) || []).reduce((t, x) => t + x.value, 0)
+      (root.SubclassFX?.saves(s) || []).reduce((t, x) => t + x.value, 0) +
+      (root.Effects?.saveBonus?.(s) || 0)
     );
   }
   function allSpells(s) {
@@ -965,7 +966,8 @@
             !['auto', 'str', 'dex', 'con', 'int', 'wis', 'cha'].includes(x.attack.ability) ||
             !['auto', true, false].includes(x.attack.proficient) ||
             !int(x.attack.magic, -5, 10) ||
-            !txt(x.attack.extra, 60)))
+            !txt(x.attack.extra, 60) ||
+            (root.MagicItems && !root.MagicItems.validFx(x.attack))))
       )
         fail();
     if (new Set(o.inventory.map(x => x.id)).size !== o.inventory.length) fail();

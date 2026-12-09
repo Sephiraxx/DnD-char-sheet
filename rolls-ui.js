@@ -50,6 +50,7 @@ const RollUI = (() => {
       const out = ['Paralizado', 'Aturdido', 'Inconsciente', 'Petrificado'].find(has);
       if (out && ['str', 'dex'].includes(ability)) autoFail = out;
     }
+    adv.push(...(globalThis.Effects?.saveAdvantages?.(s, kind, ability) || []));
     return combine(adv, dis, autoFail);
   }
   function combine(adv, dis, autoFail = '', extra = []) {
@@ -91,8 +92,9 @@ const RollUI = (() => {
       return b.skills.map(id => R.skills.find(x => x[0] === id)?.[1] || id).join(', ');
     return KIND_LABEL[b.kind] || KIND_LABEL.any;
   }
-  // Dados que sirven para esta tirada. kind: 'check' | 'save' | 'attack'; skill: id de habilidad si aplica.
+  // Dados que sirven para esta tirada. kind: 'check' | 'save' | 'attack' | 'death'; skill: id de habilidad si aplica.
   function bonusOptions(kind, skill = '', subject = state) {
+    if (kind === 'death') return [];
     return (subject.bonusDice || []).filter(
       b =>
         b.kind === 'any' ||
@@ -101,8 +103,14 @@ const RollUI = (() => {
   }
   function bonusFields(kind, skill, subject = state) {
     const list = bonusOptions(kind, skill, subject);
-    return list.length
-      ? `<fieldset class="bonus-dice"><legend>Dados del DM</legend>${list
+    const bondActive =
+      ['attack', 'check', 'save', 'death'].includes(kind) && globalThis.Effects?.emboldeningBondActive?.(subject);
+    const bondFree = bondActive && globalThis.Effects?.emboldeningBondAvailable?.(subject);
+    const bondHtml = bondActive
+      ? `<div class="bonus-die"><label class="ui-chip dialog-chip-check"><input type="checkbox" name="bondDie" value="1" ${bondFree ? '' : 'disabled'}>Sumar 1d4 · Vínculo alentador${bondFree ? ' · una vez por turno' : ' · ya usado este turno'}</label>${bondFree ? '<label class="physical-die"><span class="visually-hidden">Mi d4 de Vínculo</span><input type="number" name="bondOwn" min="1" max="4" inputmode="numeric" placeholder="d4" title="Si lo tiraste en la mesa"></label>' : ''}</div>`
+      : '';
+    return list.length || bondHtml
+      ? `<fieldset class="bonus-dice"><legend>${list.length ? 'Dados del DM' : 'Vínculo alentador'}</legend>${bondHtml}${list
           .map(
             b =>
               `<div class="bonus-die"><label class="ui-chip dialog-chip-check"><input type="checkbox" name="bonusDie" value="${htmlEsc(b.id)}">Sumar d${b.die}${b.reason ? ' · ' + htmlEsc(b.reason) : ''}</label><label class="physical-die"><span class="visually-hidden">Mi d${b.die}</span><input type="number" name="bonusOwn-${htmlEsc(b.id)}" min="1" max="${b.die}" inputmode="numeric" placeholder="d${b.die}" title="Si lo tiraste en la mesa"></label></div>`,
@@ -115,7 +123,18 @@ const RollUI = (() => {
   function readBonus(fd, subject = state, random = sides => roll(sides)[0]) {
     const ids = fd.getAll('bonusDie'),
       parts = [];
+    if (fd.has('bondDie') && globalThis.Effects?.emboldeningBondAvailable?.(subject)) {
+      const own = fd.get('bondOwn');
+      let v;
+      if (own !== null && own !== '') {
+        v = Number(own);
+        if (!Number.isInteger(v) || v < 1 || v > 4) throw Error('Tu d4 de Vínculo alentador va de 1 a 4.');
+      } else v = random(4);
+      parts.push({ die: 4, value: v, bond: true });
+      ids.push('__emboldening-bond__');
+    }
     for (const id of ids) {
+      if (id === '__emboldening-bond__') continue;
       const b = (subject.bonusDice || []).find(x => x.id === id);
       if (!b) continue;
       const own = fd.get('bonusOwn-' + id);
@@ -128,12 +147,15 @@ const RollUI = (() => {
     }
     return {
       total: parts.reduce((a, p) => a + p.value, 0),
-      text: parts.map(p => ` + d${p.die} (${p.value})`).join(''),
+      text: parts.map(p => (p.bond ? ` + d4 (${p.value}) [Vínculo]` : ` + d${p.die} (${p.value})`)).join(''),
       ids,
     };
   }
   const spendBonus = (s, ids) => {
-    if (ids?.length) s.bonusDice = (s.bonusDice || []).filter(b => !ids.includes(b.id));
+    if (!ids?.length) return;
+    if (ids.includes('__emboldening-bond__')) globalThis.Effects?.markEmboldeningBondUsed?.(s);
+    const dieIds = ids.filter(id => id !== '__emboldening-bond__');
+    if (dieIds.length) s.bonusDice = (s.bonusDice || []).filter(b => !dieIds.includes(b.id));
   };
 
   // Bloque reutilizable: ventaja, Inspiración del DM, dados del DM y dado físico.
@@ -339,7 +361,7 @@ const RollUI = (() => {
             (editableBonus
               ? inputField('Modificador', 'checkMod', bonus, 'number', 'min="-100" max="100" required')
               : ''),
-          { kind: creature || kind === 'death' ? '' : kind, skill, actor: subject, subject },
+          { kind: creature ? '' : kind, skill, actor: subject, subject },
         ) +
         UIDialog.section(`${min ? `<div class="dialog-spread">${UIDialog.note('Lengua de plata: un d20 menor que ' + min + ' cuenta como ' + min)}${UIDialog.help('Lengua de plata', 'El mínimo se aplica al d20 que conservás, antes de sumar tus bonos.')}</div>` : ''}
         ${mods.autoFail ? UIDialog.note('Podés registrar la falla sin tirar.') : ''}
@@ -392,10 +414,13 @@ const RollUI = (() => {
       let mode = fd.get('adv');
       if (fd.has('heroic')) mode = mode === 'dis' ? '' : 'adv';
       const own = fd.get('myD20');
-      const dice = fd.getAll('bonusDie').map(id => {
-        const die = subject.bonusDice?.find(d => d.id === id)?.die;
-        return fd.get('bonusOwn-' + id) || 'd' + die;
-      });
+      const dice = [
+        ...(fd.has('bondDie') ? [fd.get('bondOwn') || 'd4'] : []),
+        ...fd.getAll('bonusDie').map(id => {
+          const die = subject.bonusDice?.find(d => d.id === id)?.die;
+          return fd.get('bonusOwn-' + id) || 'd' + die;
+        }),
+      ];
       form.querySelector('[data-d20-bonus]').textContent = fmt(score);
       form.querySelector('[data-d20-result]').textContent =
         `${own ? (min && Number(own) < min ? own + ' → ' + min : own) : mode === 'adv' ? 'Mayor de 2d20' : mode === 'dis' ? 'Menor de 2d20' : '1d20'} ${fmt(score)}${dice.length ? ' + ' + dice.join(' + ') : ''}`;
@@ -427,8 +452,7 @@ const RollUI = (() => {
             toast('Mantenés la concentración (' + r.total + ').');
           } else {
             commit('Concentración perdida', s => {
-              s.concentration = null;
-              Combat.data(s).checks = [];
+              Combat.endConcentration(s);
             });
             toast('Perdiste la concentración (' + r.total + ').');
           }
@@ -535,6 +559,32 @@ const RollUI = (() => {
       };
     if (['dimension', 'dimension-door'].includes(sp.id))
       return { dice: '', notes: [], attack: false, save: '', types: '', heal: false };
+    if (sp.id === 'hunters-mark' || sp.id === 'hex')
+      return {
+        dice: '',
+        notes: [
+          sp.id === 'hunters-mark'
+            ? 'Marca del cazador: tus ataques con arma contra el objetivo suman 1d6 del tipo del arma.'
+            : 'Maleficio: tus impactos de ataque contra el objetivo suman 1d6 de daño necrótico.',
+        ],
+        attack: false,
+        save: '',
+        saveName: '',
+        types: '',
+        heal: false,
+      };
+    if (sp.id === 'sanctuary')
+      return {
+        dice: '',
+        notes: [
+          'Quien ataque o dirija un conjuro dañino contra el protegido salva Sabiduría contra tu CD o cambia de objetivo.',
+        ],
+        attack: false,
+        save: '',
+        saveName: '',
+        types: '',
+        heal: false,
+      };
     const noDamageSave = {
       bane: ['cha', 'Carisma'],
       hold: ['wis', 'Sabiduría'],
@@ -611,7 +661,30 @@ const RollUI = (() => {
       notes,
     };
   }
+  const SELF_ROLLABLE_BUFFS = new Set([
+    'aid',
+    'heroism',
+    'sanctuary',
+    'warding-bond',
+    'beacon-of-hope',
+    'aura-of-purity',
+    'greater-restoration',
+  ]);
   const isBuff = sp => {
+    if (
+      [
+        'hunters-mark',
+        'hex',
+        'sanctuary',
+        'warding-bond',
+        'aid',
+        'heroism',
+        'beacon-of-hope',
+        'aura-of-purity',
+        'rarys-telepathic-bond',
+      ].includes(sp.id)
+    )
+      return true;
     if (sp.homebrew && !sp.dice && !sp.attackKind?.length && !sp.saveAbility?.length) return true;
     const rounds = Effects.roundsFrom(sp.duration);
     return (
@@ -621,6 +694,8 @@ const RollUI = (() => {
   };
   const rollable = sp => {
     if (sp.id === 'thunderous-smite') return false; // Su daño se tira con el arma que impacta.
+    if (SELF_ROLLABLE_BUFFS.has(sp.id)) return true;
+    if (sp.id === 'hunters-mark' || sp.id === 'hex') return Boolean(TableUI.link());
     const i = spellInfo(sp, sp.level);
     return Boolean(i.attack || i.save || i.dice || (TableUI.link() && isBuff(sp)));
   };
@@ -650,7 +725,11 @@ const RollUI = (() => {
       if (sp.target === 'multi') return (sp.targets ?? 2) + Math.max(0, slot - sp.level) * (sp.targetsPerSlot ?? 0);
     }
     if (['scatter', 'steel-wind-strike'].includes(sp.id)) return 5;
-    if (sp.id === 'vortex-warp') return 1;
+    if (sp.id === 'rarys-telepathic-bond') return 8;
+    if (
+      ['vortex-warp', 'hunters-mark', 'hex', 'sanctuary', 'warding-bond', 'otilukes-resilient-sphere'].includes(sp.id)
+    )
+      return 1;
     if (R.spellImpact(sp).area) return Infinity;
     const t = [sp.range, sp.brief, sp.text]
       .filter(Boolean)
@@ -715,7 +794,7 @@ const RollUI = (() => {
       return (
         '<p class="small">Dardos: ' + missiles.map((dart, i) => esc(i + 1 + '. ' + dart.name)).join(' · ') + '</p>'
       );
-    if (info.attack && t.monsters.length)
+    if ((info.attack || sp.id === 'hunters-mark' || sp.id === 'hex') && t.monsters.length)
       return select(
         'Objetivo',
         'target',
@@ -725,6 +804,25 @@ const RollUI = (() => {
         ],
         first,
       );
+    if (sp.id === 'greater-restoration')
+      return (
+        `<fieldset class="target-list" data-max="1"><legend>Objetivo (uno solo)</legend>${who('self', 'Vos (' + state.name + ')', true)}${t.allies.map(a => who('pc:' + a.characterId, a.name)).join('')}</fieldset>` +
+        select(
+          'Efecto a terminar',
+          'restoration',
+          [
+            ['exhaustion', 'Reducir agotamiento en 1 nivel'],
+            ['Hechizado', 'Quitar estado: Hechizado'],
+            ['Petrificado', 'Quitar estado: Petrificado'],
+            ['other', 'Maldición / reducción de característica o PG máximos (en mesa)'],
+          ],
+          'exhaustion',
+        )
+      );
+    if (sp.id === 'warding-bond')
+      return t.allies.length
+        ? `<fieldset class="target-list" data-max="1"><legend>Aliado vinculado (uno solo)</legend>${t.allies.map(a => who('pc:' + a.characterId, a.name)).join('')}</fieldset>`
+        : '<p class="small">Tocá a otra criatura dispuesta en la mesa (+1 CA y salvaciones, resistencia a todo daño; vos recibís el mismo daño).</p>';
     // Conjuros de salvación de un objetivo (o pocos): una sola lista con el límite.
     const max = targetLimit(sp, spellSession?.slot ?? sp.level);
     const creatures = t.monsters.filter(x => !x.player);
@@ -747,7 +845,7 @@ const RollUI = (() => {
         ],
         first,
       );
-    if (info.heal || (!info.attack && !info.save && TableUI.link() && isBuff(sp)))
+    if (info.heal || (!info.attack && !info.save && isBuff(sp) && (TableUI.link() || SELF_ROLLABLE_BUFFS.has(sp.id))))
       return `<fieldset class="target-list"><legend>${info.heal ? 'A quién curás' : 'A quién afecta'}</legend>${who('self', 'Vos (' + state.name + ')', true)}${t.allies.map(a => who('pc:' + a.characterId, a.name)).join('')}</fieldset>`;
     return '';
   }
@@ -807,14 +905,7 @@ const RollUI = (() => {
     for (const from of mm.from || []) t = t.replace(new RegExp(from, 'gi'), mm.types);
     return t;
   }
-  function spell(sp, slot = sp.level, opts = {}) {
-    const info = { ...spellInfo(sp, slot) },
-      st = withOverride(spellStats(sp), opts.override),
-      ability = Classes.casting(caster(sp)).ability,
-      mod = st.mods[ability];
-    const mm = opts.mm || {};
-    info.types = opts.types || mmTypes(info, mm);
-    // Bonos de subclase a esta tirada (Discípulo de la vida, Evocación potenciada, Alma radiante…).
+  function spellAutoFx(sp, slot, info, targetIds = []) {
     const fx =
       typeof SubclassFX !== 'undefined' && (info.dice || info.attack || info.save)
         ? SubclassFX.spellBonus(state, sp, {
@@ -824,6 +915,58 @@ const RollUI = (() => {
             types: String(info.types || '').split(/,\s*|\s+y\s+/),
           })
         : [];
+    if (info.attack && typeof Effects !== 'undefined') {
+      const hex = Effects.attackRiders?.(state, { kind: 'spell', target: targetIds[0] || null })?.[0];
+      if (hex)
+        fx.push({
+          id: 'hex',
+          label: hex.label,
+          value: 0,
+          dice: hex.dice,
+          type: hex.type,
+          max: false,
+          optional: true,
+          checked: hex.checked,
+          once: false,
+          available: true,
+          note: '',
+        });
+    }
+    if (info.heal && typeof Effects !== 'undefined') {
+      const targetSelf = !targetIds.length || targetIds.includes('self');
+      const targetAllies = targetIds.filter(x => x.startsWith('pc:')).map(x => x.slice(3));
+      const beacon =
+        (targetSelf && Effects.maxHealing?.(state)) ||
+        (state.concentration === 'beacon-of-hope' &&
+          (targetAllies.length
+            ? state.sharedConcentration?.spell === 'beacon-of-hope' &&
+              targetAllies.some(id => state.sharedConcentration.targets.includes(id))
+            : !targetSelf || Effects.maxHealing?.(state)));
+      if (beacon && !fx.some(b => b.max))
+        fx.push({
+          id: 'beacon-of-hope',
+          label: 'Faro de esperanza (máximo)',
+          value: 0,
+          dice: '',
+          max: true,
+          optional: true,
+          checked: true,
+          once: false,
+          available: true,
+          note: '',
+        });
+    }
+    return fx;
+  }
+  function spell(sp, slot = sp.level, opts = {}) {
+    const info = { ...spellInfo(sp, slot) },
+      st = withOverride(spellStats(sp), opts.override),
+      ability = Classes.casting(caster(sp)).ability,
+      mod = st.mods[ability];
+    const mm = opts.mm || {};
+    info.types = opts.types || mmTypes(info, mm);
+    // Bonos de subclase a esta tirada (Discípulo de la vida, Evocación potenciada, Alma radiante…).
+    const fx = spellAutoFx(sp, slot, info);
     spellSession = {
       sp,
       info,
@@ -1113,18 +1256,22 @@ const RollUI = (() => {
       sum = rolls.reduce((a, b) => a + b, 0);
       fxText.push(fx.find(b => b.max).label);
     }
+    let hexSum = 0;
     for (const b of fx) {
       if (b.max) continue;
       let add = b.value || 0;
       if (b.dice) {
         const [n, sides] = b.dice.split('d').map(Number),
           got = roll(sides, n * (spellSession.crit ? 2 : 1));
-        add += got.reduce((a, v) => a + v, 0);
+        const partSum = got.reduce((a, v) => a + v, 0);
+        add += partSum;
+        if (b.id === 'hex') hexSum += partSum;
         each.push(...got.map(v => ({ die: sides, v })));
         fxText.push(`${b.label}: ${got.join('+')}${b.value ? ' ' + sign(b.value) : ''}`);
       } else fxText.push(`${b.label} ${sign(b.value)}`);
       sum += add;
     }
+    spellSession.hexAmount = hexSum;
     commit('Tirada de ' + (info.heal ? 'curación' : 'daño') + ': ' + sp.name, s => {
       Combat.takeRoll(s, ...spellKeys().dmg);
       for (const b of fx) if (b.once) SubclassFX.markOnce(s, b.id);
@@ -1206,7 +1353,7 @@ const RollUI = (() => {
       level: slot,
       caster: link.characterId,
       concentration: sp.concentration,
-      rounds: Effects.roundsFrom(sp.duration),
+      rounds: Effects.spellRounds(sp, slot),
       castId: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2),
     };
     Cloud.broadcastSpellTargets(link.campaignId, kinds, ids, spell).catch(() =>
@@ -1219,7 +1366,15 @@ const RollUI = (() => {
       st = withOverride(spellStats(sp), session.override),
       who = chosen(fd),
       t = TableUI.targets();
-    const parts = spellDamageParts(info, total, dice, session.crit);
+    const parts =
+      spellDamageParts(info, total, dice, session.crit) ||
+      (session.hexAmount > 0 && Defenses.normalize(info.types) !== 'necrotic'
+        ? [
+            { amount: Math.max(0, total - session.hexAmount), type: Defenses.normalize(info.types), magical: true },
+            { amount: session.hexAmount, type: 'necrotic', magical: true },
+          ]
+        : undefined);
+    session.hexAmount = 0;
     if (sp.id === 'magic-missile' && session.placement?.missiles?.length) {
       const missiles = session.placement.missiles;
       const assignments = new Map();
@@ -1382,39 +1537,116 @@ const RollUI = (() => {
   }
   // Conjuros sin dados (Bendición…): efecto con duración para cada objetivo elegido.
   async function applyEffect(session = spellSession, form) {
-    const { sp } = session,
+    const { sp, slot } = session,
       fd = form || new FormData(document.getElementById('dialog-form')),
-      who = chosen(fd),
       t = TableUI.targets(),
-      rounds = Effects.roundsFrom(sp.duration);
+      rounds = Effects.spellRounds(sp, slot);
+    if (sp.id === 'hunters-mark' || sp.id === 'hex') {
+      const id = fd.get('target') || '';
+      const foe = t.monsters.find(m => m.id === id);
+      commit('Objetivo marcado: ' + (foe?.name || sp.name), s =>
+        Effects.setMarkTarget(s, { targetId: id || null, targetName: foe?.name || '' }),
+      );
+      if (!form) projectTargets(fd);
+      if (form) return [foe?.name || 'objetivo'];
+      logLine(
+        `<b>${esc(sp.name)}</b>${foe ? ' sobre ' + esc(foe.name) : ''}${rounds ? ' · ' + esc(Effects.remaining({ rounds })) : ''}.`,
+        'damage',
+      );
+      return;
+    }
+    if (sp.id === 'greater-restoration') {
+      const who = chosen(fd);
+      const choice = fd.get('restoration') || 'other';
+      if (!who.length) throw Error('Elegí un objetivo.');
+      const names = [];
+      for (const w of who) {
+        if (w === 'self') {
+          let note = '';
+          commit('Restablecimiento mayor', s => {
+            note = Effects.applyGreaterRestoration(s, choice);
+          });
+          names.push('vos' + (note ? ' (' + note + ')' : ''));
+        } else {
+          const id = w.slice(3);
+          const label =
+            choice === 'exhaustion'
+              ? 'Agotamiento reducido en 1'
+              : choice === 'other'
+                ? 'Restablecimiento mayor (en mesa)'
+                : 'Quitar ' + choice;
+          if (choice !== 'other') {
+            await TableUI.sendTo(id, 'effect', {
+              name: sp.name,
+              spell: 'greater-restoration',
+              data: { restore: choice },
+            });
+          }
+          names.push((t.allies.find(a => a.characterId === id)?.name || 'aliado') + ' · ' + label);
+        }
+      }
+      if (form) return names;
+      logLine(`<b>${esc(sp.name)}</b> aplicado a ${esc(names.join(', '))}.`, 'damage');
+      return;
+    }
+    const who = chosen(fd);
     if (!form) checkTargets(fd);
     if (!who.length) throw Error('Elegí al menos un objetivo.');
     if (!form) projectTargets(fd);
     const names = [],
       l = TableUI.link(),
       // Con concentración, el efecto de los aliados queda ligado a la tuya.
-      link = l && sp.concentration ? l.characterId + ':' + sp.id : null,
+      link = l && (sp.concentration || sp.id === 'warding-bond') ? l.characterId + ':' + sp.id : null,
       allies = who.filter(w => w !== 'self').map(w => w.slice(3));
-    if (link && allies.length && state.concentration === sp.id)
+    if (link && allies.length && sp.concentration && state.concentration === sp.id)
       commit('Concentración compartida: ' + sp.name, s => {
         s.sharedConcentration = { spell: sp.id, name: sp.name + ' (de ' + state.name + ')', targets: allies };
       });
-    for (const w of who)
+    const ability = Classes.casting(caster(sp)).ability,
+      st = spellStats(sp),
+      castMod = Math.max(0, st.mods[ability] || 0);
+    const effectData = {
+      ...(sp.id === 'aid' ? { slot: slot || sp.level, hpBonus: 5 * Math.max(1, (slot || sp.level) - 1) } : {}),
+      ...(sp.id === 'heroism' ? { tempMod: castMod } : {}),
+      ...(sp.id === 'sanctuary' ? { dc: st.dc } : {}),
+      ...(sp.id === 'warding-bond' ? { role: 'target', casterId: l?.characterId || null, casterName: state.name } : {}),
+    };
+    for (const w of who) {
       if (w === 'self') {
+        if (sp.id === 'warding-bond') continue;
         commit('Efecto: ' + sp.name, s =>
-          Effects.add(s, { name: sp.name, rounds: rounds || null, concentration: sp.concentration ? sp.id : null }),
+          Effects.applySpellEffect(s, sp, {
+            ...effectData,
+            rounds: rounds || null,
+            concentration: sp.concentration ? sp.id : null,
+          }),
         );
         names.push('vos');
       } else {
         const id = w.slice(3);
+        const allyName = t.allies.find(a => a.characterId === id)?.name || 'aliado';
+        if (sp.id === 'warding-bond') {
+          commit('Vínculo protector: ' + allyName, s =>
+            Effects.applySpellEffect(s, sp, {
+              role: 'caster',
+              targetId: id,
+              targetName: allyName,
+              rounds: rounds || 600,
+            }),
+          );
+        }
         await TableUI.sendTo(id, 'effect', {
           name: sp.name + ' (de ' + state.name + ')',
+          spell: sp.id,
+          slot: slot || sp.level,
+          data: effectData,
           rounds: rounds || null,
           from: state.name,
           ...(link ? { link } : {}),
         });
-        names.push(t.allies.find(a => a.characterId === id)?.name || 'aliado');
+        names.push(allyName);
       }
+    }
     if (form) return names;
     logLine(
       `<b>${esc(sp.name)}</b> aplicado a ${esc(names.join(', '))}${rounds ? ' · ' + esc(Effects.remaining({ rounds })) : ''}.`,
@@ -1557,6 +1789,11 @@ const RollUI = (() => {
     const keys = spellKeys(session);
     const mode = options.mode || '';
     const expression = (String(form.get('spellDice') || '').trim() || info.dice).replace(/\s+/g, '');
+    const fx = spellAutoFx(sp, slot, info, formTargets.getAll('who'));
+    const fixedFxMod = fx
+      .filter(b => !b.optional && !b.once && b.available && b.value)
+      .reduce((n, b) => n + b.value, 0);
+    const useMaxHeal = info.heal && fx.some(b => b.max && b.available && b.checked !== false);
     const damage = crit => {
       const physical = String(form.get('myDamage') || '').trim();
       if (placement?.missiles && physical) {
@@ -1565,7 +1802,7 @@ const RollUI = (() => {
           throw Error('Anotá un d4 (1–4) por dardo, separado por comas.');
         return { dice: dice.map(v => ({ die: 4, v })), total: dice.reduce((n, v) => n + v + 1, 0) };
       }
-      return boardDamageDice(expression, mod, { crit, physical, fixed: info.fixed });
+      return boardDamageDice(expression, mod + fixedFxMod, { crit, physical, fixed: info.fixed, maxHeal: useMaxHeal });
     };
     const consume = type => commit('Tirada: ' + sp.name, s => Combat.takeRoll(s, ...keys[type]));
     const playFX = options.playFX || null;
@@ -1676,6 +1913,14 @@ const RollUI = (() => {
         }
         consume('dmg');
         const rolled = damage(crit);
+        const hex = Effects.attackRiders?.(state, { kind: 'spell', target: id })?.[0];
+        let hexAdd = 0;
+        if (hex?.checked) {
+          const hexDice = roll(6, crit ? 2 : 1).map(v => ({ die: 6, v }));
+          hexAdd = hexDice.reduce((n, d) => n + d.v, 0);
+          rolled.dice = [...rolled.dice, ...hexDice];
+          rolled.total += hexAdd;
+        }
         const sharedDice = rolled.physicalDice ?? rolled.dice;
         const dmgEv = await TableUI.shareRoll(
           {
@@ -1693,9 +1938,12 @@ const RollUI = (() => {
           session.crit = crit;
           session.hitTarget = id;
           session.attack = { total, natural: r.kept };
+          session.hexAmount = hexAdd;
           await applySpellResult(formTargets, rolled.total, rolled.dice, session);
         }
-        result.rows.push(row + ' · ' + rolled.total + ' ' + info.types);
+        result.rows.push(
+          row + ' · ' + rolled.total + ' ' + info.types + (hexAdd ? ` (+${hexAdd} necrótico de Maleficio)` : ''),
+        );
       }
       if (playFX) {
         if (!anyHit) {
@@ -1889,6 +2137,21 @@ const RollUI = (() => {
             ? 'Fuera del tablero · el DM puede traer las fichas de vuelta.'
             : 'Fuera del tablero mientras dure el conjuro.',
       );
+    } else if (sp.id === 'hunters-mark' || sp.id === 'hex') {
+      const hit = placement?.hits?.[0];
+      if (hit) {
+        commit('Objetivo marcado: ' + (hit.name || sp.name), s =>
+          Effects.setMarkTarget(s, {
+            targetId: hit.combatant || hit.character || hit.token || null,
+            targetName: hit.name || '',
+            tokenId: hit.token || null,
+          }),
+        );
+      }
+      result.rows.push(
+        (hit?.name ? hit.name + ' · ' : '') +
+          (sp.id === 'hunters-mark' ? '+1d6 en tus ataques con arma' : '+1d6 necrótico en tus impactos'),
+      );
     } else if (isBuff(sp) && formTargets.getAll('who').length) {
       const names = await applyEffect(session, formTargets);
       for (const name of names)
@@ -1970,7 +2233,7 @@ const RollUI = (() => {
       half: halfOnSave(sp),
     };
   }
-  function boardDamageDice(expression, mod, { crit = false, physical = '', fixed = false } = {}) {
+  function boardDamageDice(expression, mod, { crit = false, physical = '', fixed = false, maxHeal = false } = {}) {
     if (physical !== '') {
       const n = Number(physical);
       if (!Number.isInteger(n) || n < 0 || n > 999) throw Error('Revisá la suma de tus dados.');
@@ -1985,7 +2248,7 @@ const RollUI = (() => {
     const groups = [...expression.matchAll(/(\d+)d(\d+)/g)].map(m => [Number(m[1]) * (crit ? 2 : 1), Number(m[2])]);
     if (groups.reduce((n, g) => n + g[0], 0) > 60 || groups.some(g => g[1] < 2 || g[1] > 1000))
       throw Error('Revisá la cantidad y el tamaño de los dados.');
-    const dice = groups.flatMap(([n, die]) => roll(die, n).map(v => ({ die, v })));
+    const dice = groups.flatMap(([n, die]) => (maxHeal ? Array(n).fill(die) : roll(die, n)).map(v => ({ die, v })));
     return {
       dice,
       total: Math.max(

@@ -76,12 +76,15 @@
     }
     return out;
   }
+  // Tipos cuya resistencia ignora una parte del daño (Adepto elemental, armas homebrew…).
+  const ignores = p => (Array.isArray(p.ignoreResistance) ? p.ignoreResistance.map(normalize).filter(Boolean) : []);
   function monsterDamage(traits, parts) {
     const totals = new Map();
     for (const p of parts) {
       const type = normalize(p.type);
-      const key = JSON.stringify([type, !!p.magical, !!p.silvered, !!p.adamantine]);
-      const part = totals.get(key) || { ...p, type, amount: 0 };
+      const ignore = ignores(p).includes(type);
+      const key = JSON.stringify([type, !!p.magical, !!p.silvered, !!p.adamantine, ignore]);
+      const part = totals.get(key) || { ...p, type, ignore, amount: 0 };
       part.amount += amount(p.amount);
       totals.set(key, part);
     }
@@ -97,7 +100,7 @@
             (!r.adamantine || !part.adamantine),
         );
       if (applies('immune')) return sum;
-      const damage = applies('resist') ? Math.floor(part.amount / 2) : part.amount;
+      const damage = applies('resist') && !part.ignore ? Math.floor(part.amount / 2) : part.amount;
       return sum + damage * (applies('vulnerable') ? 2 : 1);
     }, 0);
   }
@@ -149,6 +152,8 @@
     add('vulnerable', own.vulnerable, 'anotada');
     out.conditions.push(...(own.conditions || []));
     out.magicBypass = own.magicBypass === true;
+    // «… de ataques no mágicos que no sean plateados»: un arma plateada también la supera.
+    out.silverBypass = own.silverBypass === true;
     if (s.raging) add('resist', ['bludgeoning', 'piercing', 'slashing'], 'Furia');
     for (const c of root.Spores?.conditionImmune(s) || []) if (!out.conditions.includes(c)) out.conditions.push(c);
     const items = root.MagicItems?.defenses(s);
@@ -164,8 +169,13 @@
     for (const [t, why] of sub?.resist || []) add('resist', t, why);
     for (const [t, why] of sub?.immune || []) add('immune', t, why);
     for (const c of sub?.conditions || []) if (!out.conditions.includes(c)) out.conditions.push(c);
+    const eff = root.Effects?.defenses?.(s);
+    for (const [t, why] of eff?.resist || []) add('resist', t, why);
+    for (const c of eff?.conditions || []) if (!out.conditions.includes(c)) out.conditions.push(c);
+    out.resistAll = Boolean(eff?.resistAll);
+    out.resistAllWhy = eff?.resistAllWhy || '';
     out.conditional = sub?.conditional || [];
-    out.advSaves = sub?.advSaves || [];
+    out.advSaves = [...(sub?.advSaves || []), ...(eff?.advSaves || [])];
     return out;
   }
 
@@ -177,10 +187,24 @@
     for (const p of parts) {
       const n = Math.max(0, Math.floor(Number(p.amount) || 0)),
         t = normalize(p.type);
-      const resists = d.resist.has(t) && !(d.magicBypass && physical.has(t) && p.magical === true);
+      const ignored = Boolean(t && (d.resistAll || d.resist.has(t)) && ignores(p).includes(t));
+      const resists =
+        !ignored &&
+        (d.resistAll ||
+          (t &&
+            d.resist.has(t) &&
+            !(d.magicBypass && physical.has(t) && p.magical === true) &&
+            !(d.silverBypass && physical.has(t) && p.silvered === true)));
       let v = n;
+      if (ignored) notes.push(`ignora la resistencia a ${label(t)}`);
       for (const c of d.conditional)
-        if (t && !d.immune.has(t) && !d.resist.has(t) && (c.types === 'all' || c.types.includes(t)))
+        if (
+          t &&
+          !d.immune.has(t) &&
+          !d.resist.has(t) &&
+          !ignores(p).includes(t) &&
+          (c.types === 'all' || c.types.includes(t))
+        )
           notes.push(`${c.why}: resistencia a ${label(t)} ${c.note} (si corresponde, registrá la mitad)`);
       if (t && d.immune.has(t)) {
         v = 0;
@@ -188,7 +212,7 @@
       } else {
         if (resists) {
           v = Math.floor(v / 2);
-          notes.push(`resistencia a ${label(t)} (${d.resist.get(t)}): ${n} → ${v}`);
+          notes.push(`resistencia a ${t ? label(t) : 'todo daño'} (${d.resist.get(t) || d.resistAllWhy}): ${n} → ${v}`);
         }
         if (t && d.vulnerable.has(t)) {
           const before = v;
@@ -201,11 +225,20 @@
     return { total, notes };
   }
   // Partes del pedido de daño: varias tipadas, una con tipo o solo un número.
+  // Lo que viene en el pedido (mágico, plateado, adamantina, resistencias ignoradas) vale para cada parte.
+  const FLAGS = ['magical', 'silvered', 'adamantine', 'ignoreResistance'];
   function partsOf(p) {
+    const shared = Object.fromEntries(FLAGS.filter(k => p[k] !== undefined).map(k => [k, p[k]]));
     if (Array.isArray(p.parts) && p.parts.length)
-      return p.magical === undefined ? p.parts : p.parts.map(part => ({ ...part, magical: part.magical ?? p.magical }));
+      return Object.keys(shared).length
+        ? p.parts.map(part => {
+            const out = { ...part };
+            for (const k of Object.keys(shared)) out[k] = part[k] ?? shared[k];
+            return out;
+          })
+        : p.parts;
     const first = String(p.type || p.types || '').split(/,\s*/)[0];
-    return [{ amount: p.amount, type: first, ...(p.magical === undefined ? {} : { magical: p.magical }) }];
+    return [{ amount: p.amount, type: first, ...shared }];
   }
   function validate(s) {
     const d = s.defenses;
@@ -215,6 +248,7 @@
       typeof d !== 'object' ||
       Array.isArray(d) ||
       (d.magicBypass !== undefined && typeof d.magicBypass !== 'boolean') ||
+      (d.silverBypass !== undefined && typeof d.silverBypass !== 'boolean') ||
       (d.conditions !== undefined &&
         (!Array.isArray(d.conditions) ||
           d.conditions.length > 20 ||

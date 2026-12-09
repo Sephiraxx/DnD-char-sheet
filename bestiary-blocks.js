@@ -1121,6 +1121,7 @@
       vulnerable: pick(old.vulnerable),
       conditions,
       magicBypass: (old.weapon || []).some(w => w.kind === 'resist' && w.nonmagical),
+      ...((old.weapon || []).some(w => w.kind === 'resist' && w.silver) ? { silverBypass: true } : {}),
     };
   }
 

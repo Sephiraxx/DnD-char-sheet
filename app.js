@@ -919,12 +919,27 @@ function cast(id, ritual = false, placement = null, boardCastOptions = null) {
       s => {
         Combat.cast(s, now, slot, ritual);
         if (mm?.cost) MM.pay(s, mm.cost);
-        if (!ritual && !sp.blockAction)
+        if (!ritual && !sp.blockAction) {
+          const firstHit = point?.hits?.[0];
           Effects.fromSpell(s, now, {
             slot: castLevel,
             object: fd.get('heatObject') || '',
             weaponId: fd.get('shillelaghWeapon'),
+            ...(firstHit
+              ? {
+                  targetId: firstHit.combatant || firstHit.character || firstHit.token || null,
+                  targetName: firstHit.name || '',
+                  tokenId: firstHit.token || null,
+                }
+              : {}),
           });
+        }
+        if (
+          !ritual &&
+          !['hunters-mark', 'hex'].includes(sp.id) &&
+          (sp.attackKind?.length || sp.saveAbility?.length || (types.length && !impact.healing))
+        )
+          Effects.endSanctuary?.(s);
         const target = String(fd.get('ventaja') || '').trim();
         if (sp.id === 'silvery' && target) {
           const effects = Combat.data(s).effects;
@@ -1372,9 +1387,17 @@ const actions = {
     }
     const conc = state.concentration;
     let wild = null;
+    const wb = Effects.wardingBondDamage?.(state, n);
     commit('Daño recibido: ' + n, s => {
       wild = Combat.takeDamage(s, n, !!$('#hp-critical')?.checked);
     });
+    if (wb && TableUI.link?.()) {
+      TableUI.sendTo(wb.casterId, 'damage', {
+        amount: wb.amount,
+        source: 'Vínculo protector (' + state.name + ')',
+        wardingShare: true,
+      }).catch(() => {});
+    }
     closeCombatPopover();
     if (wild?.beast)
       return toast(
@@ -1382,10 +1405,11 @@ const actions = {
           ? `Tu forma salvaje cae (${wild.beast} de daño): volvés a tu forma${wild.toCharacter ? ' y recibís ' + wild.toCharacter : ''}.`
           : `La bestia recibe ${wild.beast} de daño${why}.`,
       );
+    const wbNote = wb ? ` Vínculo protector: ${wb.casterName || 'el lanzador'} recibe ${wb.amount} de daño.` : '';
     toast(
       conc && state.hp > 0
-        ? `Daño registrado: ${n}${why}. Resolvé la salvación en «Concentración».`
-        : `Daño registrado: ${n}${why}.${Combat.dead(state) ? ' El personaje murió.' : ''}`,
+        ? `Daño registrado: ${n}${why}. Resolvé la salvación en «Concentración».${wbNote}`
+        : `Daño registrado: ${n}${why}.${Combat.dead(state) ? ' El personaje murió.' : ''}${wbNote}`,
     );
   },
   heal: () => {

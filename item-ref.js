@@ -1,7 +1,9 @@
 /* Objetos de verdad para el botín y lo que entrega el DM: un buscador de objetos mágicos (catálogo y
    libros) y de equipo, y la fila que recibe la ficha del jugador con sus efectos, su arma o armadura base
    y sus cargas. Lo que no está en el catálogo se sigue entregando como texto libre.
-   La referencia viaja como { kind: 'magic' | 'gear', id, base?, resist? }. */
+   La referencia viaja como { kind: 'magic' | 'gear', id, base?, resist? }. Un objeto homebrew de la mesa viaja
+   como { kind: 'homebrew', id, name, category?, weight?, itemType?, base?, magic?, text? }: copia sus mecánicas
+   (y su texto si entra en el botín) por si el DM lo borra antes de que llegue. */
 (function (root) {
   'use strict';
   const fold = s =>
@@ -19,6 +21,38 @@
   const M = () => root.MagicItems;
   const gear = id => root.EquipmentData?.items[id];
   const filler = new Set('de del la el los las al a y of the'.split(' '));
+
+  // Objetos homebrew de la mesa (party.homebrew, kind 'item'): la página dice de dónde salen.
+  let homebrewList = () => [];
+  function useHomebrew(fn) {
+    homebrewList = typeof fn === 'function' ? fn : () => [];
+  }
+  function hbItems() {
+    try {
+      return (homebrewList() || []).filter(x => x && x.kind === 'item' && typeof x.id === 'string' && x.name);
+    } catch {
+      return [];
+    }
+  }
+  const hbById = id => hbItems().find(x => x.id === id);
+  const bytes = v => (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(v).length : v.length * 2);
+  // Referencia con copia de las mecánicas. El texto va si entra (el botín guarda hasta 2000 bytes en total).
+  function homebrewRef(entry, room = 1700) {
+    if (!entry) return null;
+    const d = entry.data || {};
+    const ref = { kind: 'homebrew', id: String(entry.id).slice(0, 100), name: String(entry.name).slice(0, 150) };
+    if (typeof d.category === 'string' && d.category.trim()) ref.category = d.category.trim().slice(0, 100);
+    if (Number.isFinite(d.weight) && d.weight >= 0) ref.weight = d.weight;
+    if (M()?.ITEM_TYPES.includes(d.itemType) && d.itemType !== 'gear') ref.itemType = d.itemType;
+    if (typeof d.base === 'string' && gear(d.base)) ref.base = d.base;
+    try {
+      const magic = M()?.cleanMagic(d.magic);
+      if (magic) ref.magic = magic;
+    } catch {}
+    const text = String(d.text || '').trim();
+    if (text && bytes(JSON.stringify({ ...ref, text })) <= room) ref.text = text;
+    return ref;
+  }
 
   let index = null;
   function all() {
@@ -50,7 +84,14 @@
     const typedResistance = words.includes('resistencia') || words.includes('resistance');
     const matches = haystack => words.every(w => haystack.includes(w));
     const hits = [];
-    for (const entry of all()) {
+    const homebrew = hbItems().map(x => ({
+      ref: 'homebrew:' + x.id,
+      name: x.name,
+      q: fold(x.name + ' ' + (x.data?.category || '')),
+      sub: ['Homebrew de la mesa', x.data?.magic?.rarity || x.data?.category || ''].filter(Boolean).join(' · '),
+      magic: true,
+    }));
+    for (const entry of [...homebrew, ...all()]) {
       if (entry.resist && typedResistance) {
         const it = M().byId(entry.ref.slice('magic:'.length));
         const variants = M()
@@ -109,11 +150,39 @@
       return out;
     }
     if (ref.kind === 'gear' && gear(id)) return { kind: 'gear', id };
+    if (ref.kind === 'homebrew') return cleanHomebrew(ref, id);
     return null;
+  }
+  function cleanHomebrew(ref, id) {
+    const name = typeof ref.name === 'string' ? ref.name.trim().slice(0, 150) : '';
+    if (!id || !name) return null;
+    const out = { kind: 'homebrew', id, name };
+    if (typeof ref.category === 'string' && ref.category.trim()) out.category = ref.category.trim().slice(0, 100);
+    if (Number.isFinite(ref.weight) && ref.weight >= 0 && ref.weight <= 999999) out.weight = ref.weight;
+    if (M()?.ITEM_TYPES.includes(ref.itemType)) out.itemType = ref.itemType;
+    if (typeof ref.base === 'string' && gear(ref.base)) out.base = ref.base;
+    if (ref.magic !== undefined) {
+      try {
+        const magic = M().cleanMagic(ref.magic);
+        if (magic) out.magic = magic;
+      } catch {
+        return null;
+      }
+    }
+    if (typeof ref.text === 'string' && ref.text.trim()) out.text = ref.text.trim().slice(0, 5000);
+    return out;
+  }
+  // El objeto homebrew como entrada de la mesa: el de la mesa si sigue ahí; si no, la copia de la referencia.
+  function hbEntry(r) {
+    const live = hbById(r.id);
+    if (live) return live;
+    const { kind, id, name, ...data } = r;
+    return { id, name, data };
   }
   // Del buscador: el pergamino todavía no tiene conjuro elegido.
   function parse(value, resist) {
     const [kind, ...rest] = String(value || '').split(':');
+    if (kind === 'homebrew') return clean(homebrewRef(hbById(rest.join(':'))));
     return clean({ kind, id: rest.join(':'), resist, loose: true });
   }
   // Lista de conjuros para un pergamino, por nivel.
@@ -139,6 +208,19 @@
       const x = gear(r.id);
       return [x.category, x.notes].filter(Boolean).join(' · ');
     }
+    if (r.kind === 'homebrew') {
+      const d = hbEntry(r).data || {},
+        m = d.magic || {};
+      return [
+        'Homebrew de la mesa',
+        m.rarity,
+        m.attune ? 'requiere sintonía' : '',
+        gear(d.base)?.name || d.category,
+        ...M().effects(m).slice(0, 3),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
     const it = M().byId(r.id);
     const m = M().fromCatalog(it.id, { resist: r.resist || 'fire', spell: r.spell });
     const fx = it.resistDuration ? [m.note] : M().effects(m);
@@ -149,6 +231,7 @@
     const r = clean(ref);
     if (!r) return fallback;
     if (r.kind === 'gear') return gear(r.id).name;
+    if (r.kind === 'homebrew') return hbEntry(r).name || r.name;
     if (M().byId(r.id).scroll && !r.spell) return M().byId(r.id).name;
     return M().inventoryRow(r.id, { base: r.base, resist: r.resist, spell: r.spell }).name;
   }
@@ -159,6 +242,17 @@
     if (!r) return null;
     const n = Math.max(1, Math.min(9999, Math.trunc(Number(qty)) || 1));
     const id = () => (uid ? uid() : 'item-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    if (r.kind === 'homebrew') {
+      // Con mecánicas mágicas, hasta 99 por fila (como los objetos mágicos del catálogo).
+      const out = [],
+        entry = hbEntry(r);
+      for (let left = n; left > 0;) {
+        const row = M().homebrewRow(entry, { qty: left, notes, uid: id() });
+        out.push(row);
+        left -= row.qty;
+      }
+      return out;
+    }
     if (r.kind === 'magic') {
       const out = [];
       // El inventario mágico admite hasta 99 por fila.
@@ -265,6 +359,19 @@
     });
   }
 
-  root.ItemRef = { search, clean, parse, describe, name, rows, picker, fromForm, install, scrollSelect };
+  root.ItemRef = {
+    search,
+    clean,
+    parse,
+    describe,
+    name,
+    rows,
+    picker,
+    fromForm,
+    install,
+    scrollSelect,
+    useHomebrew,
+    homebrewRef,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ItemRef;
 })(typeof window !== 'undefined' ? window : globalThis);
