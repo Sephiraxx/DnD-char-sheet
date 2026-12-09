@@ -389,7 +389,15 @@ const Encounters = (() => {
           const { monster, block } = monsters.get(m.uid) || {};
           const added = await Cloud.addCombatant(
             current,
-            { kind: 'monster', name, init: d20() + (m.initMod || 0), tiebreak: m.initMod || 0 },
+            {
+              kind: 'monster',
+              name,
+              init: d20() + (m.initMod || 0),
+              tiebreak: m.initMod || 0,
+              creature_type:
+                (typeof MagicItems !== 'undefined' && MagicItems.creatureTypeOf(block?.type || monster?.type)) ||
+                undefined,
+            },
             memberProfile(m, monster, block),
           );
           // Las criaturas homebrew llevan su miniatura (modelo o figura de su raza) a la ficha del mapa.

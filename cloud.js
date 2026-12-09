@@ -1117,13 +1117,14 @@
     );
   async function addCombatant(campaignId, row, secret = null) {
     const c = await api();
-    const added = check(
-      await c
-        .from('combatants')
-        .insert({ campaign_id: campaignId, ...row })
-        .select()
-        .single(),
-    );
+    const insert = r => c.from('combatants').insert(r).select().single();
+    let result = await insert({ campaign_id: campaignId, ...row });
+    // creature_type (039) es opcional: una base sin esa migración guarda el combatiente igual.
+    if (row.creature_type !== undefined && /creature_type/i.test(result.error?.message || '')) {
+      const { creature_type: _omit, ...rest } = row;
+      result = await insert({ campaign_id: campaignId, ...rest });
+    }
+    const added = check(result);
     if (secret) {
       // damage_traits (029) y state (038) son opcionales: una base sin esas migraciones guarda el resto.
       const { damage_traits, state, ...stats } = secret;

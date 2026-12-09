@@ -84,14 +84,21 @@ const AttackUI = (() => {
     return { item, ammoId: row?.id || '', p: A.withAmmo(p, row) };
   }
   // Daño extra del arma (o de la munición) que depende del objetivo: se marca al tirar el daño.
-  function extraFields(p) {
-    const rows = (p.extraDamage || []).map((x, i) => [x, i]).filter(([x]) => x.vs);
+  // Si el daño es contra un tipo de criatura y el objetivo elegido es de ese tipo, la casilla viene marcada.
+  const targetType = () => {
+    const id = document.querySelector('#dialog-form [name=target]')?.value;
+    return id ? TableUI.targets().monsters.find(f => f.id === id)?.creatureType || null : null;
+  };
+  function extraFields(p, type = targetType()) {
+    const rows = (p.extraDamage || []).map((x, i) => [x, i]).filter(([x]) => x.vs || x.vsType);
     if (!rows.length) return '';
+    const auto = MagicItems.autoExtras(p.extraDamage, type);
     return `<fieldset class="attack-riders"><legend>Daño extra del arma</legend>${rows
-      .map(
-        ([x, i]) =>
-          `<label class="check"><input type="checkbox" name="weaponExtra" value="${i}">+${esc(MagicItems.extraText([{ ...x, vs: '' }]) || x.dice || x.flat)} · ${esc(x.vs)}</label>`,
-      )
+      .map(([x, i]) => {
+        const kind = MagicItems.vsTypeOf(x);
+        const when = kind ? 'contra ' + MagicItems.creatureLabel(kind) : x.vs;
+        return `<label class="check"><input type="checkbox" name="weaponExtra" value="${i}" ${auto.includes(i) ? 'checked' : ''}>+${esc(MagicItems.extraText([{ ...x, vs: '' }]) || x.dice || x.flat)} · ${esc(when)}</label>`;
+      })
       .join('')}</fieldset>`;
   }
   // Con dados propios: cuánto de la suma es de cada daño extra con dados (para aplicar bien su tipo).
@@ -215,7 +222,7 @@ const AttackUI = (() => {
       ${RollUI.d20Fields(RollUI.boardMods(RollUI.conditionMods(state, 'attack', p.ability), { ranged: !!w.ranged || (!!w.range && (TableUI.boardContext()?.distance || 0) > reach), reach }), '', { kind: 'attack', physical: false })}
       <div id="attack-ammo">${ammoField(item)}</div>
       <div id="attack-riders">${riderFields(p)}</div>
-      <div id="attack-extra">${extraFields(A.withAmmo(p, A.ammoFor(state, item)?.next))}</div>
+      <div id="attack-extra">${extraFields(A.withAmmo(p, A.ammoFor(state, item)?.next), foes.find(f => f.id === TableUI.preferredTarget(foes))?.creatureType || null)}</div>
       ${w.versatile && mode !== 'bonus' ? `<label class="check"><input type="checkbox" name="twoHands">A dos manos (${esc(w.versatile)})</label>` : ''}
       <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${ownDamage}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div><div id="attack-extra-dice" class="form-grid">${item.natural ? '' : extraDiceFields(A.withAmmo(p, A.ammoFor(state, item)?.next))}</div></details>
       ${UIDialog.section(`<h3>Daño</h3>${UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades del objetivo.')}<div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>
@@ -238,6 +245,8 @@ const AttackUI = (() => {
     document.querySelector('#dialog-form [name=target]')?.addEventListener('change', () => {
       const box = document.getElementById('attack-riders');
       if (box) box.innerHTML = riderFields(current().p);
+      const extra = document.getElementById('attack-extra');
+      if (extra) extra.innerHTML = extraFields(current().p);
     });
   }
 

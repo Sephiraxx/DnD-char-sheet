@@ -194,6 +194,9 @@ const DmFriendlyUI = (() => {
     const init = d20() + modifier;
     if (row.data.enemyNpc === true) {
       await Cloud.addEnemyNpcToInitiative(id, init, hidden);
+      // Tipo de criatura del bloque (migración 039): sin esa migración, se sigue sin él.
+      const type = typeof MagicItems !== 'undefined' ? MagicItems.creatureTypeOf(row.data.block?.type) : null;
+      if (type) await Cloud.updateCombatant(id, { creature_type: type }).catch(() => {});
       return id;
     }
     const added = await Cloud.addCombatant(current, {

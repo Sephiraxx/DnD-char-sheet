@@ -168,6 +168,8 @@ const TableUI = (() => {
         status: c.status,
         conditions: c.conditions || [],
         characterId: c.character_id,
+        // Tipo de criatura (migración 039): marca solo el daño extra «contra» ese tipo.
+        creatureType: c.creature_type || null,
         current: Boolean(enc?.active && enc.current_id === c.id),
       }));
     return {

@@ -832,6 +832,74 @@
     }
     return out;
   }
+  // ---------- Tipos de criatura («Solo contra») ----------
+  // Id del tipo y su nombre en plural, como se lee en «+1d8 radiante · contra muertos vivientes».
+  const CREATURE_TYPES = [
+    ['aberration', 'aberraciones'],
+    ['beast', 'bestias'],
+    ['celestial', 'celestiales'],
+    ['construct', 'constructos'],
+    ['dragon', 'dragones'],
+    ['elemental', 'elementales'],
+    ['fey', 'feéricos'],
+    ['fiend', 'infernales'],
+    ['giant', 'gigantes'],
+    ['humanoid', 'humanoides'],
+    ['monstrosity', 'monstruosidades'],
+    ['ooze', 'cienos'],
+    ['plant', 'plantas'],
+    ['undead', 'muertos vivientes'],
+  ];
+  const CREATURE_KEYS = CREATURE_TYPES.map(([k]) => k);
+  // Palabras de cada tipo (sin tildes). «No muertos» y los enjambres («enjambre de bestias») también cuentan.
+  const CREATURE_WORDS = [
+    ['undead', /\b(?:muertos? vivientes?|no muertos?|undead)\b/],
+    ['aberration', /\b(?:aberracion(?:es)?|aberrations?)\b/],
+    ['beast', /\b(?:bestias?|beasts?)\b/],
+    ['celestial', /\b(?:celestial(?:es)?)\b/],
+    ['construct', /\b(?:constructos?|constructs?)\b/],
+    ['dragon', /\b(?:dragon(?:es)?|dragons?)\b/],
+    ['elemental', /\b(?:elemental(?:es)?)\b/],
+    ['fey', /\b(?:fee?ricos?|fee?ricas?|fey|hadas?)\b/],
+    ['fiend', /\b(?:infernal(?:es)?|fiends?|demonios?|diablos?|demons?|devils?)\b/],
+    ['giant', /\b(?:gigantes?|giants?)\b/],
+    ['humanoid', /\b(?:humanoides?|humanoids?)\b/],
+    ['monstrosity', /\b(?:monstruosidad(?:es)?|monstrosit(?:y|ies))\b/],
+    ['ooze', /\b(?:cienos?|oozes?|limos?)\b/],
+    ['plant', /\b(?:plantas?|plants?)\b/],
+  ];
+  const foldText = s =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  // Tipo de un bloque («humanoide (goblinoide)», «muerto viviente», «Swarm of tiny beasts»…) o de un «Solo contra».
+  function creatureTypeOf(text) {
+    const s = foldText(text);
+    if (!s.trim()) return null;
+    let best = null;
+    for (const [id, re] of CREATURE_WORDS) {
+      const m = re.exec(s);
+      if (m && (!best || m.index < best.at)) best = { id, at: m.index };
+    }
+    return best?.id || null;
+  }
+  const creatureLabel = id => CREATURE_TYPES.find(([k]) => k === id)?.[1] || '';
+  // Tipo de criatura de un daño extra: el elegido, o el que nombra su texto si es solo un tipo («no muertos»).
+  function vsTypeOf(row) {
+    if (row?.vsType && CREATURE_KEYS.includes(row.vsType)) return row.vsType;
+    const vs = foldText(row?.vs).trim();
+    if (!vs) return null;
+    const id = creatureTypeOf(vs);
+    return id && CREATURE_WORDS.find(([k]) => k === id)[1].exec(vs)?.[0] === vs.replace(/^solo contra\s+/, '')
+      ? id
+      : null;
+  }
+  // Índices de los daños extra que se marcan solos contra un objetivo de ese tipo.
+  function autoExtras(rows, targetType) {
+    if (!targetType) return [];
+    return (rows || []).flatMap((r, i) => ((r?.vs || r?.vsType) && vsTypeOf(r) === targetType ? [i] : []));
+  }
   const fxBad = () => {
     throw Error('Revisá los efectos del arma.');
   };
@@ -851,6 +919,11 @@
       if (r.vs !== undefined) {
         if (typeof r.vs !== 'string' || r.vs.length > 60) fxBad();
         if (r.vs.trim()) out.vs = r.vs.trim();
+      }
+      if (r.vsType !== undefined && r.vsType !== '') {
+        if (!CREATURE_KEYS.includes(r.vsType)) fxBad();
+        out.vsType = r.vsType;
+        out.vs ||= creatureLabel(r.vsType);
       }
       if (r.crit !== undefined && typeof r.crit !== 'boolean') fxBad();
       if (r.crit) out.crit = true;
@@ -1257,6 +1330,11 @@
     TYPE_KEYS,
     damageType,
     parseExtra,
+    CREATURE_TYPES,
+    creatureTypeOf,
+    creatureLabel,
+    vsTypeOf,
+    autoExtras,
     cleanExtra,
     cleanFx,
     validFx,

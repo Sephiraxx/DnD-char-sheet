@@ -391,7 +391,15 @@ const MonsterUI = (() => {
           const dex = mod(block?.ab?.[1] ?? m.ab[1]);
           await Cloud.addCombatant(
             current,
-            { kind: 'monster', name: names[i], init: d20() + dex, tiebreak: dex, hidden },
+            {
+              kind: 'monster',
+              name: names[i],
+              init: d20() + dex,
+              tiebreak: dex,
+              hidden,
+              creature_type:
+                (typeof MagicItems !== 'undefined' && MagicItems.creatureTypeOf(block?.type || m.type)) || undefined,
+            },
             block
               ? MonsterRuntime.profile(m, block, { hp })
               : {
