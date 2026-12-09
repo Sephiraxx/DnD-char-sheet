@@ -296,6 +296,12 @@ create table if not exists public.combatants (
   created_at timestamptz not null default now()
 );
 create index if not exists combatants_campaign on public.combatants (campaign_id);
+-- Tipo de criatura (migración 039): público, para el daño extra «contra» un tipo (no muertos, dragones…).
+alter table public.combatants add column if not exists creature_type text;
+alter table public.combatants drop constraint if exists combatants_creature_type_known;
+alter table public.combatants add constraint combatants_creature_type_known check (
+  creature_type is null or creature_type in ('aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental',
+    'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead'));
 
 -- Datos que solo ve el DM: PG, CA y bonos de salvación de cada criatura.
 create table if not exists public.combatant_secrets (

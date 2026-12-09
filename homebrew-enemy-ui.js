@@ -1173,7 +1173,15 @@
     const dex = Math.floor((block.ab[1] - 10) / 2);
     const added = await Cloud.addCombatant(
       current,
-      { kind: 'monster', name, init: d20() + dex, tiebreak: dex, hidden },
+      {
+        kind: 'monster',
+        name,
+        init: d20() + dex,
+        tiebreak: dex,
+        hidden,
+        creature_type:
+          (typeof MagicItems !== 'undefined' && MagicItems.creatureTypeOf(block?.type || data.type)) || undefined,
+      },
       MonsterRuntime.profile(monster, block),
     );
     return added.id;

@@ -41,7 +41,19 @@ async function weaponSettings(browser, base, check, errors) {
     await dialog.locator('[name=fxType0]').selectOption('fire');
     await dialog.locator('[name=fxKind1]').selectOption('flat');
     await dialog.locator('[name=fxAmount1]').fill('2');
-    await dialog.locator('[name=fxVs1]').fill('no muertos');
+    // «Solo contra» es una lista: los tipos de criatura y «Otra condición…», que abre el texto.
+    const vsOther = dialog.locator('[name=fxVs1]');
+    const vsHiddenFirst = await vsOther.isHidden();
+    await dialog.locator('[name=fxVsType1]').selectOption('other');
+    const vsShownForOther = await vsOther.isVisible();
+    await dialog.locator('[name=fxVsType1]').selectOption('undead');
+    check(
+      'Ajustes del arma: «Solo contra» ofrece los tipos de criatura y otra condición escrita',
+      vsHiddenFirst &&
+        vsShownForOther &&
+        (await vsOther.isHidden()) &&
+        (await dialog.locator('select[name=fxVsType1] option').count()) === 16,
+    );
     await dialog.getByLabel('Plateada', { exact: true }).check();
     await dialog.locator('[name=fxIgnore][value=fire]').check();
     await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -57,13 +69,13 @@ async function weaponSettings(browser, base, check, errors) {
         JSON.stringify(saved.attack.extraDamage) ===
           JSON.stringify([
             { dice: '1d6', type: 'fire' },
-            { flat: 2, type: '', vs: 'no muertos' },
+            { flat: 2, type: '', vs: 'muertos vivientes', vsType: 'undead' },
           ]) &&
         saved.attack.silvered === true &&
         saved.attack.magical === undefined &&
         saved.magical === false &&
         saved.attack.ignoreResistance.join() === 'fire' &&
-        saved.extra === '1d6 fuego + 2 (no muertos)' &&
+        saved.extra === '1d6 fuego + 2 (muertos vivientes)' &&
         saved.notes.includes('Plateada'),
       JSON.stringify(saved),
     );
@@ -73,6 +85,7 @@ async function weaponSettings(browser, base, check, errors) {
       'Ajustes del arma: al volver a abrir muestra lo guardado',
       (await dialog.locator('[name=fxAmount0]').inputValue()) === '1d6' &&
         (await dialog.locator('[name=fxType0]').inputValue()) === 'fire' &&
+        (await dialog.locator('[name=fxVsType1]').inputValue()) === 'undead' &&
         (await dialog.getByLabel('Plateada', { exact: true }).isChecked()) &&
         (await dialog.locator('[name=fxIgnore][value=fire]').isChecked()),
     );

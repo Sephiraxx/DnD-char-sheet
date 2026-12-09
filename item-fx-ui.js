@@ -24,6 +24,26 @@ const ItemFxUI = (() => {
       .join('')}</div></fieldset>`;
   const bonus = (label, name, value) => input(label, name, value || 0, 'number', 'min="-5" max="10" step="1"');
 
+  // «Solo contra»: un tipo de criatura (se marca solo al atacar a una criatura de ese tipo) u otra condición escrita.
+  function vsFields(r, i) {
+    const type = M().vsTypeOf(r);
+    const pick = type || (r.vs ? 'other' : '');
+    const opts = [
+      ['', 'Contra cualquiera'],
+      ...M().CREATURE_TYPES.map(([k, l]) => [k, 'Solo contra ' + l]),
+      ['other', 'Otra condición…'],
+    ];
+    return `${choose('Solo contra', 'fxVsType' + i, opts, pick)}<span data-vs-other ${pick === 'other' ? '' : 'hidden'}>${input('Condición', 'fxVs' + i, pick === 'other' ? r.vs || '' : '', 'text', 'maxlength="60" placeholder="lanzada como rayo"')}</span>`;
+  }
+  // Con «Otra condición…» aparece el texto; con un tipo, se oculta.
+  if (typeof document !== 'undefined')
+    document.addEventListener('change', e => {
+      const select = e.target;
+      if (!select?.name?.startsWith?.('fxVsType')) return;
+      const other = select.closest('.item-fx-row')?.querySelector('[data-vs-other]');
+      if (other) other.hidden = select.value !== 'other';
+    });
+
   // ---------- Arma o munición ----------
   // fx: lo guardado (ajustes del arma o `magic` del objeto). opts.both: { name, label, value } del bono +N.
   function weaponFields(fx = {}, { both = null, magical = false } = {}) {
@@ -41,7 +61,7 @@ const ItemFxUI = (() => {
           ['flat', 'Fijo'],
         ],
         kind,
-      )}${input('Dados o número', 'fxAmount' + i, r.dice || r.flat || '', 'text', 'maxlength="7" placeholder="1d6 o 3"')}${choose('Tipo', 'fxType' + i, typeOpts, r.type || '')}${input('Solo contra (opcional)', 'fxVs' + i, r.vs || '', 'text', 'maxlength="60" placeholder="no muertos"')}${check('fxCrit' + i, 'Solo en crítico', r.crit)}</div>`;
+      )}${input('Dados o número', 'fxAmount' + i, r.dice || r.flat || '', 'text', 'maxlength="7" placeholder="1d6 o 3"')}${choose('Tipo', 'fxType' + i, typeOpts, r.type || '')}${vsFields(r, i)}${check('fxCrit' + i, 'Solo en crítico', r.crit)}</div>`;
     }).join('');
     return `<div class="item-fx" data-item-fx="weapon"><div class="form-grid">${both ? bonus(both.label, both.name, both.value) : ''}${bonus('Bono solo al ataque', 'fxHit', fx.hitBonus)}${bonus('Bono solo al daño', 'fxDmg', fx.dmgBonus)}${choose('Tipo de daño del arma', 'fxDamageType', typeOpts, fx.damageType || '')}</div><fieldset class="campaign-sources"><legend>¿Agrega daño? Dado o fijo, con su tipo</legend>${extra}</fieldset><div class="source-grid">${check('fxMagical', 'Mágica (supera la resistencia a ataques no mágicos)', fx.magical ?? magical)}${check('fxSilvered', 'Plateada', fx.silvered)}${check('fxAdamantine', 'Adamantina', fx.adamantine)}${check('fxFinesse', 'Sutil', fx.finesse)}</div>${typeList('Ignora la resistencia a…', 'fxIgnore', fx.ignoreResistance || [])}</div>`;
   }
@@ -72,8 +92,15 @@ const ItemFxUI = (() => {
         row.flat = n;
       }
       row.type = String(fd.get('fxType' + i) || '');
-      const vs = String(fd.get('fxVs' + i) || '').trim();
-      if (vs) row.vs = vs.slice(0, 60);
+      const vsType = String(fd.get('fxVsType' + i) || '');
+      if (vsType === 'other') {
+        const vs = String(fd.get('fxVs' + i) || '').trim();
+        if (!vs) throw Error(`Daño extra ${i + 1}: escribí la condición o elegí un tipo de criatura.`);
+        row.vs = vs.slice(0, 60);
+      } else if (vsType) {
+        row.vsType = vsType;
+        row.vs = M().creatureLabel(vsType);
+      }
       if (fd.has('fxCrit' + i)) row.crit = true;
       extraDamage.push(row);
     }
