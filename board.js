@@ -619,9 +619,10 @@
                 name: c.name,
                 size: modelFootprint(c.name),
                 hidden: c.hidden,
-                // Criatura homebrew sin ficha: su miniatura y su tamaño salen del bloque.
-                ...(H.combatantAppearance?.(c) || {}),
               };
+          // Criatura homebrew sin ficha: su miniatura y su tamaño salen del bloque (y se conservan al dibujarla).
+          const look = !row && H.combatantAppearance?.(c);
+          if (look) Object.assign(spec, look, { stage: 'block' });
           const occupied = [...on, ...rows];
           const p = BC.freeSpot(g, occupied, { x: g.cols - 2, y: Math.floor(g.rows / 2) }, t, spec.size);
           if (BC.roomFor(g, t, { ...p, size: spec.size }, occupied)) rows.push(tokenRow({ ...spec, ...p }, map));
@@ -5784,10 +5785,11 @@
     if (t.kind === 'object') return t;
     const model = !t.character_id && creatureFor(t);
     // Una ficha preparada de un enemigo homebrew guarda el tamaño de su bloque.
+    // Una criatura homebrew sin ficha (colocada sola o desde un encuentro preparado) guarda el tamaño de su bloque.
     const stagedBlock =
-      !t.combatant_id &&
-      t.stage?.startsWith('enc:') &&
-      prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid));
+      t.stage === 'block' ||
+      (t.stage?.startsWith('enc:') &&
+        prepared().some(enc => enc.monsters.some(m => m.homebrewId && t.stage === 'enc:' + enc.id + ':' + m.uid)));
     const savedSize = [0.5, 1, 2, 3, 4].includes(t.size) ? t.size : 1;
     const size = t.character_id || stagedBlock ? savedSize : propSizes[model?.size] || savedSize;
     const tokenFigure = t.kind === 'monster' && t.character_id ? Miniatures.tokenFigure(t.stage) : null;
