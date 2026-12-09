@@ -93,7 +93,7 @@
     if (!s.block || !c.onTurn || c.action || c.bonus) return [];
     return blockActions(s).filter(
       sp =>
-        ['5-6', '6'].includes(sp.blockAction.recharge) &&
+        ['4-6', '5-6', '6'].includes(sp.blockAction.recharge) &&
         blockPayment(s, sp).left === 0 &&
         !c.rolled?.['recharge:' + sp.id] &&
         !c.rolled?.['used:' + sp.id],

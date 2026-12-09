@@ -43,7 +43,7 @@
   };
   const speeds = { walk: 'Caminar', fly: 'Volar', swim: 'Nadar', climb: 'Trepar', burrow: 'Excavar' };
   const slots = { action: 'Acción', bonus: 'Acción adicional', reaction: 'Reacción', legendary: 'Acción legendaria' };
-  const recharges = { '': '—', '5-6': '5–6', 6: '6', '1/day': '1/día' };
+  const recharges = { '': '—', '4-6': '4–6', '5-6': '5–6', 6: '6', '1/day': '1/día' };
   const areaNames = { circle: 'esfera', cone: 'cono', cube: 'cubo', line: 'línea', cylinder: 'cilindro', wall: 'muro' };
   const traitSections = {
     traits: 'Rasgos pasivos',
@@ -277,7 +277,7 @@
                 'Recarga',
                 select(
                   'recharge',
-                  ['', '5-6', '6', '1/day'].map(key => [key, recharges[key]]),
+                  ['', '4-6', '5-6', '6', '1/day'].map(key => [key, recharges[key]]),
                   action?.recharge || '',
                 ),
               ),

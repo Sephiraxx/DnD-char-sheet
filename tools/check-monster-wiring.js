@@ -23,6 +23,14 @@ const ctx = load([
   'monsters-data.js',
   'bestiary-blocks.js',
   'monster-wiring-overrides.js',
+  'monster-wiring/overrides-01.js',
+  'monster-wiring/overrides-02.js',
+  'monster-wiring/overrides-03.js',
+  'monster-wiring/overrides-04.js',
+  'monster-wiring/overrides-05.js',
+  'monster-wiring/overrides-06.js',
+  'monster-wiring/overrides-07.js',
+  'monster-wiring/overrides-08.js',
   'monster-runtime.js',
 ]);
 const { BestiaryBlocks: B, MonsterRuntime: R, Homebrew: H, MonsterWiringOverrides: overrides } = ctx;

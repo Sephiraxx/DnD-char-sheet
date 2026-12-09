@@ -145,7 +145,7 @@
     const s = normalize(state, state?.ref);
     const index = (block?.saveActions || []).findIndex((_, i) => actionId(i) === id);
     const a = block?.saveActions?.[index];
-    if (!a || !['5-6', '6'].includes(a.recharge)) throw Error('Esa acción no se recarga con dados.');
+    if (!a || !['4-6', '5-6', '6'].includes(a.recharge)) throw Error('Esa acción no se recarga con dados.');
     const face = clampInt(roll, 1, 6, 1);
     const success = face >= Number(a.recharge[0]);
     if (success) delete s.uses[id];
@@ -157,7 +157,7 @@
     const rolls = [];
     (block?.saveActions || []).forEach((a, i) => {
       const id = actionId(i);
-      if (!['5-6', '6'].includes(a.recharge) || !(s.uses[id] >= 1)) return;
+      if (!['4-6', '5-6', '6'].includes(a.recharge) || !(s.uses[id] >= 1)) return;
       const r = recharge(s, block, id, rollD6());
       s = r.state;
       rolls.push({ id, name: r.name, roll: r.roll, success: r.success });
@@ -314,7 +314,7 @@
       const raw = block.saveActions[i];
       return {
         ...a,
-        rechargeable: ['5-6', '6'].includes(raw?.recharge) && a.left === 0,
+        rechargeable: ['4-6', '5-6', '6'].includes(raw?.recharge) && a.left === 0,
         area: Boolean(raw?.area),
       };
     });

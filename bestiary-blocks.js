@@ -432,6 +432,7 @@
 
   function parseRecharge(name) {
     const s = String(name || '');
+    if (/recarg[ae]?\s*4\s*[-–]\s*6|recharg\w*\s*4\s*[-–]\s*6/i.test(s)) return '4-6';
     if (/recarg[ae]?\s*5\s*[-–]\s*6|recharg\w*\s*5\s*[-–]\s*6/i.test(s)) return '5-6';
     if (/recarg[ae]?\s*6\b|recharg\w*\s*6\b/i.test(s)) return '6';
     if (/\b1\s*\/\s*(?:d[ií]a|day)\b|descanso\s+(?:corto\s+o\s+)?largo|short\s+or\s+long\s+rest|long\s+rest/i.test(s))
