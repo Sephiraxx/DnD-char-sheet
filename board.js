@@ -372,6 +372,7 @@
     dustAim = null;
     effectAim = null;
     traversalAim = null;
+    markAim = null;
     spellClouds = [];
     receivedCasts.clear();
     S.sel = null;
@@ -916,6 +917,7 @@
       (!table || ['characters', 'character_summaries', 'combatants', 'combatant_secrets', 'resync'].includes(table))
     )
       ensureTokens();
+    syncMarkTargets();
     if (PLAYER_SCREEN) renderPlayerScreen();
     S.dirty = true;
     turnChanged();
@@ -1536,6 +1538,7 @@
   let dustAim = null;
   let effectAim = null;
   let traversalAim = null;
+  let markAim = null;
   const fxPrefs = { reduced: false, shake: true, pixelMinis: true, pixelTerrain: true };
   // Pixel-art figures: art pixels per square for the sprite set in assets/minis-pixel.
   const PIXEL_MINIS = 32;
@@ -1676,6 +1679,22 @@
       if (event.id === 'freedom-of-the-winds') event.endedAt = now;
     } else if (m.action === 'smite-used' && event?.id === 'thunderous-smite') {
       event.endedAt = now;
+    } else if (m.action === 'concentration-end' && m.caster) {
+      for (const e of S.spellCasts)
+        if (e.caster === m.caster && e.concentration && e.endedAt == null && (!m.spell || castSpellId(e) === m.spell))
+          e.endedAt = now;
+      for (const [id, zone] of spellZones)
+        if (zone.caster === m.caster && zone.concentration && (!m.spell || zone.id === m.spell)) {
+          if (Spells.movingEffect(zone.id)) (zone.moveState ||= {}).ended = true;
+          else spellZones.delete(id);
+        }
+      for (const life of awayEffects.values())
+        if (life.caster === m.caster && life.concentration && (!m.spell || life.id === m.spell)) life.ended = true;
+    } else if (m.action === 'mark-move' && event && isMarkSpell(event.id) && token) {
+      event.targets = [token.id];
+      event.point = tokenCenter(token);
+    } else if (m.action === 'mark-clear' && event && isMarkSpell(event.id)) {
+      event.targets = [];
     } else if (m.action === 'crumble' && token && !spellCrumbles.has(token.id)) {
       globalThis.BoardInk?.prepare('disintegrate', 'beam');
       spellCrumbles.set(token.id, { at: now, point: tokenCenter(token), span: BC.tokenSpan(token) });
@@ -2198,6 +2217,7 @@
     }
     const source = tokenById(event.caster);
     const own = H.compactCast && source?.character_id === H.actorId?.();
+    if (event.concentration && source && info(source).dead) return endVisualCast(event, now, own || dmView());
     const row = own
       ? { data: state }
       : [...(S.party?.characters || []), ...(S.party?.enemyNpcs || [])].find(r => r.id === source?.character_id);
@@ -2210,7 +2230,10 @@
             )
           : summary(row).effects?.some(e => e === event.name || e.startsWith(event.name + ' ('));
       if (active) event.observedDuration = true;
-      else if (event.observedDuration || (event.concentration && (event.restored || now - event.started > 12000)))
+      else if (
+        event.observedDuration ||
+        (event.concentration && (own || event.restored || now - event.started > 12000))
+      )
         return endVisualCast(event, now, own || dmView());
     }
     return expires;
@@ -2386,7 +2409,7 @@
       for (const prior of S.spellCasts)
         if (prior.caster === event.caster && prior.concentration && prior.until && prior.endedAt == null) {
           const own = H.compactCast && tokenById(prior.caster)?.character_id === H.actorId?.();
-          endVisualCast(prior, clock, prior.spellId && (own || dmView()));
+          endVisualCast(prior, clock, own || dmView());
         }
     globalThis.BoardInk?.prepare(event.id, event.kind);
     if (rulesId === 'spiritual-weapon')
@@ -2407,6 +2430,7 @@
 
   let lastSpellPoses = [];
   function evaluateSpellCasts(now, pieces) {
+    syncMarkTargets();
     const visible = new Map(pieces.map(piece => [piece.t.id, piece]));
     const o = origin(),
       c = cellPx();
@@ -2796,7 +2820,19 @@
     return placement;
   }
   const castRays = new Set(['magic-missile', 'scorching-ray', 'eldritch-blast']);
-  const friendlySpells = new Set(['bless', 'cure', 'healingword', 'aid', 'heroism', 'shield-of-faith']);
+  const friendlySpells = new Set([
+    'bless',
+    'cure',
+    'healingword',
+    'aid',
+    'heroism',
+    'shield-of-faith',
+    'sanctuary',
+    'warding-bond',
+    'beacon-of-hope',
+    'greater-restoration',
+    'rarys-telepathic-bond',
+  ]);
   const castCell = p => ({
     x: Math.min(S.grid.cols - 1, Math.floor(p.x)),
     y: Math.min(S.grid.rows - 1, Math.floor(p.y)),
@@ -3505,7 +3541,7 @@
         wallSide: placement.wallSide,
         allies: placement.allies,
         concentration: spell.concentration,
-        rounds: globalThis.Effects?.roundsFrom(spell.duration),
+        rounds: globalThis.Effects?.spellRounds?.(spell, slot) ?? globalThis.Effects?.roundsFrom(spell.duration),
       };
       if (Spells.movingEffect(spell.id)) {
         cast.summonedTurn = H.spiritualTurn?.();
@@ -3731,7 +3767,7 @@
     );
   }
   function setSpellAim(world) {
-    if (weaponAim || vineAim || dustAim || traversalAim || effectAim) return null;
+    if (weaponAim || vineAim || dustAim || traversalAim || effectAim || markAim) return null;
     const sp = S.tool === 'scene' && H.cast && activeSpell();
     const cell = toCell(world);
     if (!sp || !BC.inside(S.grid, cell.x, cell.y)) {
@@ -3765,9 +3801,23 @@
     return placement;
   }
   function cancelSceneAim() {
-    weaponAim = vineAim = dustAim = effectAim = traversalAim = S.spellAim = null;
+    weaponAim = vineAim = dustAim = effectAim = traversalAim = markAim = S.spellAim = null;
   }
   function castAt(cell, world) {
+    if (markAim) {
+      const t = hitToken(world);
+      if (!t || t.kind === 'object' || info(t).dead) return toast('Elegí una criatura viva para mover la marca.');
+      try {
+        moveMarkOnBoard(t, markAim);
+        markAim = null;
+        if (H.compactCast) S.tool = 'move';
+        tools();
+        panel();
+      } catch (err) {
+        toast(err.message);
+      }
+      return;
+    }
     if (effectAim) {
       effectTap(cell, hitToken(world)).catch(err => toast(err.message));
       return;
@@ -3842,6 +3892,128 @@
     const msg = { t: 'spell', map: S.mapId, kind: S.spell, x: cell.x, y: cell.y };
     if (!addCast(msg)) return;
     if (S.mapId === activeId()) S.channel?.send(msg);
+  }
+  const isMarkSpell = id => id === 'hunters-mark' || id === 'hex';
+  function activeMarkSpell() {
+    const me = actor();
+    if (!me || !H.compactCast || !isMarkSpell(state?.concentration)) return null;
+    const now = performance.now();
+    return S.spellCasts.findLast(
+      e => e.id === state.concentration && e.caster === me.id && (e.held || e.until > now) && e.endedAt == null,
+    );
+  }
+  function syncMarkTargets() {
+    let changed = false;
+    for (const event of S.spellCasts) {
+      if (!isMarkSpell(event.id) || event.endedAt != null || !event.targets.length) continue;
+      const alive = event.targets.filter(id => {
+        const t = tokenById(id);
+        return t && !info(t).dead;
+      });
+      if (alive.length < event.targets.length) {
+        event.targets = alive;
+        changed = true;
+        S.dirty = true;
+        const own = H.compactCast && tokenById(event.caster)?.character_id === H.actorId?.();
+        if (own && !alive.length && globalThis.Effects && state?.concentration === event.id) {
+          let moved = false;
+          commit('Objetivo marcado derrotado', s => {
+            moved = Effects.onMarkTargetDown(s);
+          });
+          if (moved) toast('Tu objetivo marcado cayó: podés usar «Mover la marca» como acción adicional.');
+        }
+      }
+    }
+    if (changed) {
+      tools();
+      panel();
+    }
+  }
+  function moveMarkOnBoard(token, castId) {
+    const event = S.spellCasts.find(e => e.castId === castId && e.endedAt == null) || activeMarkSpell();
+    const me = (event && tokenById(event.caster)) || actor();
+    if (!me || !event || !isMarkSpell(event.id)) throw Error('La marca ya no está activa.');
+    if (Spells.distance(me, token, null, S.grid.feet) > 90) throw Error('El objetivo está fuera de alcance (90 pies).');
+    if (!Spells.unobstructed(tokenCenter(me), tokenCenter(token), targetingWalls()))
+      throw Error('Hay cobertura total entre tu ficha y el objetivo.');
+    const target = {
+      targetId: token.combatant_id || token.character_id || token.id,
+      targetName: info(token).name || token.name || '',
+      tokenId: token.id,
+    };
+    H.prepareMoveMark?.(target);
+    const point = tokenCenter(token);
+    event.targets = [token.id];
+    event.point = point;
+    const message = { t: 'spell-resolution', action: 'mark-move', map: S.mapId, castId: event.castId, token: token.id };
+    spellResolution(message);
+    S.channel?.send(message);
+    const remainingRounds = event.life ? Math.max(1, Math.ceil(zoneRoundsLeft(event.life))) : event.rounds || 600;
+    Cloud.post(S.id, 'spell-zone', {
+      id: event.id,
+      name: event.name,
+      castId: event.castId,
+      caster: event.caster,
+      map: S.mapId,
+      point,
+      targets: [token.id],
+      concentration: true,
+      rounds: remainingRounds,
+      life: {
+        ...(event.life || {}),
+        rounds: remainingRounds,
+        expiry: Date.now() + remainingRounds * 6000,
+      },
+    }).catch(() => {});
+    S.dirty = true;
+  }
+  function endConcentration(spellId = '') {
+    const me = actor();
+    const now = performance.now();
+    let changed = false;
+    for (const e of S.spellCasts) {
+      if (
+        e.concentration &&
+        e.endedAt == null &&
+        (!me || e.caster === me.id) &&
+        (!spellId || castSpellId(e) === spellId)
+      ) {
+        endVisualCast(e, now, true);
+        changed = true;
+      }
+    }
+    if (changed && me) {
+      const msg = { t: 'spell-resolution', action: 'concentration-end', map: S.mapId, caster: me.id, spell: spellId };
+      spellResolution(msg);
+      S.channel?.send(msg);
+      tools();
+      panel();
+      S.dirty = true;
+    }
+  }
+  function moveMark(target = {}) {
+    const event = activeMarkSpell();
+    if (!event) return;
+    const token =
+      mapTokens().find(
+        t =>
+          (target.tokenId && t.id === target.tokenId) ||
+          (target.targetId &&
+            (t.combatant_id === target.targetId || t.character_id === target.targetId || t.id === target.targetId)),
+      ) || null;
+    if (token) {
+      event.targets = [token.id];
+      event.point = tokenCenter(token);
+      const msg = { t: 'spell-resolution', action: 'mark-move', map: S.mapId, castId: event.castId, token: token.id };
+      spellResolution(msg);
+      S.channel?.send(msg);
+    } else {
+      event.targets = [];
+      const msg = { t: 'spell-resolution', action: 'mark-clear', map: S.mapId, castId: event.castId };
+      spellResolution(msg);
+      S.channel?.send(msg);
+    }
+    S.dirty = true;
   }
   function activeSpiritualWeapon() {
     const me = actor();
@@ -9322,6 +9494,9 @@
         extras.push(hudButton('cast', 'effect-use', label, 'data-spell="' + id + '"', esc(label)));
       }
     }
+    const activeMark = H.compactCast && activeMarkSpell();
+    if (activeMark && (!activeMark.targets.length || globalThis.Effects?.activeMark?.(state)?.mark?.pendingMove))
+      extras.push(hudButton('cast', 'mark-move', 'Mover la marca', '', 'Mover marca'));
     if (S.multiSelect)
       extras.push(hudButton('tokens', 'selection-done', 'Terminar selección', '', 'Terminar selección'));
     el.innerHTML =
@@ -9711,6 +9886,9 @@
         for (const id of ['bigbys-hand', 'telekinesis', 'watery-sphere', 'whirlwind'])
           if (activeMovingEffect(id))
             html += button(Spells.movingEffect(id).label, 'effect-use', '', 'data-spell="' + id + '"');
+        const activeMark = activeMarkSpell();
+        if (activeMark && (!activeMark.targets.length || globalThis.Effects?.activeMark?.(state)?.mark?.pendingMove))
+          html += button(markAim ? 'Cancelar movimiento' : 'Mover la marca', 'mark-move');
       } else
         html = `<div class="chips"><span class="small">Conjuro</span>${Object.entries(BoardSceneFX.spells)
           .map(([id, label]) => chip('spell', id, label, S.spell === id))
@@ -10321,6 +10499,14 @@
               ? 'Cuando te elijan como objetivo, tocá un destino visible y libre a 60 pies. El DM confirma si evitás el efecto.'
               : '',
         );
+        return;
+      } else if (a === 'mark-move' && H.cast) {
+        effectAim = dustAim = vineAim = weaponAim = traversalAim = null;
+        markAim = markAim ? null : activeMarkSpell()?.castId || null;
+        if (H.compactCast) S.tool = markAim ? 'scene' : 'move';
+        S.spellAim = null;
+        panel();
+        hint(markAim ? 'Elegí una criatura visible a 90 pies para mover la marca.' : '');
         return;
       } else if (a === 'dust-move' && H.cast) {
         effectAim = null;
@@ -12374,6 +12560,7 @@
         S.party = nextParty;
         turnChanged();
         turn();
+        syncMarkTargets();
         S.dirty = true;
       }
       dock();
@@ -12426,6 +12613,8 @@
     useTraversal,
     smiteStrike,
     spellHit,
+    endConcentration,
+    moveMark,
     undoPose,
     aimSpell: id => {
       S.sheetSpell = id;

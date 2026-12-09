@@ -167,7 +167,8 @@
       'Emboldening Bond': {
         state: st(
           '10min',
-          'Una vez por turno, cerca de otra criatura unida, suma 1d4 a un ataque, prueba o salvación.',
+          x =>
+            `Una vez por turno, a ${x.l >= 17 ? 60 : 30} pies de otra criatura unida, suma 1d4 a un ataque, prueba o salvación (se ofrece en tus tiradas).`,
         ),
       },
     },

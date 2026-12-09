@@ -167,18 +167,34 @@ function combatSpell(sp) {
   });
 }
 function ongoingSpellActions() {
+  const rows = [];
   const info = Effects.repeatInfo(state);
-  if (!info) return [];
-  return [
-    combatRow({
-      name: 'Calentar metal · repetir daño',
-      meta: 'Conjuro en curso',
-      effect: info.slot ? info.slot + 'd8 de daño de fuego' : 'Confirmá el nivel original',
-      reason: Effects.repeatBlock(state),
-      rule: `<p>${info.object ? 'Objeto: ' + esc(info.object) + '. ' : ''}Mismo objeto, sin gastar otro espacio ni reiniciar la concentración. El daño es automático. La salvación de CON permite soltar el objeto.</p>`,
-      action: ['Repetir daño', 'effect-repeat-heat'],
-    }),
-  ];
+  if (info) {
+    rows.push(
+      combatRow({
+        name: 'Calentar metal · repetir daño',
+        meta: 'Conjuro en curso',
+        effect: info.slot ? info.slot + 'd8 de daño de fuego' : 'Confirmá el nivel original',
+        reason: Effects.repeatBlock(state),
+        rule: `<p>${info.object ? 'Objeto: ' + esc(info.object) + '. ' : ''}Mismo objeto, sin gastar otro espacio ni reiniciar la concentración. El daño es automático. La salvación de CON permite soltar el objeto.</p>`,
+        action: ['Repetir daño', 'effect-repeat-heat'],
+      }),
+    );
+  }
+  const mark = Effects.canMoveMark?.(state);
+  if (mark) {
+    rows.push(
+      combatRow({
+        name: mark.name + ' · mover',
+        meta: mark.pendingMove ? 'Objetivo caído' : 'Conjuro en curso',
+        effect: 'Elegir una nueva criatura como acción adicional (sin gastar espacio)',
+        reason: Effects.moveMarkBlock(state),
+        rule: '<p>Cuando la criatura marcada cae a 0 PG, podés usar tu acción adicional en un turno posterior para marcar una nueva criatura sin gastar otro espacio de conjuro.</p>',
+        action: ['Mover la marca', 'effect-move-mark'],
+      }),
+    );
+  }
+  return rows;
 }
 // Vista compacta: todo lo del turno en una pantalla (preferencia de este dispositivo).
 const COMPACT_KEY = 'dnd-combat-compact';
@@ -963,14 +979,45 @@ function installCombatActions() {
       commit('Efecto usado o terminado', s => {
         Combat.data(s).effects = Combat.data(s).effects.filter(x => x.id !== e.dataset.id);
       }),
+    'effect-move-mark': () => {
+      const reason = Effects.moveMarkBlock(state);
+      if (reason) throw Error(reason);
+      const info = Effects.canMoveMark(state);
+      const foes = TableUI.targets().monsters;
+      modal(
+        info.name + ' · mover',
+        `<p>Usás tu acción adicional para mover la marca a una nueva criatura (sin gastar espacio de conjuro).</p>${
+          foes.length
+            ? select(
+                'Nuevo objetivo',
+                'target',
+                [
+                  ...foes.map(f => [f.id, f.name + ' · ' + TableUI.statusLabel(f.status)]),
+                  ['', 'Otro objetivo (lo resuelve la mesa)'],
+                ],
+                TableUI.preferredTarget(foes),
+              )
+            : field('Nuevo objetivo (opcional)', 'targetName', '', 'text', 'maxlength="100" placeholder="Ej. Goblin"')
+        }`,
+        fd => {
+          const targetId = fd.get('target') || null;
+          const foe = targetId && foes.find(f => f.id === targetId);
+          const targetName = foe ? foe.name : String(fd.get('targetName') || '').trim();
+          commit(info.name + ': mover objetivo' + (targetName ? ' → ' + targetName : ''), s => {
+            Effects.moveMark(s, { targetId, targetName });
+          });
+          globalThis.Board?.moveMark?.({ targetId, targetName });
+        },
+        'Mover la marca',
+      );
+    },
     'effect-end': e =>
       commit('Efecto terminado', s => {
         const effect = Effects.list(s).find(x => x.id === e.dataset.id);
+        Effects.remove(s, x => x.id === e.dataset.id);
         if (effect?.concentration && effect.concentration === s.concentration) {
-          s.concentration = null;
-          Combat.data(s).checks = [];
+          Combat.endConcentration(s);
         }
-        s.timedEffects = Effects.list(s).filter(x => x.id !== e.dataset.id);
       }),
     'effect-new': () =>
       modal(
@@ -1000,8 +1047,7 @@ function installCombatActions() {
       commit('Salvación de concentración superada', s => Combat.data(s).checks.shift()),
     'combat-concentration-fail': () =>
       commit('Concentración perdida', s => {
-        s.concentration = null;
-        Combat.data(s).checks = [];
+        Combat.endConcentration(s);
       }),
     'combat-custom': () =>
       modal(

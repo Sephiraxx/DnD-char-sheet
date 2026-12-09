@@ -498,6 +498,7 @@
       'bane',
       'hold',
       'hold-monster',
+      'hunters-mark',
       'hex',
       'slow',
       'bestow-curse',

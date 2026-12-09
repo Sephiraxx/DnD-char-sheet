@@ -101,6 +101,10 @@
         armorProficiencies: [{ heavy: true }],
       },
     ],
+    'cleric-peace-domain': [
+      1,
+      { skillProficiencies: [{ choose: { from: ['insight', 'performance', 'persuasion'] } }] },
+    ],
     'fighter-rune-knight': [
       3,
       { toolProficiencies: [{ "smith's tools": true }], languageProficiencies: [{ giant: true }] },

@@ -169,8 +169,13 @@
     for (const [t, why] of sub?.resist || []) add('resist', t, why);
     for (const [t, why] of sub?.immune || []) add('immune', t, why);
     for (const c of sub?.conditions || []) if (!out.conditions.includes(c)) out.conditions.push(c);
+    const eff = root.Effects?.defenses?.(s);
+    for (const [t, why] of eff?.resist || []) add('resist', t, why);
+    for (const c of eff?.conditions || []) if (!out.conditions.includes(c)) out.conditions.push(c);
+    out.resistAll = Boolean(eff?.resistAll);
+    out.resistAllWhy = eff?.resistAllWhy || '';
     out.conditional = sub?.conditional || [];
-    out.advSaves = sub?.advSaves || [];
+    out.advSaves = [...(sub?.advSaves || []), ...(eff?.advSaves || [])];
     return out;
   }
 
@@ -182,12 +187,14 @@
     for (const p of parts) {
       const n = Math.max(0, Math.floor(Number(p.amount) || 0)),
         t = normalize(p.type);
-      const ignored = t && d.resist.has(t) && ignores(p).includes(t);
+      const ignored = Boolean(t && (d.resistAll || d.resist.has(t)) && ignores(p).includes(t));
       const resists =
-        d.resist.has(t) &&
         !ignored &&
-        !(d.magicBypass && physical.has(t) && p.magical === true) &&
-        !(d.silverBypass && physical.has(t) && p.silvered === true);
+        (d.resistAll ||
+          (t &&
+            d.resist.has(t) &&
+            !(d.magicBypass && physical.has(t) && p.magical === true) &&
+            !(d.silverBypass && physical.has(t) && p.silvered === true)));
       let v = n;
       if (ignored) notes.push(`ignora la resistencia a ${label(t)}`);
       for (const c of d.conditional)
@@ -205,7 +212,7 @@
       } else {
         if (resists) {
           v = Math.floor(v / 2);
-          notes.push(`resistencia a ${label(t)} (${d.resist.get(t)}): ${n} → ${v}`);
+          notes.push(`resistencia a ${t ? label(t) : 'todo daño'} (${d.resist.get(t) || d.resistAllWhy}): ${n} → ${v}`);
         }
         if (t && d.vulnerable.has(t)) {
           const before = v;
