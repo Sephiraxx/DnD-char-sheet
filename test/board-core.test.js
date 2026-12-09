@@ -849,14 +849,14 @@ test('identificador de encuentro preparado y controles de combate del DM', () =>
   assert.equal(empty.hasParticipants, false);
   assert.equal(empty.turnEntry, null);
   assert.deepEqual(empty.actions, [
-    { action: 'init-request', label: 'Pedir iniciativa', primary: true },
+    { action: 'board-combat-request', label: 'Pedir iniciativa', primary: true },
     { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
   ]);
 
   const onlyBoardOnly = B.dmCombatControls({ entries: [{ id: 'b1', boardOnly: true }], turn: 0, round: 1 }, false);
   assert.equal(onlyBoardOnly.hasParticipants, false);
   assert.equal(onlyBoardOnly.turnEntry, null);
-  assert.equal(onlyBoardOnly.actions[0].action, 'init-request');
+  assert.equal(onlyBoardOnly.actions[0].action, 'board-combat-request');
 
   const ready = B.dmCombatControls(
     {
@@ -872,11 +872,21 @@ test('identificador de encuentro preparado y controles de combate del DM', () =>
   );
   assert.equal(ready.hasParticipants, true);
   assert.equal(ready.mode, 'boss');
+  // Fuera del modo individual no se pide iniciativa (como en la pantalla del DM).
   assert.deepEqual(ready.actions, [
-    { action: 'init-next', label: 'Empezar combate', primary: true },
-    { action: 'init-request', label: 'Pedir iniciativa', primary: false },
+    { action: 'board-combat-start', label: 'Empezar combate', primary: true },
     { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
   ]);
+  const readyIndividual = B.dmCombatControls({ entries: [{ id: 'pc-1', name: 'Lyra' }], turn: -1, mode: 'individual' });
+  assert.deepEqual(readyIndividual.actions, [
+    { action: 'board-combat-start', label: 'Empezar combate', primary: true },
+    { action: 'board-combat-request', label: 'Pedir iniciativa', primary: false },
+    { action: 'init-mode', label: 'Modo de iniciativa', primary: false },
+  ]);
+  assert.deepEqual(
+    B.dmCombatControls({ entries: [], mode: 'alternating' }).actions.map(a => a.action),
+    ['board-combat-start', 'init-mode'],
+  );
 
   const active = B.dmCombatControls(
     {

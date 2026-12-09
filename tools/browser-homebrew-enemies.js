@@ -66,6 +66,7 @@ async function server(context, filled, writes) {
       plainMonster: (_, combatant, profile) => {
         const row = { ...combatant, id: 'plain-' + ++serial, monster_id: profile.monster_id, status: 'ileso' };
         filled.combatants.push(row);
+        filled.secrets.push({ ...profile, combatant_id: row.id });
         return row;
       },
       board: () => board,
@@ -114,15 +115,14 @@ async function server(context, filled, writes) {
           );
         }
         for (const link of links) {
-          const row = filled.enemyNpcs.find(r => r.id === link.npcId);
+          const row = link.npcId ? filled.enemyNpcs.find(r => r.id === link.npcId) : null;
           Object.assign(
             tokens.find(t => t.stage === link.stage),
             {
               ...link.appearance,
               combatant_id: link.combatantId,
-              character_id: row.id,
-              name: row.name,
-              hidden: false,
+              ...(row ? { character_id: row.id, name: row.name } : { name: link.name, label: link.label }),
+              hidden: !!(row ? false : link.hidden),
             },
           );
         }
@@ -418,11 +418,10 @@ async function checkOtherEntryPoints(context, base, dm, enemy, filled, store, ch
   await picker(legacy.name, legacy.id);
   await modal.locator('[data-action=bes-commit]').click();
   await modal.waitFor({ state: 'hidden' });
-  const latest = filled.enemyNpcs.at(-1);
   check(
-    'Enemigos homebrew: el bestiario agrega una ficha para el bloque y una criatura simple para el legado',
-    latest.data.block.templateId === enemy.id &&
-      filled.combatants.some(c => c.character_id === latest.id) &&
+    'Enemigos homebrew: el bestiario suma el bloque y el legado como criaturas sin ficha',
+    !filled.enemyNpcs.some(r => r.data.block?.templateId === enemy.id && r.data.combatSheet?.temp) &&
+      filled.combatants.some(c => c.monster_id === enemy.id && !c.character_id) &&
       filled.combatants.some(c => c.name === legacy.name && !c.character_id),
   );
 
@@ -557,8 +556,8 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
   await dm.waitForFunction(id => Encounters.get(id)?.launched, ambush.encId);
   const warriorToken = store.tokens.find(t => t.stage === ambush.stage);
   check(
-    'Enemigos homebrew: lanzada desde un encuentro preparado, la ficha guarda creature_model race-orc',
-    warriorToken?.creature_model === 'race-orc' && warriorToken.character_id && warriorToken.size === 2,
+    'Enemigos homebrew: lanzada desde un encuentro preparado, la criatura guarda creature_model race-orc',
+    warriorToken?.creature_model === 'race-orc' && warriorToken.combatant_id && warriorToken.size === 2,
     JSON.stringify(warriorToken),
   );
 
@@ -685,8 +684,8 @@ async function checkRaceFigure(browser, base, dm, filled, store, check) {
   const raidToken = store.tokens.find(t => t.stage === raid.stage);
   const toastText = await dm.locator('#toast').innerText();
   check(
-    'Enemigos homebrew: sin migración 034 el encuentro enlaza la ficha sin race-* y avisa',
-    raidToken?.character_id &&
+    'Enemigos homebrew: sin migración 034 el encuentro enlaza la criatura sin race-* y avisa',
+    raidToken?.combatant_id &&
       raidToken.creature_model == null &&
       toastText.includes(
         'Aplicá la migración 034_race_miniatures.sql en Supabase para que los jugadores vean la figura de la raza.',
@@ -743,26 +742,35 @@ module.exports = async function homebrewEnemies(browser, base, check, errors) {
     await modal.waitFor({ state: 'hidden' });
     const enemy = store.entries.find(e => e.kind === 'monster').data;
     const spell = store.entries.find(e => e.kind === 'spell').data;
-    const enemies = filled.enemyNpcs.filter(r => r.data.block?.templateId === enemy.id);
+    // Con «Sumar a la iniciativa», las criaturas entran como combatientes con su bloque, sin ficha.
+    const enemies = filled.combatants.filter(c => c.kind === 'monster' && c.monster_id === enemy.id);
     assert.equal(enemies.length, 2);
+    const block = await dm.evaluate(id => {
+      const data = Homebrew.entry(id)?.data;
+      const b = MonsterRuntime.blockFor(MonsterUI.byId(id) || { ...data, homebrew: { data } });
+      return {
+        area: b?.saveActions?.[0]?.area?.kind,
+        fx: b?.saveActions?.[0]?.fx,
+        bolt: Boolean(b?.spellcasting?.spells?.some(s => s.id === 'fire-bolt' && s.use === 'will')),
+        spell: Boolean(b?.spellcasting?.spells?.length),
+      };
+    }, enemy.id);
     check(
-      'Enemigos homebrew: Guardar y sumar crea dos fichas en iniciativa y guarda en Homebrew del DM',
+      'Enemigos homebrew: Guardar y sumar suma dos criaturas sin ficha a la iniciativa y guarda en Homebrew del DM',
       store.books.length === 1 &&
         store.books[0].title === 'Homebrew del DM' &&
         !store.books[0].shared_with &&
-        enemies.every(
-          e =>
-            filled.combatants.some(c => c.character_id === e.id) &&
-            e.data.homebrew.spell[0].id === spell.id &&
-            e.data.block.saveActions[0].area.kind === 'cone' &&
-            e.data.block.saveActions[0].fx === 'burning-hands' &&
-            e.data.block.spellcasting.spells.some(s => s.id === 'fire-bolt' && s.use === 'will'),
-        ),
+        Boolean(spell?.id) &&
+        !filled.enemyNpcs.some(r => r.data.block?.templateId === enemy.id) &&
+        enemies.map(e => e.name).join('|') === `${name} 1|${name} 2` &&
+        block.area === 'cone' &&
+        block.fx === 'burning-hands' &&
+        block.bolt,
     );
 
     await dm.getByRole('button', { name: 'Tablero', exact: true }).click();
     await dm.waitForFunction(
-      ids => ids.every(id => Board._state().tokens.some(t => t.character_id === id)),
+      ids => ids.every(id => Board._state().tokens.some(t => t.combatant_id === id)),
       enemies.map(e => e.id),
     );
     check(
@@ -770,7 +778,7 @@ module.exports = async function homebrewEnemies(browser, base, check, errors) {
       await dm.evaluate(
         ids =>
           Board._state()
-            .tokens.filter(t => ids.includes(t.character_id))
+            .tokens.filter(t => ids.includes(t.combatant_id))
             .every(t => t.creature_model === 'dragon-red' && t.model_form === 'adult' && t.size === 2),
         enemies.map(e => e.id),
       ),
@@ -800,28 +808,44 @@ module.exports = async function homebrewEnemies(browser, base, check, errors) {
       stage: 'enc:' + prepared.id + ':' + prepared.monsters[0].uid,
     });
     await dm.evaluate(() => {
-      const add = Cloud.addEnemyNpcToInitiative;
-      Cloud.addEnemyNpcToInitiative = () => {
-        Cloud.addEnemyNpcToInitiative = add;
+      const add = Cloud.addCombatant;
+      Cloud.addCombatant = () => {
+        Cloud.addCombatant = add;
         throw Error('Falló la iniciativa de prueba.');
       };
     });
+    await dm.evaluate(() => {
+      const launch = Encounters.launch;
+      Encounters.launch = async (...args) => {
+        try {
+          return await launch(...args);
+        } catch (err) {
+          window.__launchErrors = [...(window.__launchErrors || []), err.stack];
+          throw err;
+        }
+      };
+    });
     const sheetsBeforeLaunch = filled.enemyNpcs.length;
+    const fightersBefore = filled.combatants.filter(c => c.monster_id === enemy.id).length;
     await dm.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
     await dm.getByText('Falló la iniciativa de prueba.', { exact: true }).waitFor();
-    assert.equal(filled.enemyNpcs.length, sheetsBeforeLaunch + 1);
     await dm.getByRole('button', { name: '¡Lanzar!', exact: true }).click();
     await dm.waitForFunction(() => Encounters.list()[0]?.launched);
     const linked = store.tokens.find(t => t.id === 'ready-token');
+    const launched = filled.combatants.filter(c => c.monster_id === enemy.id);
     check(
-      'Enemigos homebrew: el encuentro preparado lanza una ficha y la enlaza al token con modelo y forma',
+      'Enemigos homebrew: el encuentro preparado lanza la criatura sin ficha y la enlaza al token con modelo y forma',
       linked.creature_model === 'dragon-red' &&
         linked.model_form === 'adult' &&
-        filled.enemyNpcs.length === sheetsBeforeLaunch + 1 &&
-        filled.enemyNpcs.some(r => r.id === linked.character_id && r.data.block.templateId === enemy.id),
+        filled.enemyNpcs.length === sheetsBeforeLaunch &&
+        launched.length === fightersBefore + 1 &&
+        launched.some(c => c.id === linked.combatant_id),
     );
     await checkOtherEntryPoints(context, base, dm, enemy, filled, store, check);
-    await checkSheet(browser, base, dm, enemies[0], spell, store, check);
+    // «Controlar» sigue disponible para un enemigo guardado como PNJ (sin sumarlo a la iniciativa).
+    const saved = filled.enemyNpcs.find(r => r.data.block?.templateId === enemy.id);
+    assert.ok(saved, 'falta el PNJ guardado sin iniciativa');
+    await checkSheet(browser, base, dm, saved, spell, store, check);
     await checkRaceFigure(browser, base, dm, filled, store, check);
   } finally {
     await context.close();
@@ -937,6 +961,7 @@ async function checkSlowStagedLaunch(browser, base, check, errors) {
         const [, combatant, profile] = args;
         const row = { ...combatant, id: 'plain-' + ++serial, monster_id: profile.monster_id, status: 'ileso' };
         filled.combatants.push(row);
+        filled.secrets?.push({ ...profile, combatant_id: row.id });
         notifyParty();
         return row;
       }
@@ -986,6 +1011,7 @@ async function checkSlowStagedLaunch(browser, base, check, errors) {
             });
           } else {
             Object.assign(token, {
+              ...l.appearance,
               combatant_id: l.combatantId,
               name: l.name,
               label: l.label,
@@ -1107,8 +1133,7 @@ async function checkSlowStagedLaunch(browser, base, check, errors) {
       boardMonsters.length === 3 &&
       serverMonsters.length === 3 &&
       boardAddedTokens.length === 0 &&
-      filled.enemyNpcs.length === 1 &&
-      filled.enemyNpcs[0].data?.combatSheet?.temp === true &&
+      filled.enemyNpcs.length === 0 &&
       Object.entries(stagedCoords).every(([id, pos]) => {
         const b = boardMonsters.find(t => t.id === id);
         const s = serverMonsters.find(t => t.id === id);
@@ -1126,7 +1151,7 @@ async function checkSlowStagedLaunch(browser, base, check, errors) {
         );
       });
     check(
-      'Encuentros preparados: lanzar con ficha temporal lenta no duplica las fichas en el tablero',
+      'Encuentros preparados: lanzar con un servidor lento no duplica las fichas en el tablero',
       allMatchStaged,
       JSON.stringify({ boardAddedTokens, boardMonsters, serverMonsters }),
     );

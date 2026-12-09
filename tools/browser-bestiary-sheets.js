@@ -114,6 +114,18 @@ module.exports = async function bestiarySheets(browser, base, check, errors) {
 
   await context.exposeFunction('bestiaryServer', (method, ...args) =>
     ({
+      addCombatant(row, secret) {
+        const id = 'added-' + ++serial;
+        callOrder.push(['addCombatant', id]);
+        filled.combatants.push({ id, status: 'ileso', conditions: [], ...structuredClone(row) });
+        if (secret) filled.secrets.push({ combatant_id: id, ...structuredClone(secret) });
+        return { id, ...row };
+      },
+      updateMonsterState(id, st) {
+        callOrder.push(['updateMonsterState', id]);
+        const secret = filled.secrets.find(x => x.combatant_id === id);
+        if (secret) secret.state = structuredClone(st);
+      },
       createEnemyNpc(camp, state) {
         const id = 'temp-sheet-' + ++serial;
         callOrder.push(['createEnemyNpc', id]);
@@ -203,6 +215,8 @@ module.exports = async function bestiarySheets(browser, base, check, errors) {
     await dm.evaluate(() => {
       Object.assign(Cloud, {
         createEnemyNpc: (camp, st) => bestiaryServer('createEnemyNpc', camp, st),
+        addCombatant: (_, row, secret) => bestiaryServer('addCombatant', row, secret),
+        updateMonsterState: (id, st) => bestiaryServer('updateMonsterState', id, st),
         addEnemyNpcToInitiative: (id, init, hidden) => bestiaryServer('addEnemyNpcToInitiative', id, init, hidden),
         updateCombatant: (id, patch) => bestiaryServer('updateCombatant', id, patch),
         updateEncounter: (id, patch) => bestiaryServer('updateEncounter', id, patch),
@@ -228,165 +242,104 @@ module.exports = async function bestiarySheets(browser, base, check, errors) {
         afterOrphan.filled.enemyNpcs.some(r => r.id === 'pc-5' || r.name === 'Goblin arquero'),
     );
 
-    // 2. El DM agrega un Mago desde el bestiario: se crea una ficha temporal oculta de listas y exportaciones.
-    await dm.getByRole('button', { name: 'Opciones de iniciativa' }).click();
-    await dm.getByRole('button', { name: 'Monstruo del SRD', exact: true }).click();
-    await dm.locator('#monster-q').fill('Mago');
-    await dm
-      .locator('.bestiary-card')
-      // El bestiario muestra la versión del Manual de Monstruos («Mago (versión MM)»), no el nombre del SRD.
-      .filter({ has: dm.locator('.bestiary-name', { hasText: /^Mago \(versión MM\)$/ }) })
-      .first()
-      .locator('.bestiary-main')
-      .click();
-    await dm.getByRole('button', { name: /Agregar 1 a la iniciativa/ }).click();
-    await dm.locator('#modal').waitFor({ state: 'hidden' });
-
-    const afterMage = await dm.evaluate(() => bestiaryServer('state'));
-    const mageRow = afterMage.filled.enemyNpcs.find(r =>
-      /^(?:mage|book-.*-mago)$/.test(r.data?.combatSheet?.monsterId || ''),
-    );
+    // 2. El DM agrega un Mago desde el bestiario: entra a la iniciativa sin ficha, con su bloque y su estado.
+    const addFromBestiary = async (query, name) => {
+      await dm.getByRole('button', { name: 'Opciones de iniciativa' }).click();
+      await dm.getByRole('button', { name: 'Monstruo del SRD', exact: true }).click();
+      await dm.locator('#monster-q').fill(query);
+      await dm
+        .locator('.bestiary-card')
+        .filter({ has: dm.locator('.bestiary-name', { hasText: name }) })
+        .first()
+        .locator('.bestiary-main')
+        .click();
+      await dm.getByRole('button', { name: /Agregar 1 a la iniciativa/ }).click();
+      await dm.locator('#modal').waitFor({ state: 'hidden' });
+    };
+    const added = () => filled.combatants.filter(c => c.id.startsWith('added-'));
+    // El bestiario muestra la versión del Manual de Monstruos («Mago (versión MM)»), no el nombre del SRD.
+    await addFromBestiary('Mago', /^Mago \(versión MM\)$/);
+    await until(() => added().length === 1);
+    const mageComb = added()[0];
+    const mageSecret = filled.secrets.find(x => x.combatant_id === mageComb.id);
     check(
-      'Bestiario → Mago: crea ficha temporal en enemyNpcs',
-      Boolean(mageRow && mageRow.data?.combatSheet?.temp === true),
+      'Bestiario → Mago: entra a la iniciativa sin ficha, con su bloque y su estado (038)',
+      !mageComb.character_id &&
+        !callOrder.some(([op]) => op === 'createEnemyNpc') &&
+        /^(?:mage|book-.*-mago)$/.test(mageSecret?.monster_id || '') &&
+        mageSecret.state?.ref === mageSecret.monster_id &&
+        mageSecret.max_hp > 0,
+      JSON.stringify({ mageComb, mageSecret }),
     );
-    await dm.evaluate(
-      row =>
-        bestiaryServer('addTokens', [
-          {
-            kind: 'monster',
-            character_id: row.id,
-            combatant_id: row.id,
-            name: row.name,
-            x: 5,
-            y: 4,
-            size: 1,
-            map_id: 'bestiary-map',
-          },
-        ]),
-      mageRow,
-    );
+    await dm.waitForFunction(id => tracker().entries.some(e => e.id === id), mageComb.id);
+    const dockText = id =>
+      dm.evaluate(entryId => {
+        const rt = MonsterRuntimeUI.runtimeOf(tracker().entries.find(e => e.id === entryId));
+        const div = document.createElement('div');
+        div.innerHTML = rt ? MonsterRuntimeUI.dockHtml(rt) : '';
+        document.body.append(div);
+        const text = div.innerText;
+        div.remove();
+        return text;
+      }, id);
 
-    await dm.getByRole('tab', { name: 'Preparar' }).click();
-    const enemiesText = await dm.locator('[data-dm-slot="enemies"]').innerText();
-    const rosterCount = await dm.evaluate(
-      () => BoardCore.boardRoster(party).enemies.filter(r => r.data?.combatSheet?.temp).length,
-    );
-    const exportHasTemp = await dm.evaluate(async () => {
-      const arch = await CampaignArchive.build(current);
-      return arch.npcs.some(n => n.data?.combatSheet?.temp);
-    });
+    // 3. Sin ficha ni ficha en el mapa: Bola de fuego elige espacio, se eligen los objetivos y se guarda el gasto.
+    const mageDock = await dockText(mageComb.id);
     check(
-      'Fichas temporales: ocultas de PNJ enemigos, boardRoster y exportación de campaña',
-      // Nombre entero por renglón: «Mago 3 (Escuela de Evocación)» es la clase del Goblin arquero, no la ficha.
-      !enemiesText.split('\n').some(line => line.trim() === mageRow.name) && rosterCount === 0 && !exportHasTemp,
-      JSON.stringify({ name: mageRow.name, rosterCount, exportHasTemp, enemiesText }),
+      'Mago sin ficha: el panel lista Bola de fuego y Proyectil mágico con espacios y su CD',
+      mageDock.includes('Bola de fuego') &&
+        mageDock.includes('Proyectil mágico') &&
+        mageDock.includes('Nv. 3 · 3/3 esp.') &&
+        mageDock.includes('CD 14'),
+      mageDock,
     );
+    await dm.evaluate(() => localStorage.setItem('dnd-dice-mode', 'auto'));
+    void dm.evaluate(id => MonsterRuntimeUI.begin(id, 'fireball').catch(e => toast(e.message)), mageComb.id);
+    await dm.locator('#modal[open] select[name=slot]').waitFor();
+    const slotOptions = await dm.locator('#modal[open] select[name=slot] option').allInnerTexts();
+    await dm.locator('#modal[open] button[type=submit]').click();
+    await dm.locator('#modal[open] input[name=who][value="pc-1"]').check();
+    await dm.locator('#modal[open] button[type=submit]').click();
+    await until(() => filled.secrets.find(x => x.combatant_id === mageComb.id)?.state?.slots?.[2] === 1);
+    await until(() => writes.some(w => w.kind === 'area-save' && w.payload?.spell === 'Bola de fuego'));
+    const fireballSave = writes.find(w => w.kind === 'area-save' && w.payload?.spell === 'Bola de fuego');
+    check(
+      'Mago sin ficha: Bola de fuego gasta un espacio de nivel 3 y pide salvación de Destreza CD 14 con el daño tirado',
+      slotOptions.length === 3 &&
+        slotOptions[0].includes('Nivel 3') &&
+        fireballSave.target_character === 'pc-1' &&
+        fireballSave.payload.ability === 'dex' &&
+        fireballSave.payload.dc === 14 &&
+        fireballSave.payload.half === true &&
+        fireballSave.payload.damage >= 8,
+      JSON.stringify({ slotOptions, payload: fireballSave.payload }),
+    );
+    await dm.evaluate(() => document.getElementById('modal').close());
 
-    // 3. Controlar -> Lanzar en el Mago muestra Bola de fuego y Proyectil mágico con espacios.
-    await dm.getByRole('tab', { name: 'En sesión' }).click();
-    await dm.evaluate(id => DmFriendlyUI.control(id), mageRow.id);
-    const frameEl = dm.locator('#dm-ally-control iframe');
-    const sheet = frameEl.contentFrame();
-    const frame = await (await frameEl.elementHandle()).contentFrame();
-    await sheet.locator('.stat-block').waitFor();
-    await frame.evaluate(() => {
-      localStorage.setItem('dnd-dice-mode', 'auto');
-      Cloud.board = () => bestiaryServer('board');
-      Cloud.subscribeBoard = async () => ({ send: m => bestiaryServer('onMessage', m), close() {} });
-      Cloud.broadcastSpellTargets = async () => {};
-      Cloud.spellZones = async () => [];
-    });
-    await frame.evaluate(() => BoardPlayer.openCast());
-    await sheet.locator('#board-casting .bc-picker').waitFor();
-    const pickerText = await sheet.locator('#board-casting .bc-list').innerText();
+    // 4. Dragón rojo adulto sin ficha: aliento de 60 pies con recarga, legendarias, y su uso queda descargado.
+    await addFromBestiary('Dragón rojo adulto', /^Dragón rojo adulto$/);
+    await until(() => added().length === 2);
+    const dragonComb = added()[1];
+    await dm.waitForFunction(id => tracker().entries.some(e => e.id === id), dragonComb.id);
+    const dragonDock = await dockText(dragonComb.id);
     check(
-      'Mago en Lanzar: lista Bola de fuego y Proyectil mágico',
-      pickerText.includes('Bola de fuego') && pickerText.includes('Proyectil mágico'),
+      'Dragón rojo adulto sin ficha: aliento en cono de 60 pies con recarga, ataque múltiple y legendarias',
+      /Salvación DES CD 21 · 18d6 fuego · cono 60 pies · mitad · Recarga 5-6/.test(dragonDock) &&
+        dragonDock.includes('ataque múltiple: 3 por acción') &&
+        dragonDock.includes('Acciones legendarias · quedan 3/3'),
+      dragonDock,
     );
-    // En combate, un conjuro de acción espera el turno del Mago: el DM lo inicia desde la ficha.
-    await frame.evaluate(() => commit('Inicio de turno', s => Combat.start(s)));
-    await frame.waitForFunction(
-      () => document.querySelector('#board-casting [data-bc=choose][data-value=fireball]')?.disabled === false,
-    );
-    await sheet.locator('#board-casting [data-bc=choose][data-value=fireball]').click();
-    await sheet.locator('#board-casting .bc-aim').waitFor();
-    const slotsText = await sheet.locator('#board-casting .bc-slots').innerText();
-    check('Mago en Lanzar: Bola de fuego ofrece espacio de nivel 3', slotsText.includes('3'));
-    await dm.locator('#dm-ally-control [data-close]').first().click();
-
-    // 4. Dragón rojo adulto: agrega y apunta Aliento de fuego como cono de 60 pies.
-    await dm.getByRole('button', { name: 'Opciones de iniciativa' }).click();
-    await dm.getByRole('button', { name: 'Monstruo del SRD', exact: true }).click();
-    await dm.locator('#monster-q').fill('Dragón rojo adulto');
-    await dm
-      .locator('.bestiary-card')
-      .filter({ has: dm.locator('.bestiary-name', { hasText: /^Dragón rojo adulto$/ }) })
-      .first()
-      .locator('.bestiary-main')
-      .click();
-    await dm.getByRole('button', { name: /Agregar 1 a la iniciativa/ }).click();
-    await dm.locator('#modal').waitFor({ state: 'hidden' });
-
-    const afterDragon = await dm.evaluate(() => bestiaryServer('state'));
-    const dragonRow = afterDragon.filled.enemyNpcs.find(r =>
-      /dragon-rojo-adulto|adult-red-dragon/.test(r.data?.combatSheet?.monsterId || ''),
-    );
-    await dm.evaluate(
-      row =>
-        bestiaryServer('addTokens', [
-          {
-            kind: 'monster',
-            character_id: row.id,
-            combatant_id: row.id,
-            name: row.name,
-            x: 8,
-            y: 4,
-            size: 3,
-            map_id: 'bestiary-map',
-          },
-        ]),
-      dragonRow,
-    );
-    await dm.evaluate(id => DmFriendlyUI.control(id), dragonRow.id);
-    // El nombre va en el encabezado de la ficha; el bloque muestra tamaño, tipo y VD.
-    await sheet.locator('.stat-block', { hasText: 'VD 17' }).waitFor();
-    await frame.evaluate(() => {
-      localStorage.setItem('dnd-dice-mode', 'auto');
-      Cloud.board = () => bestiaryServer('board');
-      Cloud.subscribeBoard = async () => ({ send: m => bestiaryServer('onMessage', m), close() {} });
-      Cloud.broadcastSpellTargets = async () => {};
-      Cloud.spellZones = async () => [];
-    });
-    // La ficha del dragón abre su tablero recién al pedir el aliento: se espera el tablero y se vuelve a pedir.
-    await frame.evaluate(() => commit('Inicio de turno', s => Combat.start(s)));
-    await frame.evaluate(() => BoardPlayer.openCast('block-save-0'));
-    await frame.waitForFunction(() => window.Board?._state().mapId && Board._state().channel);
-    if (!(await sheet.locator('#board-casting .bc-aim').isVisible()))
-      await frame.evaluate(() => BoardPlayer.openCast('block-save-0'));
-    await sheet.locator('#board-casting .bc-aim').waitFor();
-    const dragonShape = await frame.evaluate(() => {
-      const sp = Combat.blockActions(state)[0];
-      return { area: BoardSpells.areaFor(sp), fx: BoardSpells.visualId(sp) };
-    });
+    void dm.evaluate(id => MonsterRuntimeUI.begin(id, 'block-save-0').catch(e => toast(e.message)), dragonComb.id);
+    await dm.locator('#modal[open] input[name=who][value="pc-1"]').check();
+    await dm.locator('#modal[open] button[type=submit]').click();
+    await until(() => filled.secrets.find(x => x.combatant_id === dragonComb.id)?.state?.uses?.['block-save-0'] === 1);
+    await dm.evaluate(() => document.getElementById('modal').close());
+    const spentDock = await dockText(dragonComb.id);
     check(
-      'Dragón rojo adulto en Lanzar: Aliento de fuego apunta cono de 60 pies con burning-hands',
-      dragonShape.area?.kind === 'cone' && dragonShape.area?.feet === 60 && dragonShape.fx === 'burning-hands',
-      JSON.stringify(dragonShape),
+      'Dragón sin ficha: tras el aliento queda descargado y ofrece tirar la recarga',
+      spentDock.includes('(descargado)') && spentDock.includes('Tirar recarga'),
+      spentDock,
     );
-    // El aliento es un área «personal» de 60 pies: la cámara se aleja para mostrar el cono, no se acerca a 6 casillas.
-    await frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const dragonView = await frame.evaluate(() => {
-      const { view, grid } = Board._state();
-      const across = document.querySelector('#board').clientWidth / (Miniatures.boardCell * view.s);
-      return { across: Math.round(across * 10) / 10, cols: grid.cols };
-    });
-    check(
-      'Lanzar: elegir el aliento muestra al menos 12 casillas (o el mapa entero), no un acercamiento de 6',
-      dragonView.across >= Math.min(12, dragonView.cols),
-      JSON.stringify(dragonView),
-    );
-    await dm.locator('#dm-ally-control [data-close]').first().click();
 
     // 5. "Crear ficha" sobre un monstruo plano en juego conserva PG, init, turno, oculto y token en orden seguro.
     await dm.evaluate(() => MonsterUI.load());
@@ -422,16 +375,13 @@ module.exports = async function bestiarySheets(browser, base, check, errors) {
       JSON.stringify({ promotedComb, promotedTok, idxToken, idxTurn, idxRemove }),
     );
 
-    // 6. Quitar al Mago de la iniciativa borra primero el combatiente y luego su ficha temporal.
-    await dm.getByRole('button', { name: `Iniciativa de ${mageRow.name}`, exact: true }).click();
-    await dm.getByRole('button', { name: `Quitar ${mageRow.name}`, exact: true }).click();
-    await until(() => !filled.enemyNpcs.some(r => r.id === mageRow.id));
-    const afterRemove = await dm.evaluate(() => bestiaryServer('state'));
-    const rmComb = afterRemove.callOrder.findIndex(([op, id]) => op === 'removeCombatant' && id === mageRow.id);
-    const rmChar = afterRemove.callOrder.findIndex(([op, id]) => op === 'removeCharacter' && id === mageRow.id);
+    // 6. Quitar al Mago sin ficha de la iniciativa borra solo su combatiente (no hay ficha que borrar).
+    await dm.getByRole('button', { name: `Iniciativa de ${mageComb.name}`, exact: true }).click();
+    await dm.getByRole('button', { name: `Quitar ${mageComb.name}`, exact: true }).click();
+    await until(() => !filled.combatants.some(c => c.id === mageComb.id));
     check(
-      'Quitar de iniciativa: borra combatiente y luego ficha temporal',
-      !afterRemove.filled.enemyNpcs.some(r => r.id === mageRow.id) && rmComb >= 0 && rmChar > rmComb,
+      'Quitar de iniciativa: un monstruo sin ficha no borra ninguna ficha',
+      !callOrder.some(([op, id]) => op === 'removeCharacter' && id === mageComb.id),
     );
 
     // 8. Monstruos del domingo. Diablillo (sin ficha): su aguijón pide salvación de CON CD 11 con 3d6 de veneno.
@@ -455,29 +405,19 @@ module.exports = async function bestiarySheets(browser, base, check, errors) {
     await dm.keyboard.press('Escape');
     await dm.locator('#modal').waitFor({ state: 'hidden' });
 
-    // Cambion (del Manual de Monstruos): al sumarlo recibe ficha temporal con Rayo de fuego y sus conjuros innatos.
-    await dm.getByRole('button', { name: 'Opciones de iniciativa' }).click();
-    await dm.getByRole('button', { name: 'Monstruo del SRD', exact: true }).click();
-    await dm.locator('#monster-q').fill('Cambion');
-    await dm
-      .locator('.bestiary-card')
-      .filter({ has: dm.locator('.bestiary-name', { hasText: /^Cambion/ }) })
-      .first()
-      .locator('.bestiary-main')
-      .click();
-    await dm.getByRole('button', { name: /Agregar 1 a la iniciativa/ }).click();
-    await dm.locator('#modal').waitFor({ state: 'hidden' });
-    await until(() => filled.enemyNpcs.some(r => /cambion/i.test(r.data?.combatSheet?.monsterId || '')));
-    const cambion = filled.enemyNpcs.find(r => /cambion/i.test(r.data?.combatSheet?.monsterId || ''));
-    const cambionSpells = (cambion.data.block?.spellcasting?.spells || []).map(s => s.id);
-    const cambionAttacks = (cambion.data.block?.attacks || []).map(a => a.name);
+    // Cambion (del Manual de Monstruos): sin ficha, su panel trae Rayo de fuego y sus conjuros innatos.
+    await addFromBestiary('Cambion', /^Cambion/);
+    await until(() => added().some(c => /cambion/i.test(c.name)));
+    const cambion = added().find(c => /cambion/i.test(c.name));
+    await dm.waitForFunction(id => tracker().entries.some(e => e.id === id), cambion.id);
+    const cambionDock = await dockText(cambion.id);
     check(
-      'Cambion: ficha temporal con Rayo de fuego, Orden imperiosa y Desplazamiento entre planos',
-      cambion.data.combatSheet.temp === true &&
-        cambionSpells.includes('command') &&
-        cambionSpells.includes('plane-shift') &&
-        cambionAttacks.some(n => /fire ray|rayo de fuego/i.test(n)),
-      JSON.stringify({ cambionSpells, cambionAttacks }),
+      'Cambion sin ficha: Rayo de fuego, Orden imperiosa y Desplazamiento entre planos en el panel',
+      !filled.enemyNpcs.some(r => /cambion/i.test(r.name)) &&
+        cambionDock.includes('Orden imperiosa') &&
+        cambionDock.includes('Desplazamiento entre planos') &&
+        /fire ray|rayo de fuego/i.test(cambionDock),
+      cambionDock,
     );
 
     // 7. Responsividad 390 px en Limpio y Pixelado con botones de iniciativa.

@@ -83,8 +83,19 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
         status: 'ileso',
         conditions: [],
       },
+      // Monstruo sin ficha (038): el secreto dice qué bloque usa y guarda su estado.
+      {
+        id: 'cambion-rt',
+        kind: 'monster',
+        name: 'Cambion sin ficha',
+        init: 12,
+        hidden: false,
+        status: 'ileso',
+        conditions: [],
+      },
     ],
     secrets: [
+      { combatant_id: 'cambion-rt', hp: 82, max_hp: 82, ac: 19, saves: {}, monster_id: cambionRaw.id, state: {} },
       {
         combatant_id: 'cambion-1',
         hp: cambionSummary.hp,
@@ -141,6 +152,16 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
         size: 1,
       },
       {
+        id: 'tok-cambion-rt',
+        map_id: mapId,
+        kind: 'monster',
+        combatant_id: 'cambion-rt',
+        name: 'Cambion sin ficha',
+        x: 2,
+        y: 7,
+        size: 1,
+      },
+      {
         id: 'tok-breath',
         map_id: mapId,
         kind: 'monster',
@@ -155,6 +176,7 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
   };
 
   const feed = [];
+  const monsterStates = [];
   const boardMessages = [];
   let seq = 5000;
   let dmPage = null;
@@ -259,6 +281,7 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
         },
         broadcastBoardSpell: async (_, payload) => busBoardSend('http-${who}', payload),
         broadcastSpellTargets: async () => {},
+        updateMonsterState: (id, st) => busMonsterState(id, st),
         preparedEncounters: async () => [],
         spellZones: async () => [],
         addTokens: async () => [],
@@ -291,6 +314,11 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
     await context.exposeFunction('busPost', (c, k, p, o) => postEvent(who, c, k, p, o));
     await context.exposeFunction('busBoardSend', (subId, m) => broadcastBoard(subId, m));
     await context.exposeFunction('busSaveChar', (id, data) => saveChar(id, data));
+    await context.exposeFunction('busMonsterState', (id, st) => {
+      monsterStates.push({ id, state: structuredClone(st) });
+      const secret = partyStore.secrets.find(x => x.combatant_id === id);
+      if (secret) secret.state = structuredClone(st);
+    });
     await context.route('**/config.js', route =>
       route.fulfill({ contentType: 'application/javascript', body: 'window.CLOUD_CONFIG = {};' }),
     );
@@ -549,6 +577,52 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       'Dock del DM: acción con salvación muestra Pedir salvación y abre su apuntado en el tablero',
       saveLabel === 'Pedir salvación' && (await breathSheet.locator('#board-casting .bc-aim').isVisible()),
     );
+    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
+
+    // 6. Monstruo sin ficha: el dock arma su bloque del catálogo, sin «Controlar», y lanza apuntando en el mapa.
+    await tapCell(dmPage, dmPage, 2, 7);
+    await dmPage.waitForFunction(() => document.querySelector('#board-dock [data-action=rt-cast][data-spell=command]'));
+    const rtText = await dock.innerText();
+    check(
+      'Dock del DM sin ficha: ataques, conjuros con usos y CD del bloque, sin Controlar',
+      rtText.includes('Cambion sin ficha') &&
+        rtText.includes('Fire Ray') &&
+        rtText.includes('Orden imperiosa') &&
+        rtText.includes('3/día · quedan 3') &&
+        rtText.includes('CD 14') &&
+        (await dock.locator('[data-action=monster-attack]').count()) >= 2 &&
+        (await dock.locator('[data-action=npc-control]').count()) === 0,
+      rtText,
+    );
+    boardMessages.length = 0;
+    await dmPage.evaluate(() => (window.__drawnSpells.length = 0));
+    await dock.locator('[data-action=rt-cast][data-spell=command]').click();
+    await dmPage.waitForFunction(() => MonsterRuntimeUI.aiming()?.spellId === 'command');
+    await dmPage.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await tapCell(dmPage, dmPage, 7, 4);
+    await dmPage.locator('#modal[open]', { hasText: 'Orden imperiosa' }).waitFor();
+    for (
+      let i = 0;
+      i < 100 && !feed.some(e => e.kind === 'area-save' && e.payload?.caster === 'Cambion sin ficha');
+      i++
+    )
+      await new Promise(r => setTimeout(r, 50));
+    const rtSave = feed.find(e => e.kind === 'area-save' && e.payload?.caster === 'Cambion sin ficha');
+    const rtState = monsterStates.filter(x => x.id === 'cambion-rt').at(-1)?.state;
+    await dmPage.waitForFunction(() => window.__drawnSpells.includes('command'));
+    check(
+      'Monstruo sin ficha: Orden imperiosa apuntada en el mapa pide la salvación a Lyra con su CD, gasta el uso y se anima',
+      rtSave?.target_character === 'pc-1' &&
+        rtSave.payload.dc === 14 &&
+        rtSave.payload.ability === 'wis' &&
+        rtState?.uses?.['block-spell-2'] === 1 &&
+        boardMessages.some(m => m.msg.t === 'spell-fx' && m.msg.cast?.id === 'command'),
+      JSON.stringify({ rtSave, rtState }),
+    );
+    await dmPage.evaluate(() => document.getElementById('modal').close());
+    await dmPage.waitForFunction(() => document.querySelector('#board-dock')?.innerText.includes('3/día · quedan 2'));
+    check('Monstruo sin ficha: el dock muestra el uso gastado', true);
   } finally {
     await Promise.all([dmContext.close(), playerContext.close()]);
   }

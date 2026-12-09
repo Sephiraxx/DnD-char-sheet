@@ -142,6 +142,7 @@ function tracker() {
       ac: x.ac ?? null,
       saves: x.saves || {},
       damageTraits: x.damage_traits,
+      state: x.state || null,
       boardOnly: c.board_only === true,
       hidden: c.hidden,
       status: c.status,
@@ -1725,6 +1726,9 @@ const actions = {
       };
       draw();
       globalThis.Board?.onParty('encounters');
+      // Monstruo sin ficha: al empezar su turno tira sus recargas y recupera las acciones legendarias.
+      if (typeof MonsterRuntimeUI !== 'undefined')
+        MonsterRuntimeUI.turnStarted(turn.id).catch(err => toast(err.message));
     } else {
       // Sin el turno en la respuesta (otra versión de la función), se recarga como antes.
       await refresh({ events: false });

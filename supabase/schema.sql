@@ -307,6 +307,11 @@ create table if not exists public.combatant_secrets (
   saves jsonb not null default '{}'::jsonb,
   monster_id text
 );
+-- Estado de cada monstruo sin ficha (migración 038): espacios, usos, recargas, legendarias y concentración.
+alter table public.combatant_secrets add column if not exists state jsonb not null default '{}'::jsonb;
+alter table public.combatant_secrets drop constraint if exists combatant_secrets_state_shape;
+alter table public.combatant_secrets add constraint combatant_secrets_state_shape
+  check (jsonb_typeof(state) = 'object' and pg_column_size(state) <= 8192);
 
 alter table public.encounters enable row level security;
 alter table public.combatants enable row level security;

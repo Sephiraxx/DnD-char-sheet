@@ -440,11 +440,22 @@
     const initialBonus = toHit(block.cr, baseScore(spellAbility));
     const creatureTypes = types.map(type => [type.toLowerCase(), type]);
     if (!creatureTypes.some(([id]) => id === block.type)) creatureTypes.push([block.type, block.type]);
+    // «Basado en»: un monstruo del catálogo como punto de partida; se guarda su id y solo lo que cambia.
+    let baseId = data.base?.id || '';
+    const catalog = Boolean(root.MonsterUI?.load && root.MonsterRuntime);
+    const baseMarkup = catalog
+      ? `<fieldset class="hb-enemy-base"><legend>Basado en un monstruo del catálogo</legend>
+          <p class="dialog-note" data-base-current></p>
+          ${field('Buscar en el catálogo', input('baseSearch', '', 'type="search" placeholder="Mago, dragón rojo adulto…"'))}
+          <div data-base-results></div>
+        </fieldset>`
+      : '';
     const sections = [
       section(
         0,
         'Identidad',
         `
+        ${baseMarkup}
         ${field('Nombre', input('name', block.name, 'maxlength="120" required'))}
         ${grid(
           2,
@@ -619,7 +630,7 @@
       ${sections}<section class="ui-section dialog-section hb-enemy-summary" aria-label="Así queda"><h3>Así queda</h3><div data-enemy-summary></div></section>`,
       async fd => {
         if (!String(fd.get('name')).trim() || !String(fd.get('type')).trim()) showTab(0);
-        const clean = H.clean('creature', read(fd));
+        const clean = H.clean('creature', withBase(read(fd)));
         const book = campaign ? await HomebrewSpellUI.dmBook(campaign, false) : fd.get('bookId') || bookId;
         const enemy = await H.save(book, 'creature', clean);
         saved?.(enemy);
@@ -719,6 +730,70 @@
       };
     }
 
+    function baseCreature(id = baseId) {
+      const monster = id && root.MonsterUI?.byId(id);
+      return monster && !monster.homebrew ? MonsterRuntime.creatureFor(monster) : null;
+    }
+    function withBase(edited) {
+      if (!baseId) return { ...edited, base: null };
+      const base = baseCreature();
+      if (!base) return { ...edited, base: data.base?.id === baseId ? data.base : { id: baseId, overrides: {} } };
+      // Se compara contra la base ya limpia (misma forma que lo que devuelve el formulario).
+      const b = H.blockFor(base);
+      const overrides = H.baseOverrides(
+        {
+          ...base,
+          movement: b.speed,
+          attacks: b.attacks,
+          saveActions: b.saveActions,
+          spellcasting: b.spellcasting,
+          multiattack: b.multiattack,
+        },
+        edited,
+      );
+      return { ...edited, base: { id: baseId, overrides } };
+    }
+    function renderBase() {
+      if (!catalog) return;
+      const monster = baseId && root.MonsterUI.byId(baseId);
+      $('[data-base-current]').innerHTML = baseId
+        ? `Basado en <b>${escape(monster?.name || baseId)}</b>: se guardan solo los cambios. ${button('Quitar base', 'data-base-clear')}`
+        : 'Elegí un monstruo para empezar con sus estadísticas, ataques y conjuros, y cambiá lo que quieras.';
+      const query = norm(form.elements.baseSearch.value);
+      const list = query
+        ? (root.MonsterData || [])
+            .filter(m => !m.homebrew && norm([m.name, m.english, m.id].filter(Boolean).join(' ')).includes(query))
+            .slice(0, 12)
+        : [];
+      $('[data-base-results]').innerHTML = query
+        ? list.length
+          ? `<div class="hb-enemy-spell-results">${list
+              .map(m =>
+                button(
+                  `${escape(m.name)} <small>· VD ${crLabel(m.cr)}</small>`,
+                  `data-base-pick="${escape(m.id)}"`,
+                  'ui-secondary',
+                ),
+              )
+              .join('')}</div>`
+          : `<p class="dialog-note">${root.MonsterData ? 'No hay monstruos que coincidan.' : 'Cargando el catálogo…'}</p>`
+        : '';
+    }
+    function pickBase(id) {
+      const monster = root.MonsterUI.byId(id);
+      const base = baseCreature(id);
+      if (!monster || !base) return toast('No se pudo leer ese monstruo del catálogo.');
+      const name = form.elements.name.value.trim();
+      form.closest('dialog').close();
+      open({
+        data: { ...base, id: data.id, name: name || base.name, mini: base.mini, base: { id, overrides: {} } },
+        bookId,
+        books,
+        campaign,
+        opener,
+        saved,
+      });
+    }
     function renderMinis(fd, force = false) {
       const race = raceFor(fd);
       const choice = currentMini(fd);
@@ -937,6 +1012,11 @@
         if (name === 'miniForm') form.elements.miniForm?.focus();
       }
       if (name === 'spellSearch') renderSpells();
+      if (name === 'baseSearch') {
+        if (!root.MonsterData) root.MonsterUI.load().then(renderBase, () => {});
+        renderBase();
+        return;
+      }
       if (name.startsWith('spell-use-')) chosen.set(name.slice(10), fd.get(name));
       sync();
     });
@@ -1021,6 +1101,11 @@
         list.lastElementChild.querySelector('input').focus();
       }
       if (btn.hasAttribute('data-trait-remove')) btn.closest('.hb-enemy-trait').remove();
+      if (btn.dataset.basePick) return pickBase(btn.dataset.basePick);
+      if (btn.hasAttribute('data-base-clear')) {
+        baseId = '';
+        renderBase();
+      }
       if (btn.hasAttribute('data-hp-average')) {
         const [, count, sides, sign, extra] = /^\s*(\d+)d(\d+)\s*(?:([+-])\s*(\d+))?\s*$/i.exec(form.elements.hd.value);
         form.elements.hp.value = Math.max(
@@ -1058,6 +1143,7 @@
     renderMinis(new FormData(form));
     renderActions();
     renderDefenses();
+    renderBase();
     sync();
     return form;
   }
@@ -1078,6 +1164,19 @@
     if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
     const id = await Cloud.createEnemyNpc(campaign, sheet);
     return { id, name: sheet.name, data: sheet };
+  }
+
+  // Criatura homebrew en la iniciativa: combatiente con su bloque y estado (migración 038), sin fila de characters.
+  async function addCombatant(data, name, hidden) {
+    const monster = root.MonsterUI?.byId?.(data.id) || { ...data, homebrew: { data } };
+    const block = MonsterRuntime.blockFor(monster) || Homebrew.blockFor(data);
+    const dex = Math.floor((block.ab[1] - 10) / 2);
+    const added = await Cloud.addCombatant(
+      current,
+      { kind: 'monster', name, init: d20() + dex, tiebreak: dex, hidden },
+      MonsterRuntime.profile(monster, block),
+    );
+    return added.id;
   }
 
   const copyNames = (base, count) =>
@@ -1114,18 +1213,19 @@
           batch = {
             initiative: fd.has('initiative'),
             hidden: fd.has('hidden'),
-            rows: names.map(name => ({ sheet: sheetFor(data, campaign, { name }) })),
+            rows: names.map(name => ({
+              name,
+              sheet: fd.has('initiative') ? null : sheetFor(data, campaign, { name }),
+            })),
           };
           for (const control of form.querySelectorAll('input')) control.disabled = true;
         }
         try {
           for (const item of batch.rows) {
-            item.row ||= await createSheet(campaign, item.sheet);
-            if (batch.initiative && !item.added) {
-              if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
-              await DmFriendlyUI.addToTracker(item.row.id, batch.hidden, item.row);
-              item.added = true;
-            }
+            if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
+            // A la iniciativa entra como combatiente con su bloque (sin ficha); si no, queda como PNJ guardado.
+            if (batch.initiative) item.added ||= await addCombatant(data, item.name, batch.hidden);
+            else item.row ||= await createSheet(campaign, item.sheet);
           }
         } finally {
           if (current === campaign.id) {

@@ -1,6 +1,6 @@
 const PREFIX = 'darien:' + self.registration.scope + ':';
 // BUILD es un resumen del contenido de FILES: lo escribe `npm run stamp` y los tests fallan si quedó viejo.
-const BUILD = 'beb71a7c2b48';
+const BUILD = 'bc1e1749fe20';
 const CACHE = PREFIX + BUILD;
 const FILES = [
   './',
@@ -57,6 +57,8 @@ const FILES = [
   './homebrew-spell-ui.js',
   './homebrew-enemy-ui.js',
   './bestiary-blocks.js',
+  './monster-wiring-overrides.js',
+  './monster-runtime.js',
   './library.css',
   './names-es.js',
   './feat-data.js',
@@ -161,6 +163,7 @@ const FILES = [
   './dm-reference.js',
   './dm-tools-ui.js',
   './board-player.js',
+  './monster-runtime-ui.js',
   './board-dm.js',
   './library-core.js',
   './library-ui.js',

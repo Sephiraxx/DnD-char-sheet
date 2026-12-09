@@ -615,7 +615,129 @@
       ...(saveActions === undefined ? {} : { saveActions }),
       ...(d.multiattack === undefined ? {} : { multiattack: number(d.multiattack, 1, 20, 'Ataques por acción') }),
       ...(d.spellcasting === undefined ? {} : { spellcasting: cleanSpellcasting(d.spellcasting) }),
+      ...(d.base == null ? {} : { base: cleanBase(d.base) }),
     };
+  }
+  // «Basado en»: una criatura homebrew guarda el id del monstruo del catálogo y solo lo que cambia.
+  // El resto de los campos queda como copia por si el catálogo no está cargado.
+  const SPELL_USES = ['slot', 'will', '1/day', '2/day', '3/day'];
+  const BASE_OVERRIDES = [
+    'name',
+    'hp',
+    'ac',
+    'movement',
+    'multiattack',
+    'spellsAdd',
+    'spellsRemove',
+    'slots',
+    'spellcasting',
+    'attacks',
+    'attacksAdd',
+    'saveActions',
+    'saveActionsAdd',
+  ];
+  function cleanBase(v) {
+    object(v, ['id', 'overrides'], 'la criatura base');
+    const id = string(v.id, 200, 'la criatura base', false);
+    const o = object(v.overrides ?? {}, BASE_OVERRIDES, 'los cambios sobre la criatura base');
+    const spell = sp => {
+      object(sp, ['id', 'use'], 'el conjuro');
+      return { id: string(sp.id, 100, 'el conjuro', false), use: oneOf(sp.use, SPELL_USES, 'los usos del conjuro') };
+    };
+    const out = {};
+    if (o.name !== undefined) out.name = string(o.name, 120, 'el nombre', false);
+    if (o.hp !== undefined) out.hp = number(o.hp, 1, 2000, 'PG');
+    if (o.ac !== undefined) out.ac = number(o.ac, 1, 40, 'CA');
+    if (o.movement !== undefined) out.movement = movement(o.movement);
+    if (o.multiattack !== undefined) out.multiattack = number(o.multiattack, 1, 20, 'Ataques por acción');
+    if (o.spellsAdd !== undefined) out.spellsAdd = array(o.spellsAdd, 0, 60, 'los conjuros agregados').map(spell);
+    if (o.spellsRemove !== undefined)
+      out.spellsRemove = array(o.spellsRemove, 0, 60, 'los conjuros quitados').map(x => string(x, 100, 'el conjuro'));
+    if (o.slots !== undefined) out.slots = array(o.slots, 9, 9, 'los espacios').map(n => number(n, 0, 99, 'Espacios'));
+    if (o.spellcasting !== undefined) out.spellcasting = cleanSpellcasting(o.spellcasting);
+    for (const [key, fn] of [
+      ['attacks', cleanAttack],
+      ['attacksAdd', cleanAttack],
+      ['saveActions', cleanSaveAction],
+      ['saveActionsAdd', cleanSaveAction],
+    ])
+      if (o[key] !== undefined) out[key] = structured(o[key], 40, 'las acciones', fn);
+    return { id, overrides: out };
+  }
+  const json = v => JSON.stringify(v ?? null);
+  const startsWith = (list, prefix) => prefix.every((x, i) => json(x) === json(list[i]));
+  // Lo que cambió una criatura editada respecto de su base (ambas con la forma de toCreature / clean).
+  function baseOverrides(base, edited) {
+    const o = {};
+    for (const key of ['name', 'hp', 'ac', 'multiattack'])
+      if (edited[key] !== undefined && json(edited[key]) !== json(base[key])) o[key] = edited[key];
+    const move = edited.movement || (record(edited.speed) ? edited.speed : null);
+    if (move && json(move) !== json(base.movement)) o.movement = move;
+    for (const key of ['attacks', 'saveActions']) {
+      const before = base[key] || [];
+      const after = edited[key] || [];
+      if (json(before) === json(after)) continue;
+      if (after.length > before.length && startsWith(after, before)) o[key + 'Add'] = after.slice(before.length);
+      else o[key] = after;
+    }
+    const was = base.spellcasting || null;
+    const now = edited.spellcasting || null;
+    if (json(was) !== json(now)) {
+      if (!was || !now) o.spellcasting = now;
+      else if (['ability', 'dc', 'attack', 'casterLevel'].some(k => was[k] !== now[k])) o.spellcasting = now;
+      else {
+        const old = new Map(was.spells.map(sp => [sp.id, sp.use]));
+        const add = now.spells.filter(sp => old.get(sp.id) !== sp.use);
+        const remove = was.spells.filter(sp => !now.spells.some(x => x.id === sp.id)).map(sp => sp.id);
+        if (add.length) o.spellsAdd = add;
+        if (remove.length) o.spellsRemove = remove;
+        if (json(was.slots) !== json(now.slots)) o.slots = now.slots;
+      }
+    }
+    return o;
+  }
+  // Arma la criatura final: la base del catálogo (ya convertida con BestiaryBlocks.toCreature) más los cambios.
+  function resolveCreature(data, base) {
+    if (!data?.base || !base) return data;
+    const o = data.base.overrides || {};
+    const out = {
+      ...base,
+      id: data.id,
+      name: o.name ?? data.name ?? base.name,
+      base: data.base,
+      ...(data.mini !== undefined ? { mini: data.mini } : {}),
+      ...(data.race !== undefined ? { race: data.race } : {}),
+    };
+    if (o.hp !== undefined) out.hp = o.hp;
+    if (o.ac !== undefined) out.ac = o.ac;
+    if (o.movement !== undefined) out.movement = o.movement;
+    if (o.multiattack !== undefined) out.multiattack = o.multiattack;
+    for (const key of ['attacks', 'saveActions']) {
+      if (o[key]) out[key] = o[key].map(x => ({ ...x }));
+      if (o[key + 'Add']) out[key] = [...(out[key] || []), ...o[key + 'Add']];
+    }
+    if (o.spellcasting !== undefined) out.spellcasting = o.spellcasting;
+    else if (o.spellsAdd || o.spellsRemove || o.slots) {
+      const sc = base.spellcasting || {
+        ability: data.spellcasting?.ability || 'cha',
+        dc: data.spellcasting?.dc || 10,
+        attack: data.spellcasting?.attack ?? 2,
+        casterLevel: data.spellcasting?.casterLevel || 0,
+        slots: Array(9).fill(0),
+        spells: [],
+      };
+      const removed = new Set(o.spellsRemove || []);
+      const added = new Map((o.spellsAdd || []).map(sp => [sp.id, sp.use]));
+      out.spellcasting = {
+        ...sc,
+        slots: o.slots || [...sc.slots],
+        spells: [
+          ...sc.spells.filter(sp => !removed.has(sp.id)).map(sp => ({ id: sp.id, use: added.get(sp.id) || sp.use })),
+          ...[...added].filter(([id]) => !sc.spells.some(sp => sp.id === id)).map(([id, use]) => ({ id, use })),
+        ].slice(0, 60),
+      };
+    }
+    return out;
   }
   // Ids de habilidades como los usa la ficha (Rules.skills).
   const SKILL_IDS = [
@@ -1513,6 +1635,8 @@
     clean,
     blockFor,
     cleanCreatureAction: (action, save) => (save ? cleanSaveAction(action) : cleanAttack(action)),
+    baseOverrides,
+    resolveCreature,
     creatureActionText: actionText,
     hasCreatureBlock: d =>
       Boolean(
