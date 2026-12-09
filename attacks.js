@@ -104,18 +104,28 @@
     return Object.entries(RACE).some(([t, ids]) => traits.includes(t) && ids.includes(w.id));
   }
 
+  // Efectos del arma (esquema de MagicItems): bonos al ataque y al daño, daño extra tipado, mágica, plateada…
+  const M = () => root.MagicItems;
   function settings(item) {
     const a = item.attack || {};
+    let fx = {};
+    try {
+      fx = M()?.cleanFx(a) || {};
+    } catch {}
     return {
       ability: ABILITIES.includes(a.ability) ? a.ability : 'auto',
       proficient: a.proficient === true || a.proficient === false ? a.proficient : 'auto',
       magic: Number.isInteger(a.magic) ? a.magic : 0,
       extra: typeof a.extra === 'string' ? a.extra : '',
+      ...fx,
     };
   }
+  const NO_FX = { hit: 0, dmg: 0, extra: [], damageType: '', magical: null, silvered: false, adamantine: false };
+  const weaponFx = cfg =>
+    M()?.weaponFx(cfg) || { ...NO_FX, hit: cfg.magic || 0, dmg: cfg.magic || 0, ignoreResistance: [] };
 
   // Bonos de una opción de ataque. `mode`: 'action' | 'bonus' (mano torpe) | 'reaction'.
-  function profile(s, item, { twoHands = false, mode = 'action' } = {}) {
+  function profile(s, item, { twoHands = false, mode = 'action', target = null } = {}) {
     if (item.natural) {
       const a = item.natural;
       const [[formula, type], ...extraRows] = a.dmg;
@@ -137,7 +147,7 @@
         crit: 20,
         weapon: item.weapon,
         notes: [],
-        riders: [],
+        riders: root.Effects?.attackRiders?.(s, { kind: 'weapon', weaponType: type, target }) || [],
       };
     }
     const w = item.unarmed ? item.weapon : weaponOf(item);
@@ -145,22 +155,28 @@
     const st = R().stats(s),
       cfg = item.unarmed ? { ability: 'auto', proficient: true, magic: 0, extra: '' } : settings(item);
     if (item.magic?.attune && !item.magic.attuned) {
+      // Sin sintonía no da sus bonos ni su daño extra (plateada o adamantina siguen valiendo).
       cfg.magic = 0;
       cfg.extra = '';
+      for (const k of ['hitBonus', 'dmgBonus', 'damageType', 'ignoreResistance']) delete cfg[k];
+      cfg.extraDamage = [];
     }
     // Bendición de la forja: el arma no mágica bendecida es +1 hasta el siguiente descanso largo.
-    if (s.forgeBlessing && s.forgeBlessing === item.id && !item.magic && !cfg.magic) cfg.magic = 1;
+    const blessed = Boolean(s.forgeBlessing && s.forgeBlessing === item.id && !item.magic && !cfg.magic);
+    if (blessed) cfg.magic = 1;
+    const fx = weaponFx(cfg);
+    const magicWeapon = blessed || (fx.magical ?? Boolean((item.magic && item.magic.magical !== false) || cfg.magic));
     const mods = st.mods,
       ma = martialArtsDie(s);
     let ability = cfg.ability;
     if (ability === 'auto') {
       if (w.ranged) ability = 'dex';
-      else if (w.finesse || (ma && (w.monk || item.unarmed)) || (item.homebrew?.finesse && item.unarmed))
+      else if (w.finesse || fx.finesse || (ma && (w.monk || item.unarmed)) || (item.homebrew?.finesse && item.unarmed))
         ability = mods.dex > mods.str ? 'dex' : 'str';
       else ability = 'str';
       // Listo para la batalla (Herrero de batalla): con armas mágicas, INT si es mejor.
       const smart = root.SubclassFX?.magicAbility(s);
-      if (smart && !item.unarmed && (item.magic || cfg.magic) && mods[smart] > mods[ability]) ability = smart;
+      if (smart && !item.unarmed && magicWeapon && mods[smart] > mods[ability]) ability = smart;
       // Guerrero maleficio: el arma elegida usa CAR si es mejor.
       const hex = !item.unarmed && root.SubclassFX?.weaponAbility(s, item.id);
       if (hex && mods[hex] > mods[ability]) ability = hex;
@@ -195,7 +211,7 @@
         'Garrote no está activo: lanzalo desde Conjuros (acción adicional) para usar tu característica de lanzamiento y d8',
       );
     if (item.homebrew) notes.push(`${item.homebrew.from}: golpe sin armas ${item.homebrew.dice}`);
-    let toHit = mods[ability] + (prof ? st.prof : 0) + cfg.magic;
+    let toHit = mods[ability] + (prof ? st.prof : 0) + fx.hit;
     if (w.ranged && hasStyle(s, 'archery')) {
       toHit += 2;
       notes.push('Arquería +2');
@@ -204,9 +220,9 @@
       toHit += h.value;
       notes.push(`${h.label} ${h.value < 0 ? '−' : '+'}${Math.abs(h.value)} al ataque`);
     }
-    let dmgMod = mods[ability] + cfg.magic;
+    let dmgMod = mods[ability] + fx.dmg;
     if (mode === 'bonus' && !hasStyle(s, 'two-weapon-fighting')) {
-      dmgMod = Math.min(0, mods[ability]) + cfg.magic;
+      dmgMod = Math.min(0, mods[ability]) + fx.dmg;
       notes.push('Mano torpe: sin modificador positivo al daño');
     }
     if (!w.ranged && !w.twoHanded && !twoHands && !item.unarmed && hasStyle(s, 'dueling')) {
@@ -225,6 +241,12 @@
     if (!prof) notes.push('Sin competencia: no suma bono de competencia');
     if (w.heavy && ['S'].includes(root.Campaign?.race(s)?.size?.[0]))
       notes.push('Arma pesada y criatura pequeña: desventaja');
+    const typeName = t => root.Defenses?.label(t) || t;
+    if (fx.damageType) notes.push('Daño ' + typeName(fx.damageType));
+    if (fx.silvered) notes.push('Plateada');
+    if (fx.adamantine) notes.push('Adamantina');
+    if (fx.ignoreResistance.length)
+      notes.push('Ignora la resistencia a ' + fx.ignoreResistance.map(typeName).join(', '));
     return {
       name: item.name,
       itemId: item.id,
@@ -233,13 +255,16 @@
       toHit,
       dice,
       dmgMod,
-      type: w.type,
-      extra: cfg.extra,
+      type: fx.damageType ? typeName(fx.damageType) : w.type,
+      extra: M() ? M().extraText(fx.extra) : cfg.extra,
+      // Daño extra del arma, con su tipo: lo condicional (vs) se marca al tirar; `crit`, solo en crítico.
+      extraDamage: fx.extra,
       // Dados que suma un rasgo activo a los ataques cuerpo a cuerpo (Entidad simbiótica del Círculo de las Esporas).
       bonus: !w.ranged ? root.Spores?.meleeBonus(s) || null : null,
       // Daño extra opcional de la subclase (Golpe divino, Furia divina…): la persona lo marca al tirar daño.
       riders: [
         ...(root.SubclassFX?.riders(s, { melee }) || []),
+        ...(root.Effects?.attackRiders?.(s, { kind: 'weapon', weaponType: w.type, target }) || []),
         ...(!item.unarmed && melee && s.concentration === 'thunderous-smite'
           ? [{ id: 'thunderous-smite', label: 'Castigo atronador', dice: '2d6', type: 'thunder', available: true }]
           : []),
@@ -247,10 +272,40 @@
       crit: critOn,
       gwf,
       weapon: w,
-      magical: Boolean(shillelagh || item.magic || cfg.magic),
+      magical: Boolean(shillelagh || magicWeapon),
+      silvered: fx.silvered,
+      adamantine: fx.adamantine,
+      ignoreResistance: fx.ignoreResistance,
       notes,
     };
   }
+  // La munición del disparo suma sus efectos: bono, daño extra, plateada, mágica…
+  function withAmmo(p, row) {
+    if (!row?.magic || !M()) return p;
+    const fx = M().weaponFx(row.magic);
+    const extraDamage = [...(p.extraDamage || []), ...fx.extra];
+    return {
+      ...p,
+      toHit: p.toHit + fx.hit,
+      dmgMod: p.dmgMod + fx.dmg,
+      ammoBonus: fx.hit,
+      ammoName: row.name,
+      extraDamage,
+      extra: M().extraText(extraDamage),
+      magical: p.magical || (fx.magical ?? row.magic.magical !== false),
+      silvered: p.silvered || fx.silvered,
+      adamantine: p.adamantine || fx.adamantine,
+      ignoreResistance: [...new Set([...(p.ignoreResistance || []), ...fx.ignoreResistance])],
+    };
+  }
+  // Daño extra que se tira en este golpe: lo condicional solo si se marcó (`on`), y lo de crítico, con crítico.
+  const extraRows = (p, crit) =>
+    (p.extraDamage ?? M()?.parseExtra(p.extra || '') ?? []).filter(x => (!x.vs || x.on) && (!x.crit || crit));
+  // Marca el daño condicional elegido en el diálogo (índices de p.extraDamage).
+  const pickExtras = (p, picked = []) => ({
+    ...p,
+    extraDamage: (p.extraDamage || []).map((x, i) => ({ ...x, on: picked.map(String).includes(String(i)) })),
+  });
 
   // Ataque adicional de clase o de subclase (Valor, Espadas, Herrero de batalla, Armero, Canto del filo…).
   function attacksPerAction(s) {
@@ -370,11 +425,20 @@
         const part = roll(expr, type, false, physical[i + 1]);
         parts.push({ ...part, sum: Math.max(0, part.sum) });
       }
+      for (const r of riders) {
+        const got = roll(r.dice, r.label, false);
+        got.sum += r.flat || 0;
+        parts.push(got);
+      }
       return { parts, total: parts.reduce((n, part) => n + part.sum, 0) };
     }
-    const extra = /^\+?\s*(\d+d\d+)\s*(.*)$/.exec(p.extra.trim());
-    if (extra) parts.push(roll(extra[1], extra[2] || 'extra', false));
-    if (p.bonus) parts.push(roll(p.bonus.dice, p.bonus.label, false));
+    parts[0].type = p.type;
+    for (const x of extraRows(p, crit)) {
+      const label = x.type ? root.Defenses?.label(x.type) || x.type : p.type;
+      const got = x.dice ? roll(x.dice, label, false) : { label, rolls: [], sum: x.flat };
+      parts.push({ ...got, type: x.type || p.type });
+    }
+    if (p.bonus) parts.push({ ...roll(p.bonus.dice, p.bonus.label, false), type: 'necrotic' });
     for (const r of riders) {
       const got = roll(r.dice, r.label, false);
       got.sum += r.flat || 0;
@@ -385,6 +449,69 @@
       parts.reduce((a, b) => a + b.sum, 0) + p.dmgMod,
     );
     return { parts, total };
+  }
+
+  // Dados propios: la suma de la mesa. `split`: lo que se anotó de cada daño extra con dados (null si no).
+  function physicalDamage(p, mine, crit, riders = [], split = []) {
+    const parts = [{ label: p.type, type: p.type, rolls: [], sum: mine }];
+    let flat = riders.reduce((a, r) => a + (r.flat || 0), 0);
+    const all = p.extraDamage ?? M()?.parseExtra(p.extra || '') ?? [];
+    for (const [x, i] of all.map((x, i) => [x, i]).filter(([x]) => extraRows({ extraDamage: [x] }, crit).length)) {
+      const type = x.type || p.type,
+        label = x.type ? root.Defenses?.label(x.type) || x.type : p.type;
+      if (x.flat) {
+        flat += x.flat;
+        parts.push({ label, type, rolls: [], sum: x.flat });
+        continue;
+      }
+      const got = split[i];
+      if (got === null || got === undefined) continue;
+      parts[0].sum -= got;
+      parts.push({ label, type, rolls: [], sum: got });
+    }
+    if (parts[0].sum < 0) throw Error('Lo que anotaste del daño extra supera la suma de tus dados.');
+    return { parts, total: Math.max(0, mine + p.dmgMod + flat), physical: true };
+  }
+  // Partes tipadas para aplicar el daño (criaturas, fichas enemigas, otros jugadores): cada una lleva su tipo,
+  // si es mágica, plateada o adamantina y las resistencias que ignora. Suman exactamente el total.
+  function damageParts(p, dmg, riders = []) {
+    const norm = t => root.Defenses?.normalize(t) || t || '';
+    const flags = {
+      magical: Boolean(p.magical),
+      ...(p.silvered ? { silvered: true } : {}),
+      ...(p.adamantine ? { adamantine: true } : {}),
+      ...(p.ignoreResistance?.length ? { ignoreResistance: p.ignoreResistance.slice() } : {}),
+    };
+    const list = dmg.parts.map(part => ({
+      amount: Math.max(0, Number(part.sum) || 0),
+      type: norm(part.type || riders.find(r => r.label === part.label)?.type || p.type),
+    }));
+    // El modificador (y el mínimo de 1) va al daño del arma; si la deja en negativo, se descuenta de lo demás.
+    let diff = dmg.total - list.reduce((a, x) => a + x.amount, 0);
+    for (const x of list) {
+      const next = Math.max(0, x.amount + diff);
+      diff -= next - x.amount;
+      x.amount = next;
+      if (!diff) break;
+    }
+    const out = [];
+    for (const x of list) {
+      const same = out.find(y => y.type === x.type);
+      if (same) same.amount += x.amount;
+      else out.push({ ...x, ...flags });
+    }
+    return out.filter((x, i) => x.amount > 0 || i === 0);
+  }
+  // Separa `amount` del daño del arma con otro tipo (dados propios: «de ese total, tanto es de trueno»).
+  function moveDamage(parts, amount, type) {
+    const out = parts.map(x => ({ ...x })),
+      t = root.Defenses?.normalize(type) || type;
+    const take = Math.min(amount, out[0].amount);
+    out[0].amount -= take;
+    const same = out.find(x => x.type === t);
+    if (same) same.amount += take;
+    else out.push({ ...out[0], amount: take, type: t });
+    return out;
   }
 
   // ---------- Munición ----------
@@ -442,6 +569,12 @@
     isAmmo,
     ammoFor,
     ammoBonus,
+    withAmmo,
+    extraRows,
+    pickExtras,
+    physicalDamage,
+    damageParts,
+    moveDamage,
     spendAmmo,
     ammoRecovery,
     recoverAmmo,

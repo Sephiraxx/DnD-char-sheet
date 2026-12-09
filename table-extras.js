@@ -12,6 +12,19 @@ const TableExtras = (() => {
   ];
   const TIMES = ['Acción', 'Adicional', 'Reacción', 'Especial'];
   const SAVES = ['', 'Fuerza', 'Destreza', 'Constitución', 'Inteligencia', 'Sabiduría', 'Carisma'];
+  const ITEM_TYPES = [
+    ['gear', 'Objeto (anillo, capa, varita…)'],
+    ['weapon', 'Arma'],
+    ['ammo', 'Munición'],
+    ['armor', 'Armadura'],
+    ['shield', 'Escudo'],
+    ['potion', 'Poción o consumible'],
+  ];
+  const RARITIES = ['común', 'poco común', 'raro', 'muy raro', 'legendario', 'artefacto'];
+  const BASE_FIELD = { weapon: 'baseWeapon', ammo: 'baseAmmo', armor: 'baseArmor', shield: 'baseShield' };
+  const inventory = () => (typeof state !== 'undefined' && Array.isArray(state?.inventory) ? state.inventory : []);
+  // Los objetos homebrew no se muestran a los jugadores hasta que les llegan (botín o «Dar objeto»).
+  const received = x => inventory().some(i => i.homebrewId === x.id);
   const LOOT_OPEN_KEY = 'dnd-loot-open-v1';
   const openChests = new Map();
   let ctx = { party: null, campaignId: '', refresh: () => {} };
@@ -95,7 +108,7 @@ const TableExtras = (() => {
       free = loot.filter(x => !x.claimed_character),
       taken = loot.filter(x => x.claimed_character),
       rules = (party.homebrew || []).filter(x => x.kind === 'rule'),
-      items = (party.homebrew || []).filter(x => x.kind === 'item'),
+      items = (party.homebrew || []).filter(x => x.kind === 'item' && received(x)),
       spells = (party.homebrew || []).filter(x => x.kind === 'spell');
     const lootCard = loot.length
       ? `<section class="ui-section sheet-part-section"><h2>Botín compartido</h2>${
@@ -134,14 +147,21 @@ const TableExtras = (() => {
   }
   function hbRow(x, label) {
     const d = x.data || {};
+    const fx =
+      x.kind === 'item' && d.magic && typeof MagicItems !== 'undefined'
+        ? (() => {
+            try {
+              return MagicItems.effects(MagicItems.cleanMagic(d.magic) || {});
+            } catch {
+              return [];
+            }
+          })()
+        : [];
     const meta =
       x.kind === 'spell'
         ? `${d.level ? 'Nivel ' + d.level : 'Truco'} · ${esc(d.time || 'Acción')} · ${esc(d.range || '')} · ${esc(d.duration || '')}`
-        : `${esc(d.category || 'Equipo')}${d.weight ? ' · ' + esc(d.weight) + ' lb' : ''}`;
-    const have =
-      x.kind === 'spell'
-        ? (state.customSpells || []).some(s => s.id === 'hb-' + x.id)
-        : state.inventory.some(i => i.homebrewId === x.id);
+        : `${esc(d.category || 'Equipo')}${d.weight ? ' · ' + esc(d.weight) + ' lb' : ''}${fx.length ? ' · ' + esc(fx.join(' · ')) : ''}`;
+    const have = x.kind === 'spell' ? (state.customSpells || []).some(s => s.id === 'hb-' + x.id) : received(x);
     return `<div class="list-row"><div><b>${esc(x.name)}</b><p class="small muted">${meta}</p>${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}</div>${have ? '<span class="tag">En tu ficha</span>' : button(label, 'homebrew-take', 'secondary', `data-id="${esc(x.id)}"`)}</div>`;
   }
   function claim(id, characterId) {
@@ -158,19 +178,10 @@ const TableExtras = (() => {
     const x = ctx.party?.homebrew.find(h => h.id === id);
     if (!x) throw Error('No encontrado.');
     const d = x.data || {};
-    if (x.kind === 'item')
-      return commit('Homebrew: ' + x.name, s =>
-        s.inventory.push({
-          id: uid(),
-          homebrewId: x.id,
-          name: x.name,
-          qty: 1,
-          category: d.category || 'Equipo',
-          weight: Number.isFinite(d.weight) ? d.weight : null,
-          location: 'Con el personaje',
-          notes: (d.text || '').slice(0, 2000) || 'Objeto de la mesa',
-        }),
-      );
+    if (x.kind === 'item') {
+      if (!received(x)) throw Error('El DM todavía no te dio ese objeto.');
+      return;
+    }
     commit('Homebrew: conjuro ' + x.name, s => {
       const sp = {
         id: 'hb-' + x.id,
@@ -286,7 +297,7 @@ const TableExtras = (() => {
           dmHelp(
             'homebrew',
             'Qué podés agregar a Homebrew',
-            'Creá conjuros y elegí si los compartís con esta mesa. Desde Mesa los jugadores también pueden sumar objetos y leer las reglas propias.',
+            'Creá conjuros y elegí si los compartís con esta mesa. Tus objetos (también armas y munición con sus efectos) quedan ocultos para los jugadores hasta que se los des con el botín o con «Dar objeto»; las reglas propias se leen en Mesa.',
           ) +
           dmButton('+ Nuevo enemigo', 'homebrew-enemy-new', 'quiet') +
           dmButton('+ Nuevo conjuro', 'homebrew-spell-new', 'quiet') +
@@ -427,7 +438,7 @@ const TableExtras = (() => {
         ],
         kind,
       )}${field('Nombre', 'name', x?.name || '', 'text', 'required maxlength="150"')}<label class="field">Descripción<textarea name="text" maxlength="5000">${esc(d.text || '')}</textarea></label>
-      <details class="battle-rule" ${kind === 'item' ? 'open' : ''}><summary>Si es objeto</summary><div class="form-grid">${field('Categoría', 'category', d.category || 'Equipo', 'text', 'maxlength="100"')}${field('Peso (lb)', 'weight', d.weight ?? '', 'number', 'min="0" max="9999" step="0.1"')}</div></details>
+      <details class="battle-rule" ${kind === 'item' ? 'open' : ''}><summary>Si es objeto</summary>${itemFields(d)}</details>
       <details class="battle-rule" ${kind === 'spell' ? 'open' : ''}><summary>Si es conjuro</summary><div class="form-grid">${field('Nivel (0 = truco)', 'level', d.level ?? 1, 'number', 'min="0" max="9"')}${select(
         'Tiempo',
         'time',
@@ -450,11 +461,7 @@ const TableExtras = (() => {
         if (dice && !/^\d+d\d+$/.test(dice)) throw Error('Los dados se escriben como «2d8».');
         const data =
           k === 'item'
-            ? {
-                text,
-                category: String(fd.get('category')).trim() || 'Equipo',
-                weight: fd.get('weight') === '' ? null : Number(fd.get('weight')),
-              }
+            ? itemData(fd, text)
             : k === 'spell'
               ? {
                   text,
@@ -480,12 +487,93 @@ const TableExtras = (() => {
       document.querySelector('#dialog-form [name=kind]')?.addEventListener('change', event => {
         if (event.target.value === 'spell') HomebrewSpellUI.open({ campaign: ctx.party.campaign });
       });
+    const type = document.querySelector('#dialog-form [name=itemType]');
+    type?.addEventListener('change', () => showItemType(type.value));
+    if (type) showItemType(type.value);
+    // Con rareza, el arma es mágica.
+    const rarity = document.querySelector('#dialog-form [name=rarity]'),
+      magical = document.querySelector('#dialog-form [name=fxMagical]');
+    rarity?.addEventListener('change', () => magical && (magical.checked = Boolean(rarity.value)));
+  }
+
+  // ---------- Objeto homebrew: tipo, base y efectos (los mismos campos que los ajustes de un arma) ----------
+  function itemFields(d) {
+    const m = d.magic || {},
+      type = ITEM_TYPES.some(([k]) => k === d.itemType) ? d.itemType : 'gear';
+    const has = typeof MagicItems !== 'undefined' && typeof ItemFxUI !== 'undefined';
+    const baseSelect = (kind, label) =>
+      `<div data-hb-show="${kind}">${select(
+        label,
+        BASE_FIELD[kind],
+        MagicItems.bases(kind).map(b => [b.id, b.name]),
+        type === kind ? d.base : '',
+      )}</div>`;
+    const plus = (name, label, value) => field(label, name, value || 0, 'number', 'min="-5" max="10" step="1"');
+    return `<div class="form-grid">${select('Tipo de objeto', 'itemType', ITEM_TYPES, type)}${field('Categoría', 'category', d.category || 'Equipo', 'text', 'maxlength="100"')}${field('Peso (lb)', 'weight', d.weight ?? '', 'number', 'min="0" max="9999" step="0.1"')}${select(
+      'Rareza',
+      'rarity',
+      [['', 'No es mágico'], ...RARITIES.map(r => [r, r])],
+      m.rarity || '',
+    )}</div><label class="check"><input type="checkbox" name="attune" ${m.attune ? 'checked' : ''}>Requiere sintonía</label>${
+      has
+        ? `${baseSelect('weapon', 'Arma base')}${baseSelect('ammo', 'Munición base')}${baseSelect('armor', 'Armadura base')}${baseSelect('shield', 'Escudo base')}<div data-hb-show="armor">${plus('armorBonus', 'Bono de la armadura a la CA (+1, +2, +3)', m.armor)}</div><div data-hb-show="shield">${plus('shieldBonus', 'Bono del escudo a la CA (+1, +2, +3)', m.shield)}</div><div data-hb-show="weapon ammo"><h4>Efectos de arma</h4>${ItemFxUI.weaponFields(
+            m,
+            {
+              both: {
+                name: 'weaponBonus',
+                label: 'Bono mágico al ataque y al daño (+1, +2, +3)',
+                value: m.weapon || m.ammo,
+              },
+              magical: Boolean(m.rarity),
+            },
+          )}</div><details class="battle-rule"><summary>Otros efectos (CA, salvaciones, características, resistencias, cargas, curación)</summary>${ItemFxUI.otherFields(m)}</details>`
+        : ''
+    }`;
+  }
+  function showItemType(type) {
+    for (const el of document.querySelectorAll('#dialog-form [data-hb-show]'))
+      el.hidden = !el.dataset.hbShow.split(' ').includes(type);
+  }
+  function itemData(fd, text) {
+    const type = ITEM_TYPES.some(([k]) => k === fd.get('itemType')) ? String(fd.get('itemType')) : 'gear';
+    const data = {
+      text,
+      category: String(fd.get('category') || '').trim() || 'Equipo',
+      weight: fd.get('weight') === '' || fd.get('weight') === null ? null : Number(fd.get('weight')),
+      itemType: type,
+    };
+    if (typeof MagicItems === 'undefined' || typeof ItemFxUI === 'undefined') return data;
+    const base = BASE_FIELD[type] ? String(fd.get(BASE_FIELD[type]) || '') : '';
+    if (BASE_FIELD[type] && !MagicItems.bases(type).some(b => b.id === base)) throw Error('Elegí la base del objeto.');
+    if (base) data.base = base;
+    const magic = {};
+    const rarity = String(fd.get('rarity') || '');
+    if (RARITIES.includes(rarity)) magic.rarity = rarity;
+    if (fd.has('attune')) magic.attune = true;
+    if (type === 'weapon' || type === 'ammo') {
+      const both = n(fd, 'weaponBonus', -5, 10);
+      if (both) magic[type === 'weapon' ? 'weapon' : 'ammo'] = both;
+      Object.assign(magic, ItemFxUI.readWeapon(fd));
+      // Un objeto con rareza es mágico.
+      if (magic.rarity) magic.magical = true;
+    }
+    if (type === 'armor' && n(fd, 'armorBonus', -5, 10)) magic.armor = n(fd, 'armorBonus', -5, 10);
+    if (type === 'shield' && n(fd, 'shieldBonus', -5, 10)) magic.shield = n(fd, 'shieldBonus', -5, 10);
+    Object.assign(magic, ItemFxUI.readOther(fd));
+    if (type === 'potion') magic.consumable = true;
+    const clean = MagicItems.cleanMagic(magic);
+    if (clean) data.magic = clean;
+    return data;
   }
 
   // Ambas páginas llaman a install con su forma de refrescar y la mesa actual.
-  function install({ refresh, campaignId, characterId }) {
+  function install({ refresh, campaignId, characterId, party }) {
     ctx.refresh = refresh;
-    if (typeof ItemRef !== 'undefined') ItemRef.install(actions);
+    if (typeof ItemRef !== 'undefined') {
+      ItemRef.install(actions);
+      // El buscador del botín y de «Dar objeto» también encuentra los objetos homebrew de la mesa.
+      ItemRef.useHomebrew(() => ((party && party()) || ctx.party)?.homebrew || []);
+    }
     Object.assign(actions, {
       'loot-claim': e => claim(e.dataset.id, characterId()).catch(err => toast(err.message)),
       'homebrew-take': e => take(e.dataset.id),
