@@ -154,7 +154,7 @@
         return {
           key: e.base,
           name: e.name,
-          text: e.def.text || '',
+          text: (typeof e.def.text === 'function' ? e.def.text(e.x) : e.def.text) || '',
           left: st.until !== null && t !== null ? Math.max(0, st.until - t) : null,
         };
       });

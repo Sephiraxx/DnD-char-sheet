@@ -76,7 +76,8 @@ const AttackUI = (() => {
     const item = itemById(session.itemId);
     if (!item) throw Error('Esa arma ya no está en tu inventario.');
     const twoHands = Boolean(document.querySelector('#dialog-form [name=twoHands]')?.checked);
-    const p = A.profile(state, item, { mode: session.mode, twoHands }),
+    const target = document.querySelector('#dialog-form [name=target]')?.value || null;
+    const p = A.profile(state, item, { mode: session.mode, twoHands, target }),
       ammo = A.ammoFor(state, item),
       row = ammo?.rows.find(x => x.id === document.querySelector('#dialog-form [name=ammo]')?.value) || ammo?.next,
       bonus = A.ammoBonus(row);
@@ -156,7 +157,7 @@ const AttackUI = (() => {
         ? session
         : { itemId: id, mode, attacks: 0, last: null, log: [], spent: false, target: null, turn: turnNow };
     const foes = TableUI.targets().monsters;
-    const p = A.profile(state, item, { mode }),
+    const p = A.profile(state, item, { mode, target: foes.length ? TableUI.preferredTarget(foes) : null }),
       w = p.weapon,
       n = mode === 'action' ? A.attacksPerAction(state) : 1;
     const pendingSmite = session.last?.smite && session.last.profile.riders?.find(r => r.id === 'thunderous-smite');
@@ -183,7 +184,7 @@ const AttackUI = (() => {
       ${foes.length ? select('Objetivo', 'target', [...foes.map(f => [f.id, f.name + ' · ' + TableUI.statusLabel(f.status)]), ['', 'Otro objetivo (lo resuelve la mesa)']], TableUI.preferredTarget(foes)) : ''}
       ${RollUI.d20Fields(RollUI.boardMods(RollUI.conditionMods(state, 'attack', p.ability), { ranged: !!w.ranged || (!!w.range && (TableUI.boardContext()?.distance || 0) > reach), reach }), '', { kind: 'attack', physical: false })}
       <div id="attack-ammo">${ammoField(item)}</div>
-      ${riderFields(p)}
+      <div id="attack-riders">${riderFields(p)}</div>
       ${w.versatile && mode !== 'bonus' ? `<label class="check"><input type="checkbox" name="twoHands">A dos manos (${esc(w.versatile)})</label>` : ''}
       <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${ownDamage}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div></details>
       ${UIDialog.section(`<h3>Daño</h3>${UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades del objetivo.')}<div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>
@@ -195,6 +196,10 @@ const AttackUI = (() => {
       'Tirar ataque',
     );
     drawLog();
+    document.querySelector('#dialog-form [name=target]')?.addEventListener('change', () => {
+      const box = document.getElementById('attack-riders');
+      if (box) box.innerHTML = riderFields(current().p);
+    });
   }
 
   // Daño extra de la subclase: casillas que se suman al tirar daño. Las de «una vez por turno» vienen
@@ -304,6 +309,7 @@ const AttackUI = (() => {
         if (heroic) s.heroicInspiration = false;
         RollUI.spendBonus(s, extra.ids);
         shot = A.spendAmmo(s, item, ammoId);
+        Effects.endSanctuary?.(s);
       },
     );
     // Munición: actualiza lo que queda y avisa cuando se termina.
@@ -356,7 +362,14 @@ const AttackUI = (() => {
     const smiteRider = riders.find(r => r.id === 'thunderous-smite');
     let damageParts =
       item.natural && !dmg.physical
-        ? dmg.parts.map(part => ({ amount: part.sum, type: part.label, magical: p.magical }))
+        ? dmg.parts.map(part => {
+            const r = riders.find(x => x.label === part.label);
+            return {
+              amount: part.sum,
+              type: r ? r.type || p.type : part.label,
+              magical: Boolean(r?.magical || p.magical),
+            };
+          })
         : undefined;
     if (smiteRider) {
       let thunder;
@@ -374,6 +387,8 @@ const AttackUI = (() => {
         { amount: Math.max(0, dmg.total - thunder), type: p.type, magical: p.magical },
         { amount: thunder, type: 'thunder', magical: true },
       ];
+    } else if (!damageParts) {
+      damageParts = Effects.riderDamageParts?.(p, dmg, riders);
     }
     // Lo de «una vez por turno» queda gastado y la casilla se apaga.
     // Lo que cuesta un dado de superioridad, ki o Inspiración se descuenta al tirar.

@@ -115,7 +115,7 @@
   }
 
   // Bonos de una opción de ataque. `mode`: 'action' | 'bonus' (mano torpe) | 'reaction'.
-  function profile(s, item, { twoHands = false, mode = 'action' } = {}) {
+  function profile(s, item, { twoHands = false, mode = 'action', target = null } = {}) {
     if (item.natural) {
       const a = item.natural;
       const [[formula, type], ...extraRows] = a.dmg;
@@ -137,7 +137,7 @@
         crit: 20,
         weapon: item.weapon,
         notes: [],
-        riders: [],
+        riders: root.Effects?.attackRiders?.(s, { kind: 'weapon', weaponType: type, target }) || [],
       };
     }
     const w = item.unarmed ? item.weapon : weaponOf(item);
@@ -240,6 +240,7 @@
       // Daño extra opcional de la subclase (Golpe divino, Furia divina…): la persona lo marca al tirar daño.
       riders: [
         ...(root.SubclassFX?.riders(s, { melee }) || []),
+        ...(root.Effects?.attackRiders?.(s, { kind: 'weapon', weaponType: w.type, target }) || []),
         ...(!item.unarmed && melee && s.concentration === 'thunderous-smite'
           ? [{ id: 'thunderous-smite', label: 'Castigo atronador', dice: '2d6', type: 'thunder', available: true }]
           : []),
@@ -369,6 +370,11 @@
       for (const [i, [expr, type]] of p.extraRows.entries()) {
         const part = roll(expr, type, false, physical[i + 1]);
         parts.push({ ...part, sum: Math.max(0, part.sum) });
+      }
+      for (const r of riders) {
+        const got = roll(r.dice, r.label, false);
+        got.sum += r.flat || 0;
+        parts.push(got);
       }
       return { parts, total: parts.reduce((n, part) => n + part.sum, 0) };
     }

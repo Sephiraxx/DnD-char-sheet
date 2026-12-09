@@ -17,7 +17,7 @@
   }
   function disengaged() {
     const c = Combat.data(state);
-    return c.active && c.onTurn && /Destrab/i.test((c.action || '') + ' ' + (c.bonus || ''));
+    return c.active && c.onTurn && /Destrab|Bálsamo de paz/i.test((c.action || '') + ' ' + (c.bonus || ''));
   }
   // Velocidad del turno: la de la ficha (con armadura pesada, forma salvaje…) y el doble si usó Correr.
   function speed() {
@@ -104,6 +104,9 @@
     },
     prepareDustMove: move => {
       if (!move.first) commit('Acción adicional: Remolino', s => Combat.use(s, 'bonus', 'Remolino'));
+    },
+    prepareMoveMark: target => {
+      commit('Mover la marca', s => Effects.moveMark(s, target));
     },
     vineLash: strike =>
       RollUI.resolveBoardCast(spellById('grasping-vine'), strike.slot, {

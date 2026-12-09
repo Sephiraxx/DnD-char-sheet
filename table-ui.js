@@ -243,9 +243,27 @@ const TableUI = (() => {
     return { hit, name: player.name, rollEvent };
   }
   const showEnemyAC = () => party?.campaign?.settings?.showEnemyAC === true;
+  function checkMarkedTargetDead(combatants = party?.combatants) {
+    if (!state || !combatants?.length) return;
+    const mark = Effects.activeMark?.(state);
+    const tid = mark?.mark?.targetId;
+    if (!tid || mark.mark?.pendingMove) return;
+    const foe = combatants.find(c => c.id === tid);
+    if (foe && foe.status === 'derrotado') {
+      let moved = false;
+      commit('Objetivo marcado derrotado', s => {
+        moved = Effects.onMarkTargetDown(s, tid);
+      });
+      if (moved) toast('Tu objetivo marcado cayó: podés usar «Mover la marca» como acción adicional.');
+    }
+  }
   async function damageTarget(id, amount, label, details = {}) {
     const target = targets().monsters.find(e => e.id === id);
-    if (!target?.player) return Cloud.damageCombatant(id, amount, label, state.name, details);
+    if (!target?.player) {
+      const out = await Cloud.damageCombatant(id, amount, label, state.name, details);
+      if (out?.status === 'derrotado') checkMarkedTargetDead([{ id, status: 'derrotado' }]);
+      return out;
+    }
     const player = target;
     if (amount > 0) await sendTo(id, 'damage', { ...details, amount, source: label });
     return { name: player.name, pending: amount > 0 };
@@ -407,6 +425,7 @@ const TableUI = (() => {
       if (sequence !== refreshSequence || link()?.campaignId !== l.campaignId) return;
       party = p;
       if (events) feed = ev;
+      checkMarkedTargetDead(p.combatants);
       recoverTurn(p, false);
       error = '';
       setTimeout(sessionSummary, 600);
@@ -469,9 +488,17 @@ const TableUI = (() => {
         if (!amount) return `No recibís daño${why}.`;
         const conc = state.concentration;
         let wild = null;
+        const wb = Effects.wardingBondDamage?.(state, amount);
         apply((p.from || 'DM') + ': daño recibido ' + amount + (p.source ? ' (' + p.source + ')' : ''), s => {
           wild = Combat.takeDamage(s, amount, Boolean(p.crit));
         });
+        if (wb && !p.wardingShare && link()) {
+          sendTo(wb.casterId, 'damage', {
+            amount: wb.amount,
+            source: 'Vínculo protector (' + state.name + ')',
+            wardingShare: true,
+          }).catch(() => {});
+        }
         if (wild?.beast)
           return `${p.from ? p.from + ' le hizo' : 'El DM le aplicó'} ${amount} de daño${why} a tu forma salvaje${wild.reverted ? `: volvés a tu forma${wild.toCharacter ? ' y recibís ' + wild.toCharacter : ''}` : ''}.`;
         return (
@@ -597,13 +624,31 @@ const TableUI = (() => {
         if (p.end) {
           if (!p.link || !Effects.list(state).some(x => x.link === p.link)) return '';
           apply((p.from || 'DM') + ': termina ' + name, s => {
-            s.timedEffects = Effects.list(s).filter(x => x.link !== p.link);
+            Effects.remove(s, x => x.link === p.link);
           });
           return `Terminó ${name}: ${p.from || 'el DM'} perdió la concentración.`;
         }
+        if (p.spell === 'greater-restoration' && p.data?.restore) {
+          let note = '';
+          apply((p.from || 'DM') + ': ' + name, s => {
+            note = Effects.applyGreaterRestoration(s, p.data.restore);
+          });
+          return note ? `${p.from || 'El DM'} lanzó ${name}: ${note}.` : `${p.from || 'El DM'} lanzó ${name}.`;
+        }
         const rounds = Number.isInteger(p.rounds) && p.rounds > 0 ? Math.min(100000, p.rounds) : null;
         apply((p.from || 'DM') + ': efecto ' + name, s =>
-          Effects.add(s, { name, rounds, from: 'dm', link: typeof p.link === 'string' ? p.link : null }),
+          Effects.applySpellEffect(
+            s,
+            { id: p.spell || null, name },
+            {
+              ...(p.data || {}),
+              name,
+              rounds,
+              from: 'dm',
+              link: typeof p.link === 'string' ? p.link : null,
+              slot: p.slot,
+            },
+          ),
         );
         return `${p.from || 'El DM'} te aplicó: ${name}${rounds ? ' (' + Effects.remaining({ rounds }) + ')' : ''}.`;
       }
@@ -839,6 +884,7 @@ const TableUI = (() => {
         toast('El DM quitó tu ficha de la mesa. Tu copia local se conserva.');
         party = null;
       }
+      if (table === 'combatants') checkMarkedTargetDead(party?.combatants);
       if (table === 'encounters' && party?.encounter) recoverTurn(party, true);
       redraw();
       return;
@@ -1308,16 +1354,44 @@ const TableUI = (() => {
 
   // Después de cada cambio: si terminó la concentración de un conjuro compartido, los aliados lo pierden.
   function watch(before, after) {
-    const shared = before.sharedConcentration,
-      l = link();
-    if (!l || !shared || before.concentration !== shared.spell || after.concentration === shared.spell) return;
-    for (const id of shared.targets || [])
-      sendTo(id, 'effect', {
-        name: shared.name,
+    const l = link();
+    if (before.concentration && after.concentration !== before.concentration) {
+      globalThis.Board?.endConcentration?.(before.concentration);
+    }
+    const shared = before.sharedConcentration;
+    if (l && shared && before.concentration === shared.spell && after.concentration !== shared.spell) {
+      for (const id of shared.targets || [])
+        sendTo(id, 'effect', {
+          name: shared.name,
+          end: true,
+          link: l.characterId + ':' + shared.spell,
+          from: after.name,
+        }).catch(e => toast(e.message));
+    }
+    const prevBond = before.sharedBond;
+    if (
+      l &&
+      prevBond &&
+      globalThis.SubclassFX?.isOn?.(before, 'cleric-peace-domain:Emboldening Bond') &&
+      !globalThis.SubclassFX?.isOn?.(after, 'cleric-peace-domain:Emboldening Bond')
+    ) {
+      for (const id of prevBond.targets || [])
+        sendTo(id, 'effect', {
+          name: 'Vínculo alentador (de ' + after.name + ')',
+          end: true,
+          link: prevBond.link,
+          from: after.name,
+        }).catch(() => {});
+    }
+    const prevWb = Effects.wardingBondCaster?.(before);
+    if (l && prevWb?.data?.targetId && !Effects.wardingBondCaster?.(after)) {
+      sendTo(prevWb.data.targetId, 'effect', {
+        name: 'Vínculo protector (de ' + after.name + ')',
         end: true,
-        link: l.characterId + ':' + shared.spell,
+        link: l.characterId + ':warding-bond',
         from: after.name,
-      }).catch(e => toast(e.message));
+      }).catch(() => {});
+    }
   }
 
   function install() {
