@@ -937,7 +937,12 @@ const TableUI = (() => {
       } else if (r.action === 'conflict') conflict(r);
       else if (r.action === 'push') Cloud.changed(KEY, state);
       else Cloud.acceptRemote(KEY, link().syncedAt);
-      unsubscribe = await Cloud.subscribe(l.campaignId, onChange, { characterId: l.characterId });
+      unsubscribe = await Cloud.subscribe(
+        l.campaignId,
+        onChange,
+        { characterId: l.characterId },
+        { stamp: () => ({ party, feed }) },
+      );
       await refresh();
       await catchUpCommands(l);
     } catch (e) {

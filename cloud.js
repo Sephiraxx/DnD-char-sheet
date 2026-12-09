@@ -1303,9 +1303,74 @@
     forgetDmTable(id);
   }
 
+  // ---------- Huella de la mesa ----------
+  // Lo mínimo para saber si el canal en vivo se perdió un cambio: fichas (id y última modificación), combatientes,
+  // turno y el último evento. Comparar la huella local con la del servidor cuesta unos pocos KB; recargar toda la
+  // mesa (fichas completas con retratos) cuesta cientos.
+  function partyStamp(party, feed = null) {
+    if (!party) return null;
+    const chars = [...(party.characters || []), ...(party.enemyNpcs || [])]
+      .map(c => c.id + '@' + (c.updated_at || ''))
+      .sort()
+      .join(',');
+    const fighters = (party.combatants || [])
+      .map(c => [c.id, c.status || '', c.init ?? '', c.hidden ? 1 : 0, (c.conditions || []).join('+')].join(':'))
+      .sort()
+      .join(',');
+    const e = party.encounter;
+    const enc = e ? [e.active ? 1 : 0, e.round ?? '', e.current_id ?? ''].join(':') : '';
+    const ev = Array.isArray(feed) ? String(feed.reduce((m, x) => Math.max(m, Number(x?.id) || 0), 0)) : null;
+    return { chars, fighters, enc, ev };
+  }
+  async function remoteStamp(campaignId, { dm = false, events = false } = {}) {
+    const c = await api();
+    const privateAccess = await supportsPrivateTables(c);
+    const [characters, combatants, encounter, last] = await Promise.all([
+      (privateAccess && !dm ? c.from('character_summaries') : c.from('characters'))
+        .select('id, updated_at')
+        .eq('campaign_id', campaignId)
+        .then(check),
+      c
+        .from('combatants')
+        .select('id, status, init, hidden, conditions')
+        .eq('campaign_id', campaignId)
+        .then(r => r.data || []),
+      c
+        .from('encounters')
+        .select('active, round, current_id')
+        .eq('campaign_id', campaignId)
+        .maybeSingle()
+        .then(r => r.data || null),
+      events
+        ? c
+            .from('events')
+            .select('id')
+            .eq('campaign_id', campaignId)
+            .not('payload', 'cs', '{"boardOnly":true}')
+            .order('id', { ascending: false })
+            .limit(1)
+            .then(r => r.data || [])
+        : null,
+    ]);
+    return partyStamp({ characters, combatants, encounter }, last);
+  }
+  // true si el servidor tiene algo que la copia local no recibió por el canal en vivo.
+  async function missedChanges(campaignId, { party, feed = null } = {}) {
+    const local = partyStamp(party, feed);
+    if (!local) return true;
+    const remote = await remoteStamp(campaignId, { dm: party.viewerIsDM === true, events: local.ev !== null });
+    return (
+      local.chars !== remote.chars ||
+      local.fighters !== remote.fighters ||
+      local.enc !== remote.enc ||
+      (local.ev !== null && local.ev !== remote.ev)
+    );
+  }
+
   // Cambios en vivo de fichas, integrantes y eventos de la mesa.
   // `presence`: datos para mostrar quién tiene la aplicación abierta (por ejemplo { characterId } o { role: 'dm' }).
-  async function subscribe(campaignId, handler, presence = null, { whileHidden = false } = {}) {
+  // `stamp`: devuelve { party, feed } locales; con él, el control periódico solo recarga si falta algo.
+  async function subscribe(campaignId, handler, presence = null, { whileHidden = false, stamp = null } = {}) {
     const c = await api();
     const me = await user();
     const filter = 'campaign_id=eq.' + campaignId;
@@ -1348,12 +1413,23 @@
       if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') catchUp();
     });
     // Realtime can silently miss updates after sleep or a short network interruption.
-    const tick = () => {
+    // With a local stamp, check a small fingerprint every 30 s and reload only on a mismatch; without one,
+    // fall back to the old full catch-up every 10 s.
+    const every = stamp ? 30000 : 10000;
+    const visible = () =>
+      whileHidden || typeof document === 'undefined' || !(document.hidden || document.visibilityState === 'hidden');
+    const tick = async () => {
       if (closed) return;
-      catchUp();
-      timer = setTimeout(tick, 10000);
+      try {
+        if (!stamp) catchUp();
+        else if (!syncing && visible() && (await missedChanges(campaignId, stamp() || {}))) await catchUp();
+      } catch {
+        await catchUp();
+      } finally {
+        if (!closed) timer = setTimeout(tick, every);
+      }
     };
-    let timer = setTimeout(tick, 10000);
+    let timer = setTimeout(tick, every);
     return () => {
       closed = true;
       clearTimeout(timer);
@@ -1839,6 +1915,8 @@
     removeCharacter,
     deleteCampaign,
     subscribe,
+    partyStamp,
+    missedChanges,
     setRealtimeWorker,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
