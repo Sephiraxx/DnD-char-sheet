@@ -424,7 +424,7 @@
       dmg,
       area,
       fx,
-      recharge: oneOf(v.recharge ?? '', ['', '5-6', '6', '1/day'], 'la recarga'),
+      recharge: oneOf(v.recharge ?? '', ['', '4-6', '5-6', '6', '1/day'], 'la recarga'),
       slot: oneOf(v.slot ?? 'action', SLOTS, 'cuándo se usa la acción'),
     };
   }
