@@ -25,6 +25,17 @@ const g = load([
   'monster-miniatures-families-3.js',
   'monster-miniatures-families-5.js',
   'monster-miniatures-families-4.js',
+  'monster-miniatures-srd-1.js',
+  'monster-miniatures-srd-2.js',
+  'monster-miniatures-srd-3.js',
+  'monster-miniatures-srd-4.js',
+  'monster-miniatures-srd-5.js',
+  'monster-miniatures-srd-6.js',
+  'monster-miniatures-srd-11.js',
+  'monster-miniatures-srd-10.js',
+  'monster-miniatures-srd-7.js',
+  'monster-miniatures-srd-9.js',
+  'monster-miniatures-srd-8.js',
   'creature-miniatures.js',
   'monsters-data.js',
   'official-monsters-data.js',
@@ -249,14 +260,14 @@ for (const [variant, size, label, english] of [
   });
 }
 
-test('«Diablo espinoso» resuelve a barbed-devil sin pisar spined-devil ni «Diablo barbado»', () => {
+test('«Diablo espinoso» resuelve a barbed-devil sin pisar spined-devil ni bearded-devil', () => {
   for (const [name, expectedId, expectedSize] of [
     ['Diablo espinoso', 'barbed-devil', 'medium'],
     ['Barbed Devil', 'barbed-devil', 'medium'],
     ['Spined Devil', 'spined-devil', 'small'],
     ['Diablo de espinas', 'spined-devil', 'small'],
-    ['Diablo barbado', 'devil', 'medium'],
-    ['Bearded Devil', 'devil', 'medium'],
+    ['Diablo barbado', 'bearded-devil', 'medium'],
+    ['Bearded Devil', 'bearded-devil', 'medium'],
   ]) {
     const resolved = CreatureMiniatures.resolve(name);
     const selected = CreatureMiniatures.selection(name);
@@ -274,7 +285,7 @@ test('«Diablo espinoso» resuelve a barbed-devil sin pisar spined-devil ni «Di
   }
   for (const label of [bearded.name, bearded.english]) {
     const sel = CreatureMiniatures.selection(label);
-    assert.equal(sel.id, 'devil', label);
+    assert.equal(sel.id, 'bearded-devil', label);
     assert.equal(sel.size, 'medium', label);
   }
 });
@@ -387,15 +398,24 @@ test('súcubo, íncubo, pesadilla y perro infernal resuelven en ambos idiomas y 
   }
 });
 
-test('la migración 035 incluye todos los modelos del catálogo y la variante incubus', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/035_fiend_miniatures.sql'), 'utf8');
-  assert.ok(sql.startsWith('-- Aplicar después de 034_race_miniatures.sql.'));
+test('la última migración de miniaturas incluye todos los modelos del catálogo y la variante incubus', () => {
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const latest = fs
+    .readdirSync(migrations)
+    .filter(file => file.endsWith('.sql'))
+    .sort()
+    .reverse()
+    .find(file => fs.readFileSync(path.join(migrations, file), 'utf8').includes('map_tokens_creature_model_allowed'));
+  assert.equal(latest, '040_srd_miniatures.sql');
+  const sql = fs.readFileSync(path.join(migrations, latest), 'utf8');
+  assert.ok(sql.startsWith('-- Aplicar después de 039_combatant_creature_type.sql.'));
   assert.ok(sql.includes('begin;') && sql.includes("notify pgrst, 'reload schema';") && sql.includes('commit;'));
   const modelList = sql.split('and creature_model in (')[1].split(')')[0];
   assert.deepEqual(
     [...modelList.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(),
     Object.keys(CreatureMiniatures.options).sort(),
   );
-  const formList = sql.split('and model_form in (')[1].split(')')[0];
+  const sql035 = fs.readFileSync(path.join(migrations, '035_fiend_miniatures.sql'), 'utf8');
+  const formList = sql035.split('and model_form in (')[1].split(')')[0];
   assert.ok([...formList.matchAll(/'([^']*)'/g)].some(m => m[1] === 'incubus'));
 });

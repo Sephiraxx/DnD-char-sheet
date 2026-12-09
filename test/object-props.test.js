@@ -52,7 +52,7 @@ test('campaign-archive acepta prop:<id> del catálogo solo en objetos y rechaza 
   assert.throws(() => g.CampaignArchive.validate({ ...base, tokens: [tok('npc', 'prop:infernal-writ')] }));
 });
 
-test('la migración 036 permite prop:% solo en objetos y conserva todos los modelos y razas', () => {
+test('la migración 036 y la última permiten prop:% solo en objetos y conservan todos los modelos y razas', () => {
   const g = load();
   const migrations = path.join(__dirname, '../supabase/migrations');
   const sql036 = fs.readFileSync(path.join(migrations, '036_object_props.sql'), 'utf8');
@@ -68,9 +68,10 @@ test('la migración 036 permite prop:% solo en objetos y conserva todos los mode
     .find(file =>
       fs.readFileSync(path.join(migrations, file), 'utf8').includes('add constraint map_tokens_creature_model_allowed'),
     );
-  assert.equal(latestFile, '036_object_props.sql');
+  assert.equal(latestFile, '040_srd_miniatures.sql');
+  const latest = fs.readFileSync(path.join(migrations, latestFile), 'utf8');
 
-  const list = sql036.split('and creature_model in (')[1].split(')')[0];
+  const list = latest.split('and creature_model in (')[1].split(')')[0];
   assert.deepEqual(
     [...list.matchAll(/'([^']+)'/g)].map(m => m[1]).sort(),
     Object.keys(g.CreatureMiniatures.options).sort(),
@@ -79,6 +80,10 @@ test('la migración 036 permite prop:% solo en objetos y conserva todos los mode
   assert.ok(sql036.includes("creature_model <> 'race-other'"));
   assert.ok(sql036.includes("or (kind = 'object' and creature_model like 'prop:%')"));
   assert.equal(/kind in \('npc','monster'\)[^\n]*prop:%/.test(sql036), false);
+  assert.ok(latest.includes("kind in ('npc','monster') and creature_model ~"));
+  assert.ok(latest.includes("creature_model <> 'race-other'"));
+  assert.ok(latest.includes("or (kind = 'object' and creature_model like 'prop:%')"));
+  assert.equal(/kind in \('npc','monster'\)[^\n]*prop:%/.test(latest), false);
 });
 
 test('BoardCore reconoce modelos prop:* y errores de la migración 036', () => {
