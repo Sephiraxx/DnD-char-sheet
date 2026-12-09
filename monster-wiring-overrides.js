@@ -3,7 +3,7 @@
    después de BestiaryBlocks.toCreature, y tools/check-monster-wiring.js lo aplica al medir la cobertura.
    Campos (todos opcionales; con la forma de Homebrew.clean('creature')):
      attacks / attacksAdd: [{ name, kind: 'melee'|'ranged', atk, reach, range: [n, n]|null, dmg: [['2d6+4','cortante']], magical, slot }]
-     saveActions / saveActionsAdd: [{ name, ability, dc, onSave: 'half'|'none', dmg, area: { kind, feet, width, height, self }, fx, recharge: ''|'5-6'|'6'|'1/day', slot }]
+     saveActions / saveActionsAdd: [{ name, ability, dc, onSave: 'half'|'none', dmg, area: { kind, feet, width, height, self }, fx, recharge: ''|'4-6'|'5-6'|'6'|'1/day', slot }]
      spellcasting: { ability, dc, attack, casterLevel, slots: [9 números], spells: [{ id, use: 'slot'|'will'|'1/day'|'2/day'|'3/day' }] } o null
      multiattack: número de ataques por acción · legendaryActions: acciones legendarias por ronda
      reviewed: true cuando se revisó y no hace falta nada más (el informe lo cuenta como resuelto)
