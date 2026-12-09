@@ -1,6 +1,6 @@
-/* Sonido de la mesa, hecho en el momento con Web Audio (sin archivos): el dado que rueda y cae,
-   y el ambiente del mapa (taberna, cueva, bosque, lluvia…). Se apaga con un solo interruptor
-   que se recuerda en este dispositivo. */
+/* Sonido de la mesa con Web Audio: el dado que rueda y cae (hecho en el momento) y el ambiente del mapa
+   (taberna, cueva, bosque, lluvia…), con grabaciones reales en bucle y el sintetizado de respaldo.
+   Se apaga con un solo interruptor que se recuerda en este dispositivo. */
 const Sound = (() => {
   'use strict';
   const KEY = 'dnd-sound';
@@ -276,6 +276,31 @@ const Sound = (() => {
       return () => {};
     },
   };
+  // Grabaciones reales (BigSoundBank / LaSonothèque, CC0; ver sounds/ambient/CREDITS.md): 45 s que se repiten sin
+  // costura. Cada archivo trae un cuarto de segundo de más al principio y al final: el bucle va de `pad` a
+  // `pad + length` y así salta el silencio que el MP3 agrega en los bordes.
+  const LOOP = { pad: 0.25, length: 45, volume: 0.7 };
+  const RECORDED = new Set(['tavern', 'cave', 'dungeon', 'forest', 'rain', 'sea', 'fire', 'wind']);
+  const recordings = new Map(); // id → Promise<AudioBuffer | null>
+  function recording(a, id) {
+    if (!RECORDED.has(id) || typeof fetch !== 'function') return Promise.resolve(null);
+    if (!recordings.has(id))
+      recordings.set(
+        id,
+        fetch('./sounds/ambient/' + id + '.mp3')
+          .then(r => {
+            if (!r.ok) throw Error('HTTP ' + r.status);
+            return r.arrayBuffer();
+          })
+          .then(bytes => new Promise((ok, fail) => a.decodeAudioData(bytes, ok, fail)))
+          .catch(() => {
+            // Sin red o sin soporte: esta vez suena el sintetizado; la próxima se vuelve a intentar.
+            recordings.delete(id);
+            return null;
+          }),
+      );
+    return recordings.get(id);
+  }
   // Pone el ambiente del mapa (o lo saca con ''). Si todavía no hubo un toque, queda pedido y arranca después.
   function ambient(id) {
     wanted = ambientId(id);
@@ -288,17 +313,32 @@ const Sound = (() => {
     s.gain.gain.value = 0;
     s.gain.connect(master);
     s.nodes.push(s.gain);
-    try {
-      const every = safe(SCENES[wanted](s));
-      s.timer = setInterval(() => {
-        if (!document.hidden && scene === s) every();
-      }, 250);
-      s.gain.gain.setTargetAtTime(0.55, a.currentTime, 0.8);
-      scene = s;
-    } catch {
-      scene = s;
-      stopScene();
-    }
+    scene = s;
+    // Primero la grabación; si no se puede bajar o decodificar, el ambiente sintetizado de siempre.
+    recording(a, wanted).then(buffer => {
+      if (scene !== s) return;
+      try {
+        if (buffer) {
+          const src = a.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          src.loopStart = LOOP.pad;
+          src.loopEnd = Math.min(buffer.duration, LOOP.pad + LOOP.length);
+          src.connect(s.gain);
+          src.start(0, LOOP.pad);
+          s.nodes.push(src);
+          s.gain.gain.setTargetAtTime(LOOP.volume, a.currentTime, 0.8);
+          return;
+        }
+        const every = safe(SCENES[s.id](s));
+        s.timer = setInterval(() => {
+          if (!document.hidden && scene === s) every();
+        }, 250);
+        s.gain.gain.setTargetAtTime(0.55, a.currentTime, 0.8);
+      } catch {
+        stopScene();
+      }
+    });
   }
   // Primer toque de la visita: ya se puede sonar, arranca el ambiente que estaba pedido.
   const wake = () => {
