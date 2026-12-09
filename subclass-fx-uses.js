@@ -401,6 +401,7 @@
           'long',
           'action',
           'Unís hasta tu competencia en criaturas por 10 minutos: una vez por turno suman 1d4 a un ataque, prueba o salvación cerca de otra unida.',
+          { bond: true },
         ),
       },
       'Channel Divinity: Balm of Peace': {
@@ -408,7 +409,7 @@
           'action',
           'Te movés sin provocar ataques de oportunidad y curás a cada criatura que pases a 5 pies.',
           {
-            roll: { dice: () => '2d6', flat: x => Math.max(1, x.m.wis), kind: 'heal' },
+            roll: { dice: () => '2d6', flat: x => x.m.wis, min: 1, kind: 'heal' },
           },
         ),
       },

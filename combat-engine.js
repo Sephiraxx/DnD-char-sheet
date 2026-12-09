@@ -152,6 +152,7 @@
       condition(s, 'Inconsciente', true);
       condition(s, 'Derribado', true);
       if (s.concentration || s.ritualCasting) endConcentration(s);
+      root.Effects?.remove?.(s, x => x.spell === 'warding-bond' && x.data?.role === 'caster');
       const max = root.Rules.stats(s).maxHP;
       if (!dead(s) && result.toCharacter > 0) {
         if (result.toCharacter - before >= max) s.death = { success: 0, failure: 3 };
@@ -335,7 +336,7 @@
     c.rolled = {};
     c.extraRolls = 0;
     // Rasgos que actúan al empezar el turno (Superviviente): devuelve qué pasó para avisarlo.
-    return root.SubclassFX?.turnStart(s) || [];
+    return [...(root.Effects?.turnStart?.(s) || []), ...(root.SubclassFX?.turnStart(s) || [])];
   }
   // Tiradas hechas con la página durante el combate: cada una vale una vez por turno (los ataques de
   // la acción, tantas como ataques tenga). Para repetir, el DM habilita otra tirada (extraRolls).

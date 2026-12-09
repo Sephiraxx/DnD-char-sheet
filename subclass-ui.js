@@ -94,10 +94,18 @@ const SubclassUI = (() => {
       );
     }
     if (u.roll?.count) body += field(u.roll.count, 'n', 1, 'number', `min="0" max="${u.roll.max || 10}" required`);
+    const balm = r.e.key === 'cleric-peace-domain:Channel Divinity: Balm of Peace';
+    const allies = typeof TableUI !== 'undefined' && TableUI.link?.() ? TableUI.targets().allies : [];
+    if (u.bond) {
+      const range = r.x.l >= 17 ? 60 : 30;
+      body += `<p class="small">Alcance: ${range} pies (hasta ${r.x.pb} criaturas dispuestas, incluyéndote).</p>`;
+      if (allies.length)
+        body += `<fieldset class="target-list" data-max="${r.x.pb}"><legend>Criaturas unidas (hasta ${r.x.pb})</legend><label class="check"><input type="checkbox" name="bondWho" value="self" checked>Vos (${esc(state.name)})</label>${allies.map(a => `<label class="check"><input type="checkbox" name="bondWho" value="${esc(a.characterId)}">${esc(a.name)}</label>`).join('')}</fieldset>`;
+    }
     if (u.roll) {
       const e = expr(r, 1);
       const kinds = [u.roll.kind, u.roll.alt].filter(Boolean);
-      body += `<p class="small"><b>${esc(u.roll.label || KIND[u.roll.kind])}:</b> ${esc(show(e.dice, e.flat))}${u.pool || u.slot || (u.shared && costOf(u).max > costOf(u).min) ? ' (con 1; crece con lo que gastes)' : ''}${u.roll.type ? ' ' + esc(Defenses.label(u.roll.type)) : ''}.</p>`;
+      body += `<p class="small"><b>${esc(u.roll.label || KIND[u.roll.kind])}:</b> ${esc(show(e.dice, e.flat))}${u.roll.min ? ` (mínimo ${u.roll.min})` : ''}${u.pool || u.slot || (u.shared && costOf(u).max > costOf(u).min) ? ' (con 1; crece con lo que gastes)' : ''}${u.roll.type ? ' ' + esc(Defenses.label(u.roll.type)) : ''}.</p>`;
       if (kinds.length > 1)
         body += select(
           'Qué hacés',
@@ -109,12 +117,19 @@ const SubclassUI = (() => {
         body += select(
           'A quién',
           'target',
-          [
-            ['self', 'A mí (se suma a mis PG)'],
-            ['other', 'A otra criatura (lo anota ella)'],
-          ],
-          u.roll.kind === 'temp' && u.shared === 'inspiration' ? 'other' : 'self',
+          balm
+            ? [
+                ['other', 'A otra criatura (lo anota ella o elegí aliados abajo)'],
+                ['self', 'A mí (se suma a mis PG)'],
+              ]
+            : [
+                ['self', 'A mí (se suma a mis PG)'],
+                ['other', 'A otra criatura (lo anota ella)'],
+              ],
+          balm || (u.roll.kind === 'temp' && u.shared === 'inspiration') ? 'other' : 'self',
         );
+      if (balm && allies.length)
+        body += `<fieldset class="target-list"><legend>Curar aliados de la mesa (opcional)</legend>${allies.map(a => `<label class="check"><input type="checkbox" name="healAlly" value="${esc(a.characterId)}">${esc(a.name)}</label>`).join('')}</fieldset>`;
     }
     body += select('Qué consume en este uso', 'action', ACTIONS, u.action || 'manual');
     modal(
@@ -123,7 +138,13 @@ const SubclassUI = (() => {
       fd => {
         let result = '',
           dice = [],
-          started = false;
+          started = false,
+          rolledTotal = 0;
+        const bondTargets = u.bond ? fd.getAll('bondWho') : [];
+        if (u.bond && bondTargets.length > r.x.pb) throw Error(`Podés unir como máximo a ${r.x.pb} criaturas.`);
+        const chosenAllies = bondTargets.filter(x => x !== 'self');
+        const prevBondTargets = u.bond ? state.sharedBond?.targets || [] : [];
+        const healAllies = balm ? fd.getAll('healAlly') : [];
         commit('Usado: ' + r.name, s => {
           const k = fd.get('action'),
             again = F().find(s, id);
@@ -157,6 +178,12 @@ const SubclassUI = (() => {
             F().startState(s, stateKey);
             started = true;
           }
+          if (u.bond) {
+            const linkId = typeof TableUI !== 'undefined' ? TableUI.link?.()?.characterId : '';
+            if (chosenAllies.length && linkId)
+              s.sharedBond = { link: linkId + ':emboldening-bond', targets: chosenAllies };
+            else delete s.sharedBond;
+          }
           if (u.restore) {
             const target = 'sfx:' + r.e.sub.id + '-' + u.restore;
             s.classSpent = { ...(s.classSpent || {}), [target]: Math.max(0, (s.classSpent?.[target] || 0) - 1) };
@@ -176,14 +203,18 @@ const SubclassUI = (() => {
           if (!u.roll) return;
           const e = expr(again, u.slot ? slot : u.pool || u.shared || u.roll.count ? n : 1),
             m = /^(\d+)d(\d+)$/.exec(e.dice || ''),
-            rolls = m ? roll(Number(m[2]), Number(m[1])) : [],
-            total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + e.flat),
+            rawRolls = m ? roll(Number(m[2]), Number(m[1])) : [],
             mode = fd.get('mode') || u.roll.kind,
+            maxHeal = mode === 'heal' && typeof Effects !== 'undefined' && Effects.maxHealing?.(s),
+            rolls = maxHeal && m ? rawRolls.map(() => Number(m[2])) : rawRolls,
+            total = Math.max(u.roll.min || 0, rolls.reduce((a, b) => a + b, 0) + e.flat),
             self = fd.get('target') !== 'other';
+          rolledTotal = total;
           if (m) dice = RollDice.faces(Number(m[2]), rolls);
           const detail =
             (rolls.length ? `${e.dice} [${rolls.join(', ')}]` : '') +
-            (e.flat ? (rolls.length ? ' ' + sign(e.flat) : String(e.flat)) : '');
+            (e.flat ? (rolls.length ? ' ' + sign(e.flat) : String(e.flat)) : '') +
+            (maxHeal && m ? ' · Faro de esperanza' : '');
           result =
             mode === 'temp' && !u.roll.label
               ? `${total} PG temporales${detail && detail !== String(total) ? ' (' + detail + ')' : ''}`
@@ -202,6 +233,30 @@ const SubclassUI = (() => {
             if (before > temp) result += ' (te quedás con los que ya tenías)';
           } else if (temp && mode !== 'temp') result += ` · ${temp} PG temporales`;
         });
+        const l = typeof TableUI !== 'undefined' && TableUI.link?.();
+        if (u.bond && l) {
+          for (const prevId of prevBondTargets) {
+            if (!chosenAllies.includes(prevId))
+              TableUI.sendTo?.(prevId, 'effect', {
+                name: 'Vínculo alentador (de ' + state.name + ')',
+                end: true,
+                link: l.characterId + ':emboldening-bond',
+              }).catch(() => {});
+          }
+          for (const allyId of chosenAllies) {
+            TableUI.sendTo?.(allyId, 'effect', {
+              name: 'Vínculo alentador (de ' + state.name + ')',
+              spell: 'emboldening-bond',
+              rounds: 100,
+              link: l.characterId + ':emboldening-bond',
+              data: { range: r.x.l >= 17 ? 60 : 30 },
+            }).catch(err => toast(err.message));
+          }
+        }
+        if (balm && l && rolledTotal > 0 && healAllies.length) {
+          for (const allyId of healAllies)
+            TableUI.sendTo?.(allyId, 'heal', { amount: rolledTotal, source: r.name }).catch(err => toast(err.message));
+        }
         toast(r.name + (result ? ': ' + result + '.' : '.') + (started ? ' Activo.' : ''));
         if (result && typeof TableUI !== 'undefined' && TableUI.link?.())
           TableUI.shareRoll?.({
@@ -410,7 +465,10 @@ const SubclassUI = (() => {
         F()
           .states(state)
           .find(x => x.key === e.dataset.key)?.name || 'Estado';
-      commit('Terminó: ' + name, s => F().endState(s, e.dataset.key));
+      commit('Terminó: ' + name, s => {
+        F().endState(s, e.dataset.key);
+        if (e.dataset.key === 'cleric-peace-domain:Emboldening Bond') delete s.sharedBond;
+      });
       render();
     };
   }
