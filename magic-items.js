@@ -89,6 +89,7 @@
       name: 'Escudo centinela',
       english: 'Sentinel Shield',
       rarity: U,
+      base: 'shield',
       note: 'Ventaja en iniciativa y en Percepción (Sabiduría).',
     },
     ...plus('armor', 'Armadura', 'Armor', 'armor', [R, V, L], { base: 'armor' }),
@@ -99,6 +100,7 @@
       english: 'Mithral Armor',
       rarity: U,
       base: 'armor',
+      noArmorPenalty: true,
       note: 'Sin desventaja en Sigilo ni requisito de Fuerza.',
     },
     {
@@ -144,6 +146,7 @@
       rarity: U,
       attune: true,
       resist: ['force'],
+      spellImmune: ['magic-missile'],
       note: 'Inmune a Proyectil mágico.',
     },
     {
@@ -285,7 +288,7 @@
       rarity: R,
       attune: true,
       base: 'weapon',
-      extra: '2d6 fuego',
+      extraDamage: [{ dice: '2d6', type: 'fire' }],
       note: 'Acción adicional para encender o apagar la hoja; el daño extra solo encendida.',
     },
     {
@@ -295,7 +298,7 @@
       rarity: V,
       attune: true,
       base: 'weapon',
-      extra: '1d6 frío',
+      extraDamage: [{ dice: '1d6', type: 'cold' }],
       resist: ['fire'],
     },
     {
@@ -305,9 +308,12 @@
       rarity: R,
       attune: true,
       base: 'weapon',
+      baseHint: 'espada larga',
       weapon: 2,
-      extra: '1d8 radiante (no muertos)',
-      note: 'Hoja de luz: daño radiante, sutil.',
+      damageType: 'radiant',
+      finesse: true,
+      extraDamage: [{ dice: '1d8', type: 'radiant', vs: 'no muertos' }],
+      note: 'Hoja de luz: daño radiante, sutil. Cuenta como espada larga o corta para la competencia.',
     },
     {
       id: 'dragon-slayer',
@@ -316,7 +322,7 @@
       rarity: R,
       base: 'weapon',
       weapon: 1,
-      extra: '3d6 (dragones)',
+      extraDamage: [{ dice: '3d6', type: '', vs: 'dragones' }],
     },
     {
       id: 'giant-slayer',
@@ -325,7 +331,8 @@
       rarity: R,
       base: 'weapon',
       weapon: 1,
-      extra: '2d6 (gigantes)',
+      extraDamage: [{ dice: '2d6', type: '', vs: 'gigantes' }],
+      note: 'Contra un gigante, además, salvación de FUE CD 15 o queda derribado.',
     },
     {
       id: 'vicious-weapon',
@@ -333,7 +340,8 @@
       english: 'Vicious Weapon',
       rarity: R,
       base: 'weapon',
-      note: 'Con un 20 natural, +7 al daño.',
+      extraDamage: [{ flat: 7, type: '', crit: true }],
+      note: 'Con un 20 natural, +7 al daño del tipo del arma.',
     },
     {
       id: 'javelin-of-lightning',
@@ -341,7 +349,10 @@
       english: 'Javelin of Lightning',
       rarity: U,
       base: 'weapon',
-      note: 'Una vez por amanecer: rayo de 120 pies, 4d6 relámpago (DES CD 13, mitad).',
+      baseHint: 'jabalina',
+      charges: { max: 1, regain: '1' },
+      extraDamage: [{ dice: '4d6', type: 'lightning', vs: 'lanzada como rayo' }],
+      note: 'Una vez por amanecer: rayo de 120 pies, 4d6 relámpago (DES CD 13, mitad); el objetivo recibe además el daño de la jabalina + 4d6 relámpago.',
     },
     {
       id: 'dagger-of-venom',
@@ -349,8 +360,11 @@
       english: 'Dagger of Venom',
       rarity: R,
       base: 'weapon',
+      baseHint: 'daga',
       weapon: 1,
-      note: 'Una vez por amanecer: 2d10 veneno y envenenado (CON CD 15).',
+      charges: { max: 1, regain: '1' },
+      extraDamage: [{ dice: '2d10', type: 'poison', vs: 'veneno activado y falla CON CD 15' }],
+      note: 'Una vez por amanecer, con una acción, la hoja se cubre de veneno: al impactar, salvación de CON CD 15 o 2d10 veneno y envenenado 1 minuto.',
     },
     // Focos de lanzamiento
     ...focus('rod-of-the-pact-keeper', 'Vara del guardián del pacto', 'Rod of the Pact Keeper', 'brujo'),
@@ -593,6 +607,8 @@
     'ammo',
     'armor',
     'shield',
+    'hitBonus',
+    'dmgBonus',
   ];
   const byId = id => ITEMS.find(x => x.id === id || x.aliasIds?.includes(id));
   // Pergamino de conjuro: rareza, CD y bono de ataque según el nivel del conjuro (DMG p. 200).
@@ -641,6 +657,9 @@
     if (it.heal) m.heal = it.heal;
     if (it.consumable) m.consumable = true;
     if (it.extra) m.extra = it.extra;
+    Object.assign(m, cleanFx(it));
+    if (it.spellImmune) m.spellImmune = it.spellImmune.slice();
+    if (it.noArmorPenalty) m.noArmorPenalty = true;
     const sp = it.scroll && scrollSpell(picks.spell);
     if (sp) {
       m.spell = sp.id;
@@ -776,6 +795,163 @@
     return out;
   }
 
+  // ---------- Efectos de arma ----------
+  // Un solo esquema para el catálogo, el homebrew de la mesa y los ajustes de cada arma en la ficha:
+  //   weapon / ammo (y `magic` en los ajustes del arma): +N al ataque y al daño · hitBonus · dmgBonus
+  //   extraDamage: [{ dice: '1d6' | flat: N, type: 'fire' | '' (el del arma), vs?: 'no muertos', crit?: true }]
+  //   damageType: el arma hace daño de otro tipo (Hoja solar: radiante)
+  //   magical · silvered (plateada) · adamantine · finesse (sutil) · ignoreResistance: ['fire', …]
+  // `extra` («2d6 fuego», fichas y objetos viejos) se sigue leyendo con parseExtra.
+  const TYPE_KEYS = DMG_WORDS.map(([k]) => k);
+  const DICE_RE = /^([1-9]\d?)d([1-9]\d{0,2})$/;
+  const typeLabel = t => (t ? root.Defenses?.label(t) || t : '');
+  function damageType(word) {
+    const w = String(word || '').trim();
+    if (!w) return '';
+    if (TYPE_KEYS.includes(w)) return w;
+    const hit = DMG_WORDS.find(([, words]) => new RegExp(`^(?:de )?(?:${words})$`, 'i').test(w));
+    return hit ? hit[0] : root.Defenses?.normalize(w) || '';
+  }
+  // «2d6 fuego», «1d8 radiante (no muertos)», «3d6 (dragones)», «1d6 fuego + 2 frío».
+  function parseExtra(text) {
+    const out = [];
+    for (const piece of String(text || '').split(/\s*[+;,]\s*(?=\d)/)) {
+      const m = /^\+?\s*(\d+d\d+|\d+)\s*([^()]*?)\s*(?:\(([^)]*)\))?\s*$/i.exec(piece.trim());
+      if (!m) continue;
+      const dice = m[1].toLowerCase();
+      const row = DICE_RE.test(dice)
+        ? { dice }
+        : /^\d+$/.test(dice) && +dice >= 1 && +dice <= 99
+          ? { flat: +dice }
+          : null;
+      if (!row) continue;
+      row.type = damageType(m[2]);
+      if (m[3]?.trim()) row.vs = m[3].trim().slice(0, 60);
+      out.push(row);
+      if (out.length === 4) break;
+    }
+    return out;
+  }
+  const fxBad = () => {
+    throw Error('Revisá los efectos del arma.');
+  };
+  function cleanExtra(list) {
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || list.length > 4) fxBad();
+    return list.map(r => {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) fxBad();
+      const out = {};
+      if (r.dice !== undefined) {
+        if (typeof r.dice !== 'string' || !DICE_RE.test(r.dice) || r.flat !== undefined) fxBad();
+        out.dice = r.dice;
+      } else if (Number.isInteger(r.flat) && r.flat >= 1 && r.flat <= 99) out.flat = r.flat;
+      else fxBad();
+      if (r.type !== undefined && r.type !== '' && !TYPE_KEYS.includes(r.type)) fxBad();
+      out.type = r.type || '';
+      if (r.vs !== undefined) {
+        if (typeof r.vs !== 'string' || r.vs.length > 60) fxBad();
+        if (r.vs.trim()) out.vs = r.vs.trim();
+      }
+      if (r.crit !== undefined && typeof r.crit !== 'boolean') fxBad();
+      if (r.crit) out.crit = true;
+      return out;
+    });
+  }
+  // Solo las claves del esquema, validadas. Lanza un error si algo no cierra.
+  function cleanFx(src = {}) {
+    const out = {};
+    for (const k of ['hitBonus', 'dmgBonus']) {
+      if (src[k] === undefined || src[k] === 0) continue;
+      if (!Number.isInteger(src[k]) || src[k] < -10 || src[k] > 10) fxBad();
+      out[k] = src[k];
+    }
+    const extra = cleanExtra(src.extraDamage);
+    if (extra.length) out.extraDamage = extra;
+    if (src.damageType !== undefined && src.damageType !== '') {
+      if (!TYPE_KEYS.includes(src.damageType)) fxBad();
+      out.damageType = src.damageType;
+    }
+    for (const k of ['magical', 'silvered', 'adamantine', 'finesse']) {
+      if (src[k] === undefined) continue;
+      if (typeof src[k] !== 'boolean') fxBad();
+      if (src[k] || k === 'magical') out[k] = src[k];
+    }
+    if (src.ignoreResistance !== undefined) {
+      const list = src.ignoreResistance;
+      if (!Array.isArray(list) || list.length > 13 || list.some(t => !TYPE_KEYS.includes(t))) fxBad();
+      if (list.length) out.ignoreResistance = [...new Set(list)];
+    }
+    return out;
+  }
+  function validFx(src) {
+    try {
+      cleanFx(src);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  // Lo que suma un arma, una munición o los ajustes de un arma, ya resuelto.
+  function weaponFx(src = {}) {
+    const n = k => (Number.isInteger(src[k]) ? src[k] : 0);
+    const both = n('weapon') + n('ammo') + n('magic');
+    let fx;
+    try {
+      fx = cleanFx(src);
+    } catch {
+      fx = {};
+    }
+    return {
+      hit: both + (fx.hitBonus || 0),
+      dmg: both + (fx.dmgBonus || 0),
+      extra: Array.isArray(src.extraDamage) ? fx.extraDamage || [] : parseExtra(src.extra),
+      damageType: fx.damageType || '',
+      magical: typeof fx.magical === 'boolean' ? fx.magical : null,
+      silvered: Boolean(fx.silvered),
+      adamantine: Boolean(fx.adamantine),
+      finesse: Boolean(fx.finesse),
+      ignoreResistance: fx.ignoreResistance || [],
+    };
+  }
+  // «2d6 fuego (no muertos)». Sin tipo, el daño es del tipo del arma.
+  function extraText(rows) {
+    return (rows || [])
+      .map(r => {
+        const when = [r.vs, r.crit ? 'solo en crítico' : ''].filter(Boolean).join(', ');
+        return [r.dice || r.flat, typeLabel(r.type), when ? `(${when})` : ''].filter(Boolean).join(' ');
+      })
+      .join(' + ');
+  }
+  // Líneas para «qué hace» (Equipo, botín, buscador).
+  function fxLines(m) {
+    const sg = n => (n >= 0 ? '+' : '') + n,
+      out = [];
+    if (m.hitBonus) out.push(`${sg(m.hitBonus)} al ataque`);
+    if (m.dmgBonus) out.push(`${sg(m.dmgBonus)} al daño`);
+    if (m.damageType) out.push('daño ' + typeLabel(m.damageType));
+    for (const r of Array.isArray(m.extraDamage) ? m.extraDamage : []) out.push('+' + extraText([r]));
+    if (m.magical === false) out.push('no mágica');
+    if (m.silvered) out.push('plateada');
+    if (m.adamantine) out.push('adamantina');
+    if (m.finesse) out.push('sutil');
+    if (m.ignoreResistance?.length) out.push('ignora resistencia a ' + m.ignoreResistance.map(typeLabel).join(', '));
+    return out;
+  }
+  // Ajustes de ataque de un arma mágica u homebrew: copia sus efectos (la ficha los puede cambiar en Ajustes).
+  function attackSettings(m = {}) {
+    let fx = {};
+    try {
+      fx = cleanFx(m);
+    } catch {}
+    return {
+      ability: 'auto',
+      proficient: 'auto',
+      magic: m.weapon || 0,
+      extra: fx.extraDamage ? '' : m.extra || '',
+      ...fx,
+    };
+  }
+
   // ---------- Filas del inventario ----------
   const fold = s =>
     String(s || '')
@@ -846,8 +1022,93 @@
       magic: m,
     };
     if (usable) row.equipmentId = usable.id;
-    if (it.base === 'weapon')
-      row.attack = { ability: 'auto', proficient: 'auto', magic: m.weapon || 0, extra: m.extra || '' };
+    if (it.base === 'weapon') row.attack = attackSettings(m);
+    return row;
+  }
+
+  // ---------- Objetos homebrew de la mesa ----------
+  // party.homebrew (kind 'item'): data { text, category, weight, itemType, base, magic }. `magic` usa el mismo
+  // esquema que el catálogo (rarity, attune, CA, salvaciones, resistencias, cargas, efectos de arma…).
+  const ITEM_TYPES = ['gear', 'weapon', 'ammo', 'armor', 'shield', 'potion'];
+  const HB_KEYS = [
+    'rarity',
+    'attune',
+    ...NUM,
+    'set',
+    'resist',
+    'immune',
+    'conditionImmune',
+    'charges',
+    'heal',
+    'consumable',
+    'note',
+    'hitBonus',
+    'dmgBonus',
+    'extraDamage',
+    'damageType',
+    'magical',
+    'silvered',
+    'adamantine',
+    'finesse',
+    'ignoreResistance',
+  ];
+  // Lo que guarda el DM: se valida igual que una fila del inventario. Devuelve null si no tiene mecánicas.
+  function cleanMagic(src) {
+    if (src === undefined || src === null) return null;
+    if (typeof src !== 'object' || Array.isArray(src)) throw Error('Revisá los efectos del objeto.');
+    const m = {};
+    for (const k of HB_KEYS) if (src[k] !== undefined && src[k] !== '' && src[k] !== 0) m[k] = src[k];
+    if (m.attune !== undefined && m.attune !== true && (typeof m.attune !== 'string' || m.attune.length > 80))
+      throw Error('Revisá la sintonía.');
+    if (m.charges) m.charges = { max: m.charges.max, regain: String(m.charges.regain ?? '0'), spent: 0 };
+    for (const k of ['resist', 'immune']) if (Array.isArray(m[k]) && !m[k].length) delete m[k];
+    if (m.set && !Object.keys(m.set).length) delete m.set;
+    Object.assign(m, cleanFx(m));
+    try {
+      validate({ inventory: [{ magic: { rarity: '', attune: false, attuned: false, ...m } }] });
+    } catch {
+      throw Error('Revisá los efectos del objeto.');
+    }
+    return Object.keys(m).length ? m : null;
+  }
+  const HB_BASE = { weapon: 'weapon', ammo: 'ammo', armor: 'armor', shield: 'shield' };
+  // La fila del inventario de un objeto homebrew ({ id, name, data } de la mesa).
+  function homebrewRow(entry, { qty = 1, notes = '', uid } = {}) {
+    const d = entry?.data || {};
+    const type = ITEM_TYPES.includes(d.itemType) ? d.itemType : 'gear';
+    const kind = HB_BASE[type];
+    const b = kind && root.EquipmentData?.items[d.base];
+    const base = b && BASE_OK[kind](b) ? b : null;
+    let fx = {};
+    try {
+      fx = cleanMagic(d.magic) || {};
+    } catch {}
+    const text = String(d.text || '').trim();
+    const extra = String(notes || '').trim();
+    const row = {
+      id: uid || 'item-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      homebrewId: String(entry.id || '').slice(0, 100),
+      name: String(entry.name || 'Objeto de la mesa').slice(0, 150),
+      qty: Math.max(1, Math.min(9999, Math.trunc(Number(qty)) || 1)),
+      category: base
+        ? base.category
+        : String(d.category || (type === 'potion' ? 'Consumibles' : 'Equipo')).slice(0, 100),
+      weight: Number.isFinite(d.weight) ? d.weight : (base?.weight ?? null),
+      location: 'Con el personaje',
+      notes: ([text, extra].filter(Boolean).join('\n\n') || 'Objeto de la mesa').slice(0, 12000),
+    };
+    if (base) row.equipmentId = base.id;
+    // Un arma no mágica (plateada, por ejemplo) lleva sus efectos solo en los ajustes de ataque.
+    const weaponOnly = type === 'weapon' && fx.magical === false && !fx.rarity && !fx.attune;
+    const keys = Object.keys(fx).filter(k => !['magical', 'rarity'].includes(k));
+    if (!weaponOnly && (fx.rarity || keys.length || type === 'potion')) {
+      const { rarity = '', attune = false, charges, ...rest } = fx;
+      row.magic = { id: 'homebrew', rarity, attune, attuned: false, ...rest };
+      if (charges) row.magic.charges = { ...charges, spent: 0 };
+      if (type === 'potion') row.magic.consumable = true;
+      if (row.qty > 99) row.qty = 99;
+    }
+    if (type === 'weapon' && base) row.attack = attackSettings(fx);
     return row;
   }
 
@@ -875,6 +1136,8 @@
   const check = s => sum(s, 'check');
   const spellAttack = s => sum(s, 'spellAttack');
   const spellDC = s => sum(s, 'spellDC');
+  // Inmunidad a un conjuro concreto (Broche de escudo: Proyectil mágico).
+  const spellImmune = (s, id) => active(s).find(x => x.magic.spellImmune?.includes(id)) || null;
   function defenses(s) {
     const out = { resist: [], immune: [], conditions: [] };
     for (const x of active(s)) {
@@ -903,7 +1166,9 @@
     for (const [k, v] of Object.entries(m.set || {})) out.push(`${(root.Rules?.attrs || {})[k] || k} ${v}`);
     for (const t of m.resist || []) out.push('resistencia a ' + (root.Defenses?.label(t) || t));
     for (const t of m.immune || []) out.push('inmunidad a ' + (root.Defenses?.label(t) || t));
-    if (m.extra) out.push('+' + m.extra);
+    if (m.extra && !Array.isArray(m.extraDamage)) out.push('+' + m.extra);
+    out.push(...fxLines(m));
+    if (m.spellImmune?.includes('magic-missile')) out.push('inmune a Proyectil mágico');
     if (m.charges)
       out.push(
         `${m.charges.max} cargas${m.charges.regain !== '0' ? ', recupera ' + m.charges.regain + ' al amanecer' : ''}`,
@@ -964,6 +1229,13 @@
       for (const k of ['heal', 'note', 'extra']) if (m[k] !== undefined && !txt(m[k], k === 'note' ? 700 : 60)) bad();
       if (m.consumable !== undefined && typeof m.consumable !== 'boolean') bad();
       if (m.spell !== undefined && (!txt(m.spell, 100) || !int(m.spellLevel, 0, 9))) bad();
+      if (!validFx(m)) bad();
+      if (
+        m.spellImmune !== undefined &&
+        (!Array.isArray(m.spellImmune) || m.spellImmune.length > 5 || m.spellImmune.some(v => !txt(v, 100)))
+      )
+        bad();
+      if (m.noArmorPenalty !== undefined && typeof m.noArmorPenalty !== 'boolean') bad();
     }
     if (attunedCount(s) > 3) throw Error('Solo podés tener 3 objetos sintonizados.');
   }
@@ -979,6 +1251,20 @@
     scroll,
     scrollSpell,
     inventoryRow,
+    homebrewRow,
+    cleanMagic,
+    ITEM_TYPES,
+    TYPE_KEYS,
+    damageType,
+    parseExtra,
+    cleanExtra,
+    cleanFx,
+    validFx,
+    weaponFx,
+    extraText,
+    fxLines,
+    attackSettings,
+    spellImmune,
     resistanceTypes,
     rows,
     active,

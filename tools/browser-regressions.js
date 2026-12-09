@@ -3602,6 +3602,7 @@ async function main() {
     await require('./browser-app-rest').regressions(browser, base, check, errors);
     await require('./browser-homebrew-spells')(browser, base, check, errors);
     await require('./browser-homebrew-enemies')(browser, base, check, errors);
+    await require('./browser-item-effects')(browser, base, check, errors);
     await require('./browser-stat-block')(browser, base, check, errors);
     await require('./browser-bestiary-sheets')(browser, base, check, errors);
     await require('./browser-dice-flow')(browser, base, check, errors);

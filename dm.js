@@ -1932,6 +1932,7 @@ TableExtras.install({
   refresh: () => refresh({ events: false }),
   campaignId: () => current,
   characterId: () => null,
+  party: () => party,
 });
 addEventListener('homebrew-change', () => {
   if (party && $('[data-dm-slot="extras"]')) dmSlot('extras', TableExtras.dmHtml(party));

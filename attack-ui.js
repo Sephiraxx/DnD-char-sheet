@@ -78,15 +78,39 @@ const AttackUI = (() => {
     const twoHands = Boolean(document.querySelector('#dialog-form [name=twoHands]')?.checked);
     const p = A.profile(state, item, { mode: session.mode, twoHands }),
       ammo = A.ammoFor(state, item),
-      row = ammo?.rows.find(x => x.id === document.querySelector('#dialog-form [name=ammo]')?.value) || ammo?.next,
-      bonus = A.ammoBonus(row);
-    // La munición mágica suma su bono al del arma en este disparo.
-    return {
-      item,
-      ammoId: row?.id || '',
-      p: bonus ? { ...p, toHit: p.toHit + bonus, dmgMod: p.dmgMod + bonus, ammoBonus: bonus } : p,
-    };
+      row = ammo?.rows.find(x => x.id === document.querySelector('#dialog-form [name=ammo]')?.value) || ammo?.next;
+    // La munición mágica suma sus efectos a los del arma en este disparo (bono, daño extra, plateada…).
+    return { item, ammoId: row?.id || '', p: A.withAmmo(p, row) };
   }
+  // Daño extra del arma (o de la munición) que depende del objetivo: se marca al tirar el daño.
+  function extraFields(p) {
+    const rows = (p.extraDamage || []).map((x, i) => [x, i]).filter(([x]) => x.vs);
+    if (!rows.length) return '';
+    return `<fieldset class="attack-riders"><legend>Daño extra del arma</legend>${rows
+      .map(
+        ([x, i]) =>
+          `<label class="check"><input type="checkbox" name="weaponExtra" value="${i}">+${esc(MagicItems.extraText([{ ...x, vs: '' }]) || x.dice || x.flat)} · ${esc(x.vs)}</label>`,
+      )
+      .join('')}</fieldset>`;
+  }
+  // Con dados propios: cuánto de la suma es de cada daño extra con dados (para aplicar bien su tipo).
+  function extraDiceFields(p) {
+    return (p.extraDamage || [])
+      .map((x, i) => [x, i])
+      .filter(([x]) => x.dice)
+      .map(([x, i]) =>
+        field(
+          `De ese total, daño extra ${esc(MagicItems.extraText([x]))}`,
+          'myExtra' + i,
+          '',
+          'number',
+          'min="0" max="999" inputmode="numeric"',
+        ),
+      )
+      .join('');
+  }
+  const extraPicked = () =>
+    [...document.querySelectorAll('#dialog-form [name=weaponExtra]:checked')].map(x => Number(x.value));
   // Munición del arma: cuánta queda y cuál usar (la común primero; la mágica suma su bono).
   function ammoField(item, chosen = '') {
     const a = A.ammoFor(state, item);
@@ -94,7 +118,13 @@ const AttackUI = (() => {
     if (!a.total)
       return `<p class="small">No te quedan ${a.label} en el inventario. Anotalas en Equipo si tenés, o resolvelo con el DM.</p>`;
     const pickId = a.rows.some(r => r.id === chosen) ? chosen : a.next.id;
-    const label = r => `${r.name} × ${r.qty}${A.ammoBonus(r) ? ` (+${A.ammoBonus(r)} al ataque y al daño)` : ''}`;
+    const label = r => {
+      const fx = [
+        A.ammoBonus(r) ? `+${A.ammoBonus(r)} al ataque y al daño` : '',
+        ...(r.magic ? MagicItems.fxLines(r.magic) : []),
+      ].filter(Boolean);
+      return `${r.name} × ${r.qty}${fx.length ? ` (${fx.join(', ')})` : ''}`;
+    };
     return a.rows.length > 1
       ? select(
           `Munición · ${a.total} ${a.label}`,
@@ -184,8 +214,9 @@ const AttackUI = (() => {
       ${RollUI.d20Fields(RollUI.boardMods(RollUI.conditionMods(state, 'attack', p.ability), { ranged: !!w.ranged || (!!w.range && (TableUI.boardContext()?.distance || 0) > reach), reach }), '', { kind: 'attack', physical: false })}
       <div id="attack-ammo">${ammoField(item)}</div>
       ${riderFields(p)}
+      <div id="attack-extra">${extraFields(A.withAmmo(p, A.ammoFor(state, item)?.next))}</div>
       ${w.versatile && mode !== 'bonus' ? `<label class="check"><input type="checkbox" name="twoHands">A dos manos (${esc(w.versatile)})</label>` : ''}
-      <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${ownDamage}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div></details>
+      <details class="physical-dice"><summary>Uso mis propios dados</summary><p class="small">Escribí lo que salió en la mesa y la ficha suma tus bonos. Con ventaja o desventaja, anotá el d20 que conservás. En un crítico, sumá todos los dados duplicados.</p><div class="form-grid">${field('Mi d20', 'myD20', '', 'number', 'min="1" max="20" inputmode="numeric"')}${ownDamage}${p.riders.some(r => r.id === 'thunderous-smite') ? `${field('Con dados propios: de ese total, daño de Castigo atronador', 'mySmiteDamage', '', 'number', 'min="0" max="999" inputmode="numeric"')}` : ''}</div><div id="attack-extra-dice" class="form-grid">${item.natural ? '' : extraDiceFields(A.withAmmo(p, A.ammoFor(state, item)?.next))}</div></details>
       ${UIDialog.section(`<h3>Daño</h3>${UIDialog.note('Al aplicar el daño, se tienen en cuenta las resistencias, inmunidades y vulnerabilidades del objetivo.')}<div class="attack-log dialog-result" id="attack-log" aria-live="polite"></div>
       <div class="actions">${button('Tirar daño', 'attack-damage', 'secondary', 'disabled')}</div>`)}`,
       () => {
@@ -194,6 +225,14 @@ const AttackUI = (() => {
       },
       'Tirar ataque',
     );
+    // Otra munición puede traer otro daño extra.
+    document.querySelector('#dialog-form [name=ammo]')?.addEventListener('change', () => {
+      const shot = current().p,
+        box = document.getElementById('attack-extra'),
+        dice = document.getElementById('attack-extra-dice');
+      if (box) box.innerHTML = extraFields(shot);
+      if (dice) dice.innerHTML = extraDiceFields(shot);
+    });
     drawLog();
   }
 
@@ -327,7 +366,9 @@ const AttackUI = (() => {
 
   async function damage() {
     if (!session?.last) throw Error('Tirá primero un ataque que no sea pifia.');
-    const { item, p } = current();
+    const shot = current(),
+      { item } = shot,
+      p = A.pickExtras(shot.p, extraPicked());
     if (session.last.smitePromise) session.last.smite = await session.last.smitePromise;
     // Tirar daño confirma el impacto cuando lo resuelve la mesa.
     else if (!session.target && session.last.smite === undefined)
@@ -348,16 +389,16 @@ const AttackUI = (() => {
       mine = item.natural ? null : takeInput('myDamage', 0, 999),
       picked = [...document.querySelectorAll('#dialog-form [name=rider]:checked')].map(x => x.value),
       riders = (p.riders || []).filter(r => r.available && picked.includes(r.id)),
-      flat = riders.reduce((a, r) => a + (r.flat || 0), 0),
+      split = (p.extraDamage || []).map((x, i) => (x.dice ? takeInput('myExtra' + i, 0, 999, false) : null)),
       dmg =
-        mine === null
-          ? A.rollDamage(p, crit, rnd, riders, physical)
-          : { parts: [{ rolls: [], sum: mine }], total: Math.max(0, mine + p.dmgMod + flat), physical: true };
+        mine === null ? A.rollDamage(p, crit, rnd, riders, physical) : A.physicalDamage(p, mine, crit, riders, split);
+    document.querySelectorAll('#dialog-form [name^=myExtra]').forEach(x => (x.value = ''));
     const smiteRider = riders.find(r => r.id === 'thunderous-smite');
-    let damageParts =
-      item.natural && !dmg.physical
-        ? dmg.parts.map(part => ({ amount: part.sum, type: part.label, magical: p.magical }))
-        : undefined;
+    let damageParts = item.natural
+      ? dmg.physical
+        ? undefined
+        : dmg.parts.map(part => ({ amount: part.sum, type: part.label, magical: p.magical }))
+      : A.damageParts(p, dmg, riders);
     if (smiteRider) {
       let thunder;
       try {
@@ -370,10 +411,7 @@ const AttackUI = (() => {
         if (input && dmg.physical) input.value = String(mine);
         throw err;
       }
-      damageParts = [
-        { amount: Math.max(0, dmg.total - thunder), type: p.type, magical: p.magical },
-        { amount: thunder, type: 'thunder', magical: true },
-      ];
+      if (dmg.physical) damageParts = A.moveDamage(damageParts, thunder, 'thunder');
     }
     // Lo de «una vez por turno» queda gastado y la casilla se apaga.
     // Lo que cuesta un dado de superioridad, ki o Inspiración se descuenta al tirar.
@@ -402,7 +440,7 @@ const AttackUI = (() => {
     const target = session.target;
     const rolledDice = dmg.physical
       ? RollDice.physical(
-          [p.dice, p.extra, p.bonus?.dice, ...riders.map(r => r.dice)].flatMap(expr =>
+          [p.dice, ...A.extraRows(p, crit).map(x => x.dice), p.bonus?.dice, ...riders.map(r => r.dice)].flatMap(expr =>
             RollDice.groups(expr, crit ? 2 : 1),
           ),
           mine,
@@ -413,6 +451,8 @@ const AttackUI = (() => {
           crit,
           type: p.type,
           magical: p.magical,
+          ...(p.silvered ? { silvered: true } : {}),
+          ...(p.adamantine ? { adamantine: true } : {}),
           attack: session.last.attack,
           ...(damageParts ? { parts: damageParts } : {}),
         }).catch(err => {
@@ -487,20 +527,24 @@ const AttackUI = (() => {
           ['no', 'No'],
         ],
         cfg.proficient === 'auto' ? 'auto' : cfg.proficient ? 'yes' : 'no',
-      )}<div class="form-grid">${field('Bono mágico (+1, +2, +3)', 'magic', cfg.magic, 'number', 'min="-5" max="10" required')}${field('Daño extra', 'extra', cfg.extra, 'text', 'maxlength="60" placeholder="1d6 fuego"')}</div>`,
+      )}${ItemFxUI.weaponFields(cfg, {
+        both: { name: 'magic', label: 'Bono mágico al ataque y al daño (+1, +2, +3)', value: cfg.magic },
+        magical: A.profile(state, item).magical,
+      })}`,
       fd => {
-        const extra = String(fd.get('extra')).trim();
-        if (extra && !/^\+?\s*\d+d\d+(\s+\S.*)?$/.test(extra))
-          throw Error('El daño extra se escribe como «1d6 fuego».');
         const p = fd.get('proficient');
+        const { magical, ...fx } = ItemFxUI.readWeapon(fd);
+        const attack = {
+          ability: fd.get('ability'),
+          proficient: p === 'auto' ? 'auto' : p === 'yes',
+          magic: number(fd, 'magic', -5, 10),
+          extra: '',
+          ...fx,
+        };
+        // «Mágica» se guarda solo si cambia lo automático (objeto mágico o bono mágico).
+        if (magical !== A.profile(state, { ...item, attack }).magical) attack.magical = magical;
         commit('Ajustes de ataque: ' + item.name, s => {
-          const x = s.inventory.find(i => i.id === id);
-          x.attack = {
-            ability: fd.get('ability'),
-            proficient: p === 'auto' ? 'auto' : p === 'yes',
-            magic: number(fd, 'magic', -5, 10),
-            extra,
-          };
+          s.inventory.find(i => i.id === id).attack = attack;
         });
       },
     );
