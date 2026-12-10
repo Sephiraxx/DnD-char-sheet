@@ -647,6 +647,28 @@ async function regressions(browser, base, check, errors) {
       const photoBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="photo"]');
       const miniBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="mini"]');
       const cardPhoto = portraitBox.locator('.character-photo');
+      // On a slow CI runner the switch can still be 0×0 right after the card opens: wait until both buttons
+      // are laid out before measuring them. If they never are, the check below still fails with the sizes.
+      await portraitPage
+        .waitForFunction(
+          () => {
+            const buttons = [
+              ...document.querySelectorAll(
+                'details[data-sheet-detail="character-portrait"] .portrait-mode-switch .ui-button',
+              ),
+            ];
+            return (
+              buttons.length > 0 &&
+              buttons.every(btn => {
+                const r = btn.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              })
+            );
+          },
+          null,
+          { timeout: 5000 },
+        )
+        .catch(() => {});
       const sizes = await portraitBox
         .locator('.portrait-mode-switch .ui-button')
         .evaluateAll(buttons => buttons.map(btn => btn.getBoundingClientRect()).map(r => [r.width, r.height]));

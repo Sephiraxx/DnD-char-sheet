@@ -2882,6 +2882,16 @@
       facing: 22,
       aliases: ['Capitana Mira', 'Mira', 'Capitana fluvial'],
     },
+    {
+      id: 'cloaker',
+      label: 'Mantoscuro',
+      group: 'Aberraciones',
+      size: 'large',
+      shape: 'monster',
+      facing: 20,
+      stand: true,
+      aliases: ['Cloaker', 'Mantoscuro'],
+    },
   ];
   root.CampaignMiniModels.push(...root.MonsterMiniModels);
 })(globalThis);

@@ -33404,5 +33404,75 @@
         }
       }
     }
+  },
+  {
+    "id": "cloaker",
+    "name": "Mantoscuro",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "cloaker_px_r000.png",
+    "anchor": {
+      "x": 65,
+      "y": 58
+    },
+    "rotations": {
+      "135": {
+        "image": "cloaker_px_r135.png",
+        "anchor": {
+          "x": 63,
+          "y": 71
+        }
+      },
+      "180": {
+        "image": "cloaker_px_r180.png",
+        "anchor": {
+          "x": 70,
+          "y": 68
+        }
+      },
+      "225": {
+        "image": "cloaker_px_r225.png",
+        "anchor": {
+          "x": 45,
+          "y": 91
+        }
+      },
+      "270": {
+        "image": "cloaker_px_r270.png",
+        "anchor": {
+          "x": 41,
+          "y": 84
+        }
+      },
+      "315": {
+        "image": "cloaker_px_r315.png",
+        "anchor": {
+          "x": 69,
+          "y": 78
+        }
+      },
+      "000": {
+        "image": "cloaker_px_r000.png",
+        "anchor": {
+          "x": 65,
+          "y": 58
+        }
+      },
+      "045": {
+        "image": "cloaker_px_r045.png",
+        "anchor": {
+          "x": 70,
+          "y": 81
+        }
+      },
+      "090": {
+        "image": "cloaker_px_r090.png",
+        "anchor": {
+          "x": 47,
+          "y": 91
+        }
+      }
+    }
   }
 ]
