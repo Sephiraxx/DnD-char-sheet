@@ -26054,5 +26054,7355 @@
         }
       }
     }
+  },
+  {
+    "id": "balor",
+    "name": "Balor",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "balor_px_r000.png",
+    "anchor": {
+      "x": 166,
+      "y": 213
+    },
+    "rotations": {
+      "135": {
+        "image": "balor_px_r135.png",
+        "anchor": {
+          "x": 171,
+          "y": 241
+        }
+      },
+      "180": {
+        "image": "balor_px_r180.png",
+        "anchor": {
+          "x": 128,
+          "y": 195
+        }
+      },
+      "225": {
+        "image": "balor_px_r225.png",
+        "anchor": {
+          "x": 105,
+          "y": 205
+        }
+      },
+      "270": {
+        "image": "balor_px_r270.png",
+        "anchor": {
+          "x": 83,
+          "y": 257
+        }
+      },
+      "315": {
+        "image": "balor_px_r315.png",
+        "anchor": {
+          "x": 106,
+          "y": 238
+        }
+      },
+      "000": {
+        "image": "balor_px_r000.png",
+        "anchor": {
+          "x": 166,
+          "y": 213
+        }
+      },
+      "045": {
+        "image": "balor_px_r045.png",
+        "anchor": {
+          "x": 147,
+          "y": 259
+        }
+      },
+      "090": {
+        "image": "balor_px_r090.png",
+        "anchor": {
+          "x": 116,
+          "y": 239
+        }
+      }
+    }
+  },
+  {
+    "id": "glabrezu",
+    "name": "Glabrezu",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "glabrezu_px_r000.png",
+    "anchor": {
+      "x": 50,
+      "y": 83
+    },
+    "rotations": {
+      "135": {
+        "image": "glabrezu_px_r135.png",
+        "anchor": {
+          "x": 47,
+          "y": 124
+        }
+      },
+      "180": {
+        "image": "glabrezu_px_r180.png",
+        "anchor": {
+          "x": 65,
+          "y": 105
+        }
+      },
+      "225": {
+        "image": "glabrezu_px_r225.png",
+        "anchor": {
+          "x": 71,
+          "y": 108
+        }
+      },
+      "270": {
+        "image": "glabrezu_px_r270.png",
+        "anchor": {
+          "x": 73,
+          "y": 87
+        }
+      },
+      "315": {
+        "image": "glabrezu_px_r315.png",
+        "anchor": {
+          "x": 70,
+          "y": 84
+        }
+      },
+      "000": {
+        "image": "glabrezu_px_r000.png",
+        "anchor": {
+          "x": 50,
+          "y": 83
+        }
+      },
+      "045": {
+        "image": "glabrezu_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 97
+        }
+      },
+      "090": {
+        "image": "glabrezu_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 123
+        }
+      }
+    }
+  },
+  {
+    "id": "hezrou",
+    "name": "Hezrou",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "hezrou_px_r000.png",
+    "anchor": {
+      "x": 45,
+      "y": 76
+    },
+    "rotations": {
+      "135": {
+        "image": "hezrou_px_r135.png",
+        "anchor": {
+          "x": 46,
+          "y": 82
+        }
+      },
+      "180": {
+        "image": "hezrou_px_r180.png",
+        "anchor": {
+          "x": 59,
+          "y": 75
+        }
+      },
+      "225": {
+        "image": "hezrou_px_r225.png",
+        "anchor": {
+          "x": 55,
+          "y": 74
+        }
+      },
+      "270": {
+        "image": "hezrou_px_r270.png",
+        "anchor": {
+          "x": 49,
+          "y": 76
+        }
+      },
+      "315": {
+        "image": "hezrou_px_r315.png",
+        "anchor": {
+          "x": 51,
+          "y": 77
+        }
+      },
+      "000": {
+        "image": "hezrou_px_r000.png",
+        "anchor": {
+          "x": 45,
+          "y": 76
+        }
+      },
+      "045": {
+        "image": "hezrou_px_r045.png",
+        "anchor": {
+          "x": 37,
+          "y": 75
+        }
+      },
+      "090": {
+        "image": "hezrou_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 86
+        }
+      }
+    }
+  },
+  {
+    "id": "marilith",
+    "name": "Marilith",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "marilith_px_r000.png",
+    "anchor": {
+      "x": 61,
+      "y": 81
+    },
+    "rotations": {
+      "135": {
+        "image": "marilith_px_r135.png",
+        "anchor": {
+          "x": 53,
+          "y": 107
+        }
+      },
+      "180": {
+        "image": "marilith_px_r180.png",
+        "anchor": {
+          "x": 75,
+          "y": 102
+        }
+      },
+      "225": {
+        "image": "marilith_px_r225.png",
+        "anchor": {
+          "x": 64,
+          "y": 118
+        }
+      },
+      "270": {
+        "image": "marilith_px_r270.png",
+        "anchor": {
+          "x": 59,
+          "y": 111
+        }
+      },
+      "315": {
+        "image": "marilith_px_r315.png",
+        "anchor": {
+          "x": 75,
+          "y": 87
+        }
+      },
+      "000": {
+        "image": "marilith_px_r000.png",
+        "anchor": {
+          "x": 61,
+          "y": 81
+        }
+      },
+      "045": {
+        "image": "marilith_px_r045.png",
+        "anchor": {
+          "x": 53,
+          "y": 108
+        }
+      },
+      "090": {
+        "image": "marilith_px_r090.png",
+        "anchor": {
+          "x": 50,
+          "y": 118
+        }
+      }
+    }
+  },
+  {
+    "id": "nalfeshnee",
+    "name": "Nalfeshnee",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "nalfeshnee_px_r000.png",
+    "anchor": {
+      "x": 59,
+      "y": 105
+    },
+    "rotations": {
+      "135": {
+        "image": "nalfeshnee_px_r135.png",
+        "anchor": {
+          "x": 59,
+          "y": 93
+        }
+      },
+      "180": {
+        "image": "nalfeshnee_px_r180.png",
+        "anchor": {
+          "x": 64,
+          "y": 83
+        }
+      },
+      "225": {
+        "image": "nalfeshnee_px_r225.png",
+        "anchor": {
+          "x": 60,
+          "y": 93
+        }
+      },
+      "270": {
+        "image": "nalfeshnee_px_r270.png",
+        "anchor": {
+          "x": 50,
+          "y": 111
+        }
+      },
+      "315": {
+        "image": "nalfeshnee_px_r315.png",
+        "anchor": {
+          "x": 56,
+          "y": 105
+        }
+      },
+      "000": {
+        "image": "nalfeshnee_px_r000.png",
+        "anchor": {
+          "x": 59,
+          "y": 105
+        }
+      },
+      "045": {
+        "image": "nalfeshnee_px_r045.png",
+        "anchor": {
+          "x": 54,
+          "y": 111
+        }
+      },
+      "090": {
+        "image": "nalfeshnee_px_r090.png",
+        "anchor": {
+          "x": 53,
+          "y": 99
+        }
+      }
+    }
+  },
+  {
+    "id": "vrock",
+    "name": "Vrock",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "vrock_px_r000.png",
+    "anchor": {
+      "x": 88,
+      "y": 115
+    },
+    "rotations": {
+      "135": {
+        "image": "vrock_px_r135.png",
+        "anchor": {
+          "x": 89,
+          "y": 92
+        }
+      },
+      "180": {
+        "image": "vrock_px_r180.png",
+        "anchor": {
+          "x": 63,
+          "y": 93
+        }
+      },
+      "225": {
+        "image": "vrock_px_r225.png",
+        "anchor": {
+          "x": 48,
+          "y": 115
+        }
+      },
+      "270": {
+        "image": "vrock_px_r270.png",
+        "anchor": {
+          "x": 43,
+          "y": 136
+        }
+      },
+      "315": {
+        "image": "vrock_px_r315.png",
+        "anchor": {
+          "x": 58,
+          "y": 119
+        }
+      },
+      "000": {
+        "image": "vrock_px_r000.png",
+        "anchor": {
+          "x": 88,
+          "y": 115
+        }
+      },
+      "045": {
+        "image": "vrock_px_r045.png",
+        "anchor": {
+          "x": 73,
+          "y": 136
+        }
+      },
+      "090": {
+        "image": "vrock_px_r090.png",
+        "anchor": {
+          "x": 69,
+          "y": 119
+        }
+      }
+    }
+  },
+  {
+    "id": "dretch",
+    "name": "Dretch",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dretch_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 22
+    },
+    "rotations": {
+      "135": {
+        "image": "dretch_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "180": {
+        "image": "dretch_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "dretch_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "270": {
+        "image": "dretch_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "315": {
+        "image": "dretch_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 22
+        }
+      },
+      "000": {
+        "image": "dretch_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 22
+        }
+      },
+      "045": {
+        "image": "dretch_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 25
+        }
+      },
+      "090": {
+        "image": "dretch_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      }
+    }
+  },
+  {
+    "id": "quasit",
+    "name": "Quasit",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "quasit_px_r000.png",
+    "anchor": {
+      "x": 18,
+      "y": 16
+    },
+    "rotations": {
+      "135": {
+        "image": "quasit_px_r135.png",
+        "anchor": {
+          "x": 12,
+          "y": 21
+        }
+      },
+      "180": {
+        "image": "quasit_px_r180.png",
+        "anchor": {
+          "x": 13,
+          "y": 19
+        }
+      },
+      "225": {
+        "image": "quasit_px_r225.png",
+        "anchor": {
+          "x": 15,
+          "y": 19
+        }
+      },
+      "270": {
+        "image": "quasit_px_r270.png",
+        "anchor": {
+          "x": 14,
+          "y": 19
+        }
+      },
+      "315": {
+        "image": "quasit_px_r315.png",
+        "anchor": {
+          "x": 16,
+          "y": 16
+        }
+      },
+      "000": {
+        "image": "quasit_px_r000.png",
+        "anchor": {
+          "x": 18,
+          "y": 16
+        }
+      },
+      "045": {
+        "image": "quasit_px_r045.png",
+        "anchor": {
+          "x": 15,
+          "y": 19
+        }
+      },
+      "090": {
+        "image": "quasit_px_r090.png",
+        "anchor": {
+          "x": 12,
+          "y": 19
+        }
+      }
+    }
+  },
+  {
+    "id": "bearded-devil",
+    "name": "Diablo barbado",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "bearded-devil_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 45
+    },
+    "rotations": {
+      "135": {
+        "image": "bearded-devil_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 55
+        }
+      },
+      "180": {
+        "image": "bearded-devil_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 46
+        }
+      },
+      "225": {
+        "image": "bearded-devil_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "bearded-devil_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "bearded-devil_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "000": {
+        "image": "bearded-devil_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "045": {
+        "image": "bearded-devil_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      },
+      "090": {
+        "image": "bearded-devil_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 58
+        }
+      }
+    }
+  },
+  {
+    "id": "bone-devil",
+    "name": "Diablo óseo",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "bone-devil_px_r000.png",
+    "anchor": {
+      "x": 62,
+      "y": 98
+    },
+    "rotations": {
+      "135": {
+        "image": "bone-devil_px_r135.png",
+        "anchor": {
+          "x": 63,
+          "y": 82
+        }
+      },
+      "180": {
+        "image": "bone-devil_px_r180.png",
+        "anchor": {
+          "x": 42,
+          "y": 82
+        }
+      },
+      "225": {
+        "image": "bone-devil_px_r225.png",
+        "anchor": {
+          "x": 40,
+          "y": 90
+        }
+      },
+      "270": {
+        "image": "bone-devil_px_r270.png",
+        "anchor": {
+          "x": 37,
+          "y": 108
+        }
+      },
+      "315": {
+        "image": "bone-devil_px_r315.png",
+        "anchor": {
+          "x": 42,
+          "y": 101
+        }
+      },
+      "000": {
+        "image": "bone-devil_px_r000.png",
+        "anchor": {
+          "x": 62,
+          "y": 98
+        }
+      },
+      "045": {
+        "image": "bone-devil_px_r045.png",
+        "anchor": {
+          "x": 56,
+          "y": 109
+        }
+      },
+      "090": {
+        "image": "bone-devil_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 95
+        }
+      }
+    }
+  },
+  {
+    "id": "chain-devil",
+    "name": "Diablo de las cadenas",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "chain-devil_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "chain-devil_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "chain-devil_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "chain-devil_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "chain-devil_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "chain-devil_px_r315.png",
+        "anchor": {
+          "x": 26,
+          "y": 45
+        }
+      },
+      "000": {
+        "image": "chain-devil_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "chain-devil_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "chain-devil_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "horned-devil",
+    "name": "Diablo astado",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "horned-devil_px_r000.png",
+    "anchor": {
+      "x": 72,
+      "y": 100
+    },
+    "rotations": {
+      "135": {
+        "image": "horned-devil_px_r135.png",
+        "anchor": {
+          "x": 73,
+          "y": 113
+        }
+      },
+      "180": {
+        "image": "horned-devil_px_r180.png",
+        "anchor": {
+          "x": 69,
+          "y": 96
+        }
+      },
+      "225": {
+        "image": "horned-devil_px_r225.png",
+        "anchor": {
+          "x": 68,
+          "y": 99
+        }
+      },
+      "270": {
+        "image": "horned-devil_px_r270.png",
+        "anchor": {
+          "x": 37,
+          "y": 119
+        }
+      },
+      "315": {
+        "image": "horned-devil_px_r315.png",
+        "anchor": {
+          "x": 49,
+          "y": 106
+        }
+      },
+      "000": {
+        "image": "horned-devil_px_r000.png",
+        "anchor": {
+          "x": 72,
+          "y": 100
+        }
+      },
+      "045": {
+        "image": "horned-devil_px_r045.png",
+        "anchor": {
+          "x": 62,
+          "y": 119
+        }
+      },
+      "090": {
+        "image": "horned-devil_px_r090.png",
+        "anchor": {
+          "x": 56,
+          "y": 114
+        }
+      }
+    }
+  },
+  {
+    "id": "ice-devil",
+    "name": "Diablo del hielo",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ice-devil_px_r000.png",
+    "anchor": {
+      "x": 36,
+      "y": 81
+    },
+    "rotations": {
+      "135": {
+        "image": "ice-devil_px_r135.png",
+        "anchor": {
+          "x": 55,
+          "y": 105
+        }
+      },
+      "180": {
+        "image": "ice-devil_px_r180.png",
+        "anchor": {
+          "x": 42,
+          "y": 90
+        }
+      },
+      "225": {
+        "image": "ice-devil_px_r225.png",
+        "anchor": {
+          "x": 41,
+          "y": 77
+        }
+      },
+      "270": {
+        "image": "ice-devil_px_r270.png",
+        "anchor": {
+          "x": 39,
+          "y": 83
+        }
+      },
+      "315": {
+        "image": "ice-devil_px_r315.png",
+        "anchor": {
+          "x": 37,
+          "y": 82
+        }
+      },
+      "000": {
+        "image": "ice-devil_px_r000.png",
+        "anchor": {
+          "x": 36,
+          "y": 81
+        }
+      },
+      "045": {
+        "image": "ice-devil_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 98
+        }
+      },
+      "090": {
+        "image": "ice-devil_px_r090.png",
+        "anchor": {
+          "x": 50,
+          "y": 109
+        }
+      }
+    }
+  },
+  {
+    "id": "pit-fiend",
+    "name": "Diablo de la sima",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pit-fiend_px_r000.png",
+    "anchor": {
+      "x": 73,
+      "y": 117
+    },
+    "rotations": {
+      "135": {
+        "image": "pit-fiend_px_r135.png",
+        "anchor": {
+          "x": 74,
+          "y": 107
+        }
+      },
+      "180": {
+        "image": "pit-fiend_px_r180.png",
+        "anchor": {
+          "x": 55,
+          "y": 87
+        }
+      },
+      "225": {
+        "image": "pit-fiend_px_r225.png",
+        "anchor": {
+          "x": 39,
+          "y": 110
+        }
+      },
+      "270": {
+        "image": "pit-fiend_px_r270.png",
+        "anchor": {
+          "x": 44,
+          "y": 130
+        }
+      },
+      "315": {
+        "image": "pit-fiend_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 124
+        }
+      },
+      "000": {
+        "image": "pit-fiend_px_r000.png",
+        "anchor": {
+          "x": 73,
+          "y": 117
+        }
+      },
+      "045": {
+        "image": "pit-fiend_px_r045.png",
+        "anchor": {
+          "x": 63,
+          "y": 131
+        }
+      },
+      "090": {
+        "image": "pit-fiend_px_r090.png",
+        "anchor": {
+          "x": 53,
+          "y": 118
+        }
+      }
+    }
+  },
+  {
+    "id": "erinyes",
+    "name": "Erinia",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "erinyes_px_r000.png",
+    "anchor": {
+      "x": 29,
+      "y": 49
+    },
+    "rotations": {
+      "135": {
+        "image": "erinyes_px_r135.png",
+        "anchor": {
+          "x": 30,
+          "y": 53
+        }
+      },
+      "180": {
+        "image": "erinyes_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 46
+        }
+      },
+      "225": {
+        "image": "erinyes_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "270": {
+        "image": "erinyes_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 53
+        }
+      },
+      "315": {
+        "image": "erinyes_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 51
+        }
+      },
+      "000": {
+        "image": "erinyes_px_r000.png",
+        "anchor": {
+          "x": 29,
+          "y": 49
+        }
+      },
+      "045": {
+        "image": "erinyes_px_r045.png",
+        "anchor": {
+          "x": 25,
+          "y": 53
+        }
+      },
+      "090": {
+        "image": "erinyes_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 55
+        }
+      }
+    }
+  },
+  {
+    "id": "lemure",
+    "name": "Lémur",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "lemure_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 24
+    },
+    "rotations": {
+      "135": {
+        "image": "lemure_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      },
+      "180": {
+        "image": "lemure_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 31
+        }
+      },
+      "225": {
+        "image": "lemure_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 29
+        }
+      },
+      "270": {
+        "image": "lemure_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "315": {
+        "image": "lemure_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 24
+        }
+      },
+      "000": {
+        "image": "lemure_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 24
+        }
+      },
+      "045": {
+        "image": "lemure_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "090": {
+        "image": "lemure_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "night-hag",
+    "name": "Saga nocturna",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "night-hag_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 33
+    },
+    "rotations": {
+      "135": {
+        "image": "night-hag_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "180": {
+        "image": "night-hag_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "night-hag_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "night-hag_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "night-hag_px_r315.png",
+        "anchor": {
+          "x": 24,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "night-hag_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "045": {
+        "image": "night-hag_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "night-hag_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "azer",
+    "name": "Azer",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "azer_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "azer_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "180": {
+        "image": "azer_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 39
+        }
+      },
+      "225": {
+        "image": "azer_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "azer_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "azer_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "azer_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "azer_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "090": {
+        "image": "azer_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "djinni",
+    "name": "Djinni",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "djinni_px_r000.png",
+    "anchor": {
+      "x": 46,
+      "y": 101
+    },
+    "rotations": {
+      "135": {
+        "image": "djinni_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 131
+        }
+      },
+      "180": {
+        "image": "djinni_px_r180.png",
+        "anchor": {
+          "x": 47,
+          "y": 109
+        }
+      },
+      "225": {
+        "image": "djinni_px_r225.png",
+        "anchor": {
+          "x": 37,
+          "y": 85
+        }
+      },
+      "270": {
+        "image": "djinni_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 86
+        }
+      },
+      "315": {
+        "image": "djinni_px_r315.png",
+        "anchor": {
+          "x": 43,
+          "y": 92
+        }
+      },
+      "000": {
+        "image": "djinni_px_r000.png",
+        "anchor": {
+          "x": 46,
+          "y": 101
+        }
+      },
+      "045": {
+        "image": "djinni_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 125
+        }
+      },
+      "090": {
+        "image": "djinni_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 137
+        }
+      }
+    }
+  },
+  {
+    "id": "efreeti",
+    "name": "Efreeti",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "efreeti_px_r000.png",
+    "anchor": {
+      "x": 47,
+      "y": 92
+    },
+    "rotations": {
+      "135": {
+        "image": "efreeti_px_r135.png",
+        "anchor": {
+          "x": 44,
+          "y": 82
+        }
+      },
+      "180": {
+        "image": "efreeti_px_r180.png",
+        "anchor": {
+          "x": 74,
+          "y": 105
+        }
+      },
+      "225": {
+        "image": "efreeti_px_r225.png",
+        "anchor": {
+          "x": 72,
+          "y": 116
+        }
+      },
+      "270": {
+        "image": "efreeti_px_r270.png",
+        "anchor": {
+          "x": 43,
+          "y": 107
+        }
+      },
+      "315": {
+        "image": "efreeti_px_r315.png",
+        "anchor": {
+          "x": 52,
+          "y": 92
+        }
+      },
+      "000": {
+        "image": "efreeti_px_r000.png",
+        "anchor": {
+          "x": 47,
+          "y": 92
+        }
+      },
+      "045": {
+        "image": "efreeti_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 90
+        }
+      },
+      "090": {
+        "image": "efreeti_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 86
+        }
+      }
+    }
+  },
+  {
+    "id": "gargoyle",
+    "name": "Gárgola",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "gargoyle_px_r000.png",
+    "anchor": {
+      "x": 30,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "gargoyle_px_r135.png",
+        "anchor": {
+          "x": 30,
+          "y": 34
+        }
+      },
+      "180": {
+        "image": "gargoyle_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "225": {
+        "image": "gargoyle_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 45
+        }
+      },
+      "270": {
+        "image": "gargoyle_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 51
+        }
+      },
+      "315": {
+        "image": "gargoyle_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "000": {
+        "image": "gargoyle_px_r000.png",
+        "anchor": {
+          "x": 30,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "gargoyle_px_r045.png",
+        "anchor": {
+          "x": 26,
+          "y": 51
+        }
+      },
+      "090": {
+        "image": "gargoyle_px_r090.png",
+        "anchor": {
+          "x": 25,
+          "y": 45
+        }
+      }
+    }
+  },
+  {
+    "id": "invisible-stalker",
+    "name": "Acechador invisible",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "invisible-stalker_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "invisible-stalker_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "invisible-stalker_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "invisible-stalker_px_r225.png",
+        "anchor": {
+          "x": 29,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "invisible-stalker_px_r270.png",
+        "anchor": {
+          "x": 28,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "invisible-stalker_px_r315.png",
+        "anchor": {
+          "x": 26,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "invisible-stalker_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "invisible-stalker_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "090": {
+        "image": "invisible-stalker_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      }
+    }
+  },
+  {
+    "id": "magmin",
+    "name": "Magmin",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "magmin_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "magmin_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "180": {
+        "image": "magmin_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      },
+      "225": {
+        "image": "magmin_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "magmin_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "magmin_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "magmin_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "magmin_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "090": {
+        "image": "magmin_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "salamander",
+    "name": "Salamandra",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "salamander_px_r000.png",
+    "anchor": {
+      "x": 36,
+      "y": 81
+    },
+    "rotations": {
+      "135": {
+        "image": "salamander_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 99
+        }
+      },
+      "180": {
+        "image": "salamander_px_r180.png",
+        "anchor": {
+          "x": 36,
+          "y": 86
+        }
+      },
+      "225": {
+        "image": "salamander_px_r225.png",
+        "anchor": {
+          "x": 38,
+          "y": 72
+        }
+      },
+      "270": {
+        "image": "salamander_px_r270.png",
+        "anchor": {
+          "x": 41,
+          "y": 74
+        }
+      },
+      "315": {
+        "image": "salamander_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 79
+        }
+      },
+      "000": {
+        "image": "salamander_px_r000.png",
+        "anchor": {
+          "x": 36,
+          "y": 81
+        }
+      },
+      "045": {
+        "image": "salamander_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 90
+        }
+      },
+      "090": {
+        "image": "salamander_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 100
+        }
+      }
+    }
+  },
+  {
+    "id": "xorn",
+    "name": "Xorn",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "xorn_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "xorn_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "xorn_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "xorn_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "xorn_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 43
+        }
+      },
+      "315": {
+        "image": "xorn_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "xorn_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "xorn_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "090": {
+        "image": "xorn_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      }
+    }
+  },
+  {
+    "id": "dust-mephit",
+    "name": "Mefit de polvo",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "dust-mephit_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "dust-mephit_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "dust-mephit_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "dust-mephit_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "dust-mephit_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "dust-mephit_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "dust-mephit_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "dust-mephit_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "090": {
+        "image": "dust-mephit_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "ice-mephit",
+    "name": "Mefit de hielo",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ice-mephit_px_r000.png",
+    "anchor": {
+      "x": 24,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "ice-mephit_px_r135.png",
+        "anchor": {
+          "x": 24,
+          "y": 27
+        }
+      },
+      "180": {
+        "image": "ice-mephit_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "ice-mephit_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "270": {
+        "image": "ice-mephit_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "ice-mephit_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "000": {
+        "image": "ice-mephit_px_r000.png",
+        "anchor": {
+          "x": 24,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "ice-mephit_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "090": {
+        "image": "ice-mephit_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
+  },
+  {
+    "id": "magma-mephit",
+    "name": "Mefit de magma",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "magma-mephit_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 30
+    },
+    "rotations": {
+      "135": {
+        "image": "magma-mephit_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "magma-mephit_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "magma-mephit_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "magma-mephit_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "magma-mephit_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "magma-mephit_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 30
+        }
+      },
+      "045": {
+        "image": "magma-mephit_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "090": {
+        "image": "magma-mephit_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "steam-mephit",
+    "name": "Mefit de vapor",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "steam-mephit_px_r000.png",
+    "anchor": {
+      "x": 26,
+      "y": 30
+    },
+    "rotations": {
+      "135": {
+        "image": "steam-mephit_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "steam-mephit_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "steam-mephit_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "steam-mephit_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "315": {
+        "image": "steam-mephit_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "steam-mephit_px_r000.png",
+        "anchor": {
+          "x": 26,
+          "y": 30
+        }
+      },
+      "045": {
+        "image": "steam-mephit_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 39
+        }
+      },
+      "090": {
+        "image": "steam-mephit_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "ankheg",
+    "name": "Ankheg",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ankheg_px_r000.png",
+    "anchor": {
+      "x": 50,
+      "y": 57
+    },
+    "rotations": {
+      "135": {
+        "image": "ankheg_px_r135.png",
+        "anchor": {
+          "x": 46,
+          "y": 65
+        }
+      },
+      "180": {
+        "image": "ankheg_px_r180.png",
+        "anchor": {
+          "x": 48,
+          "y": 66
+        }
+      },
+      "225": {
+        "image": "ankheg_px_r225.png",
+        "anchor": {
+          "x": 60,
+          "y": 55
+        }
+      },
+      "270": {
+        "image": "ankheg_px_r270.png",
+        "anchor": {
+          "x": 57,
+          "y": 55
+        }
+      },
+      "315": {
+        "image": "ankheg_px_r315.png",
+        "anchor": {
+          "x": 44,
+          "y": 59
+        }
+      },
+      "000": {
+        "image": "ankheg_px_r000.png",
+        "anchor": {
+          "x": 50,
+          "y": 57
+        }
+      },
+      "045": {
+        "image": "ankheg_px_r045.png",
+        "anchor": {
+          "x": 57,
+          "y": 53
+        }
+      },
+      "090": {
+        "image": "ankheg_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 61
+        }
+      }
+    }
+  },
+  {
+    "id": "behir",
+    "name": "Behir",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "behir_px_r000.png",
+    "anchor": {
+      "x": 81,
+      "y": 98
+    },
+    "rotations": {
+      "135": {
+        "image": "behir_px_r135.png",
+        "anchor": {
+          "x": 97,
+          "y": 134
+        }
+      },
+      "180": {
+        "image": "behir_px_r180.png",
+        "anchor": {
+          "x": 75,
+          "y": 133
+        }
+      },
+      "225": {
+        "image": "behir_px_r225.png",
+        "anchor": {
+          "x": 103,
+          "y": 107
+        }
+      },
+      "270": {
+        "image": "behir_px_r270.png",
+        "anchor": {
+          "x": 100,
+          "y": 102
+        }
+      },
+      "315": {
+        "image": "behir_px_r315.png",
+        "anchor": {
+          "x": 91,
+          "y": 98
+        }
+      },
+      "000": {
+        "image": "behir_px_r000.png",
+        "anchor": {
+          "x": 81,
+          "y": 98
+        }
+      },
+      "045": {
+        "image": "behir_px_r045.png",
+        "anchor": {
+          "x": 88,
+          "y": 102
+        }
+      },
+      "090": {
+        "image": "behir_px_r090.png",
+        "anchor": {
+          "x": 97,
+          "y": 107
+        }
+      }
+    }
+  },
+  {
+    "id": "bulette",
+    "name": "Bulette",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "bulette_px_r000.png",
+    "anchor": {
+      "x": 51,
+      "y": 63
+    },
+    "rotations": {
+      "135": {
+        "image": "bulette_px_r135.png",
+        "anchor": {
+          "x": 44,
+          "y": 71
+        }
+      },
+      "180": {
+        "image": "bulette_px_r180.png",
+        "anchor": {
+          "x": 53,
+          "y": 65
+        }
+      },
+      "225": {
+        "image": "bulette_px_r225.png",
+        "anchor": {
+          "x": 57,
+          "y": 56
+        }
+      },
+      "270": {
+        "image": "bulette_px_r270.png",
+        "anchor": {
+          "x": 58,
+          "y": 61
+        }
+      },
+      "315": {
+        "image": "bulette_px_r315.png",
+        "anchor": {
+          "x": 45,
+          "y": 64
+        }
+      },
+      "000": {
+        "image": "bulette_px_r000.png",
+        "anchor": {
+          "x": 51,
+          "y": 63
+        }
+      },
+      "045": {
+        "image": "bulette_px_r045.png",
+        "anchor": {
+          "x": 59,
+          "y": 58
+        }
+      },
+      "090": {
+        "image": "bulette_px_r090.png",
+        "anchor": {
+          "x": 59,
+          "y": 59
+        }
+      }
+    }
+  },
+  {
+    "id": "cockatrice",
+    "name": "Cocatriz",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "cockatrice_px_r000.png",
+    "anchor": {
+      "x": 24,
+      "y": 34
+    },
+    "rotations": {
+      "135": {
+        "image": "cockatrice_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 29
+        }
+      },
+      "180": {
+        "image": "cockatrice_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "cockatrice_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "cockatrice_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "cockatrice_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      },
+      "000": {
+        "image": "cockatrice_px_r000.png",
+        "anchor": {
+          "x": 24,
+          "y": 34
+        }
+      },
+      "045": {
+        "image": "cockatrice_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "090": {
+        "image": "cockatrice_px_r090.png",
+        "anchor": {
+          "x": 23,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "darkmantle",
+    "name": "Mantonegro",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "darkmantle_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 28
+    },
+    "rotations": {
+      "135": {
+        "image": "darkmantle_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "180": {
+        "image": "darkmantle_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "225": {
+        "image": "darkmantle_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "270": {
+        "image": "darkmantle_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "315": {
+        "image": "darkmantle_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "000": {
+        "image": "darkmantle_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "045": {
+        "image": "darkmantle_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "090": {
+        "image": "darkmantle_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      }
+    }
+  },
+  {
+    "id": "death-dog",
+    "name": "Perro de la muerte",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "death-dog_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 25
+    },
+    "rotations": {
+      "135": {
+        "image": "death-dog_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "death-dog_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "death-dog_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 30
+        }
+      },
+      "270": {
+        "image": "death-dog_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 24
+        }
+      },
+      "315": {
+        "image": "death-dog_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "000": {
+        "image": "death-dog_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 25
+        }
+      },
+      "045": {
+        "image": "death-dog_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 26
+        }
+      },
+      "090": {
+        "image": "death-dog_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "gorgon",
+    "name": "Gorgona",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "gorgon_px_r000.png",
+    "anchor": {
+      "x": 39,
+      "y": 68
+    },
+    "rotations": {
+      "135": {
+        "image": "gorgon_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 90
+        }
+      },
+      "180": {
+        "image": "gorgon_px_r180.png",
+        "anchor": {
+          "x": 54,
+          "y": 91
+        }
+      },
+      "225": {
+        "image": "gorgon_px_r225.png",
+        "anchor": {
+          "x": 76,
+          "y": 72
+        }
+      },
+      "270": {
+        "image": "gorgon_px_r270.png",
+        "anchor": {
+          "x": 67,
+          "y": 63
+        }
+      },
+      "315": {
+        "image": "gorgon_px_r315.png",
+        "anchor": {
+          "x": 42,
+          "y": 70
+        }
+      },
+      "000": {
+        "image": "gorgon_px_r000.png",
+        "anchor": {
+          "x": 39,
+          "y": 68
+        }
+      },
+      "045": {
+        "image": "gorgon_px_r045.png",
+        "anchor": {
+          "x": 50,
+          "y": 58
+        }
+      },
+      "090": {
+        "image": "gorgon_px_r090.png",
+        "anchor": {
+          "x": 47,
+          "y": 85
+        }
+      }
+    }
+  },
+  {
+    "id": "doppelganger",
+    "name": "Doppelganger",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "doppelganger_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 38
+    },
+    "rotations": {
+      "135": {
+        "image": "doppelganger_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "doppelganger_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "doppelganger_px_r225.png",
+        "anchor": {
+          "x": 26,
+          "y": 37
+        }
+      },
+      "270": {
+        "image": "doppelganger_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "doppelganger_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "doppelganger_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "045": {
+        "image": "doppelganger_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "090": {
+        "image": "doppelganger_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
+  },
+  {
+    "id": "ettercap",
+    "name": "Ettercap",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "ettercap_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "ettercap_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "ettercap_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "ettercap_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "ettercap_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "ettercap_px_r315.png",
+        "anchor": {
+          "x": 26,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "ettercap_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "ettercap_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "090": {
+        "image": "ettercap_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "guardian-naga",
+    "name": "Naga guardiana",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "guardian-naga_px_r000.png",
+    "anchor": {
+      "x": 40,
+      "y": 71
+    },
+    "rotations": {
+      "135": {
+        "image": "guardian-naga_px_r135.png",
+        "anchor": {
+          "x": 39,
+          "y": 80
+        }
+      },
+      "180": {
+        "image": "guardian-naga_px_r180.png",
+        "anchor": {
+          "x": 36,
+          "y": 78
+        }
+      },
+      "225": {
+        "image": "guardian-naga_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 74
+        }
+      },
+      "270": {
+        "image": "guardian-naga_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 74
+        }
+      },
+      "315": {
+        "image": "guardian-naga_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 69
+        }
+      },
+      "000": {
+        "image": "guardian-naga_px_r000.png",
+        "anchor": {
+          "x": 40,
+          "y": 71
+        }
+      },
+      "045": {
+        "image": "guardian-naga_px_r045.png",
+        "anchor": {
+          "x": 42,
+          "y": 78
+        }
+      },
+      "090": {
+        "image": "guardian-naga_px_r090.png",
+        "anchor": {
+          "x": 42,
+          "y": 78
+        }
+      }
+    }
+  },
+  {
+    "id": "spirit-naga",
+    "name": "Naga espiritual",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "spirit-naga_px_r000.png",
+    "anchor": {
+      "x": 40,
+      "y": 73
+    },
+    "rotations": {
+      "135": {
+        "image": "spirit-naga_px_r135.png",
+        "anchor": {
+          "x": 39,
+          "y": 77
+        }
+      },
+      "180": {
+        "image": "spirit-naga_px_r180.png",
+        "anchor": {
+          "x": 36,
+          "y": 76
+        }
+      },
+      "225": {
+        "image": "spirit-naga_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 71
+        }
+      },
+      "270": {
+        "image": "spirit-naga_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 66
+        }
+      },
+      "315": {
+        "image": "spirit-naga_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 71
+        }
+      },
+      "000": {
+        "image": "spirit-naga_px_r000.png",
+        "anchor": {
+          "x": 40,
+          "y": 73
+        }
+      },
+      "045": {
+        "image": "spirit-naga_px_r045.png",
+        "anchor": {
+          "x": 42,
+          "y": 70
+        }
+      },
+      "090": {
+        "image": "spirit-naga_px_r090.png",
+        "anchor": {
+          "x": 42,
+          "y": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "lamia",
+    "name": "Lamia",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "lamia_px_r000.png",
+    "anchor": {
+      "x": 42,
+      "y": 91
+    },
+    "rotations": {
+      "135": {
+        "image": "lamia_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 103
+        }
+      },
+      "180": {
+        "image": "lamia_px_r180.png",
+        "anchor": {
+          "x": 46,
+          "y": 89
+        }
+      },
+      "225": {
+        "image": "lamia_px_r225.png",
+        "anchor": {
+          "x": 45,
+          "y": 76
+        }
+      },
+      "270": {
+        "image": "lamia_px_r270.png",
+        "anchor": {
+          "x": 56,
+          "y": 61
+        }
+      },
+      "315": {
+        "image": "lamia_px_r315.png",
+        "anchor": {
+          "x": 40,
+          "y": 80
+        }
+      },
+      "000": {
+        "image": "lamia_px_r000.png",
+        "anchor": {
+          "x": 42,
+          "y": 91
+        }
+      },
+      "045": {
+        "image": "lamia_px_r045.png",
+        "anchor": {
+          "x": 56,
+          "y": 83
+        }
+      },
+      "090": {
+        "image": "lamia_px_r090.png",
+        "anchor": {
+          "x": 60,
+          "y": 102
+        }
+      }
+    }
+  },
+  {
+    "id": "merrow",
+    "name": "Merrow",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "merrow_px_r000.png",
+    "anchor": {
+      "x": 45,
+      "y": 66
+    },
+    "rotations": {
+      "135": {
+        "image": "merrow_px_r135.png",
+        "anchor": {
+          "x": 41,
+          "y": 116
+        }
+      },
+      "180": {
+        "image": "merrow_px_r180.png",
+        "anchor": {
+          "x": 45,
+          "y": 101
+        }
+      },
+      "225": {
+        "image": "merrow_px_r225.png",
+        "anchor": {
+          "x": 46,
+          "y": 76
+        }
+      },
+      "270": {
+        "image": "merrow_px_r270.png",
+        "anchor": {
+          "x": 45,
+          "y": 70
+        }
+      },
+      "315": {
+        "image": "merrow_px_r315.png",
+        "anchor": {
+          "x": 46,
+          "y": 64
+        }
+      },
+      "000": {
+        "image": "merrow_px_r000.png",
+        "anchor": {
+          "x": 45,
+          "y": 66
+        }
+      },
+      "045": {
+        "image": "merrow_px_r045.png",
+        "anchor": {
+          "x": 51,
+          "y": 91
+        }
+      },
+      "090": {
+        "image": "merrow_px_r090.png",
+        "anchor": {
+          "x": 43,
+          "y": 112
+        }
+      }
+    }
+  },
+  {
+    "id": "remorhaz",
+    "name": "Remorhaz",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "remorhaz_px_r000.png",
+    "anchor": {
+      "x": 86,
+      "y": 108
+    },
+    "rotations": {
+      "135": {
+        "image": "remorhaz_px_r135.png",
+        "anchor": {
+          "x": 101,
+          "y": 164
+        }
+      },
+      "180": {
+        "image": "remorhaz_px_r180.png",
+        "anchor": {
+          "x": 88,
+          "y": 159
+        }
+      },
+      "225": {
+        "image": "remorhaz_px_r225.png",
+        "anchor": {
+          "x": 126,
+          "y": 133
+        }
+      },
+      "270": {
+        "image": "remorhaz_px_r270.png",
+        "anchor": {
+          "x": 122,
+          "y": 123
+        }
+      },
+      "315": {
+        "image": "remorhaz_px_r315.png",
+        "anchor": {
+          "x": 84,
+          "y": 103
+        }
+      },
+      "000": {
+        "image": "remorhaz_px_r000.png",
+        "anchor": {
+          "x": 86,
+          "y": 108
+        }
+      },
+      "045": {
+        "image": "remorhaz_px_r045.png",
+        "anchor": {
+          "x": 98,
+          "y": 135
+        }
+      },
+      "090": {
+        "image": "remorhaz_px_r090.png",
+        "anchor": {
+          "x": 109,
+          "y": 149
+        }
+      }
+    }
+  },
+  {
+    "id": "roper",
+    "name": "Acechador cavernario",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "roper_px_r000.png",
+    "anchor": {
+      "x": 66,
+      "y": 83
+    },
+    "rotations": {
+      "135": {
+        "image": "roper_px_r135.png",
+        "anchor": {
+          "x": 59,
+          "y": 96
+        }
+      },
+      "180": {
+        "image": "roper_px_r180.png",
+        "anchor": {
+          "x": 65,
+          "y": 94
+        }
+      },
+      "225": {
+        "image": "roper_px_r225.png",
+        "anchor": {
+          "x": 56,
+          "y": 84
+        }
+      },
+      "270": {
+        "image": "roper_px_r270.png",
+        "anchor": {
+          "x": 54,
+          "y": 77
+        }
+      },
+      "315": {
+        "image": "roper_px_r315.png",
+        "anchor": {
+          "x": 53,
+          "y": 90
+        }
+      },
+      "000": {
+        "image": "roper_px_r000.png",
+        "anchor": {
+          "x": 66,
+          "y": 83
+        }
+      },
+      "045": {
+        "image": "roper_px_r045.png",
+        "anchor": {
+          "x": 49,
+          "y": 62
+        }
+      },
+      "090": {
+        "image": "roper_px_r090.png",
+        "anchor": {
+          "x": 56,
+          "y": 83
+        }
+      }
+    }
+  },
+  {
+    "id": "clay-golem",
+    "name": "Gólem de arcilla",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "clay-golem_px_r000.png",
+    "anchor": {
+      "x": 44,
+      "y": 76
+    },
+    "rotations": {
+      "135": {
+        "image": "clay-golem_px_r135.png",
+        "anchor": {
+          "x": 45,
+          "y": 93
+        }
+      },
+      "180": {
+        "image": "clay-golem_px_r180.png",
+        "anchor": {
+          "x": 49,
+          "y": 77
+        }
+      },
+      "225": {
+        "image": "clay-golem_px_r225.png",
+        "anchor": {
+          "x": 38,
+          "y": 81
+        }
+      },
+      "270": {
+        "image": "clay-golem_px_r270.png",
+        "anchor": {
+          "x": 40,
+          "y": 83
+        }
+      },
+      "315": {
+        "image": "clay-golem_px_r315.png",
+        "anchor": {
+          "x": 51,
+          "y": 72
+        }
+      },
+      "000": {
+        "image": "clay-golem_px_r000.png",
+        "anchor": {
+          "x": 44,
+          "y": 76
+        }
+      },
+      "045": {
+        "image": "clay-golem_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 95
+        }
+      },
+      "090": {
+        "image": "clay-golem_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 102
+        }
+      }
+    }
+  },
+  {
+    "id": "flesh-golem",
+    "name": "Gólem de carne",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "flesh-golem_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "flesh-golem_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "180": {
+        "image": "flesh-golem_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "flesh-golem_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "270": {
+        "image": "flesh-golem_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 34
+        }
+      },
+      "315": {
+        "image": "flesh-golem_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "flesh-golem_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "flesh-golem_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "090": {
+        "image": "flesh-golem_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      }
+    }
+  },
+  {
+    "id": "iron-golem",
+    "name": "Gólem de hierro",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "iron-golem_px_r000.png",
+    "anchor": {
+      "x": 45,
+      "y": 73
+    },
+    "rotations": {
+      "135": {
+        "image": "iron-golem_px_r135.png",
+        "anchor": {
+          "x": 43,
+          "y": 113
+        }
+      },
+      "180": {
+        "image": "iron-golem_px_r180.png",
+        "anchor": {
+          "x": 54,
+          "y": 91
+        }
+      },
+      "225": {
+        "image": "iron-golem_px_r225.png",
+        "anchor": {
+          "x": 51,
+          "y": 82
+        }
+      },
+      "270": {
+        "image": "iron-golem_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 84
+        }
+      },
+      "315": {
+        "image": "iron-golem_px_r315.png",
+        "anchor": {
+          "x": 46,
+          "y": 74
+        }
+      },
+      "000": {
+        "image": "iron-golem_px_r000.png",
+        "anchor": {
+          "x": 45,
+          "y": 73
+        }
+      },
+      "045": {
+        "image": "iron-golem_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 90
+        }
+      },
+      "090": {
+        "image": "iron-golem_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 112
+        }
+      }
+    }
+  },
+  {
+    "id": "stone-golem",
+    "name": "Gólem de piedra",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "stone-golem_px_r000.png",
+    "anchor": {
+      "x": 42,
+      "y": 72
+    },
+    "rotations": {
+      "135": {
+        "image": "stone-golem_px_r135.png",
+        "anchor": {
+          "x": 41,
+          "y": 75
+        }
+      },
+      "180": {
+        "image": "stone-golem_px_r180.png",
+        "anchor": {
+          "x": 49,
+          "y": 74
+        }
+      },
+      "225": {
+        "image": "stone-golem_px_r225.png",
+        "anchor": {
+          "x": 43,
+          "y": 81
+        }
+      },
+      "270": {
+        "image": "stone-golem_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 84
+        }
+      },
+      "315": {
+        "image": "stone-golem_px_r315.png",
+        "anchor": {
+          "x": 44,
+          "y": 73
+        }
+      },
+      "000": {
+        "image": "stone-golem_px_r000.png",
+        "anchor": {
+          "x": 42,
+          "y": 72
+        }
+      },
+      "045": {
+        "image": "stone-golem_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 83
+        }
+      },
+      "090": {
+        "image": "stone-golem_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 83
+        }
+      }
+    }
+  },
+  {
+    "id": "homunculus",
+    "name": "Homúnculo",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "homunculus_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 21
+    },
+    "rotations": {
+      "135": {
+        "image": "homunculus_px_r135.png",
+        "anchor": {
+          "x": 19,
+          "y": 20
+        }
+      },
+      "180": {
+        "image": "homunculus_px_r180.png",
+        "anchor": {
+          "x": 19,
+          "y": 20
+        }
+      },
+      "225": {
+        "image": "homunculus_px_r225.png",
+        "anchor": {
+          "x": 12,
+          "y": 26
+        }
+      },
+      "270": {
+        "image": "homunculus_px_r270.png",
+        "anchor": {
+          "x": 12,
+          "y": 28
+        }
+      },
+      "315": {
+        "image": "homunculus_px_r315.png",
+        "anchor": {
+          "x": 17,
+          "y": 24
+        }
+      },
+      "000": {
+        "image": "homunculus_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 21
+        }
+      },
+      "045": {
+        "image": "homunculus_px_r045.png",
+        "anchor": {
+          "x": 16,
+          "y": 28
+        }
+      },
+      "090": {
+        "image": "homunculus_px_r090.png",
+        "anchor": {
+          "x": 14,
+          "y": 27
+        }
+      }
+    }
+  },
+  {
+    "id": "rug-of-smothering",
+    "name": "Alfombra asfixiante",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "rug-of-smothering_px_r000.png",
+    "anchor": {
+      "x": 36,
+      "y": 57
+    },
+    "rotations": {
+      "135": {
+        "image": "rug-of-smothering_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 70
+        }
+      },
+      "180": {
+        "image": "rug-of-smothering_px_r180.png",
+        "anchor": {
+          "x": 44,
+          "y": 72
+        }
+      },
+      "225": {
+        "image": "rug-of-smothering_px_r225.png",
+        "anchor": {
+          "x": 52,
+          "y": 70
+        }
+      },
+      "270": {
+        "image": "rug-of-smothering_px_r270.png",
+        "anchor": {
+          "x": 52,
+          "y": 63
+        }
+      },
+      "315": {
+        "image": "rug-of-smothering_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 52
+        }
+      },
+      "000": {
+        "image": "rug-of-smothering_px_r000.png",
+        "anchor": {
+          "x": 36,
+          "y": 57
+        }
+      },
+      "045": {
+        "image": "rug-of-smothering_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 68
+        }
+      },
+      "090": {
+        "image": "rug-of-smothering_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "shield-guardian",
+    "name": "Guardián escudo",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "shield-guardian_px_r000.png",
+    "anchor": {
+      "x": 46,
+      "y": 71
+    },
+    "rotations": {
+      "135": {
+        "image": "shield-guardian_px_r135.png",
+        "anchor": {
+          "x": 45,
+          "y": 73
+        }
+      },
+      "180": {
+        "image": "shield-guardian_px_r180.png",
+        "anchor": {
+          "x": 51,
+          "y": 77
+        }
+      },
+      "225": {
+        "image": "shield-guardian_px_r225.png",
+        "anchor": {
+          "x": 41,
+          "y": 87
+        }
+      },
+      "270": {
+        "image": "shield-guardian_px_r270.png",
+        "anchor": {
+          "x": 57,
+          "y": 85
+        }
+      },
+      "315": {
+        "image": "shield-guardian_px_r315.png",
+        "anchor": {
+          "x": 63,
+          "y": 75
+        }
+      },
+      "000": {
+        "image": "shield-guardian_px_r000.png",
+        "anchor": {
+          "x": 46,
+          "y": 71
+        }
+      },
+      "045": {
+        "image": "shield-guardian_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 84
+        }
+      },
+      "090": {
+        "image": "shield-guardian_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 84
+        }
+      }
+    }
+  },
+  {
+    "id": "chuul",
+    "name": "Chuul",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "chuul_px_r000.png",
+    "anchor": {
+      "x": 47,
+      "y": 53
+    },
+    "rotations": {
+      "135": {
+        "image": "chuul_px_r135.png",
+        "anchor": {
+          "x": 47,
+          "y": 94
+        }
+      },
+      "180": {
+        "image": "chuul_px_r180.png",
+        "anchor": {
+          "x": 62,
+          "y": 94
+        }
+      },
+      "225": {
+        "image": "chuul_px_r225.png",
+        "anchor": {
+          "x": 77,
+          "y": 82
+        }
+      },
+      "270": {
+        "image": "chuul_px_r270.png",
+        "anchor": {
+          "x": 77,
+          "y": 56
+        }
+      },
+      "315": {
+        "image": "chuul_px_r315.png",
+        "anchor": {
+          "x": 60,
+          "y": 53
+        }
+      },
+      "000": {
+        "image": "chuul_px_r000.png",
+        "anchor": {
+          "x": 47,
+          "y": 53
+        }
+      },
+      "045": {
+        "image": "chuul_px_r045.png",
+        "anchor": {
+          "x": 58,
+          "y": 58
+        }
+      },
+      "090": {
+        "image": "chuul_px_r090.png",
+        "anchor": {
+          "x": 57,
+          "y": 83
+        }
+      }
+    }
+  },
+  {
+    "id": "gibbering-mouther",
+    "name": "Farfullador",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "gibbering-mouther_px_r000.png",
+    "anchor": {
+      "x": 25,
+      "y": 27
+    },
+    "rotations": {
+      "135": {
+        "image": "gibbering-mouther_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 26
+        }
+      },
+      "180": {
+        "image": "gibbering-mouther_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "gibbering-mouther_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 26
+        }
+      },
+      "270": {
+        "image": "gibbering-mouther_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "315": {
+        "image": "gibbering-mouther_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 25
+        }
+      },
+      "000": {
+        "image": "gibbering-mouther_px_r000.png",
+        "anchor": {
+          "x": 25,
+          "y": 27
+        }
+      },
+      "045": {
+        "image": "gibbering-mouther_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 26
+        }
+      },
+      "090": {
+        "image": "gibbering-mouther_px_r090.png",
+        "anchor": {
+          "x": 25,
+          "y": 26
+        }
+      }
+    }
+  },
+  {
+    "id": "oni",
+    "name": "Oni",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "oni_px_r000.png",
+    "anchor": {
+      "x": 36,
+      "y": 73
+    },
+    "rotations": {
+      "135": {
+        "image": "oni_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 96
+        }
+      },
+      "180": {
+        "image": "oni_px_r180.png",
+        "anchor": {
+          "x": 40,
+          "y": 109
+        }
+      },
+      "225": {
+        "image": "oni_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 108
+        }
+      },
+      "270": {
+        "image": "oni_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 93
+        }
+      },
+      "315": {
+        "image": "oni_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 73
+        }
+      },
+      "000": {
+        "image": "oni_px_r000.png",
+        "anchor": {
+          "x": 36,
+          "y": 73
+        }
+      },
+      "045": {
+        "image": "oni_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 74
+        }
+      },
+      "090": {
+        "image": "oni_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 79
+        }
+      }
+    }
+  },
+  {
+    "id": "werewolf",
+    "name": "Hombre lobo",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "werewolf_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "werewolf_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "werewolf_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 45
+        }
+      },
+      "225": {
+        "image": "werewolf_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "werewolf_px_r270.png",
+        "anchor": {
+          "x": 24,
+          "y": 36
+        }
+      },
+      "315": {
+        "image": "werewolf_px_r315.png",
+        "anchor": {
+          "x": 24,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "werewolf_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "werewolf_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "werewolf_px_r090.png",
+        "anchor": {
+          "x": 24,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "werebear",
+    "name": "Hombre oso",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "werebear_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 34
+    },
+    "rotations": {
+      "135": {
+        "image": "werebear_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 45
+        }
+      },
+      "180": {
+        "image": "werebear_px_r180.png",
+        "anchor": {
+          "x": 29,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "werebear_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 41
+        }
+      },
+      "270": {
+        "image": "werebear_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "werebear_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "werebear_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "045": {
+        "image": "werebear_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "090": {
+        "image": "werebear_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "wereboar",
+    "name": "Hombre jabalí",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "wereboar_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "wereboar_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 48
+        }
+      },
+      "180": {
+        "image": "wereboar_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "wereboar_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "wereboar_px_r270.png",
+        "anchor": {
+          "x": 24,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "wereboar_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "wereboar_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "wereboar_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "090": {
+        "image": "wereboar_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 48
+        }
+      }
+    }
+  },
+  {
+    "id": "wererat",
+    "name": "Hombre rata",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "wererat_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "wererat_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "180": {
+        "image": "wererat_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "wererat_px_r225.png",
+        "anchor": {
+          "x": 28,
+          "y": 34
+        }
+      },
+      "270": {
+        "image": "wererat_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "wererat_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "wererat_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "wererat_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 31
+        }
+      },
+      "090": {
+        "image": "wererat_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      }
+    }
+  },
+  {
+    "id": "weretiger",
+    "name": "Hombre tigre",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "weretiger_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 42
+    },
+    "rotations": {
+      "135": {
+        "image": "weretiger_px_r135.png",
+        "anchor": {
+          "x": 25,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "weretiger_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "225": {
+        "image": "weretiger_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "270": {
+        "image": "weretiger_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "weretiger_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 41
+        }
+      },
+      "000": {
+        "image": "weretiger_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "045": {
+        "image": "weretiger_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "090": {
+        "image": "weretiger_px_r090.png",
+        "anchor": {
+          "x": 27,
+          "y": 46
+        }
+      }
+    }
+  },
+  {
+    "id": "grimlock",
+    "name": "Grimlock",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "grimlock_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 41
+    },
+    "rotations": {
+      "135": {
+        "image": "grimlock_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "180": {
+        "image": "grimlock_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "225": {
+        "image": "grimlock_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "grimlock_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "grimlock_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 37
+        }
+      },
+      "000": {
+        "image": "grimlock_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 41
+        }
+      },
+      "045": {
+        "image": "grimlock_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "090": {
+        "image": "grimlock_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      }
+    }
+  },
+  {
+    "id": "half-red-dragon-veteran",
+    "name": "Veterano semidragón rojo",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "half-red-dragon-veteran_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 42
+    },
+    "rotations": {
+      "135": {
+        "image": "half-red-dragon-veteran_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 47
+        }
+      },
+      "180": {
+        "image": "half-red-dragon-veteran_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "half-red-dragon-veteran_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "half-red-dragon-veteran_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "half-red-dragon-veteran_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 42
+        }
+      },
+      "000": {
+        "image": "half-red-dragon-veteran_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 42
+        }
+      },
+      "045": {
+        "image": "half-red-dragon-veteran_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "090": {
+        "image": "half-red-dragon-veteran_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      }
+    }
+  },
+  {
+    "id": "awakened-shrub",
+    "name": "Arbusto despertado",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "awakened-shrub_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 28
+    },
+    "rotations": {
+      "135": {
+        "image": "awakened-shrub_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "180": {
+        "image": "awakened-shrub_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 30
+        }
+      },
+      "225": {
+        "image": "awakened-shrub_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      },
+      "270": {
+        "image": "awakened-shrub_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 27
+        }
+      },
+      "315": {
+        "image": "awakened-shrub_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 27
+        }
+      },
+      "000": {
+        "image": "awakened-shrub_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 28
+        }
+      },
+      "045": {
+        "image": "awakened-shrub_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "090": {
+        "image": "awakened-shrub_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      }
+    }
+  },
+  {
+    "id": "awakened-tree",
+    "name": "Árbol despertado",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "awakened-tree_px_r000.png",
+    "anchor": {
+      "x": 90,
+      "y": 193
+    },
+    "rotations": {
+      "135": {
+        "image": "awakened-tree_px_r135.png",
+        "anchor": {
+          "x": 96,
+          "y": 165
+        }
+      },
+      "180": {
+        "image": "awakened-tree_px_r180.png",
+        "anchor": {
+          "x": 121,
+          "y": 146
+        }
+      },
+      "225": {
+        "image": "awakened-tree_px_r225.png",
+        "anchor": {
+          "x": 107,
+          "y": 178
+        }
+      },
+      "270": {
+        "image": "awakened-tree_px_r270.png",
+        "anchor": {
+          "x": 93,
+          "y": 181
+        }
+      },
+      "315": {
+        "image": "awakened-tree_px_r315.png",
+        "anchor": {
+          "x": 118,
+          "y": 182
+        }
+      },
+      "000": {
+        "image": "awakened-tree_px_r000.png",
+        "anchor": {
+          "x": 90,
+          "y": 193
+        }
+      },
+      "045": {
+        "image": "awakened-tree_px_r045.png",
+        "anchor": {
+          "x": 94,
+          "y": 192
+        }
+      },
+      "090": {
+        "image": "awakened-tree_px_r090.png",
+        "anchor": {
+          "x": 99,
+          "y": 179
+        }
+      }
+    }
+  },
+  {
+    "id": "shrieker",
+    "name": "Chillón",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "shrieker_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "shrieker_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "180": {
+        "image": "shrieker_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 34
+        }
+      },
+      "225": {
+        "image": "shrieker_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "270": {
+        "image": "shrieker_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "315": {
+        "image": "shrieker_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "shrieker_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "shrieker_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "090": {
+        "image": "shrieker_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      }
+    }
+  },
+  {
+    "id": "violet-fungus",
+    "name": "Hongo violeta",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "violet-fungus_px_r000.png",
+    "anchor": {
+      "x": 28,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "violet-fungus_px_r135.png",
+        "anchor": {
+          "x": 27,
+          "y": 47
+        }
+      },
+      "180": {
+        "image": "violet-fungus_px_r180.png",
+        "anchor": {
+          "x": 28,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "violet-fungus_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 44
+        }
+      },
+      "270": {
+        "image": "violet-fungus_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "violet-fungus_px_r315.png",
+        "anchor": {
+          "x": 27,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "violet-fungus_px_r000.png",
+        "anchor": {
+          "x": 28,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "violet-fungus_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 43
+        }
+      },
+      "090": {
+        "image": "violet-fungus_px_r090.png",
+        "anchor": {
+          "x": 22,
+          "y": 48
+        }
+      }
+    }
+  },
+  {
+    "id": "blink-dog",
+    "name": "Perro intermitente",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "blink-dog_px_r000.png",
+    "anchor": {
+      "x": 24,
+      "y": 33
+    },
+    "rotations": {
+      "135": {
+        "image": "blink-dog_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "blink-dog_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "225": {
+        "image": "blink-dog_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 28
+        }
+      },
+      "270": {
+        "image": "blink-dog_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 33
+        }
+      },
+      "315": {
+        "image": "blink-dog_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "000": {
+        "image": "blink-dog_px_r000.png",
+        "anchor": {
+          "x": 24,
+          "y": 33
+        }
+      },
+      "045": {
+        "image": "blink-dog_px_r045.png",
+        "anchor": {
+          "x": 28,
+          "y": 26
+        }
+      },
+      "090": {
+        "image": "blink-dog_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "green-hag",
+    "name": "Saga verde",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "green-hag_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 34
+    },
+    "rotations": {
+      "135": {
+        "image": "green-hag_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 44
+        }
+      },
+      "180": {
+        "image": "green-hag_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "green-hag_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 43
+        }
+      },
+      "270": {
+        "image": "green-hag_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 37
+        }
+      },
+      "315": {
+        "image": "green-hag_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 34
+        }
+      },
+      "000": {
+        "image": "green-hag_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "045": {
+        "image": "green-hag_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "090": {
+        "image": "green-hag_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      }
+    }
+  },
+  {
+    "id": "sea-hag",
+    "name": "Saga marina",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "sea-hag_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 32
+    },
+    "rotations": {
+      "135": {
+        "image": "sea-hag_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "180": {
+        "image": "sea-hag_px_r180.png",
+        "anchor": {
+          "x": 22,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "sea-hag_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 32
+        }
+      },
+      "270": {
+        "image": "sea-hag_px_r270.png",
+        "anchor": {
+          "x": 25,
+          "y": 32
+        }
+      },
+      "315": {
+        "image": "sea-hag_px_r315.png",
+        "anchor": {
+          "x": 22,
+          "y": 32
+        }
+      },
+      "000": {
+        "image": "sea-hag_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      },
+      "045": {
+        "image": "sea-hag_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      },
+      "090": {
+        "image": "sea-hag_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "sprite",
+    "name": "Duendecillo",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "sprite_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "sprite_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 22
+        }
+      },
+      "180": {
+        "image": "sprite_px_r180.png",
+        "anchor": {
+          "x": 16,
+          "y": 24
+        }
+      },
+      "225": {
+        "image": "sprite_px_r225.png",
+        "anchor": {
+          "x": 12,
+          "y": 30
+        }
+      },
+      "270": {
+        "image": "sprite_px_r270.png",
+        "anchor": {
+          "x": 13,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "sprite_px_r315.png",
+        "anchor": {
+          "x": 16,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "sprite_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "sprite_px_r045.png",
+        "anchor": {
+          "x": 19,
+          "y": 35
+        }
+      },
+      "090": {
+        "image": "sprite_px_r090.png",
+        "anchor": {
+          "x": 18,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "pseudodragon",
+    "name": "Pseudodragón",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pseudodragon_px_r000.png",
+    "anchor": {
+      "x": 19,
+      "y": 27
+    },
+    "rotations": {
+      "135": {
+        "image": "pseudodragon_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "180": {
+        "image": "pseudodragon_px_r180.png",
+        "anchor": {
+          "x": 15,
+          "y": 25
+        }
+      },
+      "225": {
+        "image": "pseudodragon_px_r225.png",
+        "anchor": {
+          "x": 15,
+          "y": 29
+        }
+      },
+      "270": {
+        "image": "pseudodragon_px_r270.png",
+        "anchor": {
+          "x": 14,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "pseudodragon_px_r315.png",
+        "anchor": {
+          "x": 18,
+          "y": 25
+        }
+      },
+      "000": {
+        "image": "pseudodragon_px_r000.png",
+        "anchor": {
+          "x": 19,
+          "y": 27
+        }
+      },
+      "045": {
+        "image": "pseudodragon_px_r045.png",
+        "anchor": {
+          "x": 14,
+          "y": 31
+        }
+      },
+      "090": {
+        "image": "pseudodragon_px_r090.png",
+        "anchor": {
+          "x": 17,
+          "y": 28
+        }
+      }
+    }
+  },
+  {
+    "id": "pegasus",
+    "name": "Pegaso",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pegasus_px_r000.png",
+    "anchor": {
+      "x": 61,
+      "y": 108
+    },
+    "rotations": {
+      "135": {
+        "image": "pegasus_px_r135.png",
+        "anchor": {
+          "x": 56,
+          "y": 83
+        }
+      },
+      "180": {
+        "image": "pegasus_px_r180.png",
+        "anchor": {
+          "x": 43,
+          "y": 90
+        }
+      },
+      "225": {
+        "image": "pegasus_px_r225.png",
+        "anchor": {
+          "x": 52,
+          "y": 111
+        }
+      },
+      "270": {
+        "image": "pegasus_px_r270.png",
+        "anchor": {
+          "x": 38,
+          "y": 105
+        }
+      },
+      "315": {
+        "image": "pegasus_px_r315.png",
+        "anchor": {
+          "x": 59,
+          "y": 82
+        }
+      },
+      "000": {
+        "image": "pegasus_px_r000.png",
+        "anchor": {
+          "x": 61,
+          "y": 108
+        }
+      },
+      "045": {
+        "image": "pegasus_px_r045.png",
+        "anchor": {
+          "x": 58,
+          "y": 109
+        }
+      },
+      "090": {
+        "image": "pegasus_px_r090.png",
+        "anchor": {
+          "x": 63,
+          "y": 86
+        }
+      }
+    }
+  },
+  {
+    "id": "deva",
+    "name": "Deva",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "deva_px_r000.png",
+    "anchor": {
+      "x": 32,
+      "y": 54
+    },
+    "rotations": {
+      "135": {
+        "image": "deva_px_r135.png",
+        "anchor": {
+          "x": 34,
+          "y": 49
+        }
+      },
+      "180": {
+        "image": "deva_px_r180.png",
+        "anchor": {
+          "x": 23,
+          "y": 42
+        }
+      },
+      "225": {
+        "image": "deva_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      },
+      "270": {
+        "image": "deva_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 59
+        }
+      },
+      "315": {
+        "image": "deva_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 57
+        }
+      },
+      "000": {
+        "image": "deva_px_r000.png",
+        "anchor": {
+          "x": 32,
+          "y": 54
+        }
+      },
+      "045": {
+        "image": "deva_px_r045.png",
+        "anchor": {
+          "x": 31,
+          "y": 59
+        }
+      },
+      "090": {
+        "image": "deva_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 53
+        }
+      }
+    }
+  },
+  {
+    "id": "planetar",
+    "name": "Planetar",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "planetar_px_r000.png",
+    "anchor": {
+      "x": 94,
+      "y": 116
+    },
+    "rotations": {
+      "135": {
+        "image": "planetar_px_r135.png",
+        "anchor": {
+          "x": 95,
+          "y": 111
+        }
+      },
+      "180": {
+        "image": "planetar_px_r180.png",
+        "anchor": {
+          "x": 77,
+          "y": 107
+        }
+      },
+      "225": {
+        "image": "planetar_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 122
+        }
+      },
+      "270": {
+        "image": "planetar_px_r270.png",
+        "anchor": {
+          "x": 36,
+          "y": 146
+        }
+      },
+      "315": {
+        "image": "planetar_px_r315.png",
+        "anchor": {
+          "x": 63,
+          "y": 128
+        }
+      },
+      "000": {
+        "image": "planetar_px_r000.png",
+        "anchor": {
+          "x": 94,
+          "y": 116
+        }
+      },
+      "045": {
+        "image": "planetar_px_r045.png",
+        "anchor": {
+          "x": 80,
+          "y": 145
+        }
+      },
+      "090": {
+        "image": "planetar_px_r090.png",
+        "anchor": {
+          "x": 68,
+          "y": 133
+        }
+      }
+    }
+  },
+  {
+    "id": "axe-beak",
+    "name": "Picohacha",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "axe-beak_px_r000.png",
+    "anchor": {
+      "x": 39,
+      "y": 79
+    },
+    "rotations": {
+      "135": {
+        "image": "axe-beak_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 104
+        }
+      },
+      "180": {
+        "image": "axe-beak_px_r180.png",
+        "anchor": {
+          "x": 39,
+          "y": 96
+        }
+      },
+      "225": {
+        "image": "axe-beak_px_r225.png",
+        "anchor": {
+          "x": 57,
+          "y": 73
+        }
+      },
+      "270": {
+        "image": "axe-beak_px_r270.png",
+        "anchor": {
+          "x": 45,
+          "y": 76
+        }
+      },
+      "315": {
+        "image": "axe-beak_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 84
+        }
+      },
+      "000": {
+        "image": "axe-beak_px_r000.png",
+        "anchor": {
+          "x": 39,
+          "y": 79
+        }
+      },
+      "045": {
+        "image": "axe-beak_px_r045.png",
+        "anchor": {
+          "x": 46,
+          "y": 71
+        }
+      },
+      "090": {
+        "image": "axe-beak_px_r090.png",
+        "anchor": {
+          "x": 42,
+          "y": 91
+        }
+      }
+    }
+  },
+  {
+    "id": "baboon",
+    "name": "Babuino",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "baboon_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 30
+    },
+    "rotations": {
+      "135": {
+        "image": "baboon_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 33
+        }
+      },
+      "180": {
+        "image": "baboon_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "baboon_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 23
+        }
+      },
+      "270": {
+        "image": "baboon_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 30
+        }
+      },
+      "315": {
+        "image": "baboon_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 34
+        }
+      },
+      "000": {
+        "image": "baboon_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 30
+        }
+      },
+      "045": {
+        "image": "baboon_px_r045.png",
+        "anchor": {
+          "x": 24,
+          "y": 23
+        }
+      },
+      "090": {
+        "image": "baboon_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      }
+    }
+  },
+  {
+    "id": "badger",
+    "name": "Tejón",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "badger_px_r000.png",
+    "anchor": {
+      "x": 15,
+      "y": 17
+    },
+    "rotations": {
+      "135": {
+        "image": "badger_px_r135.png",
+        "anchor": {
+          "x": 12,
+          "y": 20
+        }
+      },
+      "180": {
+        "image": "badger_px_r180.png",
+        "anchor": {
+          "x": 16,
+          "y": 19
+        }
+      },
+      "225": {
+        "image": "badger_px_r225.png",
+        "anchor": {
+          "x": 19,
+          "y": 15
+        }
+      },
+      "270": {
+        "image": "badger_px_r270.png",
+        "anchor": {
+          "x": 16,
+          "y": 17
+        }
+      },
+      "315": {
+        "image": "badger_px_r315.png",
+        "anchor": {
+          "x": 13,
+          "y": 20
+        }
+      },
+      "000": {
+        "image": "badger_px_r000.png",
+        "anchor": {
+          "x": 15,
+          "y": 17
+        }
+      },
+      "045": {
+        "image": "badger_px_r045.png",
+        "anchor": {
+          "x": 17,
+          "y": 15
+        }
+      },
+      "090": {
+        "image": "badger_px_r090.png",
+        "anchor": {
+          "x": 15,
+          "y": 18
+        }
+      }
+    }
+  },
+  {
+    "id": "camel",
+    "name": "Camello",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "camel_px_r000.png",
+    "anchor": {
+      "x": 36,
+      "y": 66
+    },
+    "rotations": {
+      "135": {
+        "image": "camel_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 101
+        }
+      },
+      "180": {
+        "image": "camel_px_r180.png",
+        "anchor": {
+          "x": 52,
+          "y": 85
+        }
+      },
+      "225": {
+        "image": "camel_px_r225.png",
+        "anchor": {
+          "x": 67,
+          "y": 60
+        }
+      },
+      "270": {
+        "image": "camel_px_r270.png",
+        "anchor": {
+          "x": 47,
+          "y": 67
+        }
+      },
+      "315": {
+        "image": "camel_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 66
+        }
+      },
+      "000": {
+        "image": "camel_px_r000.png",
+        "anchor": {
+          "x": 36,
+          "y": 66
+        }
+      },
+      "045": {
+        "image": "camel_px_r045.png",
+        "anchor": {
+          "x": 41,
+          "y": 63
+        }
+      },
+      "090": {
+        "image": "camel_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 88
+        }
+      }
+    }
+  },
+  {
+    "id": "mule",
+    "name": "Mula",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "mule_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 29
+    },
+    "rotations": {
+      "135": {
+        "image": "mule_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "180": {
+        "image": "mule_px_r180.png",
+        "anchor": {
+          "x": 24,
+          "y": 39
+        }
+      },
+      "225": {
+        "image": "mule_px_r225.png",
+        "anchor": {
+          "x": 31,
+          "y": 33
+        }
+      },
+      "270": {
+        "image": "mule_px_r270.png",
+        "anchor": {
+          "x": 23,
+          "y": 29
+        }
+      },
+      "315": {
+        "image": "mule_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 30
+        }
+      },
+      "000": {
+        "image": "mule_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "045": {
+        "image": "mule_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 33
+        }
+      },
+      "090": {
+        "image": "mule_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      }
+    }
+  },
+  {
+    "id": "riding-horse",
+    "name": "Caballo de monta",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "riding-horse_px_r000.png",
+    "anchor": {
+      "x": 44,
+      "y": 61
+    },
+    "rotations": {
+      "135": {
+        "image": "riding-horse_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 102
+        }
+      },
+      "180": {
+        "image": "riding-horse_px_r180.png",
+        "anchor": {
+          "x": 52,
+          "y": 86
+        }
+      },
+      "225": {
+        "image": "riding-horse_px_r225.png",
+        "anchor": {
+          "x": 66,
+          "y": 69
+        }
+      },
+      "270": {
+        "image": "riding-horse_px_r270.png",
+        "anchor": {
+          "x": 47,
+          "y": 64
+        }
+      },
+      "315": {
+        "image": "riding-horse_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 72
+        }
+      },
+      "000": {
+        "image": "riding-horse_px_r000.png",
+        "anchor": {
+          "x": 44,
+          "y": 61
+        }
+      },
+      "045": {
+        "image": "riding-horse_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 71
+        }
+      },
+      "090": {
+        "image": "riding-horse_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 90
+        }
+      }
+    }
+  },
+  {
+    "id": "jackal",
+    "name": "Chacal",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "jackal_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 21
+    },
+    "rotations": {
+      "135": {
+        "image": "jackal_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "180": {
+        "image": "jackal_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      },
+      "225": {
+        "image": "jackal_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 24
+        }
+      },
+      "270": {
+        "image": "jackal_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 21
+        }
+      },
+      "315": {
+        "image": "jackal_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 24
+        }
+      },
+      "000": {
+        "image": "jackal_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 21
+        }
+      },
+      "045": {
+        "image": "jackal_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 24
+        }
+      },
+      "090": {
+        "image": "jackal_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 29
+        }
+      }
+    }
+  },
+  {
+    "id": "weasel",
+    "name": "Comadreja",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "weasel_px_r000.png",
+    "anchor": {
+      "x": 13,
+      "y": 20
+    },
+    "rotations": {
+      "135": {
+        "image": "weasel_px_r135.png",
+        "anchor": {
+          "x": 13,
+          "y": 23
+        }
+      },
+      "180": {
+        "image": "weasel_px_r180.png",
+        "anchor": {
+          "x": 12,
+          "y": 21
+        }
+      },
+      "225": {
+        "image": "weasel_px_r225.png",
+        "anchor": {
+          "x": 15,
+          "y": 18
+        }
+      },
+      "270": {
+        "image": "weasel_px_r270.png",
+        "anchor": {
+          "x": 13,
+          "y": 15
+        }
+      },
+      "315": {
+        "image": "weasel_px_r315.png",
+        "anchor": {
+          "x": 12,
+          "y": 20
+        }
+      },
+      "000": {
+        "image": "weasel_px_r000.png",
+        "anchor": {
+          "x": 13,
+          "y": 20
+        }
+      },
+      "045": {
+        "image": "weasel_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 17
+        }
+      },
+      "090": {
+        "image": "weasel_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 20
+        }
+      }
+    }
+  },
+  {
+    "id": "flying-snake",
+    "name": "Serpiente voladora",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "flying-snake_px_r000.png",
+    "anchor": {
+      "x": 14,
+      "y": 23
+    },
+    "rotations": {
+      "135": {
+        "image": "flying-snake_px_r135.png",
+        "anchor": {
+          "x": 15,
+          "y": 25
+        }
+      },
+      "180": {
+        "image": "flying-snake_px_r180.png",
+        "anchor": {
+          "x": 15,
+          "y": 24
+        }
+      },
+      "225": {
+        "image": "flying-snake_px_r225.png",
+        "anchor": {
+          "x": 18,
+          "y": 23
+        }
+      },
+      "270": {
+        "image": "flying-snake_px_r270.png",
+        "anchor": {
+          "x": 17,
+          "y": 21
+        }
+      },
+      "315": {
+        "image": "flying-snake_px_r315.png",
+        "anchor": {
+          "x": 15,
+          "y": 20
+        }
+      },
+      "000": {
+        "image": "flying-snake_px_r000.png",
+        "anchor": {
+          "x": 14,
+          "y": 23
+        }
+      },
+      "045": {
+        "image": "flying-snake_px_r045.png",
+        "anchor": {
+          "x": 14,
+          "y": 22
+        }
+      },
+      "090": {
+        "image": "flying-snake_px_r090.png",
+        "anchor": {
+          "x": 17,
+          "y": 23
+        }
+      }
+    }
+  },
+  {
+    "id": "poisonous-snake-swarm",
+    "name": "Enjambre de serpientes venenosas",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "poisonous-snake-swarm_px_r000.png",
+    "anchor": {
+      "x": 22,
+      "y": 19
+    },
+    "rotations": {
+      "135": {
+        "image": "poisonous-snake-swarm_px_r135.png",
+        "anchor": {
+          "x": 22,
+          "y": 32
+        }
+      },
+      "180": {
+        "image": "poisonous-snake-swarm_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 32
+        }
+      },
+      "225": {
+        "image": "poisonous-snake-swarm_px_r225.png",
+        "anchor": {
+          "x": 27,
+          "y": 32
+        }
+      },
+      "270": {
+        "image": "poisonous-snake-swarm_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 24
+        }
+      },
+      "315": {
+        "image": "poisonous-snake-swarm_px_r315.png",
+        "anchor": {
+          "x": 26,
+          "y": 19
+        }
+      },
+      "000": {
+        "image": "poisonous-snake-swarm_px_r000.png",
+        "anchor": {
+          "x": 22,
+          "y": 19
+        }
+      },
+      "045": {
+        "image": "poisonous-snake-swarm_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 23
+        }
+      },
+      "090": {
+        "image": "poisonous-snake-swarm_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-ape",
+    "name": "Simio gigante",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-ape_px_r000.png",
+    "anchor": {
+      "x": 73,
+      "y": 136
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-ape_px_r135.png",
+        "anchor": {
+          "x": 81,
+          "y": 171
+        }
+      },
+      "180": {
+        "image": "giant-ape_px_r180.png",
+        "anchor": {
+          "x": 87,
+          "y": 135
+        }
+      },
+      "225": {
+        "image": "giant-ape_px_r225.png",
+        "anchor": {
+          "x": 64,
+          "y": 130
+        }
+      },
+      "270": {
+        "image": "giant-ape_px_r270.png",
+        "anchor": {
+          "x": 81,
+          "y": 129
+        }
+      },
+      "315": {
+        "image": "giant-ape_px_r315.png",
+        "anchor": {
+          "x": 90,
+          "y": 116
+        }
+      },
+      "000": {
+        "image": "giant-ape_px_r000.png",
+        "anchor": {
+          "x": 73,
+          "y": 136
+        }
+      },
+      "045": {
+        "image": "giant-ape_px_r045.png",
+        "anchor": {
+          "x": 52,
+          "y": 172
+        }
+      },
+      "090": {
+        "image": "giant-ape_px_r090.png",
+        "anchor": {
+          "x": 52,
+          "y": 187
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-fire-beetle",
+    "name": "Escarabajo de fuego gigante",
+    "size": "small",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-fire-beetle_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 21
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-fire-beetle_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 26
+        }
+      },
+      "180": {
+        "image": "giant-fire-beetle_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 25
+        }
+      },
+      "225": {
+        "image": "giant-fire-beetle_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 20
+        }
+      },
+      "270": {
+        "image": "giant-fire-beetle_px_r270.png",
+        "anchor": {
+          "x": 22,
+          "y": 20
+        }
+      },
+      "315": {
+        "image": "giant-fire-beetle_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 22
+        }
+      },
+      "000": {
+        "image": "giant-fire-beetle_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 21
+        }
+      },
+      "045": {
+        "image": "giant-fire-beetle_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 20
+        }
+      },
+      "090": {
+        "image": "giant-fire-beetle_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 22
+        }
+      }
+    }
+  },
+  {
+    "id": "mammoth",
+    "name": "Mamut",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "mammoth_px_r000.png",
+    "anchor": {
+      "x": 74,
+      "y": 127
+    },
+    "rotations": {
+      "135": {
+        "image": "mammoth_px_r135.png",
+        "anchor": {
+          "x": 61,
+          "y": 181
+        }
+      },
+      "180": {
+        "image": "mammoth_px_r180.png",
+        "anchor": {
+          "x": 120,
+          "y": 172
+        }
+      },
+      "225": {
+        "image": "mammoth_px_r225.png",
+        "anchor": {
+          "x": 155,
+          "y": 126
+        }
+      },
+      "270": {
+        "image": "mammoth_px_r270.png",
+        "anchor": {
+          "x": 147,
+          "y": 118
+        }
+      },
+      "315": {
+        "image": "mammoth_px_r315.png",
+        "anchor": {
+          "x": 78,
+          "y": 131
+        }
+      },
+      "000": {
+        "image": "mammoth_px_r000.png",
+        "anchor": {
+          "x": 74,
+          "y": 127
+        }
+      },
+      "045": {
+        "image": "mammoth_px_r045.png",
+        "anchor": {
+          "x": 91,
+          "y": 115
+        }
+      },
+      "090": {
+        "image": "mammoth_px_r090.png",
+        "anchor": {
+          "x": 87,
+          "y": 147
+        }
+      }
+    }
+  },
+  {
+    "id": "rhinoceros",
+    "name": "Rinoceronte",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "rhinoceros_px_r000.png",
+    "anchor": {
+      "x": 43,
+      "y": 69
+    },
+    "rotations": {
+      "135": {
+        "image": "rhinoceros_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 103
+        }
+      },
+      "180": {
+        "image": "rhinoceros_px_r180.png",
+        "anchor": {
+          "x": 53,
+          "y": 89
+        }
+      },
+      "225": {
+        "image": "rhinoceros_px_r225.png",
+        "anchor": {
+          "x": 75,
+          "y": 56
+        }
+      },
+      "270": {
+        "image": "rhinoceros_px_r270.png",
+        "anchor": {
+          "x": 60,
+          "y": 66
+        }
+      },
+      "315": {
+        "image": "rhinoceros_px_r315.png",
+        "anchor": {
+          "x": 36,
+          "y": 73
+        }
+      },
+      "000": {
+        "image": "rhinoceros_px_r000.png",
+        "anchor": {
+          "x": 43,
+          "y": 69
+        }
+      },
+      "045": {
+        "image": "rhinoceros_px_r045.png",
+        "anchor": {
+          "x": 57,
+          "y": 55
+        }
+      },
+      "090": {
+        "image": "rhinoceros_px_r090.png",
+        "anchor": {
+          "x": 50,
+          "y": 82
+        }
+      }
+    }
+  },
+  {
+    "id": "triceratops",
+    "name": "Triceratops",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "triceratops_px_r000.png",
+    "anchor": {
+      "x": 79,
+      "y": 126
+    },
+    "rotations": {
+      "135": {
+        "image": "triceratops_px_r135.png",
+        "anchor": {
+          "x": 57,
+          "y": 169
+        }
+      },
+      "180": {
+        "image": "triceratops_px_r180.png",
+        "anchor": {
+          "x": 94,
+          "y": 157
+        }
+      },
+      "225": {
+        "image": "triceratops_px_r225.png",
+        "anchor": {
+          "x": 125,
+          "y": 115
+        }
+      },
+      "270": {
+        "image": "triceratops_px_r270.png",
+        "anchor": {
+          "x": 111,
+          "y": 111
+        }
+      },
+      "315": {
+        "image": "triceratops_px_r315.png",
+        "anchor": {
+          "x": 69,
+          "y": 138
+        }
+      },
+      "000": {
+        "image": "triceratops_px_r000.png",
+        "anchor": {
+          "x": 79,
+          "y": 126
+        }
+      },
+      "045": {
+        "image": "triceratops_px_r045.png",
+        "anchor": {
+          "x": 138,
+          "y": 107
+        }
+      },
+      "090": {
+        "image": "triceratops_px_r090.png",
+        "anchor": {
+          "x": 123,
+          "y": 143
+        }
+      }
+    }
+  },
+  {
+    "id": "tyrannosaurus-rex",
+    "name": "Tiranosaurio rex",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "tyrannosaurus-rex_px_r000.png",
+    "anchor": {
+      "x": 112,
+      "y": 176
+    },
+    "rotations": {
+      "135": {
+        "image": "tyrannosaurus-rex_px_r135.png",
+        "anchor": {
+          "x": 52,
+          "y": 200
+        }
+      },
+      "180": {
+        "image": "tyrannosaurus-rex_px_r180.png",
+        "anchor": {
+          "x": 104,
+          "y": 175
+        }
+      },
+      "225": {
+        "image": "tyrannosaurus-rex_px_r225.png",
+        "anchor": {
+          "x": 143,
+          "y": 120
+        }
+      },
+      "270": {
+        "image": "tyrannosaurus-rex_px_r270.png",
+        "anchor": {
+          "x": 110,
+          "y": 147
+        }
+      },
+      "315": {
+        "image": "tyrannosaurus-rex_px_r315.png",
+        "anchor": {
+          "x": 52,
+          "y": 203
+        }
+      },
+      "000": {
+        "image": "tyrannosaurus-rex_px_r000.png",
+        "anchor": {
+          "x": 112,
+          "y": 176
+        }
+      },
+      "045": {
+        "image": "tyrannosaurus-rex_px_r045.png",
+        "anchor": {
+          "x": 179,
+          "y": 115
+        }
+      },
+      "090": {
+        "image": "tyrannosaurus-rex_px_r090.png",
+        "anchor": {
+          "x": 146,
+          "y": 171
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-crab",
+    "name": "Cangrejo gigante",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-crab_px_r000.png",
+    "anchor": {
+      "x": 30,
+      "y": 26
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-crab_px_r135.png",
+        "anchor": {
+          "x": 30,
+          "y": 47
+        }
+      },
+      "180": {
+        "image": "giant-crab_px_r180.png",
+        "anchor": {
+          "x": 32,
+          "y": 46
+        }
+      },
+      "225": {
+        "image": "giant-crab_px_r225.png",
+        "anchor": {
+          "x": 36,
+          "y": 44
+        }
+      },
+      "270": {
+        "image": "giant-crab_px_r270.png",
+        "anchor": {
+          "x": 35,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "giant-crab_px_r315.png",
+        "anchor": {
+          "x": 34,
+          "y": 27
+        }
+      },
+      "000": {
+        "image": "giant-crab_px_r000.png",
+        "anchor": {
+          "x": 30,
+          "y": 26
+        }
+      },
+      "045": {
+        "image": "giant-crab_px_r045.png",
+        "anchor": {
+          "x": 26,
+          "y": 30
+        }
+      },
+      "090": {
+        "image": "giant-crab_px_r090.png",
+        "anchor": {
+          "x": 25,
+          "y": 42
+        }
+      }
+    }
+  },
+  {
+    "id": "giant-octopus",
+    "name": "Pulpo gigante",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "giant-octopus_px_r000.png",
+    "anchor": {
+      "x": 60,
+      "y": 75
+    },
+    "rotations": {
+      "135": {
+        "image": "giant-octopus_px_r135.png",
+        "anchor": {
+          "x": 65,
+          "y": 99
+        }
+      },
+      "180": {
+        "image": "giant-octopus_px_r180.png",
+        "anchor": {
+          "x": 75,
+          "y": 98
+        }
+      },
+      "225": {
+        "image": "giant-octopus_px_r225.png",
+        "anchor": {
+          "x": 64,
+          "y": 113
+        }
+      },
+      "270": {
+        "image": "giant-octopus_px_r270.png",
+        "anchor": {
+          "x": 73,
+          "y": 97
+        }
+      },
+      "315": {
+        "image": "giant-octopus_px_r315.png",
+        "anchor": {
+          "x": 75,
+          "y": 75
+        }
+      },
+      "000": {
+        "image": "giant-octopus_px_r000.png",
+        "anchor": {
+          "x": 60,
+          "y": 75
+        }
+      },
+      "045": {
+        "image": "giant-octopus_px_r045.png",
+        "anchor": {
+          "x": 64,
+          "y": 96
+        }
+      },
+      "090": {
+        "image": "giant-octopus_px_r090.png",
+        "anchor": {
+          "x": 69,
+          "y": 113
+        }
+      }
+    }
+  },
+  {
+    "id": "sea-horse",
+    "name": "Caballito de mar",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "sea-horse_px_r000.png",
+    "anchor": {
+      "x": 12,
+      "y": 27
+    },
+    "rotations": {
+      "135": {
+        "image": "sea-horse_px_r135.png",
+        "anchor": {
+          "x": 12,
+          "y": 30
+        }
+      },
+      "180": {
+        "image": "sea-horse_px_r180.png",
+        "anchor": {
+          "x": 15,
+          "y": 27
+        }
+      },
+      "225": {
+        "image": "sea-horse_px_r225.png",
+        "anchor": {
+          "x": 15,
+          "y": 27
+        }
+      },
+      "270": {
+        "image": "sea-horse_px_r270.png",
+        "anchor": {
+          "x": 12,
+          "y": 28
+        }
+      },
+      "315": {
+        "image": "sea-horse_px_r315.png",
+        "anchor": {
+          "x": 12,
+          "y": 28
+        }
+      },
+      "000": {
+        "image": "sea-horse_px_r000.png",
+        "anchor": {
+          "x": 12,
+          "y": 27
+        }
+      },
+      "045": {
+        "image": "sea-horse_px_r045.png",
+        "anchor": {
+          "x": 12,
+          "y": 27
+        }
+      },
+      "090": {
+        "image": "sea-horse_px_r090.png",
+        "anchor": {
+          "x": 12,
+          "y": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "reef-shark",
+    "name": "Tiburón de arrecife",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "reef-shark_px_r000.png",
+    "anchor": {
+      "x": 27,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "reef-shark_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "180": {
+        "image": "reef-shark_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 26
+        }
+      },
+      "225": {
+        "image": "reef-shark_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 24
+        }
+      },
+      "270": {
+        "image": "reef-shark_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 39
+        }
+      },
+      "315": {
+        "image": "reef-shark_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 47
+        }
+      },
+      "000": {
+        "image": "reef-shark_px_r000.png",
+        "anchor": {
+          "x": 27,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "reef-shark_px_r045.png",
+        "anchor": {
+          "x": 37,
+          "y": 23
+        }
+      },
+      "090": {
+        "image": "reef-shark_px_r090.png",
+        "anchor": {
+          "x": 28,
+          "y": 29
+        }
+      }
+    }
+  },
+  {
+    "id": "killer-whale",
+    "name": "Orca",
+    "size": "huge",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "killer-whale_px_r000.png",
+    "anchor": {
+      "x": 127,
+      "y": 148
+    },
+    "rotations": {
+      "135": {
+        "image": "killer-whale_px_r135.png",
+        "anchor": {
+          "x": 64,
+          "y": 112
+        }
+      },
+      "180": {
+        "image": "killer-whale_px_r180.png",
+        "anchor": {
+          "x": 72,
+          "y": 93
+        }
+      },
+      "225": {
+        "image": "killer-whale_px_r225.png",
+        "anchor": {
+          "x": 87,
+          "y": 98
+        }
+      },
+      "270": {
+        "image": "killer-whale_px_r270.png",
+        "anchor": {
+          "x": 65,
+          "y": 157
+        }
+      },
+      "315": {
+        "image": "killer-whale_px_r315.png",
+        "anchor": {
+          "x": 60,
+          "y": 163
+        }
+      },
+      "000": {
+        "image": "killer-whale_px_r000.png",
+        "anchor": {
+          "x": 127,
+          "y": 148
+        }
+      },
+      "045": {
+        "image": "killer-whale_px_r045.png",
+        "anchor": {
+          "x": 134,
+          "y": 91
+        }
+      },
+      "090": {
+        "image": "killer-whale_px_r090.png",
+        "anchor": {
+          "x": 116,
+          "y": 99
+        }
+      }
+    }
+  },
+  {
+    "id": "plesiosaurus",
+    "name": "Plesiosaurio",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "plesiosaurus_px_r000.png",
+    "anchor": {
+      "x": 56,
+      "y": 56
+    },
+    "rotations": {
+      "135": {
+        "image": "plesiosaurus_px_r135.png",
+        "anchor": {
+          "x": 56,
+          "y": 103
+        }
+      },
+      "180": {
+        "image": "plesiosaurus_px_r180.png",
+        "anchor": {
+          "x": 53,
+          "y": 93
+        }
+      },
+      "225": {
+        "image": "plesiosaurus_px_r225.png",
+        "anchor": {
+          "x": 57,
+          "y": 68
+        }
+      },
+      "270": {
+        "image": "plesiosaurus_px_r270.png",
+        "anchor": {
+          "x": 49,
+          "y": 53
+        }
+      },
+      "315": {
+        "image": "plesiosaurus_px_r315.png",
+        "anchor": {
+          "x": 58,
+          "y": 63
+        }
+      },
+      "000": {
+        "image": "plesiosaurus_px_r000.png",
+        "anchor": {
+          "x": 56,
+          "y": 56
+        }
+      },
+      "045": {
+        "image": "plesiosaurus_px_r045.png",
+        "anchor": {
+          "x": 67,
+          "y": 63
+        }
+      },
+      "090": {
+        "image": "plesiosaurus_px_r090.png",
+        "anchor": {
+          "x": 58,
+          "y": 88
+        }
+      }
+    }
+  },
+  {
+    "id": "quipper",
+    "name": "Piraña",
+    "size": "tiny",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "quipper_px_r000.png",
+    "anchor": {
+      "x": 19,
+      "y": 26
+    },
+    "rotations": {
+      "135": {
+        "image": "quipper_px_r135.png",
+        "anchor": {
+          "x": 12,
+          "y": 24
+        }
+      },
+      "180": {
+        "image": "quipper_px_r180.png",
+        "anchor": {
+          "x": 14,
+          "y": 21
+        }
+      },
+      "225": {
+        "image": "quipper_px_r225.png",
+        "anchor": {
+          "x": 15,
+          "y": 23
+        }
+      },
+      "270": {
+        "image": "quipper_px_r270.png",
+        "anchor": {
+          "x": 12,
+          "y": 31
+        }
+      },
+      "315": {
+        "image": "quipper_px_r315.png",
+        "anchor": {
+          "x": 13,
+          "y": 33
+        }
+      },
+      "000": {
+        "image": "quipper_px_r000.png",
+        "anchor": {
+          "x": 19,
+          "y": 26
+        }
+      },
+      "045": {
+        "image": "quipper_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 20
+        }
+      },
+      "090": {
+        "image": "quipper_px_r090.png",
+        "anchor": {
+          "x": 13,
+          "y": 23
+        }
+      }
+    }
+  },
+  {
+    "id": "swarm-of-quippers",
+    "name": "Enjambre de pirañas",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "swarm-of-quippers_px_r000.png",
+    "anchor": {
+      "x": 21,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "swarm-of-quippers_px_r135.png",
+        "anchor": {
+          "x": 21,
+          "y": 40
+        }
+      },
+      "180": {
+        "image": "swarm-of-quippers_px_r180.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "swarm-of-quippers_px_r225.png",
+        "anchor": {
+          "x": 23,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "swarm-of-quippers_px_r270.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      },
+      "315": {
+        "image": "swarm-of-quippers_px_r315.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "swarm-of-quippers_px_r000.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "swarm-of-quippers_px_r045.png",
+        "anchor": {
+          "x": 21,
+          "y": 32
+        }
+      },
+      "090": {
+        "image": "swarm-of-quippers_px_r090.png",
+        "anchor": {
+          "x": 21,
+          "y": 36
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-raider",
+    "name": "Bucanero",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-raider_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-raider_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "pirate-raider_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "pirate-raider_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "pirate-raider_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "pirate-raider_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "pirate-raider_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "pirate-raider_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "090": {
+        "image": "pirate-raider_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-spy",
+    "name": "Espía pirata",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-spy_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-spy_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "pirate-spy_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "pirate-spy_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 33
+        }
+      },
+      "270": {
+        "image": "pirate-spy_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 32
+        }
+      },
+      "315": {
+        "image": "pirate-spy_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "pirate-spy_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "pirate-spy_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "090": {
+        "image": "pirate-spy_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-officer",
+    "name": "Oficial corsario",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-officer_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-officer_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "pirate-officer_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "pirate-officer_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "pirate-officer_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "pirate-officer_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "pirate-officer_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "pirate-officer_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "090": {
+        "image": "pirate-officer_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-captain",
+    "name": "Capitana Vex",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-captain_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-captain_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      },
+      "180": {
+        "image": "pirate-captain_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "pirate-captain_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 49
+        }
+      },
+      "270": {
+        "image": "pirate-captain_px_r270.png",
+        "anchor": {
+          "x": 27,
+          "y": 56
+        }
+      },
+      "315": {
+        "image": "pirate-captain_px_r315.png",
+        "anchor": {
+          "x": 28,
+          "y": 55
+        }
+      },
+      "000": {
+        "image": "pirate-captain_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "pirate-captain_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "pirate-captain_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 53
+        }
+      }
+    }
+  },
+  {
+    "id": "storm-mage",
+    "name": "Navegante de tormenta",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "storm-mage_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 45
+    },
+    "rotations": {
+      "135": {
+        "image": "storm-mage_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      },
+      "180": {
+        "image": "storm-mage_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 45
+        }
+      },
+      "225": {
+        "image": "storm-mage_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 48
+        }
+      },
+      "270": {
+        "image": "storm-mage_px_r270.png",
+        "anchor": {
+          "x": 24,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "storm-mage_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "storm-mage_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "045": {
+        "image": "storm-mage_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      },
+      "090": {
+        "image": "storm-mage_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 59
+        }
+      }
+    }
+  },
+  {
+    "id": "river-troll",
+    "name": "Trol de río",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "river-troll_px_r000.png",
+    "anchor": {
+      "x": 40,
+      "y": 66
+    },
+    "rotations": {
+      "135": {
+        "image": "river-troll_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 77
+        }
+      },
+      "180": {
+        "image": "river-troll_px_r180.png",
+        "anchor": {
+          "x": 44,
+          "y": 77
+        }
+      },
+      "225": {
+        "image": "river-troll_px_r225.png",
+        "anchor": {
+          "x": 48,
+          "y": 73
+        }
+      },
+      "270": {
+        "image": "river-troll_px_r270.png",
+        "anchor": {
+          "x": 46,
+          "y": 70
+        }
+      },
+      "315": {
+        "image": "river-troll_px_r315.png",
+        "anchor": {
+          "x": 51,
+          "y": 64
+        }
+      },
+      "000": {
+        "image": "river-troll_px_r000.png",
+        "anchor": {
+          "x": 40,
+          "y": 66
+        }
+      },
+      "045": {
+        "image": "river-troll_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 70
+        }
+      },
+      "090": {
+        "image": "river-troll_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 73
+        }
+      }
+    }
+  },
+  {
+    "id": "npc-elena",
+    "name": "Dama Isolde",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "npc-elena_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "npc-elena_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "npc-elena_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "npc-elena_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "npc-elena_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "315": {
+        "image": "npc-elena_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "npc-elena_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "npc-elena_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "npc-elena_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "npc-mira",
+    "name": "Capitana Mira",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "npc-mira_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "npc-mira_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "180": {
+        "image": "npc-mira_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "npc-mira_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "npc-mira_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "315": {
+        "image": "npc-mira_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "npc-mira_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "npc-mira_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "npc-mira_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
   }
 ]

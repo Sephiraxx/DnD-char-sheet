@@ -357,3 +357,61 @@ test('batch 07 passes static inspection, renders green-flames deterministically 
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes(`'./board-pixel-props-07.js'`));
 });
+
+test('batch 08 passes static inspection, renders pirate ship props deterministically, and is wired everywhere', () => {
+  const batchPath = path.join(ROOT, 'board-pixel-props-08.js');
+  const staticCheck = inspect([batchPath]);
+  assert.deepEqual(staticCheck.errors, []);
+  assert.deepEqual(staticCheck.batches[0].ids, ['sealed-chest', 'river-chain', 'boarding-plank']);
+
+  const { A, P, g } = setup();
+  vm.runInContext(fs.readFileSync(batchPath, 'utf8'), g);
+  assert.equal(P.get('sealed-chest').flat, false);
+  assert.equal(P.get('river-chain').flat, true);
+  assert.equal(P.get('boarding-plank').flat, true);
+
+  const sealColors = [
+    [46, 134, 193],
+    [102, 194, 240],
+    [207, 244, 255],
+  ];
+  for (const id of ['sealed-chest', 'river-chain', 'boarding-plank']) {
+    assert.equal(A.has(id), true, id);
+    const isFlat = P.get(id).flat;
+    for (const rot of [0, 1, 2, 3]) {
+      const a = A.render(id, rot),
+        b = A.render(id, rot);
+      assert.deepEqual(a, b, `${id} rot ${rot}`);
+      assert.deepEqual([a.width, a.height], [38, 38], `${id} rot ${rot}`);
+      assert.ok(
+        a.data.some((v, i) => i % 4 === 3 && v),
+        `${id} rot ${rot} non-empty`,
+      );
+      assert.ok(
+        a.data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255),
+        `${id} rot ${rot} binary alpha`,
+      );
+      let hasShadow = false;
+      const seenSeal = sealColors.map(() => false);
+      for (let i = 0; i < a.data.length; i += 4) {
+        if (a.data[i + 3] !== 255) continue;
+        if (a.data[i] === 52 && a.data[i + 1] === 53 && a.data[i + 2] === 46) hasShadow = true;
+        if (id === 'sealed-chest') {
+          sealColors.forEach(([r, gr, bl], idx) => {
+            if (a.data[i] === r && a.data[i + 1] === gr && a.data[i + 2] === bl) seenSeal[idx] = true;
+          });
+        }
+      }
+      assert.equal(hasShadow, !isFlat, `${id} rot ${rot} shadow expectation`);
+      if (id === 'sealed-chest') assert.ok(seenSeal.every(Boolean), `sealed-chest rot ${rot} blue seal tones`);
+    }
+  }
+
+  for (const file of ['board.html', 'dm.html', 'board-player.js']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.ok(src.indexOf('board-pixel-props-07.js') < src.indexOf('board-pixel-props-08.js'), file);
+    assert.ok(src.indexOf('board-pixel-props-08.js') < src.indexOf('board.js'), file);
+  }
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.indexOf(`'./board-pixel-props-07.js'`) < sw.indexOf(`'./board-pixel-props-08.js'`));
+});

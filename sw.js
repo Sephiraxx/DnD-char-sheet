@@ -1,6 +1,6 @@
 const PREFIX = 'darien:' + self.registration.scope + ':';
 // BUILD es un resumen del contenido de FILES: lo escribe `npm run stamp` y los tests fallan si quedó viejo.
-const BUILD = '9d123a269f46';
+const BUILD = '4354740eb419';
 const CACHE = PREFIX + BUILD;
 const FILES = [
   './',
@@ -36,6 +36,20 @@ const FILES = [
   './monster-miniatures-families-3.js',
   './monster-miniatures-families-5.js',
   './monster-miniatures-families-4.js',
+  './monster-miniatures-srd-1.js',
+  './monster-miniatures-srd-2.js',
+  './monster-miniatures-srd-3.js',
+  './monster-miniatures-srd-4.js',
+  './monster-miniatures-srd-5.js',
+  './monster-miniatures-srd-6.js',
+  './monster-miniatures-srd-7.js',
+  './monster-miniatures-srd-8.js',
+  './monster-miniatures-srd-9.js',
+  './monster-miniatures-srd-10.js',
+  './monster-miniatures-srd-11.js',
+  './monster-miniatures-pirates-1.js',
+  './monster-miniatures-pirates-2.js',
+  './monster-miniatures-pirates-3.js',
   './creature-miniatures.js',
   './miniature-ancestries.js',
   './miniature-wardrobe.js',
@@ -351,6 +365,7 @@ const OFFLINE_FILES = [
   './board-pixel-props-05.js',
   './board-pixel-props-06.js',
   './board-pixel-props-07.js',
+  './board-pixel-props-08.js',
   './board-gen.js',
   './sigils.js',
   './board.css',
