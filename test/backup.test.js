@@ -5,6 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+// Columnas «alias:data->>campo» de un select, como las devuelve PostgREST (texto o null).
+function withAliases(row, cols = '') {
+  for (const [, alias, field] of String(cols).matchAll(/(\w+):data->>(\w+)/g)) {
+    const value = row.data?.[field];
+    row[alias] = value == null ? null : String(value);
+  }
+  return row;
+}
 // Supabase falso para la tabla de copias: upsert, select, eq, order y delete (cada consulta se puede esperar).
 function fakeSupabase(db) {
   const from = table => {
@@ -32,13 +40,13 @@ function fakeSupabase(db) {
         db[table] = all.filter(r => !match(r));
         return null;
       }
-      return all.filter(match).map(r => ({ ...r }));
+      return all.filter(match).map(r => withAliases({ ...r }, q.cols));
     };
     const api = {
       upsert: (rows, opts) => ((q.op = 'upsert'), (q.rows = rows), (q.ignoreDuplicates = opts.ignoreDuplicates), api),
       update: patch => ((q.op = 'update'), (q.patch = patch), api),
       delete: () => ((q.op = 'delete'), api),
-      select: () => api,
+      select: cols => ((q.cols = cols), api),
       order: () => api,
       eq: (k, v) => (q.filters.push([k, v]), api),
       maybeSingle: async () => ({ data: run()[0] || null, error: null }),
@@ -165,4 +173,51 @@ test('al reabrir se encolan cambios pendientes aunque ya exista una copia', asyn
   assert.equal(await g.Cloud.flushBackups(), 1);
   assert.equal(db.backups[0].data.hp, 5);
   assert.equal(g.Cloud.copyState('dnd-character-one').pending, false);
+});
+
+test('las copias de PNJ de la mesa no son fichas propias: no se listan ni se respaldan, y Cloud.restore las encuentra', async () => {
+  const s = load().Rules.validate(fixture('wizard-3.json'));
+  const at = '2026-01-01T00:00:00Z';
+  const mira = { ...s, name: 'Capitana Mira', friendlyNpc: true };
+  const db = {
+    // Copia vieja de un PNJ subida antes de este cambio: queda en el servidor, pero no se lista.
+    backups: [{ local_id: 'pnj-viejo', name: 'Capitana Mira', data: mira, updated_at: at }],
+    characters: [
+      { id: 'pc-1', owner_id: 'u1', name: 'Lyra', data: s, campaigns: { name: 'Mesa', code: 'ABC123' } },
+      { id: 'pnj-1', owner_id: 'u1', name: 'Capitana Mira', data: mira, campaigns: { name: 'Mesa', code: 'ABC123' } },
+    ],
+  };
+  const g = setup(db);
+  g.localStorage.setItem('dnd-cloud-auth', '{}');
+  const pc = g.CharacterStorage.add(s);
+  const row = (id, data) => ({
+    id,
+    name: data.name,
+    data: g.Rules.validate(structuredClone(data)),
+    campaign_id: 'mesa-1',
+    campaigns: { name: 'Mesa', code: 'ABC123' },
+    updated_at: at,
+  });
+  const ally = g.Cloud.restore(row('pnj-1', mira));
+  const enemy = g.Cloud.restore(row('pnj-2', { ...s, name: 'Bandido', enemyNpc: true }));
+  assert.equal(ally, 'pnj-1');
+  assert.deepEqual([...g.CharacterStorage.list().map(x => x.id)], [pc, ally, enemy]);
+  assert.deepEqual([...g.CharacterStorage.ownList().map(x => x.id)], [pc]);
+  // El dock vuelve a usar la misma copia: no crea otra.
+  assert.equal(g.Cloud.restore(row('pnj-1', mira)), ally);
+  assert.equal(g.Cloud.restore(row('pnj-2', { ...s, name: 'Bandido', enemyNpc: true })), enemy);
+  assert.equal(g.CharacterStorage.list().length, 3);
+
+  g.Cloud.backup('dnd-character-' + ally, mira);
+  assert.equal(g.Cloud.copyState('dnd-character-' + ally).pending, false, 'el PNJ no queda pendiente de copia');
+  assert.equal(await g.Cloud.flushBackups(), 0);
+  assert.equal(await g.Cloud.backupAll(), 1);
+  g.Cloud.backupMissing();
+  await g.Cloud.flushBackups();
+  const sync = await g.Cloud.syncBackups();
+  assert.deepEqual([sync.up.length, sync.down.length, sync.conflicts.length, sync.same], [0, 0, 0, 1]);
+  assert.deepEqual(db.backups.map(r => r.local_id).sort(), [pc, 'pnj-viejo'].sort());
+  assert.deepEqual([...(await g.Cloud.backups()).map(r => r.local_id)], [pc]);
+  assert.equal(db.backups.length, 2, 'no se borra nada en el servidor');
+  assert.deepEqual([...(await g.Cloud.myCharacters()).map(r => r.id)], ['pc-1']);
 });

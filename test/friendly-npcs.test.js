@@ -47,6 +47,30 @@ test('a DM control URL selects only its NPC and preserves the active player shee
   assert.equal(pcs.activeKey(), 'dnd-character-' + pc);
 });
 
+test('without ?aliado, the active sheet is never a PNJ copy and PNJ copies stay out of the own list', () => {
+  const g = load([...LOGIC, 'friendly-npcs.js']);
+  g.URLSearchParams = URLSearchParams;
+  const pcs = g.CharacterStorage;
+  const npc = pcs.add(g.FriendlyNPC.create(input, []));
+  const enemy = pcs.add(g.FriendlyNPC.create({ ...input, enemy: true }, []));
+  assert.equal(pcs.activeKey(), null);
+  g.localStorage.setItem('dnd-party-active-v1', npc);
+  assert.equal(pcs.activeKey(), null);
+  const pc = pcs.add(fixture('wizard-3.json'));
+  assert.equal(pcs.activeKey(), 'dnd-character-' + pc);
+  assert.deepEqual([...pcs.list().map(x => x.id)], [npc, enemy, pc]);
+  assert.deepEqual([...pcs.ownList().map(x => x.id)], [pc]);
+  g.location.search = '?aliado=' + enemy;
+  assert.equal(pcs.activeKey(), 'dnd-character-' + enemy);
+  g.location.search = '';
+  // Borrar la única ficha propia no deja abierta una copia de PNJ.
+  g.localStorage.setItem('dnd-party-active-v1', pc);
+  pcs.removeActive();
+  assert.equal(g.localStorage.getItem('dnd-party-active-v1'), null);
+  assert.equal(pcs.activeKey(), null);
+  assert.deepEqual([...pcs.list().map(x => x.id)], [npc, enemy]);
+});
+
 test('a PNJ shares its creature choice, while character figures keep their own board appearance', () => {
   const g = load([...LOGIC, 'friendly-npcs.js', 'party-view.js', 'board-core.js']);
   const choice = { model: 'dragon-red', form: 'adult' };

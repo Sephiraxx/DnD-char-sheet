@@ -51,7 +51,7 @@ const AccountUI = (() => {
       return '<div class="cloud-backup"><h3>Copia en la nube</h3><p class="small muted">Todavía no está disponible: falta actualizar la base de datos (migración 007).</p></div>';
     const here = localIds(),
       times = Cloud.backupTimes(),
-      mine = CharacterStorage.list(),
+      mine = CharacterStorage.ownList(),
       copied = mine.filter(x => times[x.id]).length,
       tableIds = new Set(rows.map(r => r.id)),
       away = list.filter(r => !here.has(r.local_id) && !tableIds.has(r.table_character_id));
@@ -87,7 +87,7 @@ const AccountUI = (() => {
 
   // Cuenta nueva: guarda todas las fichas de este dispositivo en ella, sin necesidad de una mesa.
   const fichas = () => {
-    const n = CharacterStorage.list().length;
+    const n = CharacterStorage.ownList().length;
     return n === 1
       ? 'tu ficha de este dispositivo queda vinculada'
       : n
@@ -126,7 +126,7 @@ const AccountUI = (() => {
     // Acceso anónimo (por ejemplo, salió de la mesa): crear la cuenta sobre ese acceso.
     if (me?.is_anonymous) return accountHtml(me);
     // Con fichas en este dispositivo, lo primero es ofrecer crear la cuenta; sin fichas, entrar.
-    return CharacterStorage.list().length
+    return CharacterStorage.ownList().length
       ? `${createBlock()}<details class="rest-fold"><summary>Ya tengo cuenta</summary>${loginBlock('Entrá con tu email y contraseña.')}</details>`
       : `${loginBlock('Entrá con el email y la contraseña de tu cuenta.')}<details class="rest-fold"><summary>No tengo cuenta: crear una</summary>${createBlock()}</details>`;
   }
@@ -135,7 +135,7 @@ const AccountUI = (() => {
     return `<section class="ui-section rest-compact"><h3>Dispositivos</h3><ul class="ui-action-list rest-rows"><li class="ui-action-row"><div class="ui-action-name">${UIIcons.html('tv')} Este dispositivo<small>${me && !me.is_anonymous ? 'Acceso con email' : me ? 'Acceso guardado en este navegador' : 'Sin una sesión iniciada'}</small></div></li></ul></section>`;
   }
   function localBackupHtml() {
-    const n = CharacterStorage.list().length;
+    const n = CharacterStorage.ownList().length;
     return `<section class="ui-section rest-compact rest-account-copies"><h3>Copia de tus personajes</h3><p class="rest-meta">${n ? `${n} ${n === 1 ? 'ficha disponible' : 'fichas disponibles'} para exportar.` : 'Todavía no hay fichas para exportar.'} Podés importar una copia en formato JSON.</p>
       <div class="rest-cluster">${
         typeof PartyUI === 'undefined'
@@ -159,7 +159,7 @@ const AccountUI = (() => {
       const access = kind === 'restore' ? await restoreHtml(me) : accountHtml(me);
       const email = me && !me.is_anonymous;
       const backup =
-        me && (kind !== 'restore' || !email || clouds === null || clouds.length || CharacterStorage.list().length)
+        me && (kind !== 'restore' || !email || clouds === null || clouds.length || CharacterStorage.ownList().length)
           ? backupHtml(clouds, kind === 'restore' && Boolean(email))
           : '';
       box.innerHTML = `<div class="rest-columns rest-account-columns"><div class="rest-stack"><section class="ui-card rest-card rest-stack"><h3>Acceso</h3>${access}</section>${deviceHtml(me)}</div><div class="rest-stack">${localBackupHtml()}${backup}</div></div>`;

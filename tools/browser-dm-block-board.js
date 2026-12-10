@@ -437,6 +437,24 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       await page.mouse.click(box.x + at.x, box.y + at.y);
     };
 
+    // Acciones del dock: la ficha del PNJ carga con el aviso «solo el diálogo» y su contenido no se ve.
+    const dialogOnlyState = async (frame, sheet) => ({
+      flag: await frame.evaluate(
+        () =>
+          document.body.classList.contains('sheet-dialog-only') &&
+          new URLSearchParams(location.search).get('solo') === 'dialogo',
+      ),
+      sheetVisible: await sheet.locator('.workspace').isVisible(),
+      panelOnly: await dmPage
+        .locator('#dm-ally-control')
+        .evaluate(
+          panel =>
+            panel.classList.contains('dm-ally-dialog-only') &&
+            getComputedStyle(panel.querySelector('.ui-dialog-head')).display === 'none',
+        ),
+    });
+    const dialogOnlyShown = st => st.flag && !st.sheetVisible && st.panelOnly;
+
     // 1. Reproducción: desde Controlar (iframe), lanzar Orden imperiosa sobre Lyra emite spell-fx y ambos tableros la dibujan.
     await tapCell(dmPage, dmPage, 5, 4);
     // El panel de la mesa empieza plegado: el DM lo abre con su pestaña.
@@ -527,17 +545,20 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       spent: state.extraResources.find(r => r.id === 'block-spell-2')?.spent,
       log: state.log.slice(0, 4).map(x => x.text),
     }));
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    const castSolo = await dialogOnlyState(frame, sheet);
+    // Al cerrar el resultado del conjuro, se cierra el panel.
+    await sheet.getByRole('button', { name: 'Cerrar resultado' }).click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
     await dmPage.waitForFunction(() => document.querySelector('#board-dock')?.innerText.includes('3/día · quedan 1'));
     check(
       'Dock del DM: lanzar Orden imperiosa gasta un uso de 3/día en la ficha y anima en ambos tableros',
       cambionAfterCast.spent === 2 &&
+        dialogOnlyShown(castSolo) &&
         cambionAfterCast.log.some(t => /Orden imperiosa/.test(t)) &&
         boardMessages.some(m => m.msg.t === 'spell-fx' && m.msg.cast?.id === 'command') &&
         (await dmPage.evaluate(() => window.__drawnSpells.includes('command'))) &&
         (await playerPage.evaluate(() => window.__drawnSpells.includes('command'))),
-      JSON.stringify(cambionAfterCast),
+      JSON.stringify({ cambionAfterCast, castSolo }),
     );
 
     // 4. Atacar desde el dock abre el diálogo de ataque de la ficha con el objetivo elegido en el mapa.
@@ -567,8 +588,14 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       atkTitle.includes('Atacar con Fire Ray') && atkTarget === 'pc-1',
       JSON.stringify({ atkTitle, atkTarget }),
     );
+    const atkSolo = await dialogOnlyState(frame, sheet);
+    check(
+      'Dock del DM: Atacar con un enemigo muestra solo el diálogo de ataque, no la ficha del PNJ',
+      dialogOnlyShown(atkSolo) && (await atkModal.isVisible()),
+      JSON.stringify(atkSolo),
+    );
+    // Al cerrar el diálogo de la acción, se cierra el panel.
     await frame.evaluate(() => document.getElementById('modal').close());
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
 
     // 5. Acción con salvación desde el dock (Soplo de brasa) muestra "Pedir salvación" y abre el apuntado.
@@ -586,7 +613,7 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       (await offTurn.innerText()).trim().length > 0,
       await offTurn.innerText(),
     );
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    await breathSheet.getByRole('button', { name: 'Cerrar conjuros' }).click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
     // En su turno, el mismo botón abre el apuntado.
     partyStore.encounter.round = 4;
@@ -608,7 +635,7 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       'Dock del DM: acción con salvación muestra Pedir salvación y abre su apuntado en el tablero',
       saveLabel === 'Pedir salvación' && (await breathSheet.locator('#board-casting .bc-aim').isVisible()),
     );
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    await breathSheet.locator('#board-casting .bc-actions [data-bc=close]').click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
 
     // 6. Monstruo sin ficha: el dock arma su bloque del catálogo, sin «Controlar», y lanza apuntando en el mapa.
@@ -699,8 +726,13 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
         !allyTargetOptions.includes('pc-1'),
       JSON.stringify({ allyAtkTitle, allyAtkTarget, allyTargetOptions }),
     );
+    const allySolo = await dialogOnlyState(allyFrame, allySheet);
+    check(
+      'Dock del DM: Atacar con un PNJ aliado muestra solo el diálogo de ataque, no su ficha',
+      dialogOnlyShown(allySolo) && (await allyAtkModal.isVisible()),
+      JSON.stringify(allySolo),
+    );
     await allyFrame.evaluate(() => document.getElementById('modal').close());
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
 
     // 8. Mismo PNJ aliado con bloque FUERA de iniciativa: muestra ataques, Sumar a iniciativa y sin Controlar, y ataca al enemigo elegido.
@@ -753,8 +785,39 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       JSON.stringify({ freeAllyAtkTitle, freeAllyAtkTarget, freeAllyTargetOptions }),
     );
     await allyFrame.evaluate(() => document.getElementById('modal').close());
-    await dmPage.locator('#dm-ally-control [data-close]').first().click();
     await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
+
+    // 9. Las copias de los PNJ quedan en el dispositivo del DM para el dock, pero no son personajes suyos.
+    const dmSheets = await dmContext.newPage();
+    watch(dmSheets, 'DM fichas');
+    try {
+      await dmSheets.goto(`${base}app.html`);
+      await dmSheets.waitForFunction(() => typeof PartyUI !== 'undefined' && Boolean(document.querySelector('#main')));
+      const stored = await dmSheets.evaluate(() => ({
+        all: CharacterStorage.list().map(x => x.name),
+        own: CharacterStorage.ownList().map(x => x.name),
+        active: CharacterStorage.activeKey(),
+      }));
+      await dmSheets.evaluate(() => PartyUI.list());
+      const listModal = dmSheets.locator('#modal');
+      await listModal.waitFor({ state: 'visible' });
+      const listText = await listModal.innerText();
+      // «Mis personajes» del inicio (la mesa del DM, «Cripta del Cambion», puede figurar en otra sección).
+      const homeText = (await dmSheets.locator('#home-characters').count())
+        ? await dmSheets.locator('#home-characters').innerText()
+        : '';
+      const pnjNames = ['Cambion', allyData.name, breathData.name];
+      check(
+        'Dock del DM: los PNJ no aparecen en «Personajes de este dispositivo» aunque su copia siga guardada',
+        listText.includes('Personajes de este dispositivo') &&
+          pnjNames.every(name => stored.all.includes(name)) &&
+          pnjNames.every(name => !stored.own.includes(name) && !listText.includes(name) && !homeText.includes(name)) &&
+          stored.active === null,
+        JSON.stringify({ stored, listText, homeText }),
+      );
+    } finally {
+      await dmSheets.close();
+    }
   } finally {
     await Promise.all([dmContext.close(), playerContext.close()]);
   }
