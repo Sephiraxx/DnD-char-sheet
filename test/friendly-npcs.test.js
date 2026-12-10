@@ -97,3 +97,23 @@ test('a PNJ shares its creature choice, while character figures keep their own b
   assert.equal(g.PartyView.boardSummary({ summary: publicOldAlly }).miniature.race, 'kobold');
   assert.equal(g.PartyView.boardSummary({ summary: { ...publicOldAlly, friendlyNpc: false } }).miniature, null);
 });
+
+test('fromBlock with friendly creates an ally sheet with identical stats and no enemyNpc', () => {
+  const g = load([...LOGIC, 'friendly-npcs.js', 'party-view.js', 'board-core.js']);
+  const block = g.Homebrew.blockFor(fixture('stat-block-creature.json'));
+  const enemy = g.FriendlyNPC.fromBlock(block, { name: 'Capitán' });
+  const ally = g.FriendlyNPC.fromBlock(block, { name: 'Capitán', friendly: true });
+  assert.equal(enemy.enemyNpc, true);
+  assert.equal(enemy.friendlyNpc, undefined);
+  assert.equal(ally.friendlyNpc, true);
+  assert.equal(ally.enemyNpc, undefined);
+  assert.equal(ally.hp, enemy.hp);
+  assert.deepEqual(structuredClone(g.Rules.stats(ally)), structuredClone(g.Rules.stats(enemy)));
+  assert.deepEqual(structuredClone(ally.block), structuredClone(enemy.block));
+  const summary = g.PartyView.summarize(ally);
+  assert.equal(summary.friendlyNpc, true);
+  assert.equal(summary.ac, g.PartyView.summarize(enemy).ac);
+  const spec = g.BoardCore.characterTokenSpec({ id: 'ally-1', name: ally.name, data: ally }, { x: 2, y: 3 });
+  assert.notEqual(spec.kind, 'monster');
+  assert.equal(spec.hidden, false);
+});

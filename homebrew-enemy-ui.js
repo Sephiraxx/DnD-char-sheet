@@ -1148,7 +1148,7 @@
     return form;
   }
 
-  function sheetFor(data, campaign, { name, hp, combatSheet } = {}) {
+  function sheetFor(data, campaign, { name, hp, combatSheet, friendly = false } = {}) {
     const block = Homebrew.blockFor(data);
     if (hp != null) block.hp = Math.min(2000, Math.max(1, hp));
     const known = (block.spellcasting?.spells || []).map(s => s.id);
@@ -1156,13 +1156,17 @@
       name,
       campaignSources: campaignSources(campaign),
       homebrew: Homebrew.snapshot({ known }),
+      friendly,
       ...(combatSheet ? { combatSheet } : {}),
     });
   }
 
   async function createSheet(campaign, sheet) {
-    if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
-    const id = await Cloud.createEnemyNpc(campaign, sheet);
+    if (current !== campaign.id) throw Error('Volvé a abrir la mesa de esta criatura.');
+    const created = sheet.friendlyNpc
+      ? await Cloud.createFriendlyNpc(campaign, sheet)
+      : await Cloud.createEnemyNpc(campaign, sheet);
+    const id = typeof created === 'string' ? created : created.id;
     return { id, name: sheet.name, data: sheet };
   }
 
@@ -1198,13 +1202,22 @@
     const form = UIDialog.show(
       'Sumar a ' + data.name,
       `<div class="hb-enemy-panel">
+        <fieldset><legend>Bando</legend>${UIDialog.segment(
+          'side',
+          'Bando',
+          [
+            ['enemy', 'Enemigo'],
+            ['ally', 'Aliado'],
+          ],
+          'enemy',
+        )}</fieldset>
         ${field('Cantidad', number('count', 1, 1, 20, 'required'))}
         <div data-enemy-names></div>
         ${check('hidden', 'Ocultar para los jugadores')}
         ${check('initiative', 'Sumar a la iniciativa', true)}
       </div>`,
       async fd => {
-        if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
+        if (current !== campaign.id) throw Error('Volvé a abrir la mesa de esta criatura.');
         if (!batch) {
           await OfficialContent.ready();
           if (!Homebrew.state.loaded) await Homebrew.load();
@@ -1218,19 +1231,23 @@
             names.some(n => !n || n.length > 100)
           )
             throw Error('Revisá la cantidad y los nombres.');
+          const friendly = fd.get('side') === 'ally';
+          const initiative = !friendly && fd.has('initiative');
+          const hidden = !friendly && fd.has('hidden');
           batch = {
-            initiative: fd.has('initiative'),
-            hidden: fd.has('hidden'),
+            friendly,
+            initiative,
+            hidden,
             rows: names.map(name => ({
               name,
-              sheet: fd.has('initiative') ? null : sheetFor(data, campaign, { name }),
+              sheet: initiative ? null : sheetFor(data, campaign, { name, friendly }),
             })),
           };
           for (const control of form.querySelectorAll('input')) control.disabled = true;
         }
         try {
           for (const item of batch.rows) {
-            if (current !== campaign.id) throw Error('Volvé a abrir la mesa de este enemigo.');
+            if (current !== campaign.id) throw Error('Volvé a abrir la mesa de esta criatura.');
             // A la iniciativa entra como combatiente con su bloque (sin ficha); si no, queda como PNJ guardado.
             if (batch.initiative) item.added ||= await addCombatant(data, item.name, batch.hidden);
             else item.row ||= await createSheet(campaign, item.sheet);
@@ -1242,7 +1259,13 @@
           }
         }
         toast(
-          batch.rows.length === 1 ? 'Enemigo sumado a la mesa.' : `${batch.rows.length} enemigos sumados a la mesa.`,
+          batch.friendly
+            ? batch.rows.length === 1
+              ? 'Aliado sumado a la mesa.'
+              : `${batch.rows.length} aliados sumados a la mesa.`
+            : batch.rows.length === 1
+              ? 'Enemigo sumado a la mesa.'
+              : `${batch.rows.length} enemigos sumados a la mesa.`,
         );
       },
       'Sumar',
@@ -1264,14 +1287,20 @@
             .join('')
         : '';
     }
+    function syncOptions() {
+      const ally = form.elements.side.value === 'ally';
+      form.elements.initiative.disabled = ally;
+      form.elements.hidden.disabled = ally || !form.elements.initiative.checked;
+    }
     form.elements.count.addEventListener('input', render);
-    form.elements.initiative.addEventListener('input', event => {
-      form.elements.hidden.disabled = !event.target.checked;
+    form.addEventListener('change', event => {
+      if (event.target.name === 'side' || event.target.name === 'initiative') syncOptions();
     });
     names.addEventListener('input', event =>
       custom.set([...names.querySelectorAll('input')].indexOf(event.target), event.target.value),
     );
     render();
+    syncOptions();
     return form;
   }
 

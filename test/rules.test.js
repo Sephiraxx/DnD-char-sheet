@@ -106,3 +106,19 @@ test('los conjuros favoritos de la vista compacta se validan', () => {
   assert.throws(() => g.Rules.validate({ ...wizard(), favorites: 'fire-bolt' }));
   assert.throws(() => g.Rules.validate({ ...wizard(), favorites: [42] }));
 });
+
+test('los bloques de estadísticas validan para PNJ aliados o enemigos, nunca ambos ni ninguno', () => {
+  const { LOGIC } = require('./load');
+  const ctx = load([...LOGIC, 'friendly-npcs.js']);
+  const block = ctx.Homebrew.blockFor(fixture('stat-block-creature.json'));
+  const ally = ctx.FriendlyNPC.fromBlock(block, { name: 'Capitán aliado', friendly: true });
+  assert.equal(ally.friendlyNpc, true);
+  assert.equal(ally.enemyNpc, undefined);
+  assert.equal(ctx.Rules.validate(structuredClone(ally)).friendlyNpc, true);
+  assert.throws(() => ctx.Rules.validate({ ...structuredClone(ally), friendlyNpc: undefined }));
+  assert.throws(() => ctx.Rules.validate({ ...structuredClone(ally), friendlyNpc: false, enemyNpc: false }));
+  assert.throws(() => ctx.Rules.validate({ ...structuredClone(ally), enemyNpc: true }));
+  assert.throws(() =>
+    ctx.Rules.validate({ ...structuredClone(ally), combatSheet: { temp: true, monsterId: 'wyrmling' } }),
+  );
+});

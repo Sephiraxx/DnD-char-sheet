@@ -39,6 +39,16 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
       ),
     ),
   );
+  const allyData = JSON.parse(
+    JSON.stringify(
+      Rules.validate(
+        FriendlyNPC.fromBlock(Homebrew.blockFor(breathFixture), {
+          name: 'Capitán aliado',
+          friendly: true,
+        }),
+      ),
+    ),
+  );
 
   const campaignId = 'dm-block-board';
   const mapId = 'cripta';
@@ -50,6 +60,7 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
     updated_at: now,
     data: { ...structuredClone(pcFixture), name: 'Lyra' },
   };
+  const allyRow = { id: 'ally-1', owner_id: 'dm', name: allyData.name, updated_at: now, data: allyData };
   const cambionRow = { id: 'cambion-1', owner_id: 'dm', name: 'Cambion', updated_at: now, data: cambionData };
   const breathRow = { id: 'breath-1', owner_id: 'dm', name: breathData.name, updated_at: now, data: breathData };
 
@@ -58,11 +69,20 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
 
   const partyStore = {
     campaign: { id: campaignId, name: 'Cripta del Cambion', code: 'CAMBIO', dm_id: 'dm', settings: {} },
-    characters: [pcRow],
+    characters: [pcRow, allyRow],
     enemyNpcs: [cambionRow, breathRow],
     members: [{ user_id: 'p1', display_name: 'Sofía' }],
     combatants: [
       { id: 'pc-1', character_id: 'pc-1', kind: 'pc', name: 'Lyra', init: 18, status: 'ileso', conditions: [] },
+      {
+        id: 'ally-1',
+        character_id: 'ally-1',
+        kind: 'pc',
+        name: allyData.name,
+        init: 15,
+        status: 'ileso',
+        conditions: [],
+      },
       {
         id: 'cambion-1',
         character_id: 'cambion-1',
@@ -170,6 +190,17 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
         name: breathData.name,
         x: 9,
         y: 4,
+        size: 1,
+      },
+      {
+        id: 'tok-ally',
+        map_id: mapId,
+        kind: 'pc',
+        character_id: 'ally-1',
+        combatant_id: null,
+        name: allyData.name,
+        x: 4,
+        y: 7,
         size: 1,
       },
     ],
@@ -623,6 +654,107 @@ module.exports = async function dmBlockBoard(browser, base, check, errors) {
     await dmPage.evaluate(() => document.getElementById('modal').close());
     await dmPage.waitForFunction(() => document.querySelector('#board-dock')?.innerText.includes('3/día · quedan 2'));
     check('Monstruo sin ficha: el dock muestra el uso gastado', true);
+
+    // 7. PNJ aliado con bloque de estadísticas en iniciativa: muestra sus ataques en el dock y ataca a un enemigo del encuentro.
+    partyStore.encounter.current_id = 'ally-1';
+    partyStore.encounter.round = 5;
+    partyStore.encounter.updated_at = new Date().toISOString();
+    await emitChange('encounters', { eventType: 'UPDATE', new: structuredClone(partyStore.encounter) });
+    await tapCell(dmPage, dmPage, 0, 0);
+    await tapCell(dmPage, dmPage, 4, 7);
+    await dmPage.waitForFunction(() => document.querySelector('#board-dock')?.innerText.includes('Capitán aliado'));
+    const allyDockText = await dock.innerText();
+    const allyAttackCount = await dock.locator('[data-action=sheet-attack]').count();
+    const allyControlCount = await dock.locator('[data-action=npc-control]').count();
+    check(
+      'Dock del DM: PNJ aliado con bloque en iniciativa muestra sus PG, CA, ataques y acciones sin Controlar',
+      allyDockText.includes('Capitán aliado') &&
+        allyDockText.includes('PG 45/45') &&
+        allyDockText.includes('CA 14') &&
+        allyDockText.includes('Garra') &&
+        allyDockText.includes('Púa') &&
+        allyDockText.includes('Soplo de brasa') &&
+        allyAttackCount >= 2 &&
+        allyControlCount === 0,
+      JSON.stringify({ allyAttackCount, allyControlCount, allyDockText }),
+    );
+    await tapCell(dmPage, dmPage, 2, 7);
+    await dmPage.waitForFunction(() => Board._state().target === 'tok-cambion-rt');
+    await dock.locator('[data-action=sheet-attack][data-attack=block-attack-0]').click();
+    const allyFrame = await (await dmPage.locator('#dm-ally-control iframe').elementHandle()).contentFrame();
+    const allySheet = dmPage.locator('#dm-ally-control iframe').contentFrame();
+    const allyAtkModal = allySheet.locator('#modal');
+    await allyAtkModal.waitFor({ state: 'visible' });
+    const allyAtkTitle = await allyAtkModal.locator('#dialog-title').innerText();
+    const allyAtkTarget = await allyAtkModal.locator('select[name=target]').inputValue();
+    const allyTargetOptions = await allyAtkModal
+      .locator('select[name=target] option')
+      .evaluateAll(opts => opts.map(o => o.value).filter(Boolean));
+    check(
+      'Dock del DM: Atacar desde un aliado con bloque abre el diálogo con un enemigo del encuentro como objetivo',
+      allyAtkTitle.includes('Atacar con Garra') &&
+        allyAtkTarget === 'cambion-rt' &&
+        allyTargetOptions.includes('cambion-rt') &&
+        allyTargetOptions.includes('cambion-1') &&
+        !allyTargetOptions.includes('pc-1'),
+      JSON.stringify({ allyAtkTitle, allyAtkTarget, allyTargetOptions }),
+    );
+    await allyFrame.evaluate(() => document.getElementById('modal').close());
+    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
+
+    // 8. Mismo PNJ aliado con bloque FUERA de iniciativa: muestra ataques, Sumar a iniciativa y sin Controlar, y ataca al enemigo elegido.
+    partyStore.combatants = partyStore.combatants.filter(c => c.id !== 'ally-1');
+    partyStore.encounter.current_id = 'cambion-1';
+    partyStore.encounter.round = 6;
+    partyStore.encounter.updated_at = new Date().toISOString();
+    await emitChange('combatants', { eventType: 'DELETE', old: { id: 'ally-1' } });
+    await emitChange('encounters', { eventType: 'UPDATE', new: structuredClone(partyStore.encounter) });
+    await tapCell(dmPage, dmPage, 0, 0);
+    await tapCell(dmPage, dmPage, 4, 7);
+    await dmPage.waitForFunction(
+      () =>
+        document.querySelector('#board-dock [data-action=npc-init]') &&
+        document.querySelector('#board-dock')?.innerText.includes('Capitán aliado'),
+    );
+    const freeAllyDockText = await dock.innerText();
+    const freeAllyAttackCount = await dock.locator('[data-action=sheet-attack]').count();
+    const freeAllyInitCount = await dock.locator('[data-action=npc-init]').count();
+    const freeAllyControlCount = await dock.locator('[data-action=npc-control]').count();
+    check(
+      'Dock del DM: PNJ aliado con bloque fuera de iniciativa muestra ataques, Sumar a iniciativa y sin Controlar',
+      freeAllyDockText.includes('Capitán aliado') &&
+        freeAllyDockText.includes('PG 45/45') &&
+        freeAllyDockText.includes('CA 14') &&
+        freeAllyDockText.includes('Garra') &&
+        freeAllyDockText.includes('Púa') &&
+        freeAllyDockText.includes('Soplo de brasa') &&
+        freeAllyAttackCount >= 2 &&
+        freeAllyInitCount === 1 &&
+        freeAllyControlCount === 0,
+      JSON.stringify({ freeAllyAttackCount, freeAllyInitCount, freeAllyControlCount, freeAllyDockText }),
+    );
+    await tapCell(dmPage, dmPage, 5, 4);
+    await dmPage.waitForFunction(() => Board._state().target === 'tok-cambion');
+    await dock.locator('[data-action=sheet-attack][data-attack=block-attack-1]').click();
+    await allyAtkModal.waitFor({ state: 'visible' });
+    const freeAllyAtkTitle = await allyAtkModal.locator('#dialog-title').innerText();
+    const freeAllyAtkTarget = await allyAtkModal.locator('select[name=target]').inputValue();
+    const freeAllyTargetOptions = await allyAtkModal
+      .locator('select[name=target] option')
+      .evaluateAll(opts => opts.map(o => o.value).filter(Boolean));
+    check(
+      'Dock del DM: Atacar desde un aliado con bloque fuera de iniciativa abre el diálogo con el enemigo elegido como objetivo',
+      freeAllyAtkTitle.includes('Atacar con Púa') &&
+        freeAllyAtkTarget === 'cambion-1' &&
+        freeAllyTargetOptions.includes('cambion-1') &&
+        freeAllyTargetOptions.includes('cambion-rt') &&
+        !freeAllyTargetOptions.includes('pc-1'),
+      JSON.stringify({ freeAllyAtkTitle, freeAllyAtkTarget, freeAllyTargetOptions }),
+    );
+    await allyFrame.evaluate(() => document.getElementById('modal').close());
+    await dmPage.locator('#dm-ally-control [data-close]').first().click();
+    await dmPage.locator('#dm-ally-control').waitFor({ state: 'hidden' });
   } finally {
     await Promise.all([dmContext.close(), playerContext.close()]);
   }

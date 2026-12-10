@@ -1013,6 +1013,93 @@ test('dmBlockDockModel resume ataques, salvaciones y conjuros de una ficha con b
   assert.equal(noSlotsModel.spells.find(s => s.id === 'magic-missile').disabled, true);
 });
 
+test('dmSheetDockPolicy y boardPick del DM distinguen aliados con bloque dentro y fuera de iniciativa', () => {
+  const allyWithBlock = { friendlyNpc: true, block: { attacks: [] } };
+  const enemyWithBlock = { enemyNpc: true, block: { attacks: [] } };
+  const allyClass = { friendlyNpc: true };
+  const enemyClass = { enemyNpc: true };
+
+  assert.deepEqual(B.dmSheetDockPolicy(allyWithBlock, { inInitiative: false }), {
+    showBlock: true,
+    showControl: false,
+    showAddInit: true,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(allyWithBlock, { inInitiative: true }), {
+    showBlock: true,
+    showControl: false,
+    showAddInit: false,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(enemyWithBlock, { inInitiative: false }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: true,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(enemyWithBlock, { inInitiative: true }), {
+    showBlock: true,
+    showControl: true,
+    showAddInit: false,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(allyClass, { inInitiative: false }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: true,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(allyClass, { inInitiative: true }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: false,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(enemyClass, { inInitiative: false }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: true,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(enemyClass, { inInitiative: true }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: false,
+  });
+  assert.deepEqual(B.dmSheetDockPolicy(null, { inInitiative: false }), {
+    showBlock: false,
+    showControl: true,
+    showAddInit: true,
+  });
+
+  const ctx = {
+    actor: { id: 'tok-ally', characterId: 'ally-1' },
+    combatantId: 'cambion-rt',
+    characterId: null,
+    name: 'Cambion sin ficha',
+    distance: 10,
+    flank: true,
+    flankWith: 'Lyra',
+    foeAdjacent: false,
+  };
+  const noEntryPick = B.dmBoardPickFor(ctx, null);
+  assert.deepEqual(noEntryPick, {
+    entryId: null,
+    actorCharacterId: 'ally-1',
+    combatantId: 'cambion-rt',
+    characterId: null,
+    name: 'Cambion sin ficha',
+    distance: 10,
+    flank: true,
+    flankWith: 'Lyra',
+    foeAdjacent: false,
+  });
+  assert.equal(B.dmMatchBoardPick(noEntryPick, { characterId: 'ally-1' }), noEntryPick);
+  assert.equal(B.dmMatchBoardPick(noEntryPick, { characterId: 'ally-2' }), null);
+  assert.equal(B.dmMatchBoardPick(noEntryPick, { entryId: 'ally-1' }), null);
+
+  const entryPick = B.dmBoardPickFor(ctx, { id: 'entry-1', characterId: 'ally-1' });
+  assert.equal(entryPick.entryId, 'entry-1');
+  assert.equal(B.dmMatchBoardPick(entryPick, { entryId: 'entry-1' }), entryPick);
+  assert.equal(B.dmMatchBoardPick(entryPick, { entryId: 'entry-2' }), null);
+  assert.equal(B.dmMatchBoardPick(entryPick, { characterId: 'ally-1' }), null);
+  assert.equal(B.dmBoardPickFor({ actor: null }, null), null);
+  assert.equal(B.dmMatchBoardPick(null, { characterId: 'ally-1' }), null);
+});
+
 test('niebla manual desde la vista de la party: bloquea puertas cerradas y trabadas, y abre al abrirlas', () => {
   const grid = B.normGrid({ cols: 9, rows: 5 });
   // Dos salas separadas por un muro en x=4 con puerta cerrada (D) en (4,2) y trabada (L) en (4,4).

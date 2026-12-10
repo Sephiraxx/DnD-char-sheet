@@ -163,10 +163,20 @@ const DmFriendlyUI = (() => {
     return null;
   }
 
+  function prepareUnlinkedAlly(win, id) {
+    if (tracker().entries.some(e => e.characterId === id)) return;
+    const sheetState = win.SheetControl.state();
+    if (sheetState?.friendlyNpc === true && sheetState.block && win.Combat?.data(sheetState).active) {
+      win.Combat.finish(sheetState);
+      delete win.Combat.data(sheetState).tableTurn;
+    }
+  }
+
   async function cast(id, spellId) {
     await control(id);
     const win = await waitForSheet($('#dm-ally-control iframe'), id);
     if (!win) return;
+    prepareUnlinkedAlly(win, id);
     await win.BoardPlayer.openCast(spellId);
   }
 
@@ -174,10 +184,19 @@ const DmFriendlyUI = (() => {
     await control(id);
     const win = await waitForSheet($('#dm-ally-control iframe'), id);
     if (!win) return;
+    prepareUnlinkedAlly(win, id);
     if (win.Board?.isOpen?.()) win.Board.close();
     win.SheetControl.tableUI().setBoardContext(
-      targetContext?.characterId
-        ? { ...targetContext, target: { id: targetContext.characterId, name: targetContext.name || '' } }
+      targetContext?.characterId || targetContext?.combatantId
+        ? {
+            ...targetContext,
+            target: {
+              id: targetContext.characterId || targetContext.combatantId,
+              name: targetContext.name || '',
+              combatantId: targetContext.combatantId || null,
+              characterId: targetContext.characterId || null,
+            },
+          }
         : null,
     );
     try {

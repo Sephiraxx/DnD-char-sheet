@@ -753,7 +753,13 @@
     if (!o || o.schema !== 1 || !int(o.level, 1, 20) || !txt(o.name, 100)) fail();
     for (const flag of ['friendlyNpc', 'enemyNpc']) if (o[flag] !== undefined && typeof o[flag] !== 'boolean') fail();
     if (o.block !== undefined) {
-      if (o.enemyNpc !== true || o.friendlyNpc || !o.block || !Array.isArray(o.customSpells) || !root.Homebrew) fail();
+      if (
+        (o.enemyNpc === true) === (o.friendlyNpc === true) ||
+        !o.block ||
+        !Array.isArray(o.customSpells) ||
+        !root.Homebrew
+      )
+        fail();
       root.Homebrew.validateBlock(o.block, allSpells(o));
     }
     if (o.combatSheet !== undefined) {

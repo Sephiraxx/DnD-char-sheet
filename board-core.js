@@ -2121,6 +2121,44 @@
     };
   }
 
+  /** Decides whether a DM NPC sheet shows the stat-block dock and which footer actions it gets. */
+  function dmSheetDockPolicy(sheet, { inInitiative = false } = {}) {
+    const hasBlock = Boolean(sheet?.block);
+    const isAlly = sheet?.friendlyNpc === true;
+    const showBlock = hasBlock && (inInitiative || isAlly);
+    return {
+      showBlock,
+      showControl: !(isAlly && hasBlock),
+      showAddInit: !inInitiative,
+    };
+  }
+
+  /** Builds the DM boardPick snapshot for the selected actor (with or without a tracker entry). */
+  function dmBoardPickFor(c, entry = null) {
+    const entryId = entry?.id || null;
+    const actorCharacterId = entry?.characterId || c?.actor?.characterId || null;
+    if (!entryId && !actorCharacterId) return null;
+    return {
+      entryId,
+      actorCharacterId,
+      combatantId: c?.combatantId || null,
+      characterId: c?.characterId || null,
+      name: c?.name || '',
+      distance: c?.distance ?? 0,
+      flank: Boolean(c?.flank),
+      flankWith: c?.flankWith || '',
+      foeAdjacent: Boolean(c?.foeAdjacent),
+    };
+  }
+
+  /** Returns boardPick if it belongs to the given tracker entry or character sheet. */
+  function dmMatchBoardPick(boardPick, { entryId = '', characterId = '' } = {}) {
+    if (!boardPick) return null;
+    if (entryId) return boardPick.entryId === entryId ? boardPick : null;
+    if (characterId) return !boardPick.entryId && boardPick.actorCharacterId === characterId ? boardPick : null;
+    return null;
+  }
+
   Object.assign(api, {
     LIGHTS,
     lightFeet,
@@ -2166,6 +2204,9 @@
     dmCombatControls,
     combatPickerModel,
     dmBlockDockModel,
+    dmSheetDockPolicy,
+    dmBoardPickFor,
+    dmMatchBoardPick,
   });
   if (typeof module !== 'undefined') module.exports = api;
   root.BoardCore = api;

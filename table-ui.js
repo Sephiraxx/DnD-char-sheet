@@ -722,6 +722,13 @@ const TableUI = (() => {
     s.dmCommandsApplied = [...new Set([...(s.dmCommandsApplied || []), id])].slice(-500);
   }
 
+  const freeStatBlockAlly = () =>
+    Boolean(
+      state?.friendlyNpc === true &&
+      state.block &&
+      party &&
+      !(party.combatants || []).some(c => c.character_id === link()?.characterId),
+    );
   function recoverTurn(snapshot, announce = false) {
     const enc = snapshot.encounter;
     if (!enc) return;
@@ -745,6 +752,14 @@ const TableUI = (() => {
       p = ev.payload || {};
     if (!l) return;
     const c = Combat.data(state);
+    if (freeStatBlockAlly()) {
+      if (c.active)
+        commit('Fuera de iniciativa', s => {
+          Combat.finish(s);
+          delete Combat.data(s).tableTurn;
+        });
+      return;
+    }
     const at = ev.created_at || '';
     const key = [l.campaignId, ev.kind, p.round || 0, p.combatantId || p.characterId || '', at].join(':');
     const scope = l.campaignId + ':' + l.characterId;
@@ -888,7 +903,14 @@ const TableUI = (() => {
         toast('El DM quitó tu ficha de la mesa. Tu copia local se conserva.');
         party = null;
       }
-      if (table === 'combatants') checkMarkedTargetDead(party?.combatants);
+      if (table === 'combatants') {
+        checkMarkedTargetDead(party?.combatants);
+        if (freeStatBlockAlly() && Combat.data(state).active)
+          commit('Fuera de iniciativa', s => {
+            Combat.finish(s);
+            delete Combat.data(s).tableTurn;
+          });
+      }
       if (table === 'encounters' && party?.encounter) recoverTurn(party, true);
       redraw();
       return;

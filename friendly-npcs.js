@@ -142,14 +142,17 @@
     return root.Rules.validate(s);
   }
 
-  function fromBlock(block, { name, campaignSources = ['PHB'], customSpells = [], homebrew, combatSheet } = {}) {
+  function fromBlock(
+    block,
+    { name, campaignSources = ['PHB'], customSpells = [], homebrew, combatSheet, friendly = false } = {},
+  ) {
     const s = root.Rules.initial();
     const race = root.Homebrew.creatureRace(block.race);
     const books = [...new Set(campaignSources)];
     Object.assign(s, {
       block,
       name: name == null ? block.name.slice(0, 100).trim() : name.trim(),
-      enemyNpc: true,
+      ...(friendly ? { friendlyNpc: true } : { enemyNpc: true }),
       classId: 'stat-block',
       creationConfirmed: true,
       classResourcesConfirmed: true,
