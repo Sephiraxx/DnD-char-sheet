@@ -253,3 +253,23 @@ test('muebles: green-flames existe con huella 1x1, grupo temple, luz como el bra
   assert.deepEqual(P.lights([[2, 3, 'green-flames', 0]]), [{ x: 2.5, y: 3.5, feet: 20 }]);
   assert.equal(P.get('toString'), null);
 });
+
+test('muebles: los tres props de barco (lote 08) existen con etiqueta, grupo, huella y flat esperados', () => {
+  const expected = [
+    ['sealed-chest', 'Cofre sellado', 'ship', 1, 1, false, 0],
+    ['river-chain', 'Cadena del río', 'ship', 1, 1, true, 0],
+    ['boarding-plank', 'Tablón de abordaje', 'ship', 1, 1, true, 0],
+  ];
+  for (const [id, name, group, w, h, flat, light] of expected) {
+    const p = P.get(id);
+    assert.ok(p, id);
+    assert.equal(p.name, name, id);
+    assert.equal(p.group, group, id);
+    assert.equal(p.w, w, id);
+    assert.equal(p.h, h, id);
+    assert.equal(p.flat, flat, id);
+    assert.equal(p.light, light, id);
+    assert.deepEqual(P.footprint(id, 0), [w, h], id);
+    assert.deepEqual(P.footprint(id, 1), [h, w], id);
+  }
+});

@@ -957,7 +957,6 @@ globalThis.MonsterMiniAliases = {
   "piercer": {"id":"otyugh","size":"medium"},
   "pillo": {"id":"guard","size":"small"},
   "pirate bosun": {"id":"bandit"},
-  "pirate captain": {"id":"bandit"},
   "pirate deck wizard": {"id":"mage"},
   "pirate first mate": {"id":"bandit"},
   "planar incarnate": {"id":"angel","size":"gargantuan"},

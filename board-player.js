@@ -140,6 +140,7 @@
     './board-pixel-props-05.js',
     './board-pixel-props-06.js',
     './board-pixel-props-07.js',
+    './board-pixel-props-08.js',
     './board-gen.js',
     './sigils.js',
     './board-casting.js',

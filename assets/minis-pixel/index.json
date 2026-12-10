@@ -32844,5 +32844,565 @@
         }
       }
     }
+  },
+  {
+    "id": "pirate-raider",
+    "name": "Bucanero",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-raider_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 35
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-raider_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "pirate-raider_px_r180.png",
+        "anchor": {
+          "x": 27,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "pirate-raider_px_r225.png",
+        "anchor": {
+          "x": 24,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "pirate-raider_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "315": {
+        "image": "pirate-raider_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "000": {
+        "image": "pirate-raider_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "045": {
+        "image": "pirate-raider_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 43
+        }
+      },
+      "090": {
+        "image": "pirate-raider_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 50
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-spy",
+    "name": "Espía pirata",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-spy_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 31
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-spy_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 37
+        }
+      },
+      "180": {
+        "image": "pirate-spy_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 38
+        }
+      },
+      "225": {
+        "image": "pirate-spy_px_r225.png",
+        "anchor": {
+          "x": 25,
+          "y": 33
+        }
+      },
+      "270": {
+        "image": "pirate-spy_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 32
+        }
+      },
+      "315": {
+        "image": "pirate-spy_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "000": {
+        "image": "pirate-spy_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "045": {
+        "image": "pirate-spy_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 31
+        }
+      },
+      "090": {
+        "image": "pirate-spy_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 32
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-officer",
+    "name": "Oficial corsario",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-officer_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 40
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-officer_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 46
+        }
+      },
+      "180": {
+        "image": "pirate-officer_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 40
+        }
+      },
+      "225": {
+        "image": "pirate-officer_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 38
+        }
+      },
+      "270": {
+        "image": "pirate-officer_px_r270.png",
+        "anchor": {
+          "x": 26,
+          "y": 41
+        }
+      },
+      "315": {
+        "image": "pirate-officer_px_r315.png",
+        "anchor": {
+          "x": 23,
+          "y": 40
+        }
+      },
+      "000": {
+        "image": "pirate-officer_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 40
+        }
+      },
+      "045": {
+        "image": "pirate-officer_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "090": {
+        "image": "pirate-officer_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      }
+    }
+  },
+  {
+    "id": "pirate-captain",
+    "name": "Capitana Vex",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "pirate-captain_px_r000.png",
+    "anchor": {
+      "x": 23,
+      "y": 46
+    },
+    "rotations": {
+      "135": {
+        "image": "pirate-captain_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 49
+        }
+      },
+      "180": {
+        "image": "pirate-captain_px_r180.png",
+        "anchor": {
+          "x": 26,
+          "y": 43
+        }
+      },
+      "225": {
+        "image": "pirate-captain_px_r225.png",
+        "anchor": {
+          "x": 22,
+          "y": 49
+        }
+      },
+      "270": {
+        "image": "pirate-captain_px_r270.png",
+        "anchor": {
+          "x": 27,
+          "y": 56
+        }
+      },
+      "315": {
+        "image": "pirate-captain_px_r315.png",
+        "anchor": {
+          "x": 28,
+          "y": 55
+        }
+      },
+      "000": {
+        "image": "pirate-captain_px_r000.png",
+        "anchor": {
+          "x": 23,
+          "y": 46
+        }
+      },
+      "045": {
+        "image": "pirate-captain_px_r045.png",
+        "anchor": {
+          "x": 22,
+          "y": 47
+        }
+      },
+      "090": {
+        "image": "pirate-captain_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 53
+        }
+      }
+    }
+  },
+  {
+    "id": "storm-mage",
+    "name": "Navegante de tormenta",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "storm-mage_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 45
+    },
+    "rotations": {
+      "135": {
+        "image": "storm-mage_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      },
+      "180": {
+        "image": "storm-mage_px_r180.png",
+        "anchor": {
+          "x": 25,
+          "y": 45
+        }
+      },
+      "225": {
+        "image": "storm-mage_px_r225.png",
+        "anchor": {
+          "x": 21,
+          "y": 48
+        }
+      },
+      "270": {
+        "image": "storm-mage_px_r270.png",
+        "anchor": {
+          "x": 24,
+          "y": 42
+        }
+      },
+      "315": {
+        "image": "storm-mage_px_r315.png",
+        "anchor": {
+          "x": 25,
+          "y": 39
+        }
+      },
+      "000": {
+        "image": "storm-mage_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 45
+        }
+      },
+      "045": {
+        "image": "storm-mage_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 54
+        }
+      },
+      "090": {
+        "image": "storm-mage_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 59
+        }
+      }
+    }
+  },
+  {
+    "id": "river-troll",
+    "name": "Trol de río",
+    "size": "large",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "river-troll_px_r000.png",
+    "anchor": {
+      "x": 40,
+      "y": 66
+    },
+    "rotations": {
+      "135": {
+        "image": "river-troll_px_r135.png",
+        "anchor": {
+          "x": 36,
+          "y": 77
+        }
+      },
+      "180": {
+        "image": "river-troll_px_r180.png",
+        "anchor": {
+          "x": 44,
+          "y": 77
+        }
+      },
+      "225": {
+        "image": "river-troll_px_r225.png",
+        "anchor": {
+          "x": 48,
+          "y": 73
+        }
+      },
+      "270": {
+        "image": "river-troll_px_r270.png",
+        "anchor": {
+          "x": 46,
+          "y": 70
+        }
+      },
+      "315": {
+        "image": "river-troll_px_r315.png",
+        "anchor": {
+          "x": 51,
+          "y": 64
+        }
+      },
+      "000": {
+        "image": "river-troll_px_r000.png",
+        "anchor": {
+          "x": 40,
+          "y": 66
+        }
+      },
+      "045": {
+        "image": "river-troll_px_r045.png",
+        "anchor": {
+          "x": 36,
+          "y": 70
+        }
+      },
+      "090": {
+        "image": "river-troll_px_r090.png",
+        "anchor": {
+          "x": 36,
+          "y": 73
+        }
+      }
+    }
+  },
+  {
+    "id": "npc-elena",
+    "name": "Dama Isolde",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "npc-elena_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "npc-elena_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "180": {
+        "image": "npc-elena_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "225": {
+        "image": "npc-elena_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "npc-elena_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "315": {
+        "image": "npc-elena_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "npc-elena_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "npc-elena_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "npc-elena_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "npc-mira",
+    "name": "Capitana Mira",
+    "size": "medium",
+    "faction": "enemy",
+    "pixelsPerSquare": 32,
+    "image": "npc-mira_px_r000.png",
+    "anchor": {
+      "x": 20,
+      "y": 36
+    },
+    "rotations": {
+      "135": {
+        "image": "npc-mira_px_r135.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "180": {
+        "image": "npc-mira_px_r180.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "225": {
+        "image": "npc-mira_px_r225.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      },
+      "270": {
+        "image": "npc-mira_px_r270.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "315": {
+        "image": "npc-mira_px_r315.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "000": {
+        "image": "npc-mira_px_r000.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "045": {
+        "image": "npc-mira_px_r045.png",
+        "anchor": {
+          "x": 20,
+          "y": 36
+        }
+      },
+      "090": {
+        "image": "npc-mira_px_r090.png",
+        "anchor": {
+          "x": 20,
+          "y": 35
+        }
+      }
+    }
   }
 ]

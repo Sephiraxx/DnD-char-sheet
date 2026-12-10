@@ -1543,6 +1543,120 @@
         c.stroke();
       },
     ],
+    [
+      'sealed-chest',
+      'Cofre sellado',
+      'ship',
+      1,
+      1,
+      (c, u) => {
+        plank(c, u, u * 0.14, u * 0.24, u * 0.72, u * 0.52, DARK, 0.08);
+        c.fillStyle = '#363b40';
+        for (const k of [0.14, 0.83]) c.fillRect(u * k, u * 0.24, u * 0.03, u * 0.52);
+        c.fillStyle = '#5c636b';
+        for (const k of [0.24, 0.69]) c.fillRect(u * k, u * 0.24, u * 0.07, u * 0.52);
+        c.fillStyle = '#9aa3ad';
+        c.fillRect(u * 0.44, u * 0.64, u * 0.12, u * 0.12);
+        c.fillStyle = '#1d4f7a';
+        disc(c, u * 0.5, u * 0.46, u * 0.12);
+        c.fill();
+        c.strokeStyle = '#66c2f0';
+        c.lineWidth = Math.max(1, u * 0.03);
+        c.beginPath();
+        c.moveTo(u * 0.5, u * 0.36);
+        c.lineTo(u * 0.5, u * 0.56);
+        c.moveTo(u * 0.42, u * 0.46);
+        c.lineTo(u * 0.58, u * 0.46);
+        c.stroke();
+        c.fillStyle = '#cff4ff';
+        disc(c, u * 0.5, u * 0.46, u * 0.035);
+        c.fill();
+      },
+    ],
+    [
+      'river-chain',
+      'Cadena del río',
+      'ship',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        c.lineCap = 'round';
+        for (const cx of [0.21, 0.5, 0.79]) {
+          c.strokeStyle = '#2e3136';
+          c.lineWidth = u * 0.1;
+          c.beginPath();
+          c.ellipse(u * cx, u * 0.5, u * 0.12, u * 0.1, 0, 0, TAU);
+          c.stroke();
+          c.strokeStyle = '#7a4229';
+          c.lineWidth = u * 0.06;
+          c.stroke();
+        }
+        for (const [x0, x1] of [
+          [0, 0.13],
+          [0.29, 0.42],
+          [0.58, 0.71],
+          [0.87, 1],
+        ]) {
+          c.lineCap = x0 === 0 || x1 === 1 ? 'butt' : 'round';
+          c.strokeStyle = '#2e3136';
+          c.lineWidth = u * 0.11;
+          c.beginPath();
+          c.moveTo(u * x0, u * 0.5);
+          c.lineTo(u * x1, u * 0.5);
+          c.stroke();
+          c.strokeStyle = '#6e7278';
+          c.lineWidth = u * 0.055;
+          c.stroke();
+        }
+        c.lineCap = 'butt';
+      },
+      { flat: true },
+    ],
+    [
+      'boarding-plank',
+      'Tablón de abordaje',
+      'ship',
+      1,
+      1,
+      (c, u) => {
+        flat(c);
+        c.fillStyle = grad(c, u * 0.06, u * 0.3, u * 0.88, u * 0.4, WOOD);
+        rr(c, u * 0.06, u * 0.3, u * 0.88, u * 0.4, u * 0.02);
+        c.fill();
+        edge(c, u);
+        c.strokeStyle = 'rgba(40,20,5,0.45)';
+        c.lineWidth = Math.max(1, u * 0.018);
+        c.beginPath();
+        c.moveTo(u * 0.08, u * 0.5);
+        c.lineTo(u * 0.92, u * 0.5);
+        for (const k of [0.24, 0.42, 0.58, 0.76]) {
+          c.moveTo(u * k, u * 0.32);
+          c.lineTo(u * k, u * 0.68);
+        }
+        c.stroke();
+        c.fillStyle = '#4b4f55';
+        for (const k of [0.07, 0.87]) c.fillRect(u * k, u * 0.3, u * 0.06, u * 0.4);
+        c.strokeStyle = '#2e3136';
+        c.lineWidth = u * 0.055;
+        c.lineCap = 'round';
+        c.beginPath();
+        for (const [sx, dir] of [
+          [0.08, -1],
+          [0.92, 1],
+        ]) {
+          for (const sy of [0.34, 0.66]) {
+            const dy = sy < 0.5 ? -0.1 : 0.1;
+            c.moveTo(u * sx, u * sy);
+            c.lineTo(u * (sx + dir * 0.06), u * (sy + dy));
+            c.lineTo(u * (sx + dir * 0.01), u * (sy + dy * 1.4));
+          }
+        }
+        c.stroke();
+        c.lineCap = 'butt';
+      },
+      { flat: true },
+    ],
   ];
   const CATALOG = LIST.map(([id, name, group, w, h, draw, opt = {}]) => ({
     id,

@@ -76,7 +76,8 @@ alter table public.map_tokens add constraint map_tokens_creature_model_allowed c
     'riding-horse', 'jackal', 'weasel', 'flying-snake', 'poisonous-snake-swarm', 'giant-ape',
     'giant-fire-beetle', 'mammoth', 'rhinoceros', 'triceratops', 'tyrannosaurus-rex', 'giant-crab',
     'giant-octopus', 'sea-horse', 'reef-shark', 'killer-whale', 'plesiosaurus', 'quipper',
-    'swarm-of-quippers'
+    'swarm-of-quippers', 'pirate-raider', 'pirate-spy', 'pirate-officer', 'pirate-captain', 'storm-mage',
+    'river-troll', 'npc-elena', 'npc-mira'
   ))
   or (kind in ('npc','monster') and creature_model ~ '^race-[A-Za-z][A-Za-z-]{0,39}$' and creature_model <> 'race-other')
   or (kind = 'object' and creature_model like 'prop:%')

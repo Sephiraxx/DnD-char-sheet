@@ -34,6 +34,9 @@ for (const file of [
   'monster-miniatures-srd-7',
   'monster-miniatures-srd-9',
   'monster-miniatures-srd-8',
+  'monster-miniatures-pirates-1',
+  'monster-miniatures-pirates-2',
+  'monster-miniatures-pirates-3',
   'creature-miniatures',
 ])
   require('../' + file);
