@@ -16,7 +16,9 @@ jobs:
       - run: npm run check
   # Recorridos en un navegador real: foco, guardado, desbordes en teléfono, tema, tiradas y mapas.
   browser:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright --with-deps installs a fixed list of font packages that the newer ubuntu-latest
+    # image (ubuntu26 20261207) no longer provides, so the job failed before running any test.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
