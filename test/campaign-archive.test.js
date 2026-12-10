@@ -172,3 +172,206 @@ test('campaign backup restores both NPC sides and remaps prepared encounters', a
     ['new-ally', 'new-enemy'],
   );
 });
+
+test('campaign backup round-trips DM shops with stock, null stock, and catalog refs', async () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  const shop = {
+    id: 'shop-forja',
+    name: 'La Forja',
+    kind: 'Herrería',
+    location: 'Puerto',
+    notes: 'Descuento al gremio',
+    items: [
+      {
+        uid: 'i1',
+        name: 'Espada larga',
+        ref: { kind: 'gear', id: 'longsword' },
+        cp: 1500,
+        stock: 2,
+        notes: 'Acero templado',
+      },
+      {
+        uid: 'i2',
+        name: 'Ración',
+        cp: 50,
+        stock: null,
+        notes: '',
+      },
+    ],
+  };
+  const savedShops = [];
+  g.Cloud = {
+    party: async () => ({
+      campaign: { name: 'Posada', dm_id: 'dm', settings: {} },
+      viewerIsDM: true,
+      characters: [],
+      enemyNpcs: [],
+      homebrew: [],
+    }),
+    board: async () => ({ maps: [], tokens: [] }),
+    preparedEncounters: async () => [],
+    shops: async () => [{ data: shop, revision: 3 }],
+    createCampaign: async () => ({ id: 'restored-table' }),
+    cleanSettings: settings => settings,
+    restoreCampaignArchive: async () => {},
+    importPreparedEncounters: async () => {},
+    saveShop: async (campaignId, id, data, revision) => {
+      savedShops.push({ campaignId, id, data: JSON.parse(JSON.stringify(data)), revision });
+    },
+  };
+
+  const archive = await g.CampaignArchive.build('table');
+  const plainArchive = JSON.parse(JSON.stringify(archive));
+  assert.equal(plainArchive.shops.length, 1);
+  assert.equal(plainArchive.shops[0].items.length, 2);
+  assert.equal(plainArchive.shops[0].items[0].stock, 2);
+  assert.deepEqual(plainArchive.shops[0].items[0].ref, { kind: 'gear', id: 'longsword' });
+  assert.equal(plainArchive.shops[0].items[1].stock, null);
+
+  g.CampaignArchive.validate(plainArchive);
+
+  await g.CampaignArchive.restore(plainArchive, 'Copia');
+  assert.equal(savedShops.length, 1);
+  assert.equal(savedShops[0].campaignId, 'restored-table');
+  assert.equal(savedShops[0].id, 'shop-forja');
+  assert.equal(savedShops[0].revision, null);
+  assert.equal(savedShops[0].data.items.length, 2);
+  assert.equal(savedShops[0].data.items[0].stock, 2);
+  assert.deepEqual(savedShops[0].data.items[0].ref, { kind: 'gear', id: 'longsword' });
+  assert.equal(savedShops[0].data.items[1].stock, null);
+});
+
+test('campaign archive build tolerates missing migration 041 but propagates other shop errors', async () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  g.Cloud = {
+    party: async () => ({
+      campaign: { name: 'Posada', dm_id: 'dm', settings: {} },
+      viewerIsDM: true,
+      characters: [],
+      enemyNpcs: [],
+      homebrew: [],
+    }),
+    board: async () => ({ maps: [], tokens: [] }),
+    preparedEncounters: async () => [],
+    shops: async () => {
+      throw Error('Falta ejecutar la migración 041 en Supabase para guardar las tiendas.');
+    },
+  };
+
+  const archive = await g.CampaignArchive.build('table');
+  assert.deepEqual(Array.from(archive.shops), []);
+
+  g.Cloud.shops = async () => {
+    throw Error('Error de red inesperado');
+  };
+  await assert.rejects(g.CampaignArchive.build('table'), /Error de red inesperado/);
+});
+
+test('archive without shops validates and restore never calls saveShop', async () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  let saveShopCalls = 0;
+  g.Cloud = {
+    createCampaign: async () => ({ id: 'new-table' }),
+    cleanSettings: settings => settings,
+    restoreCampaignArchive: async () => {},
+    importPreparedEncounters: async () => {},
+    saveShop: async () => {
+      saveShopCalls++;
+    },
+  };
+  const archive = {
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa sin tiendas',
+    settings: {},
+    maps: [],
+    active: null,
+    tokens: [],
+    homebrew: [],
+    prepared: [],
+  };
+  g.CampaignArchive.validate(archive);
+  await g.CampaignArchive.restore(archive, 'Copia');
+  assert.equal(saveShopCalls, 0);
+});
+
+test('campaign archive validate rejects invalid shops', () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  const base = shops => ({
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa',
+    settings: {},
+    maps: [],
+    active: null,
+    tokens: [],
+    homebrew: [],
+    prepared: [],
+    shops,
+  });
+  const validShop = (over = {}) => ({
+    id: 'shop-1',
+    name: 'Almacén',
+    kind: '',
+    location: '',
+    notes: '',
+    items: [{ uid: 'u1', name: 'Antorcha', cp: 1, stock: 5, notes: '' }],
+    ...over,
+  });
+
+  assert.doesNotThrow(() => g.CampaignArchive.validate(base([validShop()])));
+  assert.throws(() => g.CampaignArchive.validate(base([validShop({ name: '   ' })])), /copia de campaña válida/);
+  assert.throws(
+    () => g.CampaignArchive.validate(base([validShop({ id: 'dup' }), validShop({ id: 'dup', name: 'Otra' })])),
+    /copia de campaña válida/,
+  );
+  assert.throws(
+    () => g.CampaignArchive.validate(base([validShop({ items: [{ name: 'Antorcha', cp: 1, stock: -1 }] })])),
+    /copia de campaña válida/,
+  );
+  assert.throws(
+    () => g.CampaignArchive.validate(base([validShop({ items: [{ name: 'Antorcha', cp: 1.5, stock: 1 }] })])),
+    /copia de campaña válida/,
+  );
+  assert.throws(
+    () =>
+      g.CampaignArchive.validate(
+        base([validShop({ items: [{ name: 'Espada larga', ref: 'gear:longsword', cp: 1500, stock: 1 }] })]),
+      ),
+    /copia de campaña válida/,
+  );
+});
+
+test('campaign restore cleans up new table if saveShop throws', async () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  const deleted = [];
+  g.Cloud = {
+    createCampaign: async () => ({ id: 'half-made-table' }),
+    cleanSettings: settings => settings,
+    restoreCampaignArchive: async () => {},
+    importPreparedEncounters: async () => {},
+    saveShop: async () => {
+      throw Error('Fallo al guardar tienda');
+    },
+    deleteCampaign: async id => deleted.push(id),
+  };
+  const archive = {
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa',
+    settings: {},
+    maps: [],
+    active: null,
+    tokens: [],
+    homebrew: [],
+    prepared: [],
+    shops: [{ id: 's1', name: 'Tienda', items: [] }],
+  };
+  await assert.rejects(g.CampaignArchive.restore(archive, 'Copia'), /Fallo al guardar tienda/);
+  assert.deepEqual(deleted, ['half-made-table']);
+});
