@@ -3138,6 +3138,73 @@ async function main() {
         );
       }, representative),
     );
+    // Tiendas del DM: se arman en Preparar, toman el precio del catálogo y vender descuenta existencias.
+    await dm.evaluate(async () => {
+      window.shopStore = new Map();
+      Cloud.shops = async () => Array.from(window.shopStore.values(), row => structuredClone(row));
+      Cloud.saveShop = async (campaignId, id, data, revision) => {
+        if ((window.shopStore.get(id)?.revision ?? null) !== revision) return null;
+        const saved = { data: structuredClone(data), revision: (revision || 0) + 1 };
+        window.shopStore.set(id, saved);
+        return structuredClone(saved);
+      };
+      Cloud.deleteShop = async (campaignId, id) => window.shopStore.delete(id);
+      window.sessionPosts.length = 0;
+      await ShopsUI.sync();
+    });
+    await dm.getByRole('tab', { name: 'Preparar' }).click();
+    await dm.getByRole('button', { name: '+ Nueva tienda', exact: true }).click();
+    await dm.locator('#dialog-form [name=name]').fill('La Forja');
+    await dm.locator('#dialog-form [name=kind]').fill('Herrería');
+    await dm.getByRole('button', { name: 'Crear tienda', exact: true }).click();
+    await dm.getByRole('button', { name: '+ Objeto', exact: true }).click();
+    await dm.locator('#dialog-form [name=name]').fill('espada larga');
+    await dm.locator('#dialog-form .item-ref-pick[data-ref="gear:longsword"]').click();
+    const suggested = await dm.locator('#dialog-form [name=gp]').inputValue();
+    await dm.locator('#dialog-form [name=stock]').fill('2');
+    await dm.locator('#dialog-form').getByRole('button', { name: 'Agregar', exact: true }).click();
+    await dm.waitForFunction(() => [...window.shopStore.values()][0]?.data.items.length === 1);
+    check(
+      'Tiendas: el objeto del catálogo entra con su precio del Manual y sus existencias',
+      suggested === '15' &&
+        (await dm.evaluate(() => {
+          const [shop] = [...window.shopStore.values()];
+          const [item] = shop.data.items;
+          return (
+            shop.data.name === 'La Forja' &&
+            item.ref?.kind === 'gear' &&
+            item.ref?.id === 'longsword' &&
+            item.cp === 1500 &&
+            item.stock === 2 &&
+            document.querySelector('.shops-card')?.textContent.includes('Quedan 2') &&
+            document.documentElement.scrollWidth <= 391
+          );
+        })),
+    );
+    await dm.getByRole('button', { name: 'Vender Espada larga', exact: true }).click();
+    await dm.locator('#dialog-form [name=who]').selectOption(representative);
+    await dm.locator('#dialog-form').getByRole('button', { name: 'Vender', exact: true }).click();
+    const broke = await dm.locator('#form-error').textContent();
+    await dm.locator('#dialog-form [name=gp]').fill('8');
+    await dm.locator('#dialog-form').getByRole('button', { name: 'Vender', exact: true }).click();
+    await dm.waitForFunction(() => window.sessionPosts.some(e => e.kind === 'item'));
+    check(
+      'Tiendas: si no le alcanza no vende; al vender cobra, entrega el objeto y descuenta existencias',
+      broke.includes('No le alcanza') &&
+        (await dm.evaluate(id => {
+          const [shop] = [...window.shopStore.values()];
+          const pay = window.sessionPosts.find(e => e.kind === 'gold-remove');
+          const item = window.sessionPosts.find(e => e.kind === 'item');
+          return (
+            shop.data.items[0].stock === 1 &&
+            pay?.target_character === id &&
+            pay.payload.gp === 8 &&
+            item?.target_character === id &&
+            item.payload.ref?.id === 'longsword' &&
+            window.sessionPosts.every(e => !JSON.stringify(e.payload).includes('"stock"'))
+          );
+        }, representative)),
+    );
     await dm.evaluate(() => {
       Cloud.stagedTokens = async () => {
         const [encounter] = Encounters.list();

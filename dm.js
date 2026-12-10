@@ -503,7 +503,7 @@ function draw() {
       </div></section>
       <section class="dm-wrap dm-panel" id="dm-panel-prepare" role="tabpanel" aria-labelledby="dm-tab-prepare" tabindex="0"><div class="dm-work-grid">
         <div><div data-dm-slot="encounters"></div><div data-dm-slot="generator"></div></div>
-        <div><div data-dm-slot="allies"></div><div data-dm-slot="enemies"></div><div data-dm-slot="tools"></div></div>
+        <div><div data-dm-slot="allies"></div><div data-dm-slot="enemies"></div><div data-dm-slot="shops"></div><div data-dm-slot="tools"></div></div>
       </div></section>
       <section class="dm-wrap dm-panel" id="dm-panel-campaign" role="tabpanel" aria-labelledby="dm-tab-campaign" tabindex="0"><div class="dm-work-grid">
         <div><div data-dm-slot="session"></div><div data-dm-slot="notes"></div><div data-dm-slot="chronicle"></div></div>
@@ -552,6 +552,7 @@ function draw() {
       true,
     ),
   );
+  dmSlot('shops', typeof ShopsUI !== 'undefined' ? ShopsUI.card() : '');
   dmSlot('tools', typeof DmTools !== 'undefined' ? DmTools.tools() : '');
   dmSlot('session', typeof Sessions !== 'undefined' ? Sessions.card() : '');
   dmSlot('notes', dmNotes());
