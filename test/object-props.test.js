@@ -68,7 +68,7 @@ test('la migración 036 y la última permiten prop:% solo en objetos y conservan
     .find(file =>
       fs.readFileSync(path.join(migrations, file), 'utf8').includes('add constraint map_tokens_creature_model_allowed'),
     );
-  assert.equal(latestFile, '040_srd_miniatures.sql');
+  assert.ok(latestFile >= '040_srd_miniatures.sql', latestFile);
   const latest = fs.readFileSync(path.join(migrations, latestFile), 'utf8');
 
   const list = latest.split('and creature_model in (')[1].split(')')[0];

@@ -6,11 +6,11 @@ Para regenerar `monster-mini-aliases.js`, corré `node tools/build-mini-aliases.
 
 ## Cobertura
 
-Las 2525 fichas tienen miniatura. 1057 ya tenían escultura por nombre, 1061 se asignaron por regla y 407 por tipo. Los 1374 alias generados incluyen traducciones, ajustes de tamaño y nombres que llevan el tamaño entre paréntesis. Cada ficha cuenta una vez en la tabla.
+Las 2525 fichas tienen miniatura. 1060 ya tenían escultura por nombre, 1058 se asignaron por regla y 407 por tipo. Los 1372 alias generados incluyen traducciones, ajustes de tamaño y nombres que llevan el tamaño entre paréntesis. Cada ficha cuenta una vez en la tabla.
 
 ## Esculturas del SRD
 
-Las criaturas del SRD 5.1 que usaban un modelo de familia tienen escultura propia: 97 modelos en `monster-miniatures-srd-1.js` a `monster-miniatures-srd-11.js` (demonios, diablos, elementales, monstruosidades, constructos, bestias, criaturas marinas, plantas, feéricos, celestiales y las formas híbridas de los licántropos). Algunos modelos sirven a varias fichas con su propio tamaño, por ejemplo los caballos, los tiburones, el tejón y la comadreja gigantes. La migración `040_srd_miniatures.sql` los agrega a la lista de modelos permitidos del tablero.
+Las criaturas del SRD 5.1 que usaban un modelo de familia tienen escultura propia: 98 modelos en `monster-miniatures-srd-1.js` a `monster-miniatures-srd-12.js` (demonios, diablos, elementales, monstruosidades, constructos, bestias, criaturas marinas, plantas, feéricos, celestiales y las formas híbridas de los licántropos). Algunos modelos sirven a varias fichas con su propio tamaño, por ejemplo los caballos, los tiburones, el tejón y la comadreja gigantes. La migración `040_srd_miniatures.sql` los agrega a la lista de modelos permitidos del tablero; `042_cloaker_miniature.sql` suma el Mantoscuro (Cloaker).
 
 ## Piratas y aliados
 
@@ -24,73 +24,74 @@ Ninguna ficha queda sin miniatura. Tres nombres se repiten con distintos tamaño
 
 | Modelo | Fichas | Modelo | Fichas | Modelo | Fichas |
 | --- | ---: | --- | ---: | --- | ---: |
-| `aboleth` | 4 | `elk` | 15 | `octopus` | 4 |
-| `acererak` | 1 | `ember` | 1 | `ogre` | 14 |
-| `adult-blue-dracolich` | 1 | `empyrean` | 1 | `ogre-zombie` | 2 |
-| `alyxian-aboleth` | 1 | `erinyes` | 3 | `oni` | 2 |
-| `alyxian-absolved` | 1 | `ettercap` | 2 | `ooze` | 25 |
-| `alyxian-callous` | 1 | `ettin` | 2 | `oracle-of-strixhaven` | 1 |
-| `alyxian-dispossessed` | 1 | `flesh-golem` | 2 | `orc` | 11 |
-| `alyxian-tormented` | 1 | `flying-snake` | 3 | `orcus` | 1 |
-| `androsphinx` | 2 | `flying-sword` | 3 | `orinix` | 1 |
-| `angel` | 26 | `fraz-urb-luu` | 1 | `orthon` | 1 |
-| `ankheg` | 3 | `galazeth-prismari` | 1 | `otyugh` | 57 |
-| `ape` | 12 | `gargoyle` | 2 | `owl` | 7 |
-| `archaic` | 1 | `gem-greatwyrm` | 1 | `owlbear` | 34 |
-| `archon-of-the-triumvirate` | 1 | `genie` | 3 | `pegasus` | 2 |
-| `armor` | 8 | `geryon` | 1 | `peryton-monstrous` | 1 |
-| `aspect-of-bahamut` | 1 | `ghost` | 17 | `phase-spider` | 2 |
-| `aspect-of-tiamat` | 1 | `ghoul` | 14 | `phoenix` | 1 |
-| `astral-dreadnought` | 2 | `giant-ape` | 2 | `pirate-captain` | 1 |
-| `atropal` | 1 | `giant-cloud` | 8 | `pit-fiend` | 2 |
-| `aurelia` | 1 | `giant-crab` | 4 | `pixie` | 7 |
-| `auril` | 3 | `giant-fire` | 6 | `planetar` | 2 |
-| `awakened-shrub` | 2 | `giant-fire-beetle` | 2 | `plesiosaurus` | 2 |
-| `awakened-tree` | 2 | `giant-frost` | 7 | `poisonous-snake-swarm` | 2 |
-| `axe-beak` | 2 | `giant-octopus` | 2 | `priest` | 28 |
-| `azer` | 3 | `giant-stone` | 7 | `pseudodragon` | 4 |
-| `baboon` | 3 | `giant-storm` | 5 | `purple-worm` | 11 |
-| `badger` | 4 | `gibbering-mouther` | 4 | `quasit` | 5 |
-| `bael` | 1 | `githyanki` | 8 | `quipper` | 2 |
-| `bakunawa` | 1 | `githyanki-supreme-commander` | 1 | `rakdos` | 1 |
-| `balhannoth` | 1 | `githzerai` | 6 | `rakshasa` | 4 |
-| `balor` | 3 | `githzerai-anarch` | 1 | `rat` | 14 |
-| `bandit` | 45 | `glabrezu` | 2 | `rat-swarm` | 5 |
-| `baphomet` | 2 | `gnoll` | 13 | `raven-swarm` | 2 |
-| `barbed-devil` | 2 | `gnome` | 11 | `reef-shark` | 8 |
-| `basilisk` | 3 | `goat` | 6 | `refraction-of-ilvaash` | 1 |
-| `bat` | 6 | `goblin` | 16 | `relentless-impaler` | 1 |
-| `bat-swarm` | 3 | `golem` | 51 | `relentless-juggernaut` | 1 |
-| `bear` | 13 | `gorgon` | 2 | `relentless-slasher` | 1 |
-| `bearded-devil` | 2 | `graz-zt` | 1 | `remorhaz` | 2 |
-| `behir` | 3 | `greater-death-dragon` | 3 | `rezmir` | 1 |
-| `beholder` | 17 | `green-hag` | 3 | `rhinoceros` | 2 |
-| `bel` | 1 | `grell` | 5 | `riding-horse` | 11 |
-| `belashyrra` | 1 | `grick` | 9 | `riverine` | 1 |
-| `beledros-witherbloom` | 1 | `griffon` | 2 | `roc` | 4 |
-| `berserker` | 5 | `grimlock` | 2 | `roper` | 2 |
-| `big-cat` | 14 | `guard` | 238 | `rug-of-smothering` | 3 |
-| `birdfolk` | 7 | `guardian-naga` | 2 | `rust-monster` | 2 |
-| `blink-dog` | 2 | `gynosphinx` | 3 | `sahuagin` | 11 |
-| `boar` | 9 | `hag` | 8 | `salamander` | 3 |
-| `bol-bara` | 1 | `halaster` | 1 | `satyr` | 5 |
-| `bone-devil` | 3 | `half-red-dragon-veteran` | 3 | `scorpion` | 8 |
-| `borborygmos` | 1 | `harpy` | 4 | `scout` | 13 |
-| `borthak` | 1 | `hawk` | 28 | `sea-fury` | 1 |
-| `bugbear` | 4 | `hell-hound` | 3 | `sea-hag` | 2 |
-| `bulette` | 2 | `hertilod` | 1 | `sea-horse` | 4 |
-| `bull-skeleton` | 3 | `hezrou` | 2 | `sea-serpent` | 2 |
-| `cambion` | 2 | `hill-giant` | 20 | `shadrix-silverquill` | 1 |
-| `camel` | 2 | `hippogriff` | 2 | `shambling-mound` | 12 |
-| `cat` | 19 | `hlam` | 1 | `shark` | 17 |
-| `centaur` | 3 | `hobgoblin` | 10 | `shield-guardian` | 3 |
-| `centipede` | 2 | `hollow-dragon` | 1 | `shrieker` | 2 |
-| `chain-devil` | 2 | `homunculus` | 3 | `sibriex` | 2 |
-| `chimera` | 2 | `horned-devil` | 2 | `skeleton` | 20 |
-| `chromatic-greatwyrm` | 1 | `horse` | 2 | `skull-lord` | 7 |
-| `chuul` | 2 | `horse-skeleton` | 2 | `slaad` | 8 |
-| `claw` | 2 | `hutijin` | 1 | `snake` | 16 |
-| `clay-golem` | 3 | `hydra` | 3 | `solar` | 2 |
+| `aboleth` | 4 | `elf` | 12 | `obzedat-ghost` | 1 |
+| `acererak` | 1 | `elk` | 15 | `octopus` | 4 |
+| `adult-blue-dracolich` | 1 | `ember` | 1 | `ogre` | 14 |
+| `alyxian-aboleth` | 1 | `empyrean` | 1 | `ogre-zombie` | 2 |
+| `alyxian-absolved` | 1 | `erinyes` | 3 | `oni` | 2 |
+| `alyxian-callous` | 1 | `ettercap` | 2 | `ooze` | 25 |
+| `alyxian-dispossessed` | 1 | `ettin` | 2 | `oracle-of-strixhaven` | 1 |
+| `alyxian-tormented` | 1 | `flesh-golem` | 2 | `orc` | 11 |
+| `androsphinx` | 2 | `flying-snake` | 3 | `orcus` | 1 |
+| `angel` | 26 | `flying-sword` | 3 | `orinix` | 1 |
+| `ankheg` | 3 | `fraz-urb-luu` | 1 | `orthon` | 1 |
+| `ape` | 12 | `galazeth-prismari` | 1 | `otyugh` | 54 |
+| `archaic` | 1 | `gargoyle` | 2 | `owl` | 7 |
+| `archon-of-the-triumvirate` | 1 | `gem-greatwyrm` | 1 | `owlbear` | 34 |
+| `armor` | 8 | `genie` | 3 | `pegasus` | 2 |
+| `aspect-of-bahamut` | 1 | `geryon` | 1 | `peryton-monstrous` | 1 |
+| `aspect-of-tiamat` | 1 | `ghost` | 17 | `phase-spider` | 2 |
+| `astral-dreadnought` | 2 | `ghoul` | 14 | `phoenix` | 1 |
+| `atropal` | 1 | `giant-ape` | 2 | `pirate-captain` | 1 |
+| `aurelia` | 1 | `giant-cloud` | 8 | `pit-fiend` | 2 |
+| `auril` | 3 | `giant-crab` | 4 | `pixie` | 7 |
+| `awakened-shrub` | 2 | `giant-fire` | 6 | `planetar` | 2 |
+| `awakened-tree` | 2 | `giant-fire-beetle` | 2 | `plesiosaurus` | 2 |
+| `axe-beak` | 2 | `giant-frost` | 7 | `poisonous-snake-swarm` | 2 |
+| `azer` | 3 | `giant-octopus` | 2 | `priest` | 28 |
+| `baboon` | 3 | `giant-stone` | 7 | `pseudodragon` | 4 |
+| `badger` | 4 | `giant-storm` | 5 | `purple-worm` | 11 |
+| `bael` | 1 | `gibbering-mouther` | 4 | `quasit` | 5 |
+| `bakunawa` | 1 | `githyanki` | 8 | `quipper` | 2 |
+| `balhannoth` | 1 | `githyanki-supreme-commander` | 1 | `rakdos` | 1 |
+| `balor` | 3 | `githzerai` | 6 | `rakshasa` | 4 |
+| `bandit` | 45 | `githzerai-anarch` | 1 | `rat` | 14 |
+| `baphomet` | 2 | `glabrezu` | 2 | `rat-swarm` | 5 |
+| `barbed-devil` | 2 | `gnoll` | 13 | `raven-swarm` | 2 |
+| `basilisk` | 3 | `gnome` | 11 | `reef-shark` | 8 |
+| `bat` | 6 | `goat` | 6 | `refraction-of-ilvaash` | 1 |
+| `bat-swarm` | 3 | `goblin` | 16 | `relentless-impaler` | 1 |
+| `bear` | 13 | `golem` | 51 | `relentless-juggernaut` | 1 |
+| `bearded-devil` | 2 | `gorgon` | 2 | `relentless-slasher` | 1 |
+| `behir` | 3 | `graz-zt` | 1 | `remorhaz` | 2 |
+| `beholder` | 17 | `greater-death-dragon` | 3 | `rezmir` | 1 |
+| `bel` | 1 | `green-hag` | 3 | `rhinoceros` | 2 |
+| `belashyrra` | 1 | `grell` | 5 | `riding-horse` | 11 |
+| `beledros-witherbloom` | 1 | `grick` | 9 | `riverine` | 1 |
+| `berserker` | 5 | `griffon` | 2 | `roc` | 4 |
+| `big-cat` | 14 | `grimlock` | 2 | `roper` | 2 |
+| `birdfolk` | 7 | `guard` | 238 | `rug-of-smothering` | 3 |
+| `blink-dog` | 2 | `guardian-naga` | 2 | `rust-monster` | 2 |
+| `boar` | 9 | `gynosphinx` | 3 | `sahuagin` | 11 |
+| `bol-bara` | 1 | `hag` | 8 | `salamander` | 3 |
+| `bone-devil` | 3 | `halaster` | 1 | `satyr` | 5 |
+| `borborygmos` | 1 | `half-red-dragon-veteran` | 3 | `scorpion` | 8 |
+| `borthak` | 1 | `harpy` | 4 | `scout` | 13 |
+| `bugbear` | 4 | `hawk` | 28 | `sea-fury` | 1 |
+| `bulette` | 2 | `hell-hound` | 3 | `sea-hag` | 2 |
+| `bull-skeleton` | 3 | `hertilod` | 1 | `sea-horse` | 4 |
+| `cambion` | 2 | `hezrou` | 2 | `sea-serpent` | 2 |
+| `camel` | 2 | `hill-giant` | 20 | `shadrix-silverquill` | 1 |
+| `cat` | 19 | `hippogriff` | 2 | `shambling-mound` | 12 |
+| `centaur` | 3 | `hlam` | 1 | `shark` | 17 |
+| `centipede` | 2 | `hobgoblin` | 10 | `shield-guardian` | 3 |
+| `chain-devil` | 2 | `hollow-dragon` | 1 | `shrieker` | 2 |
+| `chimera` | 2 | `homunculus` | 3 | `sibriex` | 2 |
+| `chromatic-greatwyrm` | 1 | `horned-devil` | 2 | `skeleton` | 20 |
+| `chuul` | 2 | `horse` | 2 | `skull-lord` | 7 |
+| `claw` | 2 | `horse-skeleton` | 2 | `slaad` | 8 |
+| `clay-golem` | 3 | `hutijin` | 1 | `snake` | 16 |
+| `cloaker` | 3 | `hydra` | 3 | `solar` | 2 |
 | `clockwork` | 18 | `hyena` | 7 | `spider` | 16 |
 | `cockatrice` | 2 | `ice-devil` | 2 | `spined-devil` | 2 |
 | `cosmic-horror` | 1 | `ice-mephit` | 3 | `spirit-naga` | 2 |
@@ -154,4 +155,3 @@ Ninguna ficha queda sin miniatura. Tres nombres se repiten con distintos tamaño
 | `elemental-fire` | 9 | `nightmare-beast` | 1 | `zegana` | 1 |
 | `elemental-water` | 9 | `niv-mizzet` | 1 | `zombie` | 43 |
 | `elephant` | 4 | `nothic` | 2 | `zuggtmoy` | 1 |
-| `elf` | 12 | `obzedat-ghost` | 1 |  |  |

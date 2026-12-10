@@ -39,6 +39,7 @@ const g = load([
   'monster-miniatures-pirates-1.js',
   'monster-miniatures-pirates-2.js',
   'monster-miniatures-pirates-3.js',
+  'monster-miniatures-srd-12.js',
   'creature-miniatures.js',
   'monsters-data.js',
   'official-monsters-data.js',
@@ -409,9 +410,15 @@ test('la última migración de miniaturas incluye todos los modelos del catálog
     .sort()
     .reverse()
     .find(file => fs.readFileSync(path.join(migrations, file), 'utf8').includes('map_tokens_creature_model_allowed'));
-  assert.equal(latest, '040_srd_miniatures.sql');
+  // Each batch of new minis adds a migration that widens the list; it always applies after the one before it.
+  assert.ok(latest >= '040_srd_miniatures.sql', latest);
+  const ordered = fs
+    .readdirSync(migrations)
+    .filter(file => file.endsWith('.sql'))
+    .sort();
+  const previous = ordered[ordered.indexOf(latest) - 1];
   const sql = fs.readFileSync(path.join(migrations, latest), 'utf8');
-  assert.ok(sql.startsWith('-- Aplicar después de 039_combatant_creature_type.sql.'));
+  assert.ok(sql.startsWith(`-- Aplicar después de ${previous}.`), latest);
   assert.ok(sql.includes('begin;') && sql.includes("notify pgrst, 'reload schema';") && sql.includes('commit;'));
   const modelList = sql.split('and creature_model in (')[1].split(')')[0];
   assert.deepEqual(
