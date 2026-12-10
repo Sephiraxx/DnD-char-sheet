@@ -1230,7 +1230,7 @@ const actions = {
   'import-campaign': () =>
     modal(
       'Restaurar copia de campaña',
-      '<p>Creá una mesa nueva con los mapas, el diario de campaña, el homebrew de la mesa y los encuentros preparados de la copia.</p>' +
+      '<p>Creá una mesa nueva con los mapas, el diario de campaña, el homebrew de la mesa, los encuentros preparados y las tiendas de la copia.</p>' +
         '<label class="field">Archivo de copia<input name="archive" type="file" accept=".json,application/json" required></label>' +
         field('Nombre de la mesa nueva (opcional)', 'name', '', 'text', 'maxlength="100"'),
       async fd => {
