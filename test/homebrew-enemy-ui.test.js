@@ -156,3 +156,22 @@ test('structured builder data survives cleaning, making a block and validating a
   const old = H.clean('creature', { name: 'Viejo', size: 'Mediano', type: 'bestia', cr: 1, ac: 12, hp: 9 });
   assert.equal(H.hasCreatureBlock(old), false);
 });
+
+test('sheetFor passes friendly option through to produce an ally or enemy stat-block sheet', () => {
+  const { fixture } = require('./load');
+  const g = load([...LOGIC, 'friendly-npcs.js', 'homebrew-enemy-ui.js']);
+  g.Cloud = { cleanSettings: settings => ({ sources: settings?.sources || ['PHB'] }) };
+  const creature = fixture('stat-block-creature.json');
+  const campaign = { id: 'camp-1', settings: { sources: ['PHB'] } };
+
+  const ally = g.HomebrewEnemyUI.sheetFor(creature, campaign, { name: 'Capitán del río', friendly: true });
+  assert.equal(ally.friendlyNpc, true);
+  assert.equal(ally.enemyNpc, undefined);
+  assert.equal(ally.name, 'Capitán del río');
+  assert.ok(ally.block);
+  assert.equal(ally.block.attacks[0].name, 'Garra');
+
+  const enemy = g.HomebrewEnemyUI.sheetFor(creature, campaign, { name: 'Corsario' });
+  assert.equal(enemy.enemyNpc, true);
+  assert.equal(enemy.friendlyNpc, undefined);
+});

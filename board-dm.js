@@ -63,12 +63,91 @@
     const frame = document.querySelector?.('#dm-ally-control iframe');
     if (frame?.dataset.ally === id) {
       try {
-        if (frame.contentWindow?.state?.block) return frame.contentWindow.state;
+        const live = frame.contentWindow?.SheetControl?.state?.() || frame.contentWindow?.state;
+        if (live?.block) return live;
       } catch {
         /* marco en carga */
       }
     }
     return (typeof characterById === 'function' ? characterById(id) : null)?.data || null;
+  }
+  function blockDockModelOf(sheetData) {
+    return sheetData?.block
+      ? BoardCore.dmBlockDockModel(sheetData, {
+          spellById: id => (typeof Rules !== 'undefined' ? Rules.allSpells(sheetData).find(sp => sp.id === id) : null),
+          moveText: s => (typeof Homebrew !== 'undefined' ? Homebrew.moveText(s) : ''),
+        })
+      : null;
+  }
+  function dockStatsHtml({ name, entry = null, sheetSummary = null, speedText = '' }) {
+    const ok = sheetSummary && !sheetSummary.broken ? sheetSummary : null;
+    const hp = entry?.hp ?? ok?.hp ?? null;
+    const max = entry?.max ?? ok?.maxHP ?? null;
+    const ac = entry?.ac ?? ok?.ac ?? null;
+    const conditions = entry?.conditions?.length ? entry.conditions : ok?.conditions || [];
+    return `<div class="dm-dock-stats"><span><b>${esc(name)}</b></span><span>PG ${hp ?? '-'}/${max ?? '-'}</span>${ac ? `<span>CA ${ac}</span>` : ''}${speedText ? `<span>${esc(speedText)}</span>` : ''}${conditions.length ? `<span>${esc(conditions.join(', '))}</span>` : ''}</div>${entry?.boardOnly ? button('Añadir a iniciativa', 'init-set', 'secondary', `data-entry="${entry.id}"`) : ''}`;
+  }
+  function renderBlockDock({
+    combatHtml,
+    controls,
+    characterId,
+    name,
+    entry = null,
+    sheetData,
+    blockModel,
+    policy,
+    speedText = '',
+  }) {
+    const stats = dockStatsHtml({
+      name,
+      entry,
+      sheetSummary: sheetData ? PV.summarize(sheetData) : null,
+      speedText: speedText || blockModel.speed || '',
+    });
+    const entryAttr = entry ? ` data-entry="${esc(entry.id)}"` : '';
+    const attacksHtml = blockModel.attacks.length
+      ? `<h3 class="small eyebrow section-space">Ataques${blockModel.multiattack > 1 ? ` · ${blockModel.multiattack} por acción` : ''}</h3>${blockModel.attacks
+          .map(
+            a =>
+              `<div class="dm-dock-action"><p class="small"><b>${esc(a.name)}.</b> ${esc(a.summary)}</p><div class="actions">${button('Atacar', 'sheet-attack', '', `data-id="${esc(characterId)}"${entryAttr} data-attack="${esc(a.id)}" data-mode="${esc(a.mode)}"`)}</div></div>`,
+          )
+          .join('')}`
+      : '';
+    const savesHtml = blockModel.saveActions.length
+      ? `<h3 class="small eyebrow section-space">Acciones con salvación</h3>${blockModel.saveActions
+          .map(
+            a =>
+              `<div class="dm-dock-action"><p class="small"><b>${esc(a.name)}.</b> ${esc(a.summary)}</p><div class="actions">${button('Pedir salvación', 'sheet-cast', 'secondary', `data-id="${esc(characterId)}" data-spell="${esc(a.id)}" ${a.disabled ? 'disabled' : ''}`)}</div></div>`,
+          )
+          .join('')}`
+      : '';
+    const spellsHtml = blockModel.spells.length
+      ? `<h3 class="small eyebrow section-space">Conjuros${blockModel.spellDc ? ` · CD ${blockModel.spellDc}` : ''}</h3>${blockModel.spells
+          .map(
+            sp =>
+              `<div class="dm-dock-action"><p class="small"><b>${esc(sp.name)}.</b> ${esc(sp.meta)}</p><div class="actions">${button('Lanzar', 'sheet-cast', 'secondary', `data-id="${esc(characterId)}" data-spell="${esc(sp.id)}" ${sp.disabled ? 'disabled' : ''}`)}</div></div>`,
+          )
+          .join('')}`
+      : '';
+    const footerButtons = [
+      policy.showControl ? button('Controlar', 'npc-control', 'secondary', `data-id="${esc(characterId)}"`) : '',
+      policy.showAddInit ? button('Sumar a iniciativa', 'npc-init', 'secondary', `data-id="${esc(characterId)}"`) : '',
+    ]
+      .filter(Boolean)
+      .join('');
+    const footerHtml = footerButtons ? `<div class="actions section-space">${footerButtons}</div>` : '';
+    return `${combatHtml}${stats}${controls}${attacksHtml}${savesHtml}${spellsHtml}${footerHtml}`;
+  }
+  function actorEntry(actor, entries = tracker().entries) {
+    if (!actor) return null;
+    if (actor.combatantId) return entries.find(e => e.id === actor.combatantId) || null;
+    if (!actor.characterId) return null;
+    const row = typeof characterById === 'function' ? characterById(actor.characterId) : null;
+    const dmNpc =
+      row &&
+      typeof FriendlyNPC !== 'undefined' &&
+      (FriendlyNPC.ownedByDM(row, party?.campaign) || FriendlyNPC.enemyOfDM(row, party?.campaign));
+    return dmNpc ? entries.find(e => e.characterId === actor.characterId) || null : null;
   }
   function dockBody(c) {
     const t = tracker(),
@@ -79,7 +158,7 @@
           ? esc(DmInitiative.labels[t.mode] || 'Individual')
           : '',
       combatHtml = `<section class="dm-dock-group dm-dock-combat" aria-label="Combate"><div class="dm-dock-group-head"><h3 class="small eyebrow">Combate</h3>${combatMeta ? `<span class="small muted">${combatMeta}</span>` : ''}</div><div class="actions">${combat.actions.map(a => button(a.label, a.action, a.primary ? '' : 'secondary')).join('')}</div></section>`;
-    const entry = c.actor?.combatantId ? t.entries.find(e => e.id === c.actor.combatantId) : null;
+    const entry = actorEntry(c.actor, t.entries);
     const characterId = entry?.characterId || c.actor?.characterId;
     const request = button(
       characterId ? 'Pedir tirada' : 'Pedir tirada a la party',
@@ -102,50 +181,47 @@
             row &&
             typeof FriendlyNPC !== 'undefined' &&
             (FriendlyNPC.ownedByDM(row, party.campaign) || FriendlyNPC.enemyOfDM(row, party.campaign));
-        if (dmNpc)
+        if (dmNpc) {
+          const sheetData = sheetDataOf(c.actor.characterId) || row?.data || null;
+          const policy = BoardCore.dmSheetDockPolicy(sheetData, { inInitiative: false });
+          const blockModel = policy.showBlock ? blockDockModelOf(sheetData) : null;
+          if (blockModel)
+            return renderBlockDock({
+              combatHtml,
+              controls,
+              characterId: c.actor.characterId,
+              name: c.actor.name,
+              sheetData,
+              blockModel,
+              policy,
+            });
           return `${combatHtml}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${esc(c.actor.characterId)}"`)}${button('Sumar a iniciativa', 'npc-init', 'secondary', `data-id="${esc(c.actor.characterId)}"`)}</div>`;
+        }
         return `${combatHtml}${controls}<p><b>${esc(c.actor.name)}</b>${x && !x.broken ? ` · ${x.hp ?? '—'}/${x.maxHP} PG · CA ${x.ac}` : ''}</p><p class="small muted">Los jugadores atacan desde su ficha. Tocá una criatura para sus acciones.</p><div class="actions">${button('↻ Otra tirada', 'reroll', 'secondary', `data-id="${c.actor.characterId}" title="Le permite repetir una tirada de ataque o de conjuro"`)}</div>`;
       }
       return `${combatHtml}${controls}<p class="small muted">Tocá una criatura del mapa para ver sus acciones. Después tocá a un personaje para elegirlo como objetivo: la ventana de ataque ya lo trae elegido, con ventaja si lo flanquean.</p><p class="small muted">Al mover una ficha en combate, quien sale del alcance de un enemigo provoca un ataque de oportunidad (Mayúsculas al soltar: movimiento libre).</p>`;
     }
     const m = monsterOf(entry);
     const sheetData = entry.characterId ? sheetDataOf(entry.characterId) : null;
-    const blockModel = sheetData?.block
-      ? BoardCore.dmBlockDockModel(sheetData, {
-          spellById: id => (typeof Rules !== 'undefined' ? Rules.allSpells(sheetData).find(sp => sp.id === id) : null),
-          moveText: s => (typeof Homebrew !== 'undefined' ? Homebrew.moveText(s) : ''),
-        })
-      : null;
+    const blockModel = blockDockModelOf(sheetData);
     const speedText = m?.speed || blockModel?.speed || '';
-    const stats = `<div class="dm-dock-stats"><span><b>${esc(entry.name)}</b></span><span>PG ${entry.hp ?? '-'}/${entry.max ?? '-'}</span>${entry.ac ? `<span>CA ${entry.ac}</span>` : ''}${speedText ? `<span>${esc(speedText)}</span>` : ''}${entry.conditions.length ? `<span>${esc(entry.conditions.join(', '))}</span>` : ''}</div>${entry.boardOnly ? button('Añadir a iniciativa', 'init-set', 'secondary', `data-entry="${entry.id}"`) : ''}`;
+    const sheetSummary = sheetData ? PV.summarize(sheetData) : null;
+    const stats = dockStatsHtml({ name: entry.name, entry, sheetSummary, speedText });
     if (entry.characterId) {
-      if (!blockModel)
+      const policy = BoardCore.dmSheetDockPolicy(sheetData, { inInitiative: true });
+      if (!blockModel || !policy.showBlock)
         return `${combatHtml}${stats}${controls}<div class="actions section-space">${button('Controlar', 'npc-control', '', `data-id="${entry.characterId}"`)}</div>`;
-      const attacksHtml = blockModel.attacks.length
-        ? `<h3 class="small eyebrow section-space">Ataques${blockModel.multiattack > 1 ? ` · ${blockModel.multiattack} por acción` : ''}</h3>${blockModel.attacks
-            .map(
-              a =>
-                `<div class="dm-dock-action"><p class="small"><b>${esc(a.name)}.</b> ${esc(a.summary)}</p><div class="actions">${button('Atacar', 'sheet-attack', '', `data-id="${esc(entry.characterId)}" data-entry="${esc(entry.id)}" data-attack="${esc(a.id)}" data-mode="${esc(a.mode)}"`)}</div></div>`,
-            )
-            .join('')}`
-        : '';
-      const savesHtml = blockModel.saveActions.length
-        ? `<h3 class="small eyebrow section-space">Acciones con salvación</h3>${blockModel.saveActions
-            .map(
-              a =>
-                `<div class="dm-dock-action"><p class="small"><b>${esc(a.name)}.</b> ${esc(a.summary)}</p><div class="actions">${button('Pedir salvación', 'sheet-cast', 'secondary', `data-id="${esc(entry.characterId)}" data-spell="${esc(a.id)}" ${a.disabled ? 'disabled' : ''}`)}</div></div>`,
-            )
-            .join('')}`
-        : '';
-      const spellsHtml = blockModel.spells.length
-        ? `<h3 class="small eyebrow section-space">Conjuros${blockModel.spellDc ? ` · CD ${blockModel.spellDc}` : ''}</h3>${blockModel.spells
-            .map(
-              sp =>
-                `<div class="dm-dock-action"><p class="small"><b>${esc(sp.name)}.</b> ${esc(sp.meta)}</p><div class="actions">${button('Lanzar', 'sheet-cast', 'secondary', `data-id="${esc(entry.characterId)}" data-spell="${esc(sp.id)}" ${sp.disabled ? 'disabled' : ''}`)}</div></div>`,
-            )
-            .join('')}`
-        : '';
-      return `${combatHtml}${stats}${controls}${attacksHtml}${savesHtml}${spellsHtml}<div class="actions section-space">${button('Controlar', 'npc-control', 'secondary', `data-id="${esc(entry.characterId)}"`)}</div>`;
+      return renderBlockDock({
+        combatHtml,
+        controls,
+        characterId: entry.characterId,
+        name: entry.name,
+        entry,
+        sheetData,
+        blockModel,
+        policy,
+        speedText,
+      });
     }
     if (!m)
       return `${combatHtml}${stats}${controls}<p class="small muted">${entry.monsterId ? 'Cargando sus acciones…' : 'Criatura sin estadísticas del SRD: resolvé sus ataques a mano.'}</p>`;
@@ -161,17 +237,7 @@
     return `${combatHtml}${stats}${controls}${list(m.actions, 'actions', 'Acciones')}${list(m.reactions, 'reactions', 'Reacciones')}${list(m.legendary, 'legendary', 'Legendarias')}<div class="actions section-space">${canMakeSheet ? button('Crear ficha', 'monster-make-sheet', '', `data-entry="${entry.id}"`) : ''}${button('Bloque completo', 'monster-open', 'secondary', `data-entry="${entry.id}"`)}</div>`;
   }
   function pick(c) {
-    window.boardPick = c.actor?.combatantId
-      ? {
-          entryId: c.actor.combatantId,
-          characterId: c.characterId || null,
-          name: c.name || '',
-          distance: c.distance ?? 0,
-          flank: !!c.flank,
-          flankWith: c.flankWith || '',
-          foeAdjacent: !!c.foeAdjacent,
-        }
-      : null;
+    window.boardPick = BoardCore.dmBoardPickFor(c, actorEntry(c.actor));
   }
   function opportunity({ reactor, mover }) {
     const entry = entryOf(reactor);
@@ -335,7 +401,7 @@
         e.dataset.id,
         e.dataset.attack,
         e.dataset.mode || 'action',
-        window.boardPick?.entryId === e.dataset.entry ? window.boardPick : null,
+        BoardCore.dmMatchBoardPick(window.boardPick, { entryId: e.dataset.entry, characterId: e.dataset.id }),
       ),
     'board-loot': e => {
       if (!current || !party) throw Error('Abrí una mesa primero.');

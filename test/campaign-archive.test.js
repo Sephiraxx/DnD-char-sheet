@@ -375,3 +375,50 @@ test('campaign restore cleans up new table if saveShop throws', async () => {
   await assert.rejects(g.CampaignArchive.restore(archive, 'Copia'), /Fallo al guardar tienda/);
   assert.deepEqual(deleted, ['half-made-table']);
 });
+
+test('campaign backup preserves friendly stat-block NPCs and restores via createFriendlyNpc', async () => {
+  const { LOGIC, fixture } = require('./load');
+  const g = load([...LOGIC, 'friendly-npcs.js', 'campaign-archive.js']);
+  const block = g.Homebrew.blockFor(fixture('stat-block-creature.json'));
+  const allySheet = g.FriendlyNPC.fromBlock(block, { name: 'Capitán aliado', friendly: true });
+  const allyRow = { id: 'old-block-ally', owner_id: 'dm', data: allySheet };
+  const friendlyCalls = [];
+  let enemyCalls = 0;
+  g.Cloud = {
+    party: async () => ({
+      campaign: { name: 'Puerto', dm_id: 'dm', settings: {} },
+      viewerIsDM: true,
+      characters: [allyRow],
+      enemyNpcs: [],
+      homebrew: [],
+    }),
+    board: async () => ({ maps: [], tokens: [] }),
+    preparedEncounters: async () => [],
+    importPreparedEncounters: async () => {},
+    createCampaign: async () => ({ id: 'restored-table' }),
+    cleanSettings: settings => settings,
+    restoreCampaignArchive: async () => {},
+    createFriendlyNpc: async (table, data) => {
+      friendlyCalls.push({ table, data });
+      return { id: 'new-block-ally' };
+    },
+    createEnemyNpc: async () => {
+      enemyCalls++;
+      return 'unexpected-enemy';
+    },
+  };
+
+  const archive = JSON.parse(JSON.stringify(await g.CampaignArchive.build('table')));
+  assert.equal(archive.npcs.length, 1);
+  assert.equal(archive.npcs[0].data.friendlyNpc, true);
+  assert.ok(archive.npcs[0].data.block);
+
+  g.CampaignArchive.validate(archive);
+  await g.CampaignArchive.restore(archive, 'Copia');
+
+  assert.equal(enemyCalls, 0);
+  assert.equal(friendlyCalls.length, 1);
+  assert.equal(friendlyCalls[0].data.friendlyNpc, true);
+  assert.equal(friendlyCalls[0].data.enemyNpc, undefined);
+  assert.deepEqual(friendlyCalls[0].data.block.attacks, allySheet.block.attacks);
+});
