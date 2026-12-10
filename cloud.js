@@ -159,7 +159,7 @@
   async function createAccount(email, password) {
     await linkEmail(email, password);
     await backupAll().catch(() => 0);
-    return root.CharacterStorage ? root.CharacterStorage.list().length : 0;
+    return root.CharacterStorage ? ownSheets().length : 0;
   }
   async function requestPasswordReset(email) {
     const captchaToken = cfg.captchaSiteKey && !isLocal() ? await captcha() : undefined;
@@ -235,6 +235,10 @@
   }
   const mergePending = () => !!localStorage.getItem(MERGE);
 
+  // Los PNJ aliados y enemigos viven en la fila de la mesa: no son fichas propias ni se respaldan en la cuenta.
+  const pnjSheet = sheet => sheet?.friendlyNpc === true || sheet?.enemyNpc === true;
+  // Fichas propias de este dispositivo (sin las copias de PNJ que usa la pantalla del DM).
+  const ownSheets = () => root.CharacterStorage.ownList();
   // Fichas de este usuario en cualquier mesa, para traerlas a este dispositivo.
   async function myCharacters() {
     const me = await currentUser();
@@ -246,7 +250,7 @@
         .select('id, name, data, updated_at, campaign_id, campaigns(name, code)')
         .eq('owner_id', me.id)
         .order('name'),
-    );
+    ).filter(row => !pnjSheet(row.data));
     if (rows.some(row => !row.campaigns) && (await supportsPrivateTables(c))) {
       const tables = check(await c.rpc('member_campaigns'));
       for (const row of rows) row.campaigns ||= tables.find(t => t.id === row.campaign_id);
@@ -263,7 +267,7 @@
   // Guarda una ficha de la mesa en este dispositivo (vinculada) y devuelve su id local.
   function restore(row) {
     for (const x of root.CharacterStorage.list()) if (link(x.key)?.characterId === row.id) return x.id;
-    const npc = row.data.friendlyNpc === true || row.data.enemyNpc === true;
+    const npc = pnjSheet(row.data);
     const id = root.CharacterStorage.add(row.data, npc ? row.id : undefined),
       key = 'dnd-character-' + id;
     setLink(key, {
@@ -680,7 +684,7 @@
     return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameSheet(a[k], b[k]));
   }
   function backup(key, state) {
-    if (!hasSession() || !key || !state) return;
+    if (!hasSession() || !key || !state || pnjSheet(state)) return;
     setDirty(localId(key), true);
     backupQueue.set(localId(key), state);
     clearTimeout(backupTimer);
@@ -729,6 +733,10 @@
     let error;
     for (const [id, data] of backupQueue) {
       backupQueue.delete(id);
+      if (pnjSheet(data)) {
+        setDirty(id, false);
+        continue;
+      }
       try {
         const result = await writeBackup(c, id, data, backupTimes()[id]);
         if (result.saved) count++;
@@ -747,7 +755,7 @@
   async function backupAll() {
     if (!(await currentUser()))
       throw Error('Conectate a una mesa o guardá tu acceso para activar la copia en la nube.');
-    for (const x of root.CharacterStorage.list()) {
+    for (const x of ownSheets()) {
       try {
         const id = localId(x.key);
         backupQueue.set(id, JSON.parse(localStorage.getItem(x.key)));
@@ -774,7 +782,7 @@
       dirty = dirtySet(),
       active = root.CharacterStorage.activeKey(),
       out = { up: [], down: [], same: 0, conflicts: [], activeChanged: false };
-    for (const x of root.CharacterStorage.list()) {
+    for (const x of ownSheets()) {
       const id = localId(x.key);
       if (only && id !== only) continue;
       const raw = localStorage.getItem(x.key);
@@ -835,6 +843,7 @@
     setDirty(id, false);
     return x.key === root.CharacterStorage.activeKey();
   }
+  // Copias de la cuenta. Las de PNJ que se hayan subido antes quedan en el servidor, pero no se listan.
   async function backups() {
     if (!(await currentUser())) return [];
     return check(
@@ -842,9 +851,13 @@
         await api()
       )
         .from('backups')
-        .select('local_id, name, updated_at, table_character_id:data->>backupTableCharacterId')
+        .select(
+          'local_id, name, updated_at, table_character_id:data->>backupTableCharacterId, friendly_npc:data->>friendlyNpc, enemy_npc:data->>enemyNpc',
+        )
         .order('name'),
-    );
+    )
+      .filter(r => r.friendly_npc !== 'true' && r.enemy_npc !== 'true')
+      .map(({ friendly_npc, enemy_npc, ...r }) => r);
   }
   // Trae una copia al dispositivo: con el mismo id local, así las copias siguientes actualizan la misma fila.
   async function restoreBackup(local_id) {
@@ -866,7 +879,7 @@
     if (!hasSession()) return;
     const done = backupTimes(),
       dirty = dirtySet();
-    for (const x of root.CharacterStorage.list())
+    for (const x of ownSheets())
       if (!done[localId(x.key)] || dirty[localId(x.key)])
         try {
           backupQueue.set(localId(x.key), JSON.parse(localStorage.getItem(x.key)));

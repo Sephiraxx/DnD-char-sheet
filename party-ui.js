@@ -31,7 +31,7 @@ const PartyUI = (() => {
   function list() {
     let items;
     try {
-      items = CharacterStorage.list();
+      items = CharacterStorage.ownList();
     } catch (e) {
       throw e;
     }
@@ -115,7 +115,7 @@ const PartyUI = (() => {
     if (pic) pic.hidden = true;
     let items = [];
     try {
-      items = CharacterStorage.list();
+      items = CharacterStorage.ownList();
     } catch (e) {
       storageIssue = e.message;
     }
@@ -1539,7 +1539,7 @@ const PartyUI = (() => {
         ),
       'party-export': () => {
         flushNotes();
-        const characters = CharacterStorage.list().map(x =>
+        const characters = CharacterStorage.ownList().map(x =>
           x.key === KEY && state ? state : JSON.parse(localStorage.getItem(x.key)),
         );
         download('fichas-de-aventura.json', JSON.stringify({ format: 'dnd-char-sheet', version: 1, characters }));

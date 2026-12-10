@@ -784,6 +784,25 @@
   height: min(78dvh, 850px);
   border: 0;
 }
+/* Atacar, Pedir salvación o Lanzar desde el dock: solo el diálogo de la acción, del ancho de los demás
+   diálogos y sin la barra de la ficha (el alto lo ajusta la pantalla del DM al del diálogo). Para apuntar un
+   conjuro, el tablero de la ficha usa el panel grande. */
+#dm-ally-control.dm-ally-dialog-only {
+  width: min(540px, calc(100% - 40px));
+}
+#dm-ally-control.dm-ally-dialog-only.dm-ally-board {
+  width: min(1120px, calc(100% - 16px));
+}
+#dm-ally-control.dm-ally-dialog-only :is(.ui-dialog-head, .ui-dialog-actions) {
+  display: none;
+}
+#dm-ally-control.ui-dialog.dm-ally-dialog-only iframe {
+  height: min(60dvh, 560px);
+  max-height: calc(var(--dialog-limit) - 4px);
+}
+#dm-ally-control.ui-dialog.dm-ally-dialog-only.dm-ally-board iframe {
+  height: min(78dvh, 850px);
+}
 .dm-ally-sheet [data-action='party'],
 .dm-ally-sheet [data-action='reset'],
 .dm-ally-sheet [data-action='import'] {
