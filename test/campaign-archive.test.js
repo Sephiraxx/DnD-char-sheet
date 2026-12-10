@@ -422,3 +422,424 @@ test('campaign backup preserves friendly stat-block NPCs and restores via create
   assert.equal(friendlyCalls[0].data.enemyNpc, undefined);
   assert.deepEqual(friendlyCalls[0].data.block.attacks, allySheet.block.attacks);
 });
+
+test('campaign archive build exports saved PNJ tokens with npc id and skips PCs and combatants', async () => {
+  const { LOGIC, fixture } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  const sheet = g.Rules.validate(fixture('wizard-3.json'));
+  const allyPc = { id: 'ally-pc', owner_id: 'dm', data: { ...sheet, friendlyNpc: true } };
+  const allyWolf = { id: 'ally-wolf', owner_id: 'dm', data: { ...sheet, friendlyNpc: true } };
+  const enemyOne = { id: 'enemy-1', owner_id: 'dm', data: { ...sheet, enemyNpc: true } };
+  const enemyTwo = { id: 'enemy-2', owner_id: 'dm', data: { ...sheet, enemyNpc: true } };
+  const player = { id: 'ordinary-pc', owner_id: 'player', data: sheet };
+  const map = { id: 'm1', name: 'Taberna', sort: 0, grid: {}, fog: {}, terrain: {} };
+  const tokens = [
+    {
+      map_id: 'm1',
+      kind: 'pc',
+      character_id: 'ally-pc',
+      name: 'Guía',
+      label: 'G',
+      color: '#90caf9',
+      x: 2,
+      y: 3,
+      size: 1,
+      hidden: false,
+      elev: 10,
+      facing: 3,
+      facing_manual: true,
+      facing_mode: 'travel',
+    },
+    {
+      map_id: 'm1',
+      kind: 'npc',
+      character_id: 'ally-wolf',
+      name: 'Lobo fiel',
+      label: 'LF',
+      color: '#a5d6a7',
+      x: 4,
+      y: 5,
+      size: 1,
+      hidden: false,
+      elev: 0,
+      creature_model: 'wolf',
+      model_form: '',
+      facing: 5,
+      facing_mode: 'off',
+    },
+    {
+      map_id: 'm1',
+      kind: 'monster',
+      stage: 'placed',
+      character_id: 'enemy-1',
+      name: 'Acechador',
+      label: 'A',
+      color: '#d9534f',
+      x: 7,
+      y: 6,
+      size: 2,
+      hidden: true,
+      elev: 5,
+      creature_model: 'wolf',
+      model_form: '',
+      facing: 2,
+      facing_mode: 'enemy',
+    },
+    {
+      map_id: 'm1',
+      kind: 'monster',
+      stage: 'placed:fig1:abc',
+      character_id: 'enemy-2',
+      name: 'Capitán',
+      label: 'C',
+      color: '#d9534f',
+      x: 8,
+      y: 6,
+      size: 1,
+      hidden: true,
+      elev: 0,
+    },
+    {
+      map_id: 'm1',
+      kind: 'pc',
+      character_id: 'ordinary-pc',
+      name: 'Jugador',
+      label: 'J',
+      color: '#e0be80',
+      x: 1,
+      y: 1,
+      size: 1,
+      hidden: false,
+      elev: 0,
+    },
+    {
+      map_id: 'm1',
+      kind: 'monster',
+      stage: 'placed',
+      character_id: 'enemy-1',
+      combatant_id: 'comb-1',
+      name: 'En combate',
+      label: 'EC',
+      color: '#d9534f',
+      x: 9,
+      y: 9,
+      size: 1,
+      hidden: false,
+      elev: 0,
+    },
+    {
+      map_id: 'm1',
+      kind: 'npc',
+      name: 'Posadero',
+      label: 'P',
+      color: '#ffcc80',
+      x: 0,
+      y: 0,
+      size: 1,
+      hidden: false,
+      elev: 0,
+    },
+  ];
+  g.Cloud = {
+    party: async () => ({
+      viewerIsDM: true,
+      campaign: { name: 'Mesa', dm_id: 'dm', settings: {} },
+      characters: [allyPc, allyWolf, player],
+      enemyNpcs: [enemyOne, enemyTwo],
+      homebrew: [],
+    }),
+    board: async () => ({ board: { map_id: 'm1' }, maps: [map], tokens }),
+    preparedEncounters: async () => [],
+  };
+
+  const archive = await g.CampaignArchive.build('table');
+  assert.equal(archive.tokens.length, 5);
+  assert.deepEqual(
+    archive.tokens.map(t => ({ name: t.name, kind: t.kind, npc: t.npc })),
+    [
+      { name: 'Guía', kind: 'pc', npc: 'ally-pc' },
+      { name: 'Lobo fiel', kind: 'npc', npc: 'ally-wolf' },
+      { name: 'Acechador', kind: 'monster', npc: 'enemy-1' },
+      { name: 'Capitán', kind: 'monster', npc: 'enemy-2' },
+      { name: 'Posadero', kind: 'npc', npc: undefined },
+    ],
+  );
+  assert.equal(archive.tokens[0].character_id, undefined);
+  assert.equal(archive.tokens[0].facing, 3);
+  assert.equal(archive.tokens[0].facing_manual, true);
+  assert.equal(archive.tokens[0].facing_mode, 'travel');
+  assert.equal(archive.tokens[0].elev, 10);
+  assert.equal(archive.tokens[2].creature_model, 'wolf');
+  assert.equal(archive.tokens[2].size, 2);
+});
+
+test('campaign archive validate accepts valid PNJ tokens and rejects invalid npc or pc tokens', () => {
+  const { LOGIC, fixture } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  const sheet = g.Rules.validate(fixture('wizard-3.json'));
+  const base = tokens => ({
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa',
+    settings: {},
+    maps: [
+      { id: 'm1', name: 'Piso 1', grid: {}, terrain: {}, fog: {}, sort: 0 },
+      { id: 'm2', name: 'Piso 2', grid: {}, terrain: {}, fog: {}, sort: 1 },
+    ],
+    active: 'm1',
+    tokens,
+    homebrew: [],
+    prepared: [],
+    npcs: [
+      { id: 'npc-1', data: { ...sheet, friendlyNpc: true } },
+      { id: 'enemy-1', data: { ...sheet, enemyNpc: true } },
+    ],
+  });
+  const tok = (over = {}) => ({
+    map_id: 'm1',
+    kind: 'npc',
+    name: 'Aliado',
+    label: 'A',
+    color: '#90caf9',
+    x: 1,
+    y: 2,
+    size: 1,
+    hidden: false,
+    elev: 0,
+    ...over,
+  });
+
+  assert.doesNotThrow(() =>
+    g.CampaignArchive.validate(
+      base([
+        tok({ npc: 'npc-1', kind: 'pc' }),
+        tok({ map_id: 'm2', npc: 'npc-1', kind: 'npc', creature_model: 'wolf', model_form: '' }),
+        tok({ npc: 'enemy-1', kind: 'monster', stage: 'placed', hidden: true }),
+        tok({ map_id: 'm2', npc: 'enemy-1', kind: 'monster', stage: 'placed:fig1:abc', hidden: true }),
+      ]),
+    ),
+  );
+  assert.doesNotThrow(() => g.CampaignArchive.validate(base([tok({ kind: 'npc' })])));
+  assert.throws(() => g.CampaignArchive.validate(base([tok({ npc: 'missing-npc' })])), /copia de campaña válida/);
+  assert.throws(() => g.CampaignArchive.validate(base([tok({ npc: '' })])), /copia de campaña válida/);
+  assert.throws(() => g.CampaignArchive.validate(base([tok({ npc: 123 })])), /copia de campaña válida/);
+  assert.throws(() => g.CampaignArchive.validate(base([tok({ kind: 'pc' })])), /copia de campaña válida/);
+  assert.throws(() => g.CampaignArchive.validate(base([tok({ kind: 'pc', npc: null })])), /copia de campaña válida/);
+  assert.throws(
+    () => g.CampaignArchive.validate(base([tok({ kind: 'object', npc: 'npc-1' })])),
+    /copia de campaña válida/,
+  );
+  assert.throws(
+    () => g.CampaignArchive.validate(base([tok({ kind: 'pc', npc: 'npc-1', creature_model: 'wolf' })])),
+    /copia de campaña válida/,
+  );
+  assert.throws(
+    () => g.CampaignArchive.validate(base([tok({ npc: 'npc-1', kind: 'pc' }), tok({ npc: 'npc-1', kind: 'npc' })])),
+    /copia de campaña válida/,
+  );
+});
+
+test('campaign archive restore places PNJ tokens via addTokens after creating sheets and cleans up on failure', async () => {
+  const { LOGIC, fixture } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  Object.assign(g, { atob, Blob });
+  const sheet = g.Rules.validate(fixture('wizard-3.json'));
+  const archive = {
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Fortaleza',
+    settings: {},
+    maps: [
+      {
+        id: 'old-m1',
+        name: 'Patio',
+        grid: {},
+        terrain: {},
+        fog: {},
+        sort: 0,
+        image: 'data:image/png;base64,AA==',
+      },
+      { id: 'old-m2', name: 'Torre', grid: {}, terrain: {}, fog: {}, sort: 1 },
+    ],
+    active: 'old-m1',
+    tokens: [
+      {
+        map_id: 'old-m1',
+        kind: 'npc',
+        name: 'Guardia sin ficha',
+        label: 'G',
+        color: '#ffcc80',
+        x: 0,
+        y: 0,
+        size: 1,
+        hidden: false,
+        elev: 0,
+      },
+      {
+        map_id: 'old-m1',
+        kind: 'pc',
+        npc: 'old-ally',
+        name: 'Escudero',
+        label: 'E',
+        color: '#90caf9',
+        x: 3,
+        y: 4,
+        size: 1,
+        hidden: false,
+        elev: 10,
+        facing: 6,
+        facing_manual: true,
+        facing_mode: 'travel',
+      },
+      {
+        map_id: 'old-m2',
+        kind: 'monster',
+        npc: 'old-enemy',
+        stage: 'placed',
+        name: 'Lobo alfa',
+        label: 'LA',
+        color: '#d9534f',
+        x: 8,
+        y: 5,
+        size: 2,
+        hidden: true,
+        elev: 15,
+        creature_model: 'wolf',
+        model_form: '',
+        facing: 2,
+        facing_manual: false,
+        facing_mode: 'enemy',
+      },
+    ],
+    homebrew: [],
+    prepared: [],
+    npcs: [
+      { id: 'old-ally', data: { ...sheet, friendlyNpc: true } },
+      { id: 'old-enemy', data: { ...sheet, enemyNpc: true } },
+    ],
+  };
+
+  const calls = [];
+  let restored, placedRows;
+  const cleanup = [];
+  const image = 'restored-table/map.png';
+  g.Cloud = {
+    createCampaign: async () => ({ id: 'restored-table' }),
+    cleanSettings: settings => settings,
+    uploadMapImage: async () => image,
+    restoreCampaignArchive: async (id, data) => {
+      calls.push('restoreCampaignArchive');
+      restored = data;
+    },
+    createFriendlyNpc: async () => {
+      calls.push('createFriendlyNpc');
+      return { id: 'new-ally' };
+    },
+    createEnemyNpc: async () => {
+      calls.push('createEnemyNpc');
+      return 'new-enemy';
+    },
+    addTokens: async rows => {
+      calls.push('addTokens');
+      placedRows = rows;
+      return rows;
+    },
+    importPreparedEncounters: async () => {},
+    removeMapImages: async paths => cleanup.push(...paths),
+    deleteCampaign: async id => cleanup.push(id),
+  };
+
+  await g.CampaignArchive.restore(archive, 'Copia');
+  assert.deepEqual(calls, ['restoreCampaignArchive', 'createFriendlyNpc', 'createEnemyNpc', 'addTokens']);
+  assert.equal(restored.tokens.length, 1);
+  assert.equal(restored.tokens[0].name, 'Guardia sin ficha');
+  assert.equal(placedRows.length, 2);
+
+  assert.equal(placedRows[0].campaign_id, 'restored-table');
+  assert.equal(placedRows[0].map_id, restored.maps[0].id);
+  assert.equal(placedRows[0].character_id, 'new-ally');
+  assert.equal(placedRows[0].combatant_id, null);
+  assert.equal(placedRows[0].npc, undefined);
+  assert.equal(placedRows[0].kind, 'pc');
+  assert.equal(placedRows[0].x, 3);
+  assert.equal(placedRows[0].y, 4);
+  assert.equal(placedRows[0].hidden, false);
+  assert.equal(placedRows[0].elev, 10);
+  assert.equal(placedRows[0].size, 1);
+  assert.equal(placedRows[0].facing, 6);
+  assert.equal(placedRows[0].facing_manual, true);
+  assert.equal(placedRows[0].facing_mode, 'travel');
+  assert.equal(placedRows[0].creature_model, null);
+  assert.equal(placedRows[0].model_form, null);
+
+  assert.equal(placedRows[1].campaign_id, 'restored-table');
+  assert.equal(placedRows[1].map_id, restored.maps[1].id);
+  assert.equal(placedRows[1].character_id, 'new-enemy');
+  assert.equal(placedRows[1].npc, undefined);
+  assert.equal(placedRows[1].kind, 'monster');
+  assert.equal(placedRows[1].stage, 'placed');
+  assert.equal(placedRows[1].x, 8);
+  assert.equal(placedRows[1].y, 5);
+  assert.equal(placedRows[1].hidden, true);
+  assert.equal(placedRows[1].elev, 15);
+  assert.equal(placedRows[1].size, 2);
+  assert.equal(placedRows[1].facing, 2);
+  assert.equal(placedRows[1].facing_manual, false);
+  assert.equal(placedRows[1].facing_mode, 'enemy');
+  assert.equal(placedRows[1].creature_model, 'wolf');
+  assert.equal(placedRows[1].model_form, '');
+
+  g.Cloud.addTokens = async () => {
+    throw Error('No se pudieron colocar las fichas');
+  };
+  await assert.rejects(g.CampaignArchive.restore(archive, 'Copia'), /No se pudieron colocar las fichas/);
+  assert.deepEqual(cleanup, [image, 'restored-table']);
+});
+
+test('campaign archive without PNJ tokens restores as before without calling addTokens', async () => {
+  const { LOGIC } = require('./load');
+  const g = load([...LOGIC, 'campaign-archive.js']);
+  let addTokensCalls = 0;
+  let restored;
+  g.Cloud = {
+    createCampaign: async () => ({ id: 'new-table' }),
+    cleanSettings: settings => settings,
+    restoreCampaignArchive: async (_id, data) => {
+      restored = data;
+    },
+    addTokens: async () => {
+      addTokensCalls++;
+    },
+    importPreparedEncounters: async () => {},
+  };
+  const archive = {
+    format: 'dnd-campaign-archive',
+    version: 1,
+    name: 'Mesa clásica',
+    settings: {},
+    maps: [{ id: 'm1', name: 'Mapa', grid: {}, terrain: {}, fog: {}, sort: 0 }],
+    active: 'm1',
+    tokens: [
+      {
+        map_id: 'm1',
+        kind: 'npc',
+        name: 'Herrero',
+        label: 'H',
+        color: '#ffcc80',
+        x: 2,
+        y: 2,
+        size: 1,
+        hidden: false,
+        elev: 0,
+      },
+    ],
+    homebrew: [],
+    prepared: [],
+  };
+
+  g.CampaignArchive.validate(archive);
+  await g.CampaignArchive.restore(archive, 'Copia');
+  assert.equal(addTokensCalls, 0);
+  assert.equal(restored.tokens.length, 1);
+  assert.equal(restored.tokens[0].name, 'Herrero');
+});
