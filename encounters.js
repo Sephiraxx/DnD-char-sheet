@@ -162,7 +162,7 @@ const Encounters = (() => {
   if (typeof document !== 'undefined')
     document.addEventListener(
       'toggle',
-      e => e.target?.matches?.('details.prepared') && setOpen(e.target.dataset.id, e.target.open),
+      e => e.target?.matches?.('details.prepared:not(.shop-entry)') && setOpen(e.target.dataset.id, e.target.open),
       true,
     );
   function card() {

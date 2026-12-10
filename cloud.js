@@ -1500,6 +1500,48 @@
     );
   }
 
+  // ---------- Tiendas del DM (migración 041): solo el DM de la mesa las lee y las escribe ----------
+  function checkShops(result) {
+    if (['42P01', 'PGRST205'].includes(result.error?.code))
+      throw Error('Falta ejecutar la migración 041 en Supabase para guardar las tiendas.');
+    return check(result);
+  }
+  async function shops(campaignId) {
+    const c = await api();
+    const rows = [];
+    for (let from = 0; ; from += 200) {
+      const page = checkShops(
+        await c
+          .from('shops')
+          .select('data,revision')
+          .eq('campaign_id', campaignId)
+          .order('created_at')
+          .order('id')
+          .range(from, from + 199),
+      );
+      rows.push(...page);
+      if (page.length < 200) return rows;
+    }
+  }
+  // Con revisión: solo guarda si nadie la cambió en otro dispositivo (devuelve null si cambió).
+  async function saveShop(campaignId, id, data, revision = null) {
+    const table = (await api()).from('shops');
+    if (revision === null)
+      return checkShops(await table.insert({ campaign_id: campaignId, id, data }).select('data,revision').single());
+    return checkShops(
+      await table
+        .update({ data, revision: revision + 1 })
+        .eq('campaign_id', campaignId)
+        .eq('id', id)
+        .eq('revision', revision)
+        .select('data,revision')
+        .maybeSingle(),
+    );
+  }
+  async function deleteShop(campaignId, id) {
+    checkShops(await (await api()).from('shops').delete().eq('campaign_id', campaignId).eq('id', id));
+  }
+
   // ---------- Tablero (migración 008): mapas, fichas sobre el mapa y niebla ----------
   async function board(campaignId, { liveOnly = false } = {}) {
     const c = await api();
@@ -1818,6 +1860,9 @@
     preparedEncounters,
     importPreparedEncounters,
     savePreparedEncounter,
+    shops,
+    saveShop,
+    deleteShop,
     saveMap,
     deleteMap,
     setBoardMap,

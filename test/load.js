@@ -94,6 +94,7 @@ const LOGIC = [
   'interop.js',
   'chronicle.js',
   'shop.js',
+  'shops.js',
   'dm-reference.js',
   'creation-skills.js',
 ];

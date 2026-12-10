@@ -145,6 +145,41 @@
         )
       )
         invalid();
+    const shops = archive.shops ?? [];
+    if (!array(shops, 200)) invalid();
+    if (shops.length && !root.Shops) invalid();
+    const shopIds = new Set();
+    for (const s of shops) {
+      const L = root.Shops.LIMITS;
+      if (
+        !object(s) ||
+        !text(s.id, 100) ||
+        !s.id ||
+        shopIds.has(s.id) ||
+        !text(s.name, L.name) ||
+        !s.name.trim() ||
+        !text(s.kind ?? '', L.kind) ||
+        !text(s.location ?? '', L.location) ||
+        !text(s.notes ?? '', L.notes) ||
+        !array(s.items, L.items) ||
+        JSON.stringify(s).length > 262144 ||
+        s.items.some(
+          x =>
+            !object(x) ||
+            !text(x.name, L.itemName) ||
+            !x.name.trim() ||
+            !Number.isInteger(x.cp) ||
+            x.cp < 0 ||
+            x.cp > 1e10 ||
+            (x.stock != null && (!Number.isInteger(x.stock) || x.stock < 0 || x.stock > root.Shops.MAX_STOCK)) ||
+            !text(x.uid ?? '', 40) ||
+            !text(x.notes ?? '', L.itemNotes) ||
+            (x.ref != null && !object(x.ref)),
+        )
+      )
+        invalid();
+      shopIds.add(s.id);
+    }
     return archive;
   }
 
@@ -160,9 +195,20 @@
   async function build(id) {
     const p = await root.Cloud.party(id);
     if (!p.viewerIsDM) throw Error('Solo el DM puede descargar esta copia.');
-    const [b, prepared] = await Promise.all([
+    const loadShops = async () => {
+      if (typeof root.Cloud.shops !== 'function') return [];
+      try {
+        const rows = await root.Cloud.shops(id);
+        return rows.map(row => root.Shops.clean(row.data));
+      } catch (e) {
+        if (/migración 041/i.test(e?.message || '')) return [];
+        throw e;
+      }
+    };
+    const [b, prepared, shops] = await Promise.all([
       root.Cloud.board(id),
       root.Cloud.preparedEncounters(id).then(rows => rows.map(row => row.data)),
+      loadShops(),
     ]);
     const npcs = [...(p.characters || []), ...(p.enemyNpcs || [])]
       .filter(
@@ -197,6 +243,7 @@
       homebrew: p.homebrew.map(homebrewFields),
       prepared: encounters,
       npcs,
+      shops,
     });
   }
 
@@ -270,6 +317,7 @@
           monsters: e.monsters.map(m => (m.npcId ? { ...m, npcId: npcIds.get(m.npcId) } : m)),
         })),
       );
+      for (const shop of archive.shops || []) await cloud.saveShop(campaign.id, shop.id, root.Shops.clean(shop), null);
       return campaign;
     } catch (error) {
       try {
