@@ -29,6 +29,19 @@
     ...(t.facing_manual === true && { facing_manual: true }),
     ...(t.facing_mode && { facing_mode: t.facing_mode }),
   });
+  const npcTokenRow = (campaignId, mapId, characterId, t) => ({
+    campaign_id: campaignId,
+    ...tokenFields(t),
+    map_id: mapId,
+    character_id: characterId,
+    combatant_id: null,
+    creature_model: t.creature_model ?? null,
+    model_form: t.model_form ?? null,
+    show_hp: t.show_hp === true,
+    facing: Number.isInteger(t.facing) ? t.facing : 0,
+    facing_manual: t.facing_manual === true,
+    facing_mode: t.facing_mode || 'inherit',
+  });
 
   function validate(archive) {
     const invalid = () => {
@@ -85,12 +98,23 @@
       }
     }
     if (archive.active != null && !ids.has(archive.active)) invalid();
-    for (const t of archive.tokens)
+    const npcTokenKeys = new Set();
+    for (const t of archive.tokens) {
+      if (!object(t)) invalid();
+      const hasNpc = t.npc != null;
+      const npcKey = hasNpc ? t.map_id + '\0' + t.npc : '';
       if (
-        !object(t) ||
         !ids.has(t.map_id) ||
-        !['npc', 'object', 'monster'].includes(t.kind) ||
-        (t.kind === 'monster' && t.stage !== 'placed' && !t.stage?.startsWith?.('enc:')) ||
+        (hasNpc
+          ? !text(t.npc, 100) ||
+            !t.npc ||
+            !npcIds.has(t.npc) ||
+            npcTokenKeys.has(npcKey) ||
+            !['pc', 'npc', 'monster'].includes(t.kind) ||
+            (t.kind === 'monster' && t.stage !== 'placed' && !t.stage?.startsWith?.('placed:fig1:')) ||
+            (t.kind === 'pc' && t.creature_model != null)
+          : !['npc', 'object', 'monster'].includes(t.kind) ||
+            (t.kind === 'monster' && t.stage !== 'placed' && !t.stage?.startsWith?.('enc:'))) ||
         !text(t.name, 100) ||
         !t.name.trim() ||
         !text(t.label, 8) ||
@@ -122,6 +146,8 @@
         !Number.isInteger(t.elev)
       )
         invalid();
+      if (hasNpc) npcTokenKeys.add(npcKey);
+    }
     for (const h of archive.homebrew)
       if (
         !object(h) ||
@@ -236,7 +262,13 @@
       tokens: b.tokens.flatMap(t => {
         if (t.stage?.startsWith('enc:'))
           return stages.has(t.stage) ? [{ ...tokenFields(t), kind: 'monster', hidden: true }] : [];
-        if (t.character_id) return [];
+        if (t.character_id) {
+          if (t.combatant_id || !npcIds.has(t.character_id)) return [];
+          if (['pc', 'npc'].includes(t.kind)) return [{ ...tokenFields(t), npc: t.character_id }];
+          if (t.kind === 'monster' && (t.stage === 'placed' || t.stage?.startsWith('placed:fig1:')))
+            return [{ ...tokenFields(t), npc: t.character_id }];
+          return [];
+        }
         if (t.kind === 'monster' && t.stage === 'placed' && !t.combatant_id) return [tokenFields(t)];
         return !t.combatant_id && ['npc', 'object'].includes(t.kind) ? [tokenFields(t)] : [];
       }),
@@ -292,10 +324,12 @@
           image_path,
         });
       }
+      const baseTokens = archive.tokens.filter(t => t.npc == null);
+      const npcTokens = archive.tokens.filter(t => t.npc != null);
       await cloud.restoreCampaignArchive(campaign.id, {
         settings: { ...cloud.cleanSettings(archive.settings), session: null },
         maps,
-        tokens: archive.tokens.map(t => ({ ...tokenFields(t), map_id: ids.get(t.map_id) })),
+        tokens: baseTokens.map(t => ({ ...tokenFields(t), map_id: ids.get(t.map_id) })),
         homebrew: archive.homebrew.map(homebrewFields),
         active: ids.get(archive.active) || null,
       });
@@ -309,6 +343,8 @@
           : (await cloud.createFriendlyNpc(campaign, data)).id;
         npcIds.set(npc.id, id);
       }
+      if (npcTokens.length)
+        await cloud.addTokens(npcTokens.map(t => npcTokenRow(campaign.id, ids.get(t.map_id), npcIds.get(t.npc), t)));
       await cloud.importPreparedEncounters(
         campaign.id,
         archive.prepared.map(e => ({

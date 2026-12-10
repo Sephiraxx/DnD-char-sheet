@@ -1,6 +1,6 @@
 const PREFIX = 'darien:' + self.registration.scope + ':';
 // BUILD es un resumen del contenido de FILES: lo escribe `npm run stamp` y los tests fallan si quedó viejo.
-const BUILD = '5a7cfcd72840';
+const BUILD = '7fc9805d372a';
 const CACHE = PREFIX + BUILD;
 const FILES = [
   './',
