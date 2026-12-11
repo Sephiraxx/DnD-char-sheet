@@ -40,6 +40,13 @@ function setup() {
     'monster-miniatures-pirates-2.js',
     'monster-miniatures-pirates-3.js',
     'monster-miniatures-srd-12.js',
+    'monster-miniatures-mm-1.js',
+    'monster-miniatures-mm-2.js',
+    'monster-miniatures-mm-3.js',
+    'monster-miniatures-mm-4.js',
+    'monster-miniatures-mm-5.js',
+    'monster-miniatures-mm-6.js',
+    'monster-miniatures-mm-7.js',
     'creature-miniatures.js',
     'party-view.js',
   ]);
