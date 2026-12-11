@@ -56,7 +56,11 @@ const navGroups = [
   ],
 ];
 const navs = navGroups.flatMap(([, links]) => links);
-if (new URLSearchParams(location.search).has('aliado')) document.body.classList.add('dm-ally-sheet');
+if (new URLSearchParams(location.search).has('aliado')) {
+  document.body.classList.add('dm-ally-sheet');
+  // Atacar, Pedir salvación o Lanzar desde el dock del DM: solo se ve el diálogo de la acción, no la ficha.
+  if (new URLSearchParams(location.search).get('solo') === 'dialogo') document.body.classList.add('sheet-dialog-only');
+}
 // Este navegador ya usa la app: la portada (index.html) lo manda directo al inicio.
 try {
   localStorage.setItem('dnd-entered-v1', '1');

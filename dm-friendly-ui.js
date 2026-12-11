@@ -119,24 +119,118 @@ const DmFriendlyUI = (() => {
     panel.addEventListener('close', () => globalThis.Board?.refresh?.());
   }
 
+  // Cada apertura del panel; un seguimiento de «solo el diálogo» viejo se detiene al abrir otro.
+  let controlRun = 0;
+
+  // Cambia la ficha ya cargada entre ficha completa y solo el diálogo, sin recargarla.
+  function setDialogOnly(frame, on) {
+    try {
+      const win = frame.contentWindow;
+      if (!win?.SheetControl) return false;
+      win.document.body.classList.toggle('sheet-dialog-only', on);
+      const url = new URL(win.location.href);
+      if (on) url.searchParams.set('solo', 'dialogo');
+      else url.searchParams.delete('solo');
+      win.history.replaceState(win.history.state, '', url);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // Mantener la ficha montada al cerrar permite que termine el guardado y reciba curaciones.
-  async function control(id) {
+  // dialogOnly: las acciones del dock muestran solo su diálogo, nunca la ficha del PNJ. board: el conjuro se
+  // apunta en el tablero de la ficha, así que el panel abre grande desde el principio.
+  async function control(id, { dialogOnly = false, board = false } = {}) {
     await enemyDamageJob;
     const row = rowFor(id);
     const camp = party.campaign;
     const localId = Cloud.restore({ ...row, campaign_id: camp.id, campaigns: camp });
     const panel = $('#dm-ally-control');
     bindControlClose(panel);
+    const run = ++controlRun;
     const frame = panel.querySelector('iframe');
-    if (frame.dataset.ally !== id) {
+    const solo = dialogOnly ? '1' : '';
+    const otherAlly = frame.dataset.ally !== id;
+    if (otherAlly || (frame.dataset.solo !== solo && !setDialogOnly(frame, dialogOnly))) {
       if (frame.contentWindow?.Cloud) await frame.contentWindow.Cloud.flush();
       frame.dataset.ally = id;
-      frame.src = './app.html?aliado=' + encodeURIComponent(localId) + '#combat';
-      refreshEnemyDamage();
+      frame.src = './app.html?aliado=' + encodeURIComponent(localId) + (dialogOnly ? '&solo=dialogo' : '') + '#combat';
+      if (otherAlly) refreshEnemyDamage();
     }
+    frame.dataset.solo = solo;
+    panel.classList.toggle('dm-ally-dialog-only', dialogOnly);
+    panel.classList.toggle('dm-ally-board', dialogOnly && board);
+    frame.style.height = '';
     panel.querySelector('h2').textContent = row.name;
-    frame.title = 'Ficha de ' + row.name;
+    frame.title = (dialogOnly ? 'Acción de ' : 'Ficha de ') + row.name;
     UIDialog.open(panel);
+    return run;
+  }
+
+  // ¿La ficha muestra todavía la acción? Un diálogo abierto o el apuntado de un conjuro en su tablero.
+  function actionOpen(win) {
+    const doc = win.document;
+    if (doc.querySelector('dialog[open]')) return true;
+    const casting = doc.getElementById('board-casting');
+    return Boolean(win.Board?.isOpen?.() && casting && !casting.hidden);
+  }
+
+  // El marco toma el alto del diálogo, como cualquier otro diálogo de la pantalla del DM; el tablero usa el panel grande.
+  function fitDialog(panel, frame, win) {
+    const board = Boolean(win.Board?.isOpen?.());
+    panel.classList.toggle('dm-ally-board', board);
+    const dialog = board ? null : [...win.document.querySelectorAll('dialog[open]')].at(-1);
+    if (!dialog) {
+      if (board) frame.style.height = '';
+      return;
+    }
+    const body = dialog.querySelector('.ui-dialog-body');
+    const height = Math.ceil(dialog.offsetHeight + (body ? body.scrollHeight - body.clientHeight : 0));
+    if (height > 0 && frame.style.height !== height + 'px') frame.style.height = height + 'px';
+  }
+
+  // Cuando la acción termina (hecha o cancelada), se cierra el panel; la ficha queda montada.
+  function closeWithAction(run, panel, frame) {
+    let idle = 0;
+    const tick = () => {
+      if (run !== controlRun || !panel.open) return;
+      let win = null,
+        open = false;
+      try {
+        win = frame.contentWindow;
+        open = actionOpen(win);
+        fitDialog(panel, frame, win);
+      } catch {
+        /* marco recargándose */
+      }
+      idle = open ? 0 : idle + 1;
+      if (idle < 3) {
+        setTimeout(tick, 120);
+        return;
+      }
+      // El aviso que dejó la ficha (daño aplicado, por qué no se pudo) se muestra en la pantalla del DM.
+      try {
+        const note = win?.document.getElementById('toast');
+        if (note && !note.hidden && note.textContent.trim()) toast(note.textContent.trim());
+      } catch {
+        /* sin aviso */
+      }
+      panel.close();
+    };
+    tick();
+  }
+
+  async function sheetForAction(id, board = false) {
+    const run = await control(id, { dialogOnly: true, board });
+    const panel = $('#dm-ally-control'),
+      frame = panel.querySelector('iframe');
+    const win = await waitForSheet(frame, id);
+    if (!win && run === controlRun && panel.open) {
+      panel.close();
+      toast('No se pudo abrir la ficha del PNJ. Probá de nuevo.');
+    }
+    return win && { win, run, panel, frame };
   }
 
   async function waitForSheet(frame, id, timeoutMs = 10000) {
@@ -173,36 +267,46 @@ const DmFriendlyUI = (() => {
   }
 
   async function cast(id, spellId) {
-    await control(id);
-    const win = await waitForSheet($('#dm-ally-control iframe'), id);
-    if (!win) return;
-    prepareUnlinkedAlly(win, id);
-    await win.BoardPlayer.openCast(spellId);
+    const sheet = await sheetForAction(id, true);
+    if (!sheet) return;
+    const { win, run, panel, frame } = sheet;
+    try {
+      prepareUnlinkedAlly(win, id);
+      await win.BoardPlayer.openCast(spellId);
+    } finally {
+      frame.focus();
+      closeWithAction(run, panel, frame);
+    }
   }
 
   async function attack(id, attackId, mode = 'action', targetContext = null) {
-    await control(id);
-    const win = await waitForSheet($('#dm-ally-control iframe'), id);
-    if (!win) return;
-    prepareUnlinkedAlly(win, id);
-    if (win.Board?.isOpen?.()) win.Board.close();
-    win.SheetControl.tableUI().setBoardContext(
-      targetContext?.characterId || targetContext?.combatantId
-        ? {
-            ...targetContext,
-            target: {
-              id: targetContext.characterId || targetContext.combatantId,
-              name: targetContext.name || '',
-              combatantId: targetContext.combatantId || null,
-              characterId: targetContext.characterId || null,
-            },
-          }
-        : null,
-    );
+    const sheet = await sheetForAction(id);
+    if (!sheet) return;
+    const { win, run, panel, frame } = sheet;
     try {
-      win.SheetControl.actions['attack-open']({ dataset: { id: attackId, mode } });
-    } catch (err) {
-      (win.toast || toast)(err.message);
+      prepareUnlinkedAlly(win, id);
+      if (win.Board?.isOpen?.()) win.Board.close();
+      win.SheetControl.tableUI().setBoardContext(
+        targetContext?.characterId || targetContext?.combatantId
+          ? {
+              ...targetContext,
+              target: {
+                id: targetContext.characterId || targetContext.combatantId,
+                name: targetContext.name || '',
+                combatantId: targetContext.combatantId || null,
+                characterId: targetContext.characterId || null,
+              },
+            }
+          : null,
+      );
+      try {
+        win.SheetControl.actions['attack-open']({ dataset: { id: attackId, mode } });
+      } catch (err) {
+        (win.toast || toast)(err.message);
+      }
+    } finally {
+      frame.focus();
+      closeWithAction(run, panel, frame);
     }
   }
 

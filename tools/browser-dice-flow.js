@@ -228,22 +228,29 @@ async function openClient(
   );
   const page = await context.newPage();
   page.on('pageerror', err => errors.push(`Flujo de dados (${who}): ${err.message}`));
+  let target = url;
   if (data) {
     await page.goto(base + 'app.html');
-    await page.evaluate(
+    const id = await page.evaluate(
       ({ sheet, cid }) => {
         const id = CharacterStorage.add(Rules.validate(sheet));
         localStorage.setItem('dnd-party-active-v1', id);
-        Cloud.setLink(CharacterStorage.activeKey(), {
+        Cloud.setLink('dnd-character-' + id, {
           campaignId: 'dice-flow',
           campaignName: 'La cripta',
           characterId: cid,
         });
+        return id;
       },
       { sheet: data, cid: characterId },
     );
+    // A PNJ sheet only opens the way the DM screen opens it: with ?aliado=<local id>, never as the default sheet.
+    if (data.enemyNpc === true || data.friendlyNpc === true) {
+      const [path, hash = ''] = url.split('#');
+      target = path + (path.includes('?') ? '&' : '?') + 'aliado=' + encodeURIComponent(id) + (hash ? '#' + hash : '');
+    }
   }
-  await page.goto(base + url);
+  await page.goto(base + target);
   await page.waitForFunction(() => typeof window.flowOnChange === 'function');
   return { context, page };
 }

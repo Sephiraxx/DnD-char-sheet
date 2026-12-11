@@ -1696,3 +1696,26 @@
     gap: 7px;
   }
 }
+
+/* Acción de un PNJ desde el dock del DM (?aliado=…&solo=dialogo): solo el diálogo de la acción (o el tablero
+   para apuntar un conjuro), sin la ficha detrás. La pantalla del DM ajusta el marco al alto del diálogo. */
+.sheet-dialog-only > :is(.skip, .workspace) {
+  display: none !important;
+}
+[data-ui-style] .sheet-dialog-only dialog.ui-dialog::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+[data-ui-style] body.sheet-dialog-only #modal.ui-dialog:modal,
+[data-ui-style] body.sheet-dialog-only .ui-nested-dialog.ui-dialog:modal {
+  --dialog-limit: 100dvh;
+  inset: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}

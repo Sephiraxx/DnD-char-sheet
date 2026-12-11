@@ -33,19 +33,32 @@
     }
     return entries;
   }
+  // Ficha de un PNJ aliado o enemigo: la copia que usa la pantalla del DM para jugarlo desde la mesa.
+  const isPnj = sheet => sheet?.friendlyNpc === true || sheet?.enemyNpc === true;
+  function pnjEntry(x) {
+    try {
+      return isPnj(JSON.parse(localStorage.getItem(x.key)));
+    } catch {
+      return false;
+    }
+  }
+  // Solo los personajes de la persona: las copias de PNJ de la mesa siguen guardadas, pero no se muestran
+  // ni se cuentan como fichas propias.
+  const ownList = () => list().filter(x => !pnjEntry(x));
   const controlledId = () => (location.search ? new URLSearchParams(location.search).get('aliado') : null);
   function controlledKey(entries, id) {
     const key = entries.find(x => x.id === id)?.key;
     const sheet = key ? JSON.parse(localStorage.getItem(key)) : null;
-    return sheet?.friendlyNpc === true || sheet?.enemyNpc === true ? key : null;
+    return isPnj(sheet) ? key : null;
   }
   function activeKey() {
     try {
       const entries = list();
       const controlled = controlledId();
       if (controlled !== null) return controlledKey(entries, controlled);
+      const own = entries.filter(x => !pnjEntry(x));
       const id = localStorage.getItem(ACTIVE);
-      return entries.find(x => x.id === id)?.key || entries[0]?.key || null;
+      return own.find(x => x.id === id)?.key || own[0]?.key || null;
     } catch {
       try {
         return localStorage.getItem(LEGACY) !== null ? LEGACY : null;
@@ -122,9 +135,10 @@
     const rest = entries.filter(x => x.id !== item.id);
     localStorage.setItem(INDEX, JSON.stringify(rest));
     for (const suffix of ['', '-previous', '-level-draft', '-cloud']) localStorage.removeItem(item.key + suffix);
-    if (rest.length) localStorage.setItem(ACTIVE, rest[0].id);
+    const next = rest.find(x => !pnjEntry(x));
+    if (next) localStorage.setItem(ACTIVE, next.id);
     else localStorage.removeItem(ACTIVE);
     location.reload();
   }
-  root.CharacterStorage = { list, activeKey, add, addMany, activate, remove, removeActive, replace };
+  root.CharacterStorage = { list, ownList, isPnj, activeKey, add, addMany, activate, remove, removeActive, replace };
 })(typeof window !== 'undefined' ? window : globalThis);
