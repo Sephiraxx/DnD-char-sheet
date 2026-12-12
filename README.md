@@ -241,6 +241,8 @@ Las entradas de combate, emboscada, jefe y refuerzos usan emblemas de Ink Studio
 
 Los conjuros del tablero usan escenas de Ink Studio en [tools/ink/spell-scenes.js](tools/ink/spell-scenes.js). Corré `npm run ink:spells` para exportar sus celdas RGBA a `assets/spell-ink/`, o `npm run ink:spells -- fireball` para regenerar una sola tira. Después corré `npm run stamp`. El tablero ubica las celdas según el lanzador, los objetivos, la orientación y el área de efecto vigentes.
 
+La [galería de conjuros](spells.html) lanza cualquiera de los conjuros del catálogo sobre un tablero de muestra con el mismo motor de animaciones: buscá por nombre en español o inglés, filtrá por nivel o tipo de daño, cambiá el nivel del espacio y usá cámara lenta, repetición o **Ver todos**. El enlace `spells.html#fireball` abre un conjuro directo; ↑/↓ cambian de conjuro y la barra espaciadora lo vuelve a lanzar.
+
 La aplicación no tiene paso de compilación: los archivos de la raíz se publican tal cual en GitHub Pages.
 
 ```bash
