@@ -43,6 +43,16 @@ test('cada rasgo de la ficha que dispara una animación existe y lleva a esa ani
   const data = subclassData();
   const party = read('party-ui.js'),
     rules = read('class-rules.js');
+  // Ids de uso como los arma SubclassFX: 'sfx:' + subclase + '-' + id del uso, o la clave del rasgo en slug.
+  const slug = t =>
+    String(t)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  const useIds = new Set();
+  for (const [sub, features] of Object.entries(data))
+    for (const [en, spec] of Object.entries(features))
+      for (const u of [].concat(spec.use || [])) useIds.add('sfx:' + (u.id ? sub + '-' + u.id : slug(sub + ':' + en)));
   const seen = new Set();
   for (const a of abilities)
     for (const from of a.from) {
@@ -51,6 +61,7 @@ test('cada rasgo de la ficha que dispara una animación existe y lleva a esa ani
       assert.equal(spells.abilityFor(from), a, from);
       if (from.startsWith('feat:')) assert.match(party, new RegExp(`add\\(\\s*'${from.slice(5)}'`), from);
       else if (from.startsWith('res:')) assert.ok(rules.includes(`'${from.slice(4)}'`), from);
+      else if (from.startsWith('sfx:')) assert.ok(useIds.has(from), from);
       else {
         const [sub, rest] = [from.slice(0, from.indexOf(':')), from.slice(from.indexOf(':') + 1)];
         const [feature] = rest.split('@');
