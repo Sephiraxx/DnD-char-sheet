@@ -82,3 +82,36 @@ test('cada rasgo de clase animado tiene su dibujo pixelado en fx/spells', () => 
       registered.add(m[1]);
   for (const a of abilities) assert.ok(registered.has(a.id), 'falta el dibujo de ' + a.id);
 });
+
+// Un rasgo de subclase nuevo con uso activo (o un estado que se activa) necesita su animación en classAbilities.
+test('todos los rasgos de subclase que se usan desde la ficha tienen animación', () => {
+  const data = subclassData();
+  const slug = t =>
+    String(t)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  const x = {
+    l: 10,
+    pb: 4,
+    m: { str: 3, dex: 3, con: 3, int: 3, wis: 3, cha: 3 },
+    v: { level: 10 },
+    s: { inventory: [] },
+  };
+  const missing = [];
+  for (const [sub, features] of Object.entries(data))
+    for (const [en, spec] of Object.entries(features)) {
+      const key = sub + ':' + en;
+      const uses = [].concat(spec.use || []).filter(u => !u.free);
+      for (const u of uses)
+        if (!spells.abilityFor(['sfx:' + (u.id ? sub + '-' + u.id : slug(key)), key])) missing.push(key);
+      if (!uses.length && spec.state && !spec.use && !spells.abilityFor(key)) missing.push(key);
+      if (spec.choice) {
+        const opts = typeof spec.choice.options === 'function' ? spec.choice.options(x) : spec.choice.options;
+        for (const [id, o] of Object.entries(opts || {}))
+          if ([].concat(o.fx?.use || []).some(u => !u.free) && !spells.abilityFor(key + '@' + id))
+            missing.push(key + '@' + id);
+      }
+    }
+  assert.deepEqual(missing, []);
+});
