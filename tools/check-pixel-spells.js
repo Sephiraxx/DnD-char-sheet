@@ -234,37 +234,40 @@ function serve() {
       console.log(`ok    ${key}${key !== id ? ` (probado con ${id})` : ''} · ${Math.round(total.total)} ms`);
     }
     for (const e of errors) fail(batch.file, e);
-    // Contact sheet: compose in the page so no image library is needed here.
-    const sheet = await page.evaluate(
-      async rows => {
-        const scale = 0.32,
-          w = 832 * scale,
-          h = 512 * scale,
-          label = 18;
-        const c = document.createElement('canvas');
-        c.width = w * 6;
-        c.height = rows.length * (h + label);
-        const g = c.getContext('2d');
-        g.fillStyle = '#111';
-        g.fillRect(0, 0, c.width, c.height);
-        for (const [r, row] of rows.entries()) {
-          g.fillStyle = '#ffd27a';
-          g.font = '13px system-ui';
-          g.fillText(`${row.key}  ·  ${row.ms} ms`, 6, r * (h + label) + 13);
-          for (const [i, b64] of row.shots.entries()) {
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + b64;
-            await img.decode();
-            g.drawImage(img, i * w, r * (h + label) + label, w, h);
+    // Contact sheet: compose in the page so no image library is needed here. Large batches are split into parts
+    // of 20 rows (name-2.png, name-3.png…) so the page never holds too many frames at once.
+    for (let part = 0; part * 20 < rows.length; part++) {
+      const sheet = await page.evaluate(
+        async rows => {
+          const scale = 0.32,
+            w = 832 * scale,
+            h = 512 * scale,
+            label = 18;
+          const c = document.createElement('canvas');
+          c.width = w * 6;
+          c.height = rows.length * (h + label);
+          const g = c.getContext('2d');
+          g.fillStyle = '#111';
+          g.fillRect(0, 0, c.width, c.height);
+          for (const [r, row] of rows.entries()) {
+            g.fillStyle = '#ffd27a';
+            g.font = '13px system-ui';
+            g.fillText(`${row.key}  ·  ${row.ms} ms`, 6, r * (h + label) + 13);
+            for (const [i, b64] of row.shots.entries()) {
+              const img = new Image();
+              img.src = 'data:image/png;base64,' + b64;
+              await img.decode();
+              g.drawImage(img, i * w, r * (h + label) + label, w, h);
+            }
           }
-        }
-        return c.toDataURL('image/png').split(',')[1];
-      },
-      rows.map(r => ({ ...r, shots: r.shots.map(s => s.toString('base64')) })),
-    );
-    const name = path.basename(batch.file, '.js') + '.png';
-    fs.writeFileSync(path.join(out, name), Buffer.from(sheet, 'base64'));
-    console.log(`hoja de contacto: ${path.relative(ROOT, path.join(out, name))}`);
+          return c.toDataURL('image/png').split(',')[1];
+        },
+        rows.slice(part * 20, part * 20 + 20).map(r => ({ ...r, shots: r.shots.map(s => s.toString('base64')) })),
+      );
+      const name = path.basename(batch.file, '.js') + (part ? '-' + (part + 1) : '') + '.png';
+      fs.writeFileSync(path.join(out, name), Buffer.from(sheet, 'base64'));
+      console.log(`hoja de contacto: ${path.relative(ROOT, path.join(out, name))}`);
+    }
     await page.close();
   }
   await browser.close();
