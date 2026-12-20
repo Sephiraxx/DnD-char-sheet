@@ -258,7 +258,7 @@ const SubclassUI = (() => {
             TableUI.sendTo?.(allyId, 'heal', { amount: rolledTotal, source: r.name }).catch(err => toast(err.message));
         }
         toast(r.name + (result ? ': ' + result + '.' : '.') + (started ? ' Activo.' : ''));
-        globalThis.BoardPlayer?.projectFeature(r.e.key);
+        globalThis.BoardPlayer?.projectFeature([r.id, r.e.key]);
         if (result && typeof TableUI !== 'undefined' && TableUI.link?.())
           TableUI.shareRoll?.({
             label: r.name,

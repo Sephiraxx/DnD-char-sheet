@@ -60,6 +60,13 @@ const FORBIDDEN = [
   [/createRadialGradient|createLinearGradient/, 'gradients (no soft glow in the pixel style)'],
   [/globalCompositeOperation\s*=\s*['"]lighter/, 'additive blending (no soft glow in the pixel style)'],
 ];
+// Class-ability batches after 70 draw with the ability kit that batch 70 publishes: load it once for the static pass.
+const abilityKit = (() => {
+  const box = { BoardPixelFX: { register() {}, lasting() {}, kit: new Proxy({}, { get: () => () => 0 }) } };
+  box.globalThis = box;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'fx/spells/board-pixel-spells-70.js'), 'utf8'), box);
+  return box.BoardPixelFX.abilityKit;
+})();
 let failed = false;
 const fail = (file, msg) => {
   failed = true;
@@ -88,6 +95,7 @@ for (const file of files) {
         keys.push([key, def, 'lasting']);
       },
       kit: new Proxy({}, { get: () => () => 0 }),
+      abilityKit,
     },
   };
   sandbox.window = undefined;

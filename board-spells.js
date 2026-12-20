@@ -96,6 +96,68 @@
   const classAbilities = Object.freeze(
     Object.fromEntries(
       [
+        // Rasgos de clase básicos
+        ['cf-second-wind', 'heal', 'self', 'fighter', 'Segundo aliento', 'Second Wind', 'res:second-wind'],
+        ['cf-action-surge', 'buff', 'self', 'fighter', 'Acción súbita', 'Action Surge', 'res:action-surge'],
+        ['cf-indomitable', 'buff', 'self', 'fighter', 'Indomable', 'Indomitable', 'res:indomitable'],
+        ['cf-lay-on-hands', 'heal', 'ally', 'paladin', 'Imposición de manos', 'Lay on Hands', 'res:lay-on-hands'],
+        ['cf-divine-sense', 'aura-instant', 'around', 'paladin', 'Sentido divino', 'Divine Sense', 'res:divine-sense'],
+        ['cf-cleansing-touch', 'heal', 'ally', 'paladin', 'Toque purificador', 'Cleansing Touch', 'res:cleansing'],
+        ['cf-divine-smite', 'strike', 'foe', 'paladin', 'Castigo divino', 'Divine Smite', 'feat:smite'],
+        ['cf-wild-shape', 'buff', 'self', 'druid', 'Forma salvaje', 'Wild Shape', 'res:wild-shape'],
+        [
+          'cf-fungal-infestation',
+          'strike',
+          'foe',
+          'druid',
+          'Infestación fúngica',
+          'Fungal Infestation',
+          'res:fungal-infestation | druid-circle-of-spores:Fungal Infestation',
+        ],
+        [
+          'cf-arcane-recovery',
+          'buff',
+          'self',
+          'wizard',
+          'Recuperación arcana',
+          'Arcane Recovery',
+          'res:arcane-recovery',
+        ],
+        ['cf-flash-of-genius', 'buff', 'ally', 'artificer', 'Destello de genialidad', 'Flash of Genius', 'res:flash'],
+        ['cf-eldritch-cannon', 'buff', 'self', 'artificer', 'Cañón sobrenatural', 'Eldritch Cannon', 'res:cannon'],
+        ['cf-flurry-of-blows', 'strike', 'foe', 'monk', 'Ráfaga de golpes', 'Flurry of Blows', 'feat:flurry'],
+        ['cf-martial-arts', 'strike', 'foe', 'monk', 'Artes marciales', 'Martial Arts', 'feat:martial-arts'],
+        ['cf-patient-defense', 'buff', 'self', 'monk', 'Defensa paciente', 'Patient Defense', 'feat:patient'],
+        ['cf-step-of-the-wind', 'buff', 'self', 'monk', 'Paso del viento', 'Step of the Wind', 'feat:step-wind'],
+        ['cf-deflect-missiles', 'buff', 'self', 'monk', 'Desviar proyectiles', 'Deflect Missiles', 'feat:deflect'],
+        [
+          'cf-cunning-dash',
+          'buff',
+          'self',
+          'rogue',
+          'Acción astuta: Correr',
+          'Cunning Action: Dash',
+          'feat:cunning-dash',
+        ],
+        [
+          'cf-cunning-disengage',
+          'buff',
+          'self',
+          'rogue',
+          'Acción astuta: Destrabarse',
+          'Cunning Action: Disengage',
+          'feat:cunning-disengage',
+        ],
+        [
+          'cf-cunning-hide',
+          'buff',
+          'self',
+          'rogue',
+          'Acción astuta: Esconderse',
+          'Cunning Action: Hide',
+          'feat:cunning-hide',
+        ],
+        ['cf-uncanny-dodge', 'buff', 'self', 'rogue', 'Esquiva asombrosa', 'Uncanny Dodge', 'feat:uncanny-dodge'],
         // Canalizar divinidad: clérigo
         [
           'cf-turn-undead',
@@ -412,8 +474,16 @@
   );
   for (const a of Object.values(classAbilities)) archetypes[a.id] = a.kind;
   const abilitySources = new Map(Object.values(classAbilities).flatMap(a => a.from.map(f => [f, a])));
-  // La animación de un rasgo de la ficha ('feat:smite', 'res:rage' o la clave de SubclassFX), o null.
-  const abilityFor = from => abilitySources.get(from) || abilitySources.get(String(from).split('/')[0]) || null;
+  // La animación de un rasgo de la ficha ('feat:smite', 'res:rage', el id de un uso 'sfx:…' o la clave de
+  // SubclassFX), o null. Con varias claves gana la primera que tenga animación (el uso antes que el rasgo).
+  const abilityFor = from => {
+    for (const f of [].concat(from))
+      if (f) {
+        const hit = abilitySources.get(f) || abilitySources.get(String(f).split('/')[0]);
+        if (hit) return hit;
+      }
+    return null;
+  };
 
   const shapes = Object.create(null);
   function area(kind, feet, width, self, ids) {
@@ -781,7 +851,7 @@
   const visualId = sp => ((sp.homebrew || sp.blockAction) && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
   // Keep in step with fx/spells (test/board-spells.test.js checks the folder).
   const pixelSpellFiles = Array.from(
-    { length: 71 },
+    { length: 72 },
     (_, i) => './fx/spells/board-pixel-spells-' + String(i).padStart(2, '0') + '.js',
   );
   let pixelScripts;
