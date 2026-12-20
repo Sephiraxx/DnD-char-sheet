@@ -258,6 +258,7 @@ const SubclassUI = (() => {
             TableUI.sendTo?.(allyId, 'heal', { amount: rolledTotal, source: r.name }).catch(err => toast(err.message));
         }
         toast(r.name + (result ? ': ' + result + '.' : '.') + (started ? ' Activo.' : ''));
+        globalThis.BoardPlayer?.projectFeature(r.e.key);
         if (result && typeof TableUI !== 'undefined' && TableUI.link?.())
           TableUI.shareRoll?.({
             label: r.name,
@@ -458,6 +459,7 @@ const SubclassUI = (() => {
           .toggles(state)
           .find(x => x.key === e.dataset.key)?.name || 'Estado';
       commit('Activado: ' + name, s => F().startState(s, e.dataset.key));
+      globalThis.BoardPlayer?.projectFeature(e.dataset.key);
       render();
     };
     actions['sfx-state-end'] = e => {

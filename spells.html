@@ -24,7 +24,9 @@
     <header class="gallery-head">
       <div>
         <h1>Galería de conjuros</h1>
-        <p>Elegí un conjuro y miralo caer sobre el tablero, con las mismas animaciones que ve la mesa.</p>
+        <p>
+          Elegí un conjuro o un rasgo de clase y miralo sobre el tablero, con las mismas animaciones que ve la mesa.
+        </p>
       </div>
       <nav aria-label="Otras páginas">
         <a class="ui-button ui-quiet" href="./index.html">Inicio</a>
@@ -34,6 +36,10 @@
     </header>
     <main class="gallery">
       <aside class="picker ui-surface" aria-label="Conjuros">
+        <div class="ui-segment mode" role="group" aria-label="Qué mostrar">
+          <button type="button" class="ui-button" data-mode="spells" aria-pressed="true">Conjuros</button>
+          <button type="button" class="ui-button" data-mode="abilities" aria-pressed="false">Rasgos de clase</button>
+        </div>
         <label class="search">
           <span class="visually-hidden">Buscar conjuro</span>
           <input id="search" type="search" placeholder="Buscar (español o inglés)…" autocomplete="off" />

@@ -330,3 +330,12 @@ body {
     grid-template-rows: none;
   }
 }
+.picker .mode {
+  display: flex;
+}
+.picker .mode .ui-button {
+  flex: 1;
+}
+.type-filter[hidden] {
+  display: none;
+}

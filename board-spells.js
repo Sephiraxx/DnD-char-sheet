@@ -87,6 +87,334 @@
   classify('strike', 'halo-of-spores');
   classify('utility', 'counterspell');
 
+  /* Rasgos de clase con animación propia en el tablero (no son conjuros). Cada fila:
+     id, arquetipo, a quién apunta, clase, nombre, nombre en inglés, rasgos de la ficha que la disparan.
+     · a quién: 'self' (el lanzador), 'around' (desde el lanzador hacia su alrededor), 'ally' o 'foe'
+       (la criatura elegida en el tablero; sin una, se dibuja sobre el lanzador).
+     · rasgos: 'feat:<id>' (Rasgo de la ficha), 'res:<id>' (recurso de clase) o la clave de SubclassFX
+       '<subclase>:<rasgo en inglés>' (con '@<opción>' para opciones elegidas). Separados por ' | '. */
+  const classAbilities = Object.freeze(
+    Object.fromEntries(
+      [
+        // Canalizar divinidad: clérigo
+        [
+          'cf-turn-undead',
+          'aura-instant',
+          'around',
+          'cleric',
+          'Expulsar muertos vivientes',
+          'Turn Undead',
+          'feat:turn-undead',
+        ],
+        [
+          'cf-knowledge-of-the-ages',
+          'buff',
+          'self',
+          'cleric',
+          'Canalizar divinidad: conocimiento de las eras',
+          'Channel Divinity: Knowledge of the Ages',
+          'cleric-knowledge-domain:Channel Divinity: Knowledge of the Ages',
+        ],
+        [
+          'cf-read-thoughts',
+          'strike',
+          'foe',
+          'cleric',
+          'Canalizar divinidad: leer pensamientos',
+          'Channel Divinity: Read Thoughts',
+          'cleric-knowledge-domain:Channel Divinity: Read Thoughts',
+        ],
+        [
+          'cf-preserve-life',
+          'heal',
+          'around',
+          'cleric',
+          'Canalizar divinidad: preservar la vida',
+          'Channel Divinity: Preserve Life',
+          'cleric-life-domain:Channel Divinity: Preserve Life',
+        ],
+        [
+          'cf-radiance-of-the-dawn',
+          'aura-instant',
+          'around',
+          'cleric',
+          'Canalizar divinidad: resplandor del alba',
+          'Channel Divinity: Radiance of the Dawn',
+          'cleric-light-domain:Channel Divinity: Radiance of the Dawn',
+        ],
+        [
+          'cf-charm-animals-and-plants',
+          'aura-instant',
+          'around',
+          'cleric',
+          'Canalizar divinidad: hechizar animales y plantas',
+          'Channel Divinity: Charm Animals and Plants',
+          'cleric-nature-domain:Channel Divinity: Charm Animals and Plants',
+        ],
+        [
+          'cf-destructive-wrath',
+          'buff',
+          'self',
+          'cleric',
+          'Canalizar divinidad: ira destructora',
+          'Channel Divinity: Destructive Wrath',
+          'cleric-tempest-domain:Channel Divinity: Destructive Wrath',
+        ],
+        [
+          'cf-invoke-duplicity',
+          'buff',
+          'self',
+          'cleric',
+          'Canalizar divinidad: invocar duplicidad',
+          'Channel Divinity: Invoke Duplicity',
+          'cleric-trickery-domain:Channel Divinity: Invoke Duplicity',
+        ],
+        [
+          'cf-cloak-of-shadows',
+          'buff',
+          'self',
+          'cleric',
+          'Canalizar divinidad: manto de sombras',
+          'Channel Divinity: Cloak of Shadows',
+          'cleric-trickery-domain:Channel Divinity: Cloak of Shadows',
+        ],
+        [
+          'cf-guided-strike',
+          'buff',
+          'self',
+          'cleric',
+          'Canalizar divinidad: golpe guiado',
+          'Channel Divinity: Guided Strike',
+          'cleric-war-domain:Channel Divinity: Guided Strike | paladin-oath-of-conquest:Guided Strike',
+        ],
+        [
+          'cf-war-gods-blessing',
+          'buff',
+          'ally',
+          'cleric',
+          'Canalizar divinidad: bendición del dios de la guerra',
+          "Channel Divinity: War God's Blessing",
+          "cleric-war-domain:Channel Divinity: War God's Blessing",
+        ],
+        [
+          'cf-touch-of-death',
+          'strike',
+          'foe',
+          'cleric',
+          'Canalizar divinidad: toque de la muerte',
+          'Channel Divinity: Touch of Death',
+          'cleric-death-domain:Channel Divinity: Touch of Death',
+        ],
+        [
+          'cf-arcane-abjuration',
+          'strike',
+          'foe',
+          'cleric',
+          'Canalizar divinidad: abjuración arcana',
+          'Channel Divinity: Arcane Abjuration',
+          'cleric-arcana-domain:Channel Divinity: Arcane Abjuration',
+        ],
+        [
+          'cf-path-to-the-grave',
+          'strike',
+          'foe',
+          'cleric',
+          'Canalizar divinidad: camino a la tumba',
+          'Channel Divinity: Path to the Grave',
+          'cleric-grave-domain:Channel Divinity: Path to the Grave',
+        ],
+        [
+          'cf-orders-demand',
+          'aura-instant',
+          'around',
+          'cleric',
+          'Canalizar divinidad: exigencia del orden',
+          "Channel Divinity: Order's Demand",
+          "cleric-order-domain:Channel Divinity: Order's Demand",
+        ],
+        [
+          'cf-balm-of-peace',
+          'heal',
+          'around',
+          'cleric',
+          'Canalizar divinidad: bálsamo de paz',
+          'Channel Divinity: Balm of Peace',
+          'cleric-peace-domain:Channel Divinity: Balm of Peace',
+        ],
+        [
+          'cf-twilight-sanctuary',
+          'buff',
+          'around',
+          'cleric',
+          'Canalizar divinidad: santuario del ocaso',
+          'Channel Divinity: Twilight Sanctuary',
+          'cleric-twilight-domain:Channel Divinity: Twilight Sanctuary',
+        ],
+        // Canalizar divinidad: paladín
+        [
+          'cf-sacred-weapon',
+          'buff',
+          'self',
+          'paladin',
+          'Arma sagrada',
+          'Sacred Weapon',
+          'paladin-oath-of-devotion:Sacred Weapon',
+        ],
+        [
+          'cf-turn-the-unholy',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Expulsar lo profano',
+          'Turn the Unholy',
+          'paladin-oath-of-devotion:Turn the Unholy',
+        ],
+        [
+          'cf-natures-wrath',
+          'strike',
+          'foe',
+          'paladin',
+          'Ira de la naturaleza',
+          "Nature's Wrath",
+          "paladin-oath-of-the-ancients:Nature's Wrath",
+        ],
+        [
+          'cf-turn-the-faithless',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Expulsar a los infieles',
+          'Turn the Faithless',
+          'paladin-oath-of-the-ancients:Turn the Faithless',
+        ],
+        [
+          'cf-control-undead',
+          'strike',
+          'foe',
+          'paladin',
+          'Controlar muertos vivientes',
+          'Control Undead',
+          'paladin-oathbreaker:Control Undead',
+        ],
+        [
+          'cf-dreadful-aspect',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Aspecto aterrador',
+          'Dreadful Aspect',
+          'paladin-oathbreaker:Dreadful Aspect',
+        ],
+        [
+          'cf-champion-challenge',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Desafío del campeón',
+          'Champion Challenge',
+          'paladin-oath-of-the-crown:Champion Challenge',
+        ],
+        [
+          'cf-turn-the-tide',
+          'heal',
+          'around',
+          'paladin',
+          'Cambiar las tornas',
+          'Turn the Tide',
+          'paladin-oath-of-the-crown:Turn the Tide',
+        ],
+        [
+          'cf-peerless-athlete',
+          'buff',
+          'self',
+          'paladin',
+          'Atleta sin par',
+          'Peerless Athlete',
+          'paladin-oath-of-glory:Peerless Athlete',
+        ],
+        [
+          'cf-inspiring-smite',
+          'heal',
+          'around',
+          'paladin',
+          'Castigo inspirador',
+          'Inspiring Smite',
+          'paladin-oath-of-glory:Inspiring Smite',
+        ],
+        [
+          'cf-watchers-will',
+          'buff',
+          'around',
+          'paladin',
+          'Voluntad del vigilante',
+          "Watcher's Will",
+          "paladin-oath-of-the-watchers:Watcher's Will",
+        ],
+        [
+          'cf-abjure-the-extraplanar',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Abjurar lo extraplanar',
+          'Abjure the Extraplanar',
+          'paladin-oath-of-the-watchers:Abjure the Extraplanar',
+        ],
+        [
+          'cf-emissary-of-peace',
+          'buff',
+          'self',
+          'paladin',
+          'Emisario de la paz',
+          'Emissary of Peace',
+          'paladin-oath-of-redemption:Emissary of Peace',
+        ],
+        [
+          'cf-rebuke-the-violent',
+          'strike',
+          'foe',
+          'paladin',
+          'Reprender al violento',
+          'Rebuke the Violent',
+          'paladin-oath-of-redemption:Rebuke the Violent',
+        ],
+        [
+          'cf-abjure-enemy',
+          'strike',
+          'foe',
+          'paladin',
+          'Abjurar enemigo',
+          'Abjure Enemy',
+          'paladin-oath-of-vengeance:Abjure Enemy',
+        ],
+        [
+          'cf-vow-of-enmity',
+          'strike',
+          'foe',
+          'paladin',
+          'Voto de enemistad',
+          'Vow of Enmity',
+          'paladin-oath-of-vengeance:Vow of Enmity',
+        ],
+        [
+          'cf-conquering-presence',
+          'aura-instant',
+          'around',
+          'paladin',
+          'Presencia conquistadora',
+          'Conquering Presence',
+          'paladin-oath-of-conquest:Conquering Presence',
+        ],
+      ].map(([id, kind, target, cls, name, english, from]) => [
+        id,
+        Object.freeze({ id, kind, target, cls, name, english, from: Object.freeze(from.split(' | ')) }),
+      ]),
+    ),
+  );
+  for (const a of Object.values(classAbilities)) archetypes[a.id] = a.kind;
+  const abilitySources = new Map(Object.values(classAbilities).flatMap(a => a.from.map(f => [f, a])));
+  // La animación de un rasgo de la ficha ('feat:smite', 'res:rage' o la clave de SubclassFX), o null.
+  const abilityFor = from => abilitySources.get(from) || abilitySources.get(String(from).split('/')[0]) || null;
+
   const shapes = Object.create(null);
   function area(kind, feet, width, self, ids) {
     for (const id of ids.split(' ')) shapes[id] = { kind, feet, width, self };
@@ -437,7 +765,8 @@
         !obscuringSpell(id) &&
         !passengerSpell(id) &&
         !targetTeleport(id) &&
-        !Object.hasOwn(repeatable, id),
+        !Object.hasOwn(repeatable, id) &&
+        !Object.hasOwn(classAbilities, id),
     )
     .map(([id, kind]) => ({ id, kind }));
   function homebrewVisuals() {
@@ -452,7 +781,7 @@
   const visualId = sp => ((sp.homebrew || sp.blockAction) && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
   // Keep in step with fx/spells (test/board-spells.test.js checks the folder).
   const pixelSpellFiles = Array.from(
-    { length: 70 },
+    { length: 71 },
     (_, i) => './fx/spells/board-pixel-spells-' + String(i).padStart(2, '0') + '.js',
   );
   let pixelScripts;
@@ -916,6 +1245,8 @@
     pixelSpellFiles,
     markedCast,
     featureAuras,
+    classAbilities,
+    abilityFor,
     obscuringSpells,
     obscuringSpell,
     missileCount,

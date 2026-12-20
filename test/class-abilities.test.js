@@ -1,0 +1,73 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const spells = require('../board-spells.js');
+
+const root = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(root, f), 'utf8');
+// Los datos de subclase como los carga la app (scripts de navegador sobre window).
+function subclassData() {
+  const ctx = { window: {} };
+  ctx.self = ctx.window;
+  vm.createContext(ctx);
+  for (const f of [
+    'subclass-fx-data.js',
+    'subclass-fx-uses.js',
+    'subclass-fx-states.js',
+    'subclass-fx-choices.js',
+    'subclass-fx-companions.js',
+    'subclass-fx-reminders.js',
+  ])
+    vm.runInContext(read(f), ctx, { filename: f });
+  return ctx.window.SubclassFXData;
+}
+const abilities = Object.values(spells.classAbilities);
+
+test('cada rasgo de clase animado es un arquetipo del tablero con a quién apuntar', () => {
+  assert.ok(abilities.length >= 34);
+  for (const a of abilities) {
+    assert.match(a.id, /^cf-[a-z0-9-]+$/, a.id);
+    assert.ok(spells.implemented(a.id), a.id);
+    assert.equal(spells.kindFor(a.id), a.kind);
+    assert.ok(['self', 'around', 'ally', 'foe'].includes(a.target), a.id);
+    assert.ok(a.name && a.english && a.from.length, a.id);
+  }
+  // Ninguno se ofrece como apariencia prestada para conjuros caseros.
+  const borrowed = new Set(spells.homebrewVisuals().map(v => v.id));
+  for (const a of abilities) assert.equal(borrowed.has(a.id), false, a.id);
+});
+
+test('cada rasgo de la ficha que dispara una animación existe y lleva a esa animación', () => {
+  const data = subclassData();
+  const party = read('party-ui.js'),
+    rules = read('class-rules.js');
+  const seen = new Set();
+  for (const a of abilities)
+    for (const from of a.from) {
+      assert.equal(seen.has(from), false, 'repetido: ' + from);
+      seen.add(from);
+      assert.equal(spells.abilityFor(from), a, from);
+      if (from.startsWith('feat:')) assert.match(party, new RegExp(`add\\(\\s*'${from.slice(5)}'`), from);
+      else if (from.startsWith('res:')) assert.ok(rules.includes(`'${from.slice(4)}'`), from);
+      else {
+        const [sub, rest] = [from.slice(0, from.indexOf(':')), from.slice(from.indexOf(':') + 1)];
+        const [feature] = rest.split('@');
+        const spec = data[sub]?.[feature];
+        assert.ok(spec, from);
+        assert.ok(spec.use || spec.state || spec.choice, 'sin uso ni estado: ' + from);
+      }
+    }
+  assert.equal(spells.abilityFor('cleric-life-domain:Channel Divinity: Preserve Life/extra').id, 'cf-preserve-life');
+  assert.equal(spells.abilityFor('feat:no-existe'), null);
+});
+
+test('cada rasgo de clase animado tiene su dibujo pixelado en fx/spells', () => {
+  const dir = path.join(root, 'fx', 'spells');
+  const registered = new Set();
+  for (const f of fs.readdirSync(dir))
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/FX\.register\(\s*'([a-z0-9-]+)'/g))
+      registered.add(m[1]);
+  for (const a of abilities) assert.ok(registered.has(a.id), 'falta el dibujo de ' + a.id);
+});

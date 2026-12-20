@@ -243,6 +243,8 @@ Los conjuros del tablero usan escenas de Ink Studio en [tools/ink/spell-scenes.j
 
 La [galería de conjuros](spells.html) lanza cualquiera de los conjuros del catálogo sobre un tablero de muestra con el mismo motor de animaciones: buscá por nombre en español o inglés, filtrá por nivel o tipo de daño, cambiá el nivel del espacio y usá cámara lenta, repetición o **Ver todos**. El enlace `spells.html#fireball` abre un conjuro directo; ↑/↓ cambian de conjuro y la barra espaciadora lo vuelve a lanzar.
 
+Los rasgos de clase también tienen animaciones propias (por ahora, todas las opciones de Canalizar divinidad de clérigos y paladines). Se ven en el tablero cuando el jugador usa el rasgo desde la ficha: los que apuntan a un aliado o enemigo caen sobre la criatura que tocó en el tablero, y si no tocó ninguna, sobre su personaje. La tabla está en `classAbilities` de [board-spells.js](board-spells.js) (id, arquetipo, a quién apunta, clase, nombres y los rasgos de la ficha que la disparan) y los dibujos en `fx/spells/board-pixel-spells-70.js` en adelante; `node tools/check-pixel-spells.js` los revisa igual que a los conjuros. La galería los muestra en **Rasgos de clase**.
+
 La aplicación no tiene paso de compilación: los archivos de la raíz se publican tal cual en GitHub Pages.
 
 ```bash

@@ -170,9 +170,12 @@
     if (!sp || !pixelReady) return;
     castCount++;
     const kind = Spells.kindFor(sp.id);
-    const level = sp.level ? Math.max(sp.level, slot) : 0;
-    const area = areaOf(sp, Math.max(1, level));
-    const targets = targetsOf(sp, kind, area);
+    const level = sp.level > 0 ? Math.max(sp.level, slot) : 0;
+    const area = sp.ability ? null : areaOf(sp, Math.max(1, level));
+    // Un rasgo de clase va sobre el enemigo o el aliado elegido, o sobre el lanzador.
+    const targets = sp.ability
+      ? [{ foe: 'bugbear', ally: 'ally' }[sp.ability.target] || 'caster']
+      : targetsOf(sp, kind, area);
     const event = {
       id: sp.id,
       name: sp.name,
@@ -395,7 +398,43 @@
   const spells = catalog
     .map(sp => ({ ...sp, key: fold(sp.name + ' ' + (sp.english || '') + ' ' + sp.id) }))
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
-  let levelFilter = null;
+  const CLASS_NAMES = {
+    artificer: 'Artífice',
+    barbarian: 'Bárbaro',
+    bard: 'Bardo',
+    cleric: 'Clérigo',
+    druid: 'Druida',
+    fighter: 'Guerrero',
+    monk: 'Monje',
+    paladin: 'Paladín',
+    ranger: 'Explorador',
+    rogue: 'Pícaro',
+    sorcerer: 'Hechicero',
+    warlock: 'Brujo',
+    wizard: 'Mago',
+  };
+  const TARGET_NAMES = {
+    self: 'Sobre quien lo usa',
+    around: 'Desde quien lo usa hacia su alrededor',
+    ally: 'Sobre el aliado elegido',
+    foe: 'Sobre el enemigo elegido',
+  };
+  const CLASS_ORDER = Object.keys(CLASS_NAMES);
+  const abilities = Object.values(Spells.classAbilities || {})
+    .map(a => ({
+      id: a.id,
+      name: a.name,
+      english: a.english,
+      cls: a.cls,
+      level: -1,
+      ability: a,
+      key: fold(a.name + ' ' + a.english + ' ' + (CLASS_NAMES[a.cls] || a.cls)),
+    }))
+    .sort((a, b) => CLASS_ORDER.indexOf(a.cls) - CLASS_ORDER.indexOf(b.cls) || a.name.localeCompare(b.name, 'es'));
+  const everything = [...spells, ...abilities];
+  let mode = 'spells',
+    levelFilter = null,
+    classFilter = null;
   let shown = [];
 
   const types = [...new Set(spells.flatMap(s => s.damageTypes || []))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -407,41 +446,72 @@
     b.type = 'button';
     b.className = 'ui-chip';
     b.textContent = label;
-    b.setAttribute('aria-pressed', String(value === levelFilter));
+    const now = mode === 'spells' ? levelFilter : classFilter;
+    b.setAttribute('aria-pressed', String(value === now));
     b.addEventListener('click', () => {
-      levelFilter = levelFilter === value ? null : value;
+      if (mode === 'spells') levelFilter = levelFilter === value ? null : value;
+      else classFilter = classFilter === value ? null : value;
       renderLevels();
       renderList();
     });
     return b;
   };
+  // Conjuros: filtro por nivel y daño. Rasgos de clase: filtro por clase.
   function renderLevels() {
-    levelsBar.replaceChildren(
-      levelButton('Todos', null),
-      levelButton('Trucos', 0),
-      ...Array.from({ length: 9 }, (_, i) => levelButton(String(i + 1), i + 1)),
-    );
+    levelsBar.setAttribute('aria-label', mode === 'spells' ? 'Nivel' : 'Clase');
+    damage.closest('label').hidden = mode !== 'spells';
+    if (mode === 'spells')
+      levelsBar.replaceChildren(
+        levelButton('Todos', null),
+        levelButton('Trucos', 0),
+        ...Array.from({ length: 9 }, (_, i) => levelButton(String(i + 1), i + 1)),
+      );
+    else
+      levelsBar.replaceChildren(
+        levelButton('Todas', null),
+        ...CLASS_ORDER.filter(c => abilities.some(a => a.cls === c)).map(c => levelButton(CLASS_NAMES[c], c)),
+      );
   }
+  function setMode(next) {
+    if (next === mode) return;
+    mode = next;
+    for (const b of document.querySelectorAll('[data-mode]'))
+      b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    search.placeholder = mode === 'spells' ? 'Buscar (español o inglés)…' : 'Buscar rasgo o clase…';
+    renderLevels();
+    renderList();
+  }
+  for (const b of document.querySelectorAll('[data-mode]'))
+    b.addEventListener('click', () => {
+      setMode(b.dataset.mode);
+      if (shown.length && !shown.some(s => s.id === current?.id)) select(shown[0].id, { play: !reducedMotion });
+    });
 
   function renderList() {
     const q = fold(search.value.trim());
     const dmg = damage.value;
-    shown = spells.filter(
-      s =>
-        (levelFilter === null || s.level === levelFilter) &&
-        (!q || q.split(/\s+/).every(w => s.key.includes(w))) &&
-        (!dmg || (dmg === '-' ? !s.damageTypes?.length : s.damageTypes?.includes(dmg))),
-    );
-    $('count').textContent = shown.length === 1 ? '1 conjuro' : `${shown.length} conjuros`;
+    const words = q.split(/\s+/).filter(Boolean);
+    shown =
+      mode === 'spells'
+        ? spells.filter(
+            s =>
+              (levelFilter === null || s.level === levelFilter) &&
+              words.every(w => s.key.includes(w)) &&
+              (!dmg || (dmg === '-' ? !s.damageTypes?.length : s.damageTypes?.includes(dmg))),
+          )
+        : abilities.filter(a => (classFilter === null || a.cls === classFilter) && words.every(w => a.key.includes(w)));
+    const noun = mode === 'spells' ? ['conjuro', 'conjuros'] : ['rasgo', 'rasgos'];
+    $('count').textContent = shown.length === 1 ? '1 ' + noun[0] : `${shown.length} ${noun[1]}`;
     const frag = document.createDocumentFragment();
-    let lastLevel = null;
+    let lastGroup = null;
     for (const s of shown) {
-      if (s.level !== lastLevel) {
-        lastLevel = s.level;
+      const group = s.ability ? CLASS_NAMES[s.cls] || s.cls : s.level === 0 ? 'Trucos' : `Nivel ${s.level}`;
+      if (group !== lastGroup) {
+        lastGroup = group;
         const h = document.createElement('li');
         h.className = 'group';
         h.setAttribute('role', 'presentation');
-        h.textContent = s.level === 0 ? 'Trucos' : `Nivel ${s.level}`;
+        h.textContent = group;
         frag.append(h);
       }
       const li = document.createElement('li');
@@ -464,7 +534,7 @@
     if (!shown.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'Ningún conjuro coincide con la búsqueda.';
+      li.textContent = `Ningún ${noun[0]} coincide con la búsqueda.`;
       frag.append(li);
     }
     list.replaceChildren(frag);
@@ -487,7 +557,31 @@
     dd.textContent = value;
     return [dt, dd];
   };
+  function renderAbility(a) {
+    const h = document.createElement('h2');
+    h.textContent = a.name;
+    const sub = document.createElement('p');
+    sub.className = 'meta';
+    sub.textContent = [a.english, 'Rasgo de clase', CLASS_NAMES[a.cls] || a.cls].join(' · ');
+    const tags = document.createElement('p');
+    tags.className = 'tags';
+    for (const text of [kindNames[a.ability.kind] || a.ability.kind, TARGET_NAMES[a.ability.target]]) {
+      const t = document.createElement('span');
+      t.className = 'tag';
+      t.textContent = text;
+      tags.append(t);
+    }
+    const text = document.createElement('p');
+    text.className = 'brief';
+    text.textContent =
+      'Se ve en el tablero de la mesa cuando lo usás desde la ficha.' +
+      (['ally', 'foe'].includes(a.ability.target)
+        ? ' Tocá antes en el tablero la criatura a la que apuntás; sin elegir ninguna, se dibuja sobre vos.'
+        : '');
+    info.replaceChildren(h, sub, tags, text);
+  }
   function renderInfo(sp) {
+    if (sp.ability) return renderAbility(sp);
     const kind = Spells.kindFor(sp.id);
     const h = document.createElement('h2');
     h.textContent = sp.name;
@@ -524,7 +618,7 @@
     info.replaceChildren(h, sub, tags, dl, text);
   }
   function renderSlots(sp) {
-    $('slot-wrap').hidden = !sp.level || !sp.higherLevels;
+    $('slot-wrap').hidden = !(sp.level > 0) || !sp.higherLevels;
     slotSelect.replaceChildren(
       ...Array.from({ length: 10 - Math.max(1, sp.level) }, (_, i) => {
         const l = Math.max(1, sp.level) + i;
@@ -540,9 +634,10 @@
   });
 
   function select(id, { play = true, scroll = true } = {}) {
-    const sp = spells.find(s => s.id === id);
+    const sp = everything.find(s => s.id === id);
     if (!sp) return;
     current = sp;
+    setMode(sp.ability ? 'abilities' : 'spells');
     renderSlots(sp);
     renderInfo(sp);
     for (const li of list.querySelectorAll('[aria-selected]'))
@@ -621,7 +716,7 @@
   renderLevels();
   renderList();
   requestAnimationFrame(tick);
-  const first = spells.find(s => s.id === location.hash.slice(1)) || spells.find(s => s.id === 'fireball');
+  const first = everything.find(s => s.id === location.hash.slice(1)) || spells.find(s => s.id === 'fireball');
   // Con «reducir movimiento» la galería no lanza nada sola: espera a que elijas un conjuro.
   select(first.id, { play: false });
   Spells.loadPixelFX()
@@ -636,6 +731,7 @@
   // Para pruebas: congela el reloj y dibuja un instante exacto.
   window.SpellGallery = {
     spells,
+    abilities,
     select,
     at(ms) {
       paused = true;

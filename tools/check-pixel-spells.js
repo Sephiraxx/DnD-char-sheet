@@ -44,6 +44,7 @@ const known = new Set();
 for (const m of source.matchAll(/classify\(\s*'[a-z-]+',\s*'([^']+)'/g))
   for (const id of m[1].split(' ')) known.add(id);
 for (const id of Object.keys(Spells.featureAuras)) known.add(id);
+for (const id of Object.keys(Spells.classAbilities)) known.add(id);
 // Prefer a spell with an area template, so area archetypes (cube, column…) are drawn at their real size.
 const sample = kind => {
   const ids = [...known].filter(id => Spells.kindFor(id) === kind);

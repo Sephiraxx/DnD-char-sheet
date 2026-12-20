@@ -1180,6 +1180,7 @@ const PartyUI = (() => {
           }
         });
         if (startedRage && state.raging) globalThis.BoardPlayer?.projectAbility('barbarian-rage', 'Furia');
+        else globalThis.BoardPlayer?.projectFeature('res:' + id);
       },
       'Registrar uso',
     );
@@ -1499,7 +1500,7 @@ const PartyUI = (() => {
     modal(
       f.name,
       body,
-      fd =>
+      fd => {
         commit('Usado: ' + f.name, s => {
           if (f.kind !== 'free') Combat.use(s, f.kind, f.name);
           if (f.resource) C.spend(s, f.resource, f.cost);
@@ -1509,7 +1510,9 @@ const PartyUI = (() => {
               throw Error('No queda ese espacio.');
             s.slotsSpent[lv - 1]++;
           }
-        }),
+        });
+        globalThis.BoardPlayer?.projectFeature('feat:' + id);
+      },
       'Registrar uso',
     );
   }
