@@ -647,37 +647,43 @@ async function regressions(browser, base, check, errors) {
       const photoBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="photo"]');
       const miniBtn = portraitBox.locator('button[data-action="portrait-mode"][data-mode="mini"]');
       const cardPhoto = portraitBox.locator('.character-photo');
-      // On a slow CI runner the switch can still be 0×0 right after the card opens: wait until both buttons
-      // are laid out before measuring them. If they never are, the check below still fails with the sizes.
-      await portraitPage
-        .waitForFunction(
-          () => {
-            const buttons = [
-              ...document.querySelectorAll(
-                'details[data-sheet-detail="character-portrait"] .portrait-mode-switch .ui-button',
-              ),
-            ];
-            return (
-              buttons.length > 0 &&
-              buttons.every(btn => {
-                const r = btn.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
-              })
-            );
-          },
-          null,
-          { timeout: 5000 },
-        )
-        .catch(() => {});
-      const sizes = await portraitBox
-        .locator('.portrait-mode-switch .ui-button')
-        .evaluateAll(buttons => buttons.map(btn => btn.getBoundingClientRect()).map(r => [r.width, r.height]));
+      // The switch measures 0×0 whenever the card is closed. On CI it was once seen open by the wait and closed
+      // a moment later by a separate measurement, so the wait now returns its own measurement (one step, no gap
+      // between them). If it never sees both buttons laid out, the detail says why: the error, whether the card
+      // is open and still in the page, and where the page was.
+      // With force, it returns the state even when the buttons are not laid out.
+      const portraitSnapshot = force => {
+        const box = document.querySelector('details[data-sheet-detail="character-portrait"]');
+        const buttons = [...(box?.querySelectorAll('.portrait-mode-switch .ui-button') || [])];
+        const sizes = buttons.map(btn => btn.getBoundingClientRect()).map(r => [r.width, r.height]);
+        const ready = sizes.length > 0 && sizes.every(([w, h]) => w > 0 && h > 0);
+        const state = {
+          sizes,
+          open: box?.open ?? null,
+          connected: box?.isConnected ?? false,
+          hash: location.hash,
+          body: document.body.className,
+        };
+        return ready || force ? state : false;
+      };
+      let portraitState;
+      try {
+        portraitState = await (
+          await portraitPage.waitForFunction(portraitSnapshot, false, { timeout: 5000 })
+        ).jsonValue();
+      } catch (err) {
+        portraitState = {
+          ...(await portraitPage.evaluate(portraitSnapshot, true)),
+          waitError: String(err.message).split('\n')[0],
+        };
+      }
+      const { sizes } = portraitState;
       const touchFits = sizes.length > 0 && sizes.every(([w, h]) => h >= 39.9 && w >= 39.9);
       // Cada parte por separado: si falla en CI, el detalle dice cuál.
       const parts = {
         layout: await layout(portraitPage),
         touchFits,
-        sizes,
+        ...portraitState,
         photoPressed: await photoBtn.getAttribute('aria-pressed'),
         miniPressed: await miniBtn.getAttribute('aria-pressed'),
         changeVisible: await portraitBox.getByRole('button', { name: 'Cambiar foto' }).isVisible(),
