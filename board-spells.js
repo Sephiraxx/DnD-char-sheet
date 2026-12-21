@@ -88,7 +88,7 @@
   classify('utility', 'counterspell');
 
   /* Rasgos de clase con animación propia en el tablero (no son conjuros). Cada fila:
-     id, arquetipo, a quién apunta, clase, nombre, nombre en inglés, rasgos de la ficha que la disparan.
+     id, arquetipo, a quién apunta, clase ('feat' para una dote), nombre, nombre en inglés, rasgos de la ficha que la disparan.
      · a quién: 'self' (el lanzador), 'around' (desde el lanzador hacia su alrededor), 'ally' o 'foe'
        (la criatura elegida en el tablero; sin una, se dibuja sobre el lanzador).
      · rasgos: 'feat:<id>' (Rasgo de la ficha), 'res:<id>' (recurso de clase) o la clave de SubclassFX
@@ -1714,6 +1714,16 @@
           'Manifest Mind',
           'wizard-order-of-scribes:Manifest Mind',
         ],
+        // Dotes que se usan desde la ficha
+        [
+          'cf-inspiring-leader',
+          'heal',
+          'around',
+          'feat',
+          'Líder inspirador',
+          'Inspiring Leader',
+          'res:feat-inspiring-leader',
+        ],
         // Canalizar divinidad: clérigo
         [
           'cf-turn-undead',
@@ -2407,7 +2417,7 @@
   const visualId = sp => ((sp.homebrew || sp.blockAction) && sp.fx && reusableVisual(sp.fx) ? sp.fx : sp.id);
   // Keep in step with fx/spells (test/board-spells.test.js checks the folder).
   const pixelSpellFiles = Array.from(
-    { length: 76 },
+    { length: 77 },
     (_, i) => './fx/spells/board-pixel-spells-' + String(i).padStart(2, '0') + '.js',
   );
   let pixelScripts;

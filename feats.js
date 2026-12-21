@@ -104,7 +104,12 @@
       manual: 'Una vez por turno, repetí los dados de daño de un arma cuerpo a cuerpo y quedate con el mejor.',
     },
     'inspiring-leader': {
-      manual: 'Discurso de 10 minutos: hasta seis criaturas ganan PG temporales iguales a tu nivel + CAR.',
+      res: [
+        'Líder inspirador',
+        1,
+        'short',
+        'Discurso de 10 minutos: hasta seis criaturas (vos incluido) que te oigan y entiendan a 30 pies ganan PG temporales iguales a tu nivel + CAR. Cada criatura puede recibirlos una vez por descanso corto o largo.',
+      ],
     },
     healer: {
       manual:

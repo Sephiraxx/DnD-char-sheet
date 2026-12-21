@@ -42,7 +42,8 @@ test('cada rasgo de clase animado es un arquetipo del tablero con a quién apunt
 test('cada rasgo de la ficha que dispara una animación existe y lleva a esa animación', () => {
   const data = subclassData();
   const party = read('party-ui.js'),
-    rules = read('class-rules.js');
+    rules = read('class-rules.js'),
+    feats = read('feats.js');
   // Ids de uso como los arma SubclassFX: 'sfx:' + subclase + '-' + id del uso, o la clave del rasgo en slug.
   const slug = t =>
     String(t)
@@ -60,6 +61,7 @@ test('cada rasgo de la ficha que dispara una animación existe y lleva a esa ani
       seen.add(from);
       assert.equal(spells.abilityFor(from), a, from);
       if (from.startsWith('feat:')) assert.match(party, new RegExp(`add\\(\\s*'${from.slice(5)}'`), from);
+      else if (from.startsWith('res:feat-')) assert.match(feats, new RegExp(`'${from.slice(9)}': \\{\\s*res:`), from);
       else if (from.startsWith('res:')) assert.ok(rules.includes(`'${from.slice(4)}'`), from);
       else if (from.startsWith('sfx:')) assert.ok(useIds.has(from), from);
       else {

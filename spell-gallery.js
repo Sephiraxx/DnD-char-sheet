@@ -412,6 +412,7 @@
     sorcerer: 'Hechicero',
     warlock: 'Brujo',
     wizard: 'Mago',
+    feat: 'Dotes',
   };
   const TARGET_NAMES = {
     self: 'Sobre quien lo usa',
