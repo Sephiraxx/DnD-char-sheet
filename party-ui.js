@@ -1138,6 +1138,7 @@ const PartyUI = (() => {
       );
     if (C.spent(state, r) === null) throw Error('Confirmá primero cuántos usos te quedan.');
     if (avail <= 0) throw Error('No quedan usos.');
+    if (id === 'feat-inspiring-leader') return inspiringSpeech(r);
     modal(
       r.name,
       `<p>${esc(r.text)}</p>${field('Cantidad a gastar', 'cost', 1, 'number', `min="1" max="${avail}" required`)}${select(
@@ -1180,8 +1181,36 @@ const PartyUI = (() => {
           }
         });
         if (startedRage && state.raging) globalThis.BoardPlayer?.projectAbility('barbarian-rage', 'Furia');
+        else globalThis.BoardPlayer?.projectFeature('res:' + id);
       },
       'Registrar uso',
+    );
+  }
+  // Líder inspirador: el discurso da PG temporales (nivel + CAR) a vos y a los aliados de la mesa que elijas.
+  function inspiringSpeech(r) {
+    const cha = R.stats(state).mods.cha,
+      amount = Math.max(0, R.totalLevel(state) + cha);
+    const allies = typeof TableUI !== 'undefined' && TableUI.link?.() ? TableUI.targets().allies : [];
+    modal(
+      r.name,
+      `<p>${esc(r.text)}</p><p class="banner"><span>Cada oyente gana <b>${amount} PG temporales</b> (nivel ${R.totalLevel(state)} ${cha >= 0 ? '+' : '−'} ${Math.abs(cha)} de CAR). No se suman a otros PG temporales: cada uno se queda con el número más alto.</span></p><fieldset class="target-list" data-max="6"><legend>Quiénes escuchan (hasta 6)</legend><label class="check"><input type="checkbox" name="who" value="self" checked>Vos (${esc(state.name)})</label>${allies.map(a => `<label class="check"><input type="checkbox" name="who" value="${esc(a.characterId)}" checked>${esc(a.name)}</label>`).join('')}</fieldset>${allies.length ? '' : '<p class="small muted">Unite a una mesa para darles los PG temporales a tus aliados desde acá.</p>'}`,
+      fd => {
+        const who = fd.getAll('who');
+        if (!who.length) throw Error('Elegí al menos a una criatura que escuche el discurso.');
+        if (who.length > 6) throw Error('El discurso llega a seis criaturas como máximo.');
+        commit('Usado: ' + r.name, s => {
+          C.spend(s, r.id, 1);
+          if (who.includes('self')) s.temp = Math.max(s.temp || 0, amount);
+        });
+        const others = allies.filter(a => who.includes(a.characterId));
+        for (const a of others)
+          TableUI.sendTo(a.characterId, 'temp', { amount, source: r.name }).catch(err => toast(err.message));
+        globalThis.BoardPlayer?.projectFeature('res:' + r.id);
+        toast(
+          `${r.name}: ${amount} PG temporales para ${[...(who.includes('self') ? ['vos'] : []), ...others.map(a => a.name)].join(', ')}.`,
+        );
+      },
+      'Dar el discurso',
     );
   }
   function shortRest() {
@@ -1499,7 +1528,7 @@ const PartyUI = (() => {
     modal(
       f.name,
       body,
-      fd =>
+      fd => {
         commit('Usado: ' + f.name, s => {
           if (f.kind !== 'free') Combat.use(s, f.kind, f.name);
           if (f.resource) C.spend(s, f.resource, f.cost);
@@ -1509,7 +1538,9 @@ const PartyUI = (() => {
               throw Error('No queda ese espacio.');
             s.slotsSpent[lv - 1]++;
           }
-        }),
+        });
+        globalThis.BoardPlayer?.projectFeature('feat:' + id);
+      },
       'Registrar uso',
     );
   }

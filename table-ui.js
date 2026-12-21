@@ -519,9 +519,11 @@ const TableUI = (() => {
         });
         return `${p.from || 'El DM'} te curó ${amount} PG${p.source ? ' (' + p.source + ')' : ''}.`;
       }
-      case 'temp':
-        apply('DM: PG temporales ' + n(p.amount), s => (s.temp = Math.max(s.temp, n(p.amount))));
-        return `El DM te dio ${n(p.amount)} PG temporales.`;
+      case 'temp': {
+        const amount = n(p.amount);
+        apply((p.from || 'DM') + ': PG temporales ' + amount, s => (s.temp = Math.max(s.temp || 0, amount)));
+        return `${p.from || 'El DM'} te dio ${amount} PG temporales${p.source ? ' (' + p.source + ')' : ''}.`;
+      }
       case 'condition': {
         if (!CONDITIONS.includes(p.name)) return '';
         if (p.on && Defenses.conditionImmune(state, p.name)) return 'Sos inmune a ' + p.name + '.';

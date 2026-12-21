@@ -44,6 +44,7 @@ const known = new Set();
 for (const m of source.matchAll(/classify\(\s*'[a-z-]+',\s*'([^']+)'/g))
   for (const id of m[1].split(' ')) known.add(id);
 for (const id of Object.keys(Spells.featureAuras)) known.add(id);
+for (const id of Object.keys(Spells.classAbilities)) known.add(id);
 // Prefer a spell with an area template, so area archetypes (cube, column…) are drawn at their real size.
 const sample = kind => {
   const ids = [...known].filter(id => Spells.kindFor(id) === kind);
@@ -59,6 +60,13 @@ const FORBIDDEN = [
   [/createRadialGradient|createLinearGradient/, 'gradients (no soft glow in the pixel style)'],
   [/globalCompositeOperation\s*=\s*['"]lighter/, 'additive blending (no soft glow in the pixel style)'],
 ];
+// Class-ability batches after 70 draw with the ability kit that batch 70 publishes: load it once for the static pass.
+const abilityKit = (() => {
+  const box = { BoardPixelFX: { register() {}, lasting() {}, kit: new Proxy({}, { get: () => () => 0 }) } };
+  box.globalThis = box;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'fx/spells/board-pixel-spells-70.js'), 'utf8'), box);
+  return box.BoardPixelFX.abilityKit;
+})();
 let failed = false;
 const fail = (file, msg) => {
   failed = true;
@@ -87,6 +95,7 @@ for (const file of files) {
         keys.push([key, def, 'lasting']);
       },
       kit: new Proxy({}, { get: () => () => 0 }),
+      abilityKit,
     },
   };
   sandbox.window = undefined;
@@ -225,37 +234,40 @@ function serve() {
       console.log(`ok    ${key}${key !== id ? ` (probado con ${id})` : ''} · ${Math.round(total.total)} ms`);
     }
     for (const e of errors) fail(batch.file, e);
-    // Contact sheet: compose in the page so no image library is needed here.
-    const sheet = await page.evaluate(
-      async rows => {
-        const scale = 0.32,
-          w = 832 * scale,
-          h = 512 * scale,
-          label = 18;
-        const c = document.createElement('canvas');
-        c.width = w * 6;
-        c.height = rows.length * (h + label);
-        const g = c.getContext('2d');
-        g.fillStyle = '#111';
-        g.fillRect(0, 0, c.width, c.height);
-        for (const [r, row] of rows.entries()) {
-          g.fillStyle = '#ffd27a';
-          g.font = '13px system-ui';
-          g.fillText(`${row.key}  ·  ${row.ms} ms`, 6, r * (h + label) + 13);
-          for (const [i, b64] of row.shots.entries()) {
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + b64;
-            await img.decode();
-            g.drawImage(img, i * w, r * (h + label) + label, w, h);
+    // Contact sheet: compose in the page so no image library is needed here. Large batches are split into parts
+    // of 20 rows (name-2.png, name-3.png…) so the page never holds too many frames at once.
+    for (let part = 0; part * 20 < rows.length; part++) {
+      const sheet = await page.evaluate(
+        async rows => {
+          const scale = 0.32,
+            w = 832 * scale,
+            h = 512 * scale,
+            label = 18;
+          const c = document.createElement('canvas');
+          c.width = w * 6;
+          c.height = rows.length * (h + label);
+          const g = c.getContext('2d');
+          g.fillStyle = '#111';
+          g.fillRect(0, 0, c.width, c.height);
+          for (const [r, row] of rows.entries()) {
+            g.fillStyle = '#ffd27a';
+            g.font = '13px system-ui';
+            g.fillText(`${row.key}  ·  ${row.ms} ms`, 6, r * (h + label) + 13);
+            for (const [i, b64] of row.shots.entries()) {
+              const img = new Image();
+              img.src = 'data:image/png;base64,' + b64;
+              await img.decode();
+              g.drawImage(img, i * w, r * (h + label) + label, w, h);
+            }
           }
-        }
-        return c.toDataURL('image/png').split(',')[1];
-      },
-      rows.map(r => ({ ...r, shots: r.shots.map(s => s.toString('base64')) })),
-    );
-    const name = path.basename(batch.file, '.js') + '.png';
-    fs.writeFileSync(path.join(out, name), Buffer.from(sheet, 'base64'));
-    console.log(`hoja de contacto: ${path.relative(ROOT, path.join(out, name))}`);
+          return c.toDataURL('image/png').split(',')[1];
+        },
+        rows.slice(part * 20, part * 20 + 20).map(r => ({ ...r, shots: r.shots.map(s => s.toString('base64')) })),
+      );
+      const name = path.basename(batch.file, '.js') + (part ? '-' + (part + 1) : '') + '.png';
+      fs.writeFileSync(path.join(out, name), Buffer.from(sheet, 'base64'));
+      console.log(`hoja de contacto: ${path.relative(ROOT, path.join(out, name))}`);
+    }
     await page.close();
   }
   await browser.close();

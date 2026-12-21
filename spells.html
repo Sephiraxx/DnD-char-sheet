@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <script src="./ui-style.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10252a" />
+    <meta
+      name="description"
+      content="Elegí cualquier conjuro de D&D 5e y mirá su animación pixelada, tal como se ve en el tablero."
+    />
+    <title>Galería de conjuros · Cuaderno de aventura</title>
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./spell-gallery.css" />
+    <script src="./catalog.js" defer></script>
+    <script src="./board-spells.js" defer></script>
+    <script src="./board-ink.js" defer></script>
+    <script src="./board-spell-fx.js" defer></script>
+    <script src="./board-figure-motion.js" defer></script>
+    <script src="./spell-gallery.js" defer></script>
+  </head>
+  <body>
+    <header class="gallery-head">
+      <div>
+        <h1>Galería de conjuros</h1>
+        <p>
+          Elegí un conjuro o un rasgo de clase y miralo sobre el tablero, con las mismas animaciones que ve la mesa.
+        </p>
+      </div>
+      <nav aria-label="Otras páginas">
+        <a class="ui-button ui-quiet" href="./index.html">Inicio</a>
+        <a class="ui-button ui-quiet" href="./compendium.html">Libros y catálogo</a>
+        <a class="ui-button ui-secondary" href="./app.html">Abrir la app</a>
+      </nav>
+    </header>
+    <main class="gallery">
+      <aside class="picker ui-surface" aria-label="Conjuros">
+        <div class="ui-segment mode" role="group" aria-label="Qué mostrar">
+          <button type="button" class="ui-button" data-mode="spells" aria-pressed="true">Conjuros</button>
+          <button type="button" class="ui-button" data-mode="abilities" aria-pressed="false">Rasgos de clase</button>
+        </div>
+        <label class="search">
+          <span class="visually-hidden">Buscar conjuro</span>
+          <input id="search" type="search" placeholder="Buscar (español o inglés)…" autocomplete="off" />
+        </label>
+        <div class="ui-filters" id="levels" role="group" aria-label="Nivel"></div>
+        <label class="type-filter">
+          <span>Daño</span>
+          <select id="damage"></select>
+        </label>
+        <p class="count" id="count" aria-live="polite"></p>
+        <ul class="spell-list" id="list" role="listbox" aria-label="Conjuros"></ul>
+      </aside>
+      <section class="stage-col">
+        <figure class="stage ui-surface">
+          <canvas id="board" width="832" height="512" aria-label="Tablero con la animación del conjuro"></canvas>
+          <p class="loading" id="loading">Cargando animaciones…</p>
+        </figure>
+        <div class="controls" role="toolbar" aria-label="Reproducción">
+          <button class="ui-button ui-secondary" id="prev" title="Conjuro anterior (↑)">◀ Anterior</button>
+          <button class="ui-button ui-primary" id="replay" title="Volver a lanzar (espacio)">Lanzar de nuevo</button>
+          <button class="ui-button ui-secondary" id="next" title="Conjuro siguiente (↓)">Siguiente ▶</button>
+          <span class="sep" aria-hidden="true"></span>
+          <label class="slot" id="slot-wrap" hidden>
+            <span>Espacio</span>
+            <select id="slot"></select>
+          </label>
+          <button class="ui-chip" id="slow" aria-pressed="false">Cámara lenta</button>
+          <button class="ui-chip" id="loop" aria-pressed="false">Repetir</button>
+          <button class="ui-chip" id="tour" aria-pressed="false">Ver todos</button>
+          <button class="ui-chip" id="bright" aria-pressed="false">Mapa claro</button>
+        </div>
+        <article class="info ui-card" id="info" aria-live="polite"></article>
+      </section>
+    </main>
+  </body>
+</html>

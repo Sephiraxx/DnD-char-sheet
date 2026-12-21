@@ -230,6 +230,14 @@
       if (!globalThis.Board?.projectAbility(l.campaignId, spell, targets))
         Cloud.broadcastSpellTargets(l.campaignId, ['magic'], targets, spell).catch(() => {});
     },
+    // Rasgo de clase usado desde la ficha ('feat:smite', 'res:rage' o la clave de SubclassFX): si tiene
+    // animación, la muestra en el tablero sobre la criatura elegida (aliado o enemigo) o sobre el lanzador.
+    projectFeature(from) {
+      const a = globalThis.BoardSpells?.abilityFor(from);
+      if (!a || !TableUI.link()) return;
+      const picked = ['ally', 'foe'].includes(a.target) && TableUI.boardContext()?.target?.id;
+      this.projectAbility(a.id, a.name, picked ? { token: picked } : null);
+    },
   };
   Object.assign(actions, {
     'spell-map-aim': e => {

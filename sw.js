@@ -1,6 +1,6 @@
 const PREFIX = 'darien:' + self.registration.scope + ':';
 // BUILD es un resumen del contenido de FILES: lo escribe `npm run stamp` y los tests fallan si quedó viejo.
-const BUILD = '2c38ed9bb770';
+const BUILD = '7fc8d3f002dc';
 const CACHE = PREFIX + BUILD;
 const FILES = [
   './',
@@ -205,6 +205,9 @@ const FILES = [
 const OFFLINE_FILES = [
   './compendium.html',
   './compendium.js',
+  './spells.html',
+  './spell-gallery.js',
+  './spell-gallery.css',
   './official-text-data.js',
   './official-monsters-data.js',
   './monsters-data.js',
@@ -293,6 +296,13 @@ const OFFLINE_FILES = [
   './fx/spells/board-pixel-spells-67.js',
   './fx/spells/board-pixel-spells-68.js',
   './fx/spells/board-pixel-spells-69.js',
+  './fx/spells/board-pixel-spells-70.js',
+  './fx/spells/board-pixel-spells-71.js',
+  './fx/spells/board-pixel-spells-72.js',
+  './fx/spells/board-pixel-spells-73.js',
+  './fx/spells/board-pixel-spells-74.js',
+  './fx/spells/board-pixel-spells-75.js',
+  './fx/spells/board-pixel-spells-76.js',
   './board-figure-motion.js',
   './board-spell-fx.js',
   './assets/spell-ink/sigil.png',

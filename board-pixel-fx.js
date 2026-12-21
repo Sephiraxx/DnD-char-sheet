@@ -1081,6 +1081,8 @@
       pose.base && { ...pose.base, r: (pose.base.span || 1) * 0.8 },
       ...targets.map(t => ({ x: t.x, y: t.y, r: Math.max(1.4, t.span || 1) })),
       area && reach && { x: area.x, y: area.y, r: reach.r, up: reach.up },
+      // Without an area (class abilities centred on the caster), a declared reach is measured from the feet.
+      !area && reach && pose.base && { x: pose.base.x, y: pose.base.y, r: reach.r, up: reach.up },
       pose.target && { ...pose.target, r: 1.4 },
     ]);
     if (!Number.isFinite(box[0])) return false;

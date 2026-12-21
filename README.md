@@ -241,6 +241,10 @@ Las entradas de combate, emboscada, jefe y refuerzos usan emblemas de Ink Studio
 
 Los conjuros del tablero usan escenas de Ink Studio en [tools/ink/spell-scenes.js](tools/ink/spell-scenes.js). Corré `npm run ink:spells` para exportar sus celdas RGBA a `assets/spell-ink/`, o `npm run ink:spells -- fireball` para regenerar una sola tira. Después corré `npm run stamp`. El tablero ubica las celdas según el lanzador, los objetivos, la orientación y el área de efecto vigentes.
 
+La [galería de conjuros](spells.html) lanza cualquiera de los conjuros del catálogo sobre un tablero de muestra con el mismo motor de animaciones: buscá por nombre en español o inglés, filtrá por nivel o tipo de daño, cambiá el nivel del espacio y usá cámara lenta, repetición o **Ver todos**. El enlace `spells.html#fireball` abre un conjuro directo; ↑/↓ cambian de conjuro y la barra espaciadora lo vuelve a lanzar.
+
+Los rasgos de clase también tienen animaciones propias (los rasgos básicos de cada clase y todos los rasgos de subclase que se usan desde la ficha: 237 en total). Se ven en el tablero cuando el jugador usa el rasgo desde la ficha: los que apuntan a un aliado o enemigo caen sobre la criatura que tocó en el tablero, y si no tocó ninguna, sobre su personaje. La tabla está en `classAbilities` de [board-spells.js](board-spells.js) (id, arquetipo, a quién apunta, clase, nombres y los rasgos de la ficha que la disparan) y los dibujos en `fx/spells/board-pixel-spells-70.js` a `-75.js` (el 70 trae el kit compartido: onda, marca, corona y los símbolos); `node tools/check-pixel-spells.js` los revisa igual que a los conjuros. La galería los muestra en **Rasgos de clase**. Una prueba falla si se agrega un rasgo de subclase con uso activo sin su animación.
+
 La aplicación no tiene paso de compilación: los archivos de la raíz se publican tal cual en GitHub Pages.
 
 ```bash
