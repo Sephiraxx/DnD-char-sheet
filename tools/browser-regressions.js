@@ -1331,7 +1331,7 @@ async function entryPages(browser, base, errors) {
     'Portada: el menú lleva a Funciones y el pie conserva los destinos de la app',
     new URL(page.url()).hash === '#funciones' &&
       (await page.locator('.site-footer a').evaluateAll(links => links.map(a => a.getAttribute('href')).join(','))) ===
-        './compendium.html,./app.html,./dm.html',
+        './compendium.html,./spells.html,./app.html,./dm.html',
   );
   await context.close();
 }
